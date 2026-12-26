@@ -1,6 +1,5 @@
-extends HBoxContainer
+extends "res://scripts/ui/home/home_interior.gd"
 ## The room tabs are local navigation. Only the front door changes the world node.
-signal room_requested(room: String)
 
 const Art := preload("res://scripts/ui/apartment/apartment_art.gd")
 const ART_SIZE := Vector2(2320, 720)
@@ -16,7 +15,13 @@ const NAV_ICONS := [
 const BED := "home_sleep:bed"
 const FIXTURES := {
 	BED: Rect2(168, 245, 204, 239),
-	"home_storage:place": Art.STASH_HIT,
+	"home_storage:place": Art.DRESSER_HIT,
+	"meta_bags:all": Art.STASH_HIT,
+	"meta_trade_up:station": Rect2(1012, 330, 61, 87),
+	"home_coffee:pot": Rect2(1717, 286, 56, 62),
+	"home_display:0": Rect2(472, 282, 60, 52),
+	"home_display:1": Rect2(1483, 390, 55, 48),
+	"home_display:2": Rect2(1999, 268, 52, 53),
 	"home_tenure:status": Art.RENT_HIT,
 	"home_console:tv": Rect2(1444, 432, 238, 195),
 	"travel:leave": Rect2(2170, 139, 145, 288),
@@ -54,11 +59,7 @@ static var tv_stand := PackedVector2Array([
 	Vector2(1450, 545), Vector2(1462, 545)
 ])
 
-var viewport_art := SubViewport.new()
 var art := Art.new()
-var tabs := {}
-var room_zoom := 1.0
-var hovered_fixture := ""
 ## Whether something opaque covers the room.
 var covered := false:
 	set(value):
@@ -68,6 +69,18 @@ var covered := false:
 
 
 func _init() -> void:
+	canvas_size = ART_SIZE
+	origin = ORIGIN
+	places = FIXTURES.duplicate()
+	arrival_pan = 1.0
+	ticket_area = Rect2(606, 91, 98, 80)
+	for room: String in CENTERS:
+		rooms[room] = {"center": CENTERS[room], "door": DOORS.get(room, Rect2()), "icon": NAV_ICONS[rooms.size()], "zoom": 1.14 if room in DOORS else 1.08}
+	spots = {
+		"home_container": [Rect2(2186, 394, 74, 83), Rect2(2020, 502, 70, 83), Rect2(2092, 502, 70, 83)],
+		"item": [Rect2(1244, 331, 54, 54), Rect2(1884, 331, 54, 54)],
+		"meta_bag": [Rect2(1230, 406, 44, 55), Rect2(1280, 406, 44, 55), Rect2(1330, 406, 44, 55)],
+	}
 	viewport_art.size = Vector2i(ART_SIZE / Art.pixel_size)
 	viewport_art.disable_3d = true
 	viewport_art.gui_disable_input = true
@@ -156,23 +169,55 @@ func enter(room: String) -> void:
 		art.door_hint = ""
 		art.routine = ""
 	art.active_space = room
-	tabs[room].button_pressed = true
+	super.enter(room)
 
 
-func room_pan(room: String, visible_width: float) -> float:
-	var span := ART_SIZE.x - visible_width
-	if span <= 0.0:
-		return 0.5
-	return clampf((CENTERS[room] - visible_width * 0.5) / span, 0.0, 1.0)
+func closed_room(id: String) -> String:
+	if id in [BED, "home_storage:place", "home_display:0"] and active_room != "Bedroom":
+		return "Bedroom"
+	return ""
 
 
-static func board_rect(area: Rect2, board: Vector2) -> Rect2:
-	var units := board / ART_SIZE
-	return Rect2((area.position + ORIGIN) * units, area.size * units)
+func caption(id: String, actionable: bool, idle: bool, landmark: bool) -> bool:
+	match active_room:
+		"Bedroom": return idle and id == BED
+		"Kitchen": return idle and id == "home_tenure:status" and actionable
+		"Bathroom": return false
+	return idle and actionable and landmark
 
 
-static func art_point(board_position: Vector2, board: Vector2) -> Vector2:
-	return board_position * (ART_SIZE / board) - ORIGIN
+func set_clock(minutes: int) -> void:
+	art.game_hour = posmod(minutes, 1440) / 60.0
+
+
+func set_objects(objects: Array) -> void:
+	art.show_envelope = objects.any(func(o): return o.id == "home_tenure:status")
+
+
+func update_view(host, pointer: Vector2) -> void:
+	art.cutaway = host._developer_placement_mode_active()
+	covered = host.opaque_cover_active or (host.city_map_backing_only and not art.cutaway)
+	art.reduced_motion = host.reduce_motion
+	art.ticket_shelf = host.ticket_desk_mode == "Ticket Shelf"
+	art.pan_x = host._visible_board_rect().position.x * canvas_size.x / host.room_board_size.x
+	update_pointer(pointer)
+	art.tv_on = host.selected_object_id == "home_console:tv"
+	art.storage_open = host.selected_object_id == "meta_bags:all"
+	art.exiting = host.selected_object_id == "travel:leave" or host.hovered_object_id == "travel:leave"
+
+
+func guides(draw_sign: Callable, show_names: bool) -> void:
+	for room: String in DOORS:
+		if active_room != room and (show_names or hovered_fixture == room):
+			draw_sign.call(room, DOORS[room])
+	if active_room == "Bathroom":
+		for fixture: String in BATH:
+			if show_names or hovered_fixture == fixture:
+				draw_sign.call(fixture, BATH[fixture])
+	if hovered_fixture in BEDROOM_PROPS:
+		draw_sign.call(hovered_fixture, BEDROOM_PROPS[hovered_fixture])
+	elif hovered_fixture in PROPS:
+		draw_sign.call(hovered_fixture, PROPS[hovered_fixture])
 
 
 static func _covers(area: Rect2, body: Rect2, behind: bool) -> bool:
@@ -195,16 +240,6 @@ func furniture_cover(model: Rect2, board: Vector2, behind: bool) -> PackedVector
 		Vector2(1223, 523), Vector2(1223, 556), Vector2(1215, 556), Vector2(1215, 523),
 		Vector2(1210, 523), Vector2(1210, y + 35)
 	])
-
-
-func draw_cover(canvas, face: PackedVector2Array, board: Vector2) -> void:
-	var uvs := PackedVector2Array()
-	var points := PackedVector2Array()
-	for vertex in face:
-		var uv := (vertex + ORIGIN) / ART_SIZE
-		uvs.append(uv)
-		points.append(uv * board)
-	canvas.draw_colored_polygon(points, Color.WHITE, uvs, viewport_art.get_texture())
 
 
 func fixture_at(point: Vector2) -> String:

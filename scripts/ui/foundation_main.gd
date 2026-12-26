@@ -896,8 +896,8 @@ func _advance_run_game_clock(delta: float) -> void:
 		talk_queue.refresh_talk_dock()
 	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
 		environment_canvas.update_ticket_monitors(run_state)
-	elif environment_canvas != null and environment_canvas.environment_id == "apartment":
-		environment_canvas.update_apartment_clock(run_state.game_clock_minutes)
+	elif environment_canvas != null and environment_canvas.interior != null:
+		environment_canvas.update_interior_clock(run_state.game_clock_minutes)
 	var scenario_cycle_changed := room_catalog.refresh_venue_scenario_cycle_at_boundary()
 	if scenario_cycle_changed:
 		autosaves.save_run("Venue situation changed.")

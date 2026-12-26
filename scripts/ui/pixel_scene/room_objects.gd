@@ -17,11 +17,11 @@ static func slot_frame_rect(rect: Rect2) -> Rect2:
 	)
 
 
-static func from_snapshot(snapshot: Dictionary, in_apartment: bool) -> Array:
+static func from_snapshot(snapshot: Dictionary, in_interior: bool) -> Array:
 	var interactable_objects: Array = snapshot.get("interactable_objects", [])
 	var objects: Array = []
 	if snapshot.has("interactable_objects"):
-		objects = _objects_from_interactable_records(interactable_objects, in_apartment)
+		objects = _objects_from_interactable_records(interactable_objects, in_interior)
 		objects.sort_custom(_sort_composed_scene_objects)
 		return objects
 	var games := JsonCoerceScript._raw_string_array(snapshot.get("game_ids", []))
@@ -84,13 +84,13 @@ static func from_snapshot(snapshot: Dictionary, in_apartment: bool) -> Array:
 		var object_id := str(visual.get("object_id", ""))
 		if object_id.is_empty() or ids.has(object_id) or not bool(visual.get("visible", true)):
 			continue
-		objects.append_array(_objects_from_interactable_records([visual], in_apartment))
+		objects.append_array(_objects_from_interactable_records([visual], in_interior))
 		ids[object_id] = true
 	objects.sort_custom(_sort_composed_scene_objects)
 	return objects
 
 
-static func _objects_from_interactable_records(records: Array, in_apartment: bool) -> Array:
+static func _objects_from_interactable_records(records: Array, in_interior: bool) -> Array:
 	var objects: Array = []
 	var rendered_slot_holders: Dictionary = {}
 	var rendered_object_ids: Dictionary = {}
@@ -101,7 +101,7 @@ static func _objects_from_interactable_records(records: Array, in_apartment: boo
 		if not bool(record.get("visible", true)) or str(record.get("presentation_mode", "room")) == "overflow":
 			continue
 		var object_id := str(record.get("object_id", ""))
-		if object_id.is_empty():
+		if object_id.is_empty() or object_id == "home_tickets:wall":
 			continue
 		if rendered_object_ids.has(object_id):
 			continue
@@ -216,7 +216,7 @@ static func _objects_from_interactable_records(records: Array, in_apartment: boo
 			"presentation_mode": str(record.get("presentation_mode", "room")),
 			"contact": str(record.get("contact", "")),
 		}
-		objects.append(_apply_draw_hints(scene_object, object_type, index, in_apartment))
+		objects.append(_apply_draw_hints(scene_object, object_type, index, in_interior))
 	return objects
 
 
@@ -235,7 +235,7 @@ static func _composed_z_order(value: Dictionary) -> int:
 	return int(round(float((position_value as Vector2).y) * BOARD_SIZE.y))
 
 
-static func _apply_draw_hints(object_data: Dictionary, object_type: String, index: int, in_apartment: bool) -> Dictionary:
+static func _apply_draw_hints(object_data: Dictionary, object_type: String, index: int, in_interior: bool) -> Dictionary:
 	match object_type:
 		"game":
 			object_data["prop"] = _production_game_prop(object_data)
@@ -279,7 +279,7 @@ static func _apply_draw_hints(object_data: Dictionary, object_type: String, inde
 			object_data["surface"] = "floor"
 		"home_container":
 			object_data["surface"] = "floor"
-			if in_apartment:
+			if in_interior:
 				var container := str(object_data.get("icon_key", ""))
 				if container in ["bag", "backpack", "suitcase", "trunk"]:
 					object_data["asset_path"] = ItemIconArt.ITEM_DIR + container + ".png"

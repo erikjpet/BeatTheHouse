@@ -780,8 +780,8 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 static func _buttons(host: Variant, view: Dictionary, room: Dictionary, popup: Dictionary) -> Array:
 	var rows := []
 	var screen: Dictionary = view["screen"]
-	if not room.is_empty() and host.environment_canvas.apartment != null:
-		var bedroom: Button = host.environment_canvas.apartment.tabs["Bedroom"]
+	if not room.is_empty() and host.environment_canvas.interior != null and host.environment_canvas.interior.tabs.has("Bedroom"):
+		var bedroom: Button = host.environment_canvas.interior.tabs["Bedroom"]
 		if bedroom.is_visible_in_tree():
 			rows.append(_button(str(bedroom.get_path()), bedroom.accessibility_name))
 	var inventory: Variant = host.top_inventory_button

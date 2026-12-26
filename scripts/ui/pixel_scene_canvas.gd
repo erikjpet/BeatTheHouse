@@ -35,12 +35,8 @@ const WallDisplay := preload("res://scripts/ui/tickets/scratch_wall_display.gd")
 var ticket_frames: Array = []
 const TicketStorageShelf := preload("res://scripts/ui/tickets/scratch_storage_shelf.gd")
 var ticket_pile := TicketStorageShelf.Pile.new()
-const HOME_TICKET_DISPLAYS := {
-	"back_alley": Rect2(211, 39, 164, 112),
-	"motel_room": Rect2(436, 5, 115, 78),
-	"apartment": Rect2(606, 91, 98, 80),
-	"house": Rect2(64, 17, 146, 98),
-}
+const HomeProps := preload("res://scripts/ui/home/home_props.gd")
+const HomeInteriors := preload("res://scripts/ui/home/home_interiors.gd")
 var ticket_monitors: TicketMarketMonitors
 var _monitor_button: Button
 signal object_focused(object_id: String)
@@ -95,7 +91,7 @@ const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
 const C_SHADOW := VisualStyleScript.SHADOW
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
-const ApartmentInterior := preload("res://scripts/ui/apartment/apartment_interior.gd")
+const HomeInterior := preload("res://scripts/ui/home/home_interior.gd")
 const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
 const BarPoolView := preload("res://scripts/ui/dive_bar/bar_pool_view.gd")
 const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
@@ -136,7 +132,7 @@ var environment_id: String = "corner_store"
 var room_board_size := Vector2(BOARD_SIZE)
 var board_base_axes := Vector2.ONE
 var board_base_offset := Vector2.ZERO
-var apartment: ApartmentInterior
+var interior: HomeInterior
 var bar_interior: BarInteriorArt
 var bar_pool_view: BarPoolView
 var bar_pool_focused := false
@@ -668,7 +664,7 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	var art_key := str(visual_context.get("art_key", archetype_id)).strip_edges()
 	environment_id = art_key if ["punchline_club", "punchline_back_room"].has(art_key) else archetype_id
 	_sync_bar_interior(room_visit_changed)
-	_sync_apartment(room_visit_changed)
+	_sync_interior(room_visit_changed)
 	_sync_punchline(room_visit_changed)
 	_sync_ticket_monitor_access()
 	var texture_scope_key := str(foundation_snapshot.get("world_node_id", foundation_snapshot.get("id", environment_id))).strip_edges()
@@ -685,7 +681,7 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	reduce_motion = bool(foundation_snapshot.get("reduce_motion", false))
 	drunk_effect_mode = _normalized_drunk_effect_mode(str(foundation_snapshot.get("drunk_effect_mode", drunk_effect_mode)))
 	_update_drunk_distortion_overlay()
-	foundation_scene_objects = RoomObjects.from_snapshot(foundation_snapshot, apartment != null)
+	foundation_scene_objects = RoomObjects.from_snapshot(foundation_snapshot, interior != null)
 	if developer_slot_placement_mode:
 		_placement.capture_slot_scene_object_baseline()
 		if previous_slot_context != next_slot_context:
@@ -698,8 +694,8 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_sync_actor_route_starts()
 	overlay_repositioned_object_ids.clear()
 	_rebuild_scene_object_cache()
-	if apartment != null:
-		apartment.art.show_envelope = not _scene_object("home_tenure:status").is_empty()
+	if interior != null:
+		interior.set_objects(foundation_scene_objects)
 	_prune_object_animation_phase_cache()
 	if not selected_object_id.is_empty() and _scene_object(selected_object_id).is_empty():
 		selected_object_id = ""
@@ -887,8 +883,8 @@ func _normalized_drunk_effect_mode(value: String) -> String:
 func set_selected_object(object_id: String, snap_to_target: bool = true) -> void:
 	if not object_id.is_empty():
 		_clear_bar_pool_focus()
-	if _apartment_bed_hidden(object_id):
-		_enter_apartment_room("Bedroom")
+	if _fixture_hidden(object_id):
+		_enter_interior_room(interior.closed_room(object_id))
 	var previous_zoom := camera_zoom
 	var previous_offset := camera_offset
 	if object_id.is_empty() and not hovered_object_id.is_empty():
@@ -992,9 +988,9 @@ func _object_ids_at_local_position(local_position: Vector2, interactive_only: bo
 				readable_mark = id
 		if solid > BarInteriorArt.FurnitureDepth.BACK and _bar_object_plane(object_data, _scene_object_draw_layer(object_data)) < solid:
 			continue
-		if apartment != null and not _developer_placement_mode_active():
-			var cover := _apartment_cover(object_data, _scene_object_draw_layer(object_data))
-			if not cover.is_empty() and Geometry2D.is_point_in_polygon(ApartmentInterior.art_point(board_position, room_board_size), cover):
+		if interior != null and not _developer_placement_mode_active():
+			var cover := _interior_cover(object_data, _scene_object_draw_layer(object_data))
+			if not cover.is_empty() and Geometry2D.is_point_in_polygon(interior.art_point(board_position, room_board_size), cover):
 				continue
 		if kind == "action":
 			interactive_ids.append(id)
@@ -1031,7 +1027,7 @@ func solver_geometry_key() -> Array:
 	return [
 		get_instance_id(), scene_object_cache_rebuild_count, is_visible_in_tree(), get_global_transform(),
 		get_viewport_rect(), size, board_base_axes, board_base_offset, camera_offset, camera_zoom, bar_pan,
-		apartment.art.active_space if apartment != null else "", selected_object_id, hovered_object_id, showing_room_names(), object_labels_and_borders_enabled,
+		interior.active_room if interior != null else "", selected_object_id, hovered_object_id, showing_room_names(), object_labels_and_borders_enabled,
 		room_unlock_time.keys(),
 	]
 
@@ -1048,7 +1044,7 @@ func current_solver_objects() -> Array:
 		if not bool(row.get("visible", true)):
 			continue
 		var id := str(row.get("id", row.get("object_id", ""))).strip_edges()
-		if id.is_empty() or _apartment_bed_hidden(id):
+		if id.is_empty() or _fixture_hidden(id):
 			continue
 		var owner: Dictionary = scene_objects_by_id_cache.get(id, row)
 		var hit: Rect2 = room_static_interaction_bounds[id] if use_static_bounds and room_static_interaction_bounds.has(id) else _interaction_rect_for_object(owner)
@@ -1149,7 +1145,7 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 
 
 func _gui_input(event: InputEvent) -> void:
-	if punchline != null or apartment != null or (bar_interior != null and bar_interior.visible):
+	if punchline != null or interior != null or (bar_interior != null and bar_interior.visible):
 		if event is InputEventMouseMotion:
 			var previous := bar_pointer
 			bar_pointer = event.position
@@ -1207,8 +1203,8 @@ func _gui_input(event: InputEvent) -> void:
 			fixture = bar_interior.pool_hint(_bar_art_point(motion.position), bar_pool_focused)
 		if not fixture.is_empty():
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			# The Apartment paints a room caption for these fixtures.
-			tooltip_text = fixture if selected_object_id.is_empty() and apartment == null else ""
+			# The interior paints a room caption for these fixtures.
+			tooltip_text = fixture if selected_object_id.is_empty() and interior == null else ""
 		elif hovered_object_id.is_empty():
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			tooltip_text = ""
@@ -1220,7 +1216,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			_remember_mouse_press(mouse_event.position)
-			if _info.activate_at_local_position(mouse_event.position) or _apartment_interaction(mouse_event.position, mouse_event.device == InputEvent.DEVICE_ID_EMULATION):
+			if _info.activate_at_local_position(mouse_event.position) or _interior_interaction(mouse_event.position, mouse_event.device == InputEvent.DEVICE_ID_EMULATION):
 				accept_event()
 				return
 			if _bar_pool_play_at(mouse_event.position):
@@ -1238,7 +1234,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			_remember_touch_press(touch_event.position)
-			if _info.activate_at_local_position(touch_event.position) or _apartment_interaction(touch_event.position, true):
+			if _info.activate_at_local_position(touch_event.position) or _interior_interaction(touch_event.position, true):
 				accept_event()
 				return
 			if _bar_pool_play_at(touch_event.position):
@@ -1346,8 +1342,8 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_placement.flush_drag_redraw()
-	if apartment != null:
-		_update_apartment_view()
+	if interior != null:
+		_update_interior_view()
 	var previous_zoom := camera_zoom
 	var previous_offset := camera_offset
 	var was_info_animating := info_card_animating
@@ -1591,11 +1587,11 @@ func close_bar_pool() -> bool:
 	return false
 
 
-func _sync_apartment(visit_changed: bool) -> void:
-	var at_home := environment_id == "apartment" and not (use_external_background and background_texture != null)
-	if apartment != null and (not at_home or visit_changed):
-		apartment.queue_free()
-		apartment = null
+func _sync_interior(visit_changed: bool) -> void:
+	var at_home := HomeInteriors.has_interior(environment_id) and not (use_external_background and background_texture != null)
+	if interior != null and (not at_home or visit_changed):
+		interior.queue_free()
+		interior = null
 		_refresh_room_projection()
 		_invalidate_camera_target()
 		if not _bar_panorama_active():
@@ -1604,33 +1600,32 @@ func _sync_apartment(visit_changed: bool) -> void:
 			camera_offset = Vector2.ZERO
 	if not at_home:
 		return
-	if apartment == null:
-		apartment = ApartmentInterior.new()
-		add_child(apartment)
-		apartment.room_requested.connect(_enter_apartment_room)
+	if interior == null:
+		interior = HomeInteriors.create(environment_id)
+		add_child(interior)
+		interior.room_requested.connect(_enter_interior_room)
 		bar_pointer = BarInteriorArt.NO_POINTER
 		_refresh_room_projection()
-		bar_pan = 1.0
+		bar_pan = interior.arrival_pan
 		if bar_pan_control != null:
 			bar_pan_control.set_value_no_signal(bar_pan)
 		camera_zoom = 1.0
 		camera_offset = Vector2(_bar_pan_offset(), 0.0)
 		_invalidate_camera_target()
-	update_apartment_clock(int(foundation_snapshot.get("game_clock_minutes", 720)))
+	update_interior_clock(int(foundation_snapshot.get("game_clock_minutes", 720)))
 
 
-func update_apartment_clock(minutes: int) -> void:
-	if apartment != null:
-		apartment.art.game_hour = posmod(minutes, 1440) / 60.0
+func update_interior_clock(minutes: int) -> void:
+	if interior != null:
+		interior.set_clock(minutes)
 
 
-func _enter_apartment_room(room: String) -> void:
-	if apartment == null or _developer_placement_mode_active():
+func _enter_interior_room(room: String) -> void:
+	if interior == null or _developer_placement_mode_active():
 		return
-	apartment.enter(room)
-	apartment.room_zoom = 1.14 if room in ApartmentInterior.DOORS else 1.08
-	var width := size.x / (board_base_axes.x * apartment.room_zoom) * ApartmentInterior.ART_SIZE.x / room_board_size.x
-	bar_pan = apartment.room_pan(room, width)
+	interior.enter(room)
+	var width := size.x / (board_base_axes.x * interior.room_zoom) * interior.canvas_size.x / room_board_size.x
+	bar_pan = interior.room_pan(room, width)
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
 	_set_hovered_object("")
@@ -1641,56 +1636,34 @@ func _enter_apartment_room(room: String) -> void:
 	repaint()
 
 
-func _update_apartment_view() -> void:
-	var art := apartment.art
-	art.cutaway = _developer_placement_mode_active()
-	apartment.covered = opaque_cover_active or (city_map_backing_only and not art.cutaway)
-	art.reduced_motion = reduce_motion
-	art.ticket_shelf = ticket_desk_mode == "Ticket Shelf"
-	art.pan_x = _visible_board_rect().position.x * ApartmentInterior.ART_SIZE.x / room_board_size.x
-	var pointer := ApartmentInterior.Art.HIDDEN
-	var available := not art.cutaway and not opaque_cover_active and not city_map_backing_only \
-		and focused_game_object.is_empty() and not ticket_table_focused and mouse_filter != Control.MOUSE_FILTER_IGNORE
-	apartment.visible = available and selected_object_id.is_empty()
-	if apartment.visible and bar_edge_mouse_active and bar_pointer != BarInteriorArt.NO_POINTER:
-		pointer = ApartmentInterior.art_point(_local_to_board_position(bar_pointer), room_board_size)
-	apartment.update_pointer(pointer)
-	art.tv_on = selected_object_id == "home_console:tv"
-	art.storage_open = selected_object_id == "home_storage:place"
-	art.exiting = selected_object_id == "travel:leave" or hovered_object_id == "travel:leave"
+func _update_interior_view() -> void:
+	var pointer := HomeInterior.HIDDEN
+	interior.visible = not _developer_placement_mode_active() and not opaque_cover_active and not city_map_backing_only \
+		and focused_game_object.is_empty() and not ticket_table_focused and mouse_filter != Control.MOUSE_FILTER_IGNORE and selected_object_id.is_empty()
+	if interior.visible and bar_edge_mouse_active and bar_pointer != BarInteriorArt.NO_POINTER:
+		pointer = interior.art_point(_local_to_board_position(bar_pointer), room_board_size)
+	interior.update_view(self, pointer)
 
 
-func _apartment_bed_hidden(id: String) -> bool:
-	return id == ApartmentInterior.BED and apartment != null and not _developer_placement_mode_active() \
-		and apartment.art.active_space != "Bedroom"
+func _fixture_hidden(id: String) -> bool:
+	return interior != null and not _developer_placement_mode_active() and not interior.closed_room(id).is_empty()
 
 
-func _apartment_interaction(position_in_canvas: Vector2, touch: bool) -> bool:
-	if apartment == null or _developer_placement_mode_active() or ticket_table_focused or not focused_game_object.is_empty() \
+func _interior_interaction(position_in_canvas: Vector2, touch: bool) -> bool:
+	if interior == null or _developer_placement_mode_active() or ticket_table_focused or not focused_game_object.is_empty() \
 			or not object_id_at_local_position(position_in_canvas).is_empty():
 		return false
 	var point := _local_to_board_position(position_in_canvas)
-	return apartment.interact(ApartmentInterior.art_point(point, room_board_size), touch)
+	return interior.interact(interior.art_point(point, room_board_size), touch)
 
 
-func _draw_apartment_guides() -> void:
-	for room: String in ApartmentInterior.DOORS:
-		if apartment.art.active_space != room and (showing_room_names() or apartment.hovered_fixture == room):
-			_draw_apartment_sign(room, ApartmentInterior.DOORS[room])
-	if apartment.art.active_space == "Bathroom":
-		for fixture: String in ApartmentInterior.BATH:
-			var area: Rect2 = ApartmentInterior.BATH[fixture]
-			if showing_room_names() or apartment.hovered_fixture == fixture:
-				_draw_apartment_sign(fixture, area)
-	if apartment.hovered_fixture in ApartmentInterior.BEDROOM_PROPS:
-		_draw_apartment_sign(apartment.hovered_fixture, ApartmentInterior.BEDROOM_PROPS[apartment.hovered_fixture])
-	elif apartment.hovered_fixture in ApartmentInterior.PROPS:
-		_draw_apartment_sign(apartment.hovered_fixture, ApartmentInterior.PROPS[apartment.hovered_fixture])
+func _draw_interior_guides() -> void:
+	interior.guides(_draw_interior_sign, showing_room_names())
 
 
-func _draw_apartment_sign(label: String, area: Rect2) -> void:
-	var owner := ApartmentInterior.board_rect(area, room_board_size)
-	var hot := area.has_point(apartment.art.cursor)
+func _draw_interior_sign(label: String, area: Rect2) -> void:
+	var owner := interior.board_rect(area, room_board_size)
+	var hot := interior.hovered_fixture == label
 	var width := _draw_text_width(label, get_theme_default_font(), 12) + 14
 	var plaque := Rect2(owner.get_center().x - width * 0.5, owner.position.y - 23, width, 20)
 	if not _visible_board_rect().encloses(plaque):
@@ -1700,7 +1673,7 @@ func _draw_apartment_sign(label: String, area: Rect2) -> void:
 
 
 func _panorama_active() -> bool:
-	return _bar_panorama_active() or ((apartment != null or punchline != null) and not _developer_placement_mode_active())
+	return _bar_panorama_active() or ((interior != null or punchline != null) and not _developer_placement_mode_active())
 
 
 func _bar_panorama_active() -> bool:
@@ -1708,7 +1681,7 @@ func _bar_panorama_active() -> bool:
 
 
 func _bar_pan_span() -> float:
-	var zoom := apartment.room_zoom if apartment != null else 1.0
+	var zoom := interior.room_zoom if interior != null else 1.0
 	return maxf(0.0, room_board_size.x * board_base_axes.x * zoom - size.x)
 
 
@@ -1836,8 +1809,8 @@ func _paint_room() -> void:
 func _paint_kept_room(artist_bar: bool) -> void:
 	if artist_bar:
 		pass
-	elif apartment != null:
-		ink.draw_texture_rect(apartment.viewport_art.get_texture(), Rect2(Vector2.ZERO, room_board_size), false)
+	elif interior != null:
+		ink.draw_texture_rect(interior.viewport_art.get_texture(), Rect2(Vector2.ZERO, room_board_size), false)
 	elif punchline != null:
 		ink.live(_draw_punchline)
 	else:
@@ -1853,10 +1826,10 @@ func _paint_kept_room(artist_bar: bool) -> void:
 	if environment_id == "punchline_back_room" and ticket_monitors != null:
 		ink.live(_draw_ticket_monitors)
 	_draw_scenario_palette()
-	if apartment != null:
+	if interior != null:
 		ink.live(func():
 			if room_guides_visible():
-				_draw_apartment_guides())
+				_draw_interior_guides())
 	elif punchline == null:
 		ink.live(_scenery.draw_ambient_effects)
 	ink.live(_draw_focus_dim_overlay)
@@ -1912,8 +1885,8 @@ func _refresh_room_projection() -> void:
 	room_board_size = Vector2(BOARD_SIZE)
 	if bar_interior != null and bar_interior.visible:
 		room_board_size.x = BarInteriorArt.ART_SIZE.aspect() * BOARD_SIZE.y
-	elif apartment != null:
-		room_board_size.x = ApartmentInterior.ART_SIZE.aspect() * BOARD_SIZE.y
+	elif interior != null:
+		room_board_size.x = interior.canvas_size.aspect() * BOARD_SIZE.y
 	elif punchline != null:
 		room_board_size = punchline.board_size
 	var fit := 1.0
@@ -1963,7 +1936,7 @@ func _ticket_furniture_rect() -> Rect2:
 		var table := _scene_object("sal_trade_table")
 		if not table.is_empty(): return _board_rect_for_object(table)
 		return Rect2(180, 279, 145, 79)
-	return HOME_TICKET_DISPLAYS.get(environment_id, Rect2())
+	return interior.ticket_area if interior != null else HomeInteriors.TICKET_DISPLAYS.get(environment_id, Rect2())
 
 
 func _ticket_stock_board(area: Rect2) -> Rect2:
@@ -2008,8 +1981,8 @@ func _draw_scene_objects() -> void:
 				_: room_standard.append(object_data)
 	if bar_interior != null and bar_interior.visible:
 		_draw_bar_objects(behind_counter, room_standard, room_front)
-	elif apartment != null and not _developer_placement_mode_active():
-		_draw_apartment_objects(behind_counter, room_standard, room_front)
+	elif interior != null and not _developer_placement_mode_active():
+		_draw_interior_objects(behind_counter, room_standard, room_front)
 	else:
 		for object_value in behind_counter:
 			_draw_scene_object_body(object_value as Dictionary)
@@ -2062,21 +2035,21 @@ func _draw_bar_objects(behind: Array, standard: Array, front: Array) -> void:
 			_draw_scene_object_body(object_data)
 
 
-func _apartment_cover(data: Dictionary, layer: int) -> PackedVector2Array:
-	if layer > 0 or _uses_apartment_art(data) or _is_apartment_pickup(data):
+func _interior_cover(data: Dictionary, layer: int) -> PackedVector2Array:
+	if layer > 0 or _uses_interior_art(data) or _is_interior_pickup(data):
 		return PackedVector2Array()
-	return apartment.furniture_cover(_natural_model_rect_for_object(data), room_board_size, layer < 0)
+	return interior.furniture_cover(_natural_model_rect_for_object(data), room_board_size, layer < 0)
 
 
-func _draw_apartment_objects(behind: Array, standard: Array, front: Array) -> void:
+func _draw_interior_objects(behind: Array, standard: Array, front: Array) -> void:
 	var covers: Array[PackedVector2Array] = []
 	var visible_items := []
 	for group: Array in [behind, standard]:
 		var layer := -1 if is_same(group, behind) else 0
 		for data: Dictionary in group:
-			if _uses_apartment_art(data):
+			if _uses_interior_art(data):
 				continue
-			var cover := _apartment_cover(data, layer)
+			var cover := _interior_cover(data, layer)
 			if cover.is_empty():
 				visible_items.append(data)
 			else:
@@ -2085,7 +2058,7 @@ func _draw_apartment_objects(behind: Array, standard: Array, front: Array) -> vo
 					covers.append(cover)
 	_scale_canvas()
 	for cover in covers:
-		apartment.draw_cover(ink, cover, room_board_size)
+		interior.draw_cover(ink, cover, room_board_size)
 	visible_items.append_array(front)
 	for data: Dictionary in visible_items:
 		_draw_scene_object_body(data)
@@ -2107,13 +2080,13 @@ func _room_fixture_marker_rect(rect: Rect2) -> Rect2:
 	return Rect2(rect.end - extent - Vector2(3, 3), extent)
 
 
-func _is_apartment_pickup(data: Dictionary) -> bool:
-	if apartment == null or _developer_placement_mode_active():
+func _is_interior_pickup(data: Dictionary) -> bool:
+	if interior == null or _developer_placement_mode_active():
 		return false
 	return data.get("type") == "home_container" or (data.get("type") == "item" and str(data.get("slot_id", "")).begins_with("fixed.home_item_"))
 
 
-func _apartment_pickup_rect(data: Dictionary, bounds: Rect2) -> Rect2:
+func _interior_pickup_rect(data: Dictionary, bounds: Rect2) -> Rect2:
 	var extent := 50.0 if data.get("type") == "home_container" else 34.0
 	var icon := _centered_icon_rect(bounds, extent)
 	icon.position.y = bounds.end.y - extent
@@ -2122,14 +2095,14 @@ func _apartment_pickup_rect(data: Dictionary, bounds: Rect2) -> Rect2:
 
 func _draw_scene_object_body(object_data: Dictionary) -> void:
 	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
-	if _uses_illustrated_bar_exit(object_data) or _uses_apartment_art(object_data):
+	if _uses_illustrated_bar_exit(object_data) or _uses_interior_art(object_data):
 		return
 	_scale_canvas()
 	var rect := _natural_model_rect_for_object(object_data)
 	var object_type := str(object_data.get("type", "item"))
 	var active := _developer_placement_mode_active() and object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
-	if _is_apartment_pickup(object_data):
-		var icon := _apartment_pickup_rect(object_data, rect)
+	if _is_interior_pickup(object_data):
+		var icon := _interior_pickup_rect(object_data, rect)
 		_draw_object_shadow(icon, false, "contact")
 		_draw_game_object_icon(object_data, icon, C_TEAL, false, bool(object_data.get("disabled", false)))
 		return
@@ -2196,6 +2169,8 @@ func _paint_scene_object(object_data: Dictionary, rect: Rect2, object_type: Stri
 			pass
 		"home_console":
 			_draw_home_practice_console(rect, active)
+		"home_container", "home_storage", "home_sleep", "home_tenure", "meta_bag", "home_coffee", "meta_trade_up", "home_display", "home_trophies":
+			HomeProps.draw(ink, object_data, rect)
 		_:
 			_draw_item_prop(rect, object_data, active, str(object_data.get("surface", "counter")))
 
@@ -2350,8 +2325,8 @@ func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2
 		var surface := punchline.guide_bounds(str(object_data.get("id", "")), rect)
 		if surface.has_area():
 			return surface
-	if _is_apartment_pickup(object_data):
-		return _apartment_pickup_rect(object_data, rect).grow(4)
+	if _is_interior_pickup(object_data):
+		return _interior_pickup_rect(object_data, rect).grow(4)
 	var prop := str(object_data.get("prop", ""))
 	if prop == "machine" and str(object_data.get("source_id", "")) != "pull_tabs":
 		var body: Rect2 = _games.slot_static_layer(rect, object_data, C_CYAN).get("body", rect)
@@ -2535,7 +2510,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		var hint := str(data.get("guide_action", ""))
 		if (id == room_landmark_id or id == room_alternative_id) and not str(data.get("opportunity_hint", "")).is_empty():
 			hint = str(data.opportunity_hint)
-		if apartment != null and id == "home_storage:place" and not actionable and hint.is_empty():
+		if interior != null and id == "home_storage:place" and not actionable and hint.is_empty():
 			hint = "Bring a container"
 		if hint.is_empty():
 			if data.get("interaction_type") == "home_storage" and _scene_object("item:bag").get("guide_action", "") == "Pick up":
@@ -2631,7 +2606,7 @@ func _is_panorama_exit_caption(id: String) -> bool:
 
 
 func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> bool:
-	if _apartment_bed_hidden(id):
+	if _fixture_hidden(id):
 		return false
 	if _is_panorama_exit_caption(id):
 		return true
@@ -2639,15 +2614,10 @@ func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> 
 		return false
 	if all_names or caption.route or id == hovered_object_id or room_unlock_time.has(id):
 		return true
-	if apartment != null:
-		# Keep the local action legible without carrying the sofa's pickup hints into other rooms.
-		match apartment.art.active_space:
-			"Bedroom": return selected_object_id.is_empty() and id == ApartmentInterior.BED
-			"Kitchen": return selected_object_id.is_empty() and id == "home_tenure:status" and caption.actionable
-			"Bathroom": return false
-		if not caption.actionable:
-			return false
-	return selected_object_id.is_empty() and (id == room_landmark_id or id == room_alternative_id or id == room_inspect_id)
+	var landmark := id == room_landmark_id or id == room_alternative_id or id == room_inspect_id
+	if interior != null:
+		return interior.caption(id, caption.actionable, selected_object_id.is_empty(), landmark)
+	return selected_object_id.is_empty() and landmark
 
 
 func _room_caption_rect(id: String) -> Rect2:
@@ -2665,11 +2635,11 @@ func _room_caption_rect(id: String) -> Rect2:
 			anchor = Vector2(door.get_center().x - exit_rect.size.x * 0.5, door.position.y - exit_rect.size.y - 4)
 			if not visible.intersects(door):
 				anchor = Vector2(visible.end.x - exit_rect.size.x, visible.position.y)
-		elif apartment != null:
+		elif interior != null:
 			anchor = Vector2(door.get_center().x - exit_rect.size.x * 0.5, door.position.y - exit_rect.size.y - 18)
 		exit_rect.position = anchor.clamp(visible.position, (visible.end - exit_rect.size).max(visible.position))
 		return exit_rect
-	if apartment != null and id != hovered_object_id and not showing_room_names() and not room_unlock_time.has(id):
+	if interior != null and id != hovered_object_id and not showing_room_names() and not room_unlock_time.has(id):
 		return caption.compact
 	if caption.route and caption.actionable:
 		var sign_rect: Rect2 = caption.rect if (id == room_landmark_id or id == room_alternative_id) and selected_object_id.is_empty() else caption.compact
@@ -2713,7 +2683,7 @@ func _room_readiness(id: String, actionable: bool) -> float:
 
 
 func _draw_room_caption(id: String) -> void:
-	if _apartment_bed_hidden(id):
+	if _fixture_hidden(id):
 		return
 	var caption: Dictionary = room_captions[id]
 	var opacity := float(_room_caption_rect(id).has_area()) if reduce_motion else float(room_caption_opacity[id])
@@ -2749,7 +2719,7 @@ func room_guides_visible() -> bool:
 
 func _draw_scene_object_adornments(object_data: Dictionary) -> void:
 	var object_id := str(object_data.get("id", ""))
-	if not object_labels_and_borders_enabled or _apartment_bed_hidden(object_id):
+	if not object_labels_and_borders_enabled or _fixture_hidden(object_id):
 		return
 	if _developer_placement_mode_active():
 		if _scene_object_cues_visible(object_data):
@@ -3586,8 +3556,8 @@ func _update_camera_target() -> void:
 		target_camera_zoom = 1.0
 		target_camera_offset = Vector2.ZERO
 		if _panorama_active():
-			if apartment != null:
-				target_camera_zoom = apartment.room_zoom
+			if interior != null:
+				target_camera_zoom = interior.room_zoom
 				target_camera_offset = _camera_offset_for_focus(Vector2(0.5, 0.53), target_camera_zoom)
 			target_camera_offset.x += _bar_pan_offset()
 		return
@@ -3815,8 +3785,8 @@ func _update_room_pointer_status() -> void:
 func _room_fixture_at(point: Vector2, no_object_hit: bool) -> String:
 	if no_object_hit and punchline != null and environment_id == "punchline_club" and PunchlineRoom.SWAP_ARROW.has_point(point):
 		return "Pan to Swap Table"
-	if apartment != null and no_object_hit:
-		var fixture := apartment.fixture_at(ApartmentInterior.art_point(point, room_board_size))
+	if interior != null and no_object_hit:
+		var fixture := interior.fixture_at(interior.art_point(point, room_board_size))
 		if not fixture.is_empty():
 			return fixture
 	var rect := Rect2()
@@ -3999,13 +3969,16 @@ func _uses_illustrated_bar_exit(object_data: Dictionary) -> bool:
 		and not _developer_placement_mode_active()
 
 
-func _uses_apartment_art(object_data: Dictionary) -> bool:
-	return apartment != null and not _developer_placement_mode_active() and ApartmentInterior.FIXTURES.has(object_data.get("id", ""))
+func _uses_interior_art(object_data: Dictionary) -> bool:
+	return interior != null and not _developer_placement_mode_active() and interior.places.has(object_data.get("id", ""))
 
 
 func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
-	if _uses_apartment_art(object_data):
-		return ApartmentInterior.board_rect(ApartmentInterior.FIXTURES[object_data.id], room_board_size)
+	if _uses_interior_art(object_data):
+		return interior.board_rect(interior.places[object_data.id], room_board_size)
+	if interior != null and not _developer_placement_mode_active():
+		var spot := interior.item_rect(object_data)
+		if spot.has_area(): return interior.board_rect(spot, room_board_size)
 	if _uses_illustrated_bar_exit(object_data):
 		var door := BarInteriorArt.exit_door_bounds()
 		var units := room_board_size / BarInteriorArt.ART_SIZE
@@ -4232,13 +4205,13 @@ func _board_rect_for_object(object_data: Dictionary) -> Rect2:
 
 
 func _interaction_rect_for_object(object_data: Dictionary) -> Rect2:
-	if bool(object_data.get("person_transit_active", false)) or _apartment_bed_hidden(str(object_data.get("id", ""))):
+	if bool(object_data.get("person_transit_active", false)) or _fixture_hidden(str(object_data.get("id", ""))):
 		return Rect2()
 	return _interaction_rect_for_model(object_data, _natural_model_rect_for_object(object_data))
 
 
 func _interaction_rect_for_model(object_data: Dictionary, rect: Rect2) -> Rect2:
-	if _uses_apartment_art(object_data):
+	if _uses_interior_art(object_data):
 		return rect
 	if _is_slot_cabinet(object_data):
 		rect = RoomObjects.slot_frame_rect(rect)
