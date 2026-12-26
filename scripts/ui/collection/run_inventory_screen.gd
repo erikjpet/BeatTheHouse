@@ -740,7 +740,7 @@ func _add_collection_float_rows(item: Dictionary) -> void:
 	var floats: Dictionary = meta_collection.get("floats", {}) if typeof(meta_collection.get("floats", {})) == TYPE_DICTIONARY else {}
 	if floats.is_empty():
 		return
-	FoundationWidgets.add_detail_row(_detail_box, "Floats", "P %.1f%%  C %.1f%%  R %.1f%%  U %.1f%%" % [float(floats.get("potency", 0.0)) * 100.0, float(floats.get("condition", 0.0)) * 100.0, float(floats.get("resonance", 0.0)) * 100.0, float(floats.get("usage", 0.0)) * 100.0])
+	FoundationWidgets.add_detail_row(_detail_box, "Wear", "%d%% worn" % roundi(100 * (1.0 - float(floats.get("usage", 1.0)))))
 	FoundationWidgets.add_detail_row(_detail_box, "Condition", str(meta_collection.get("condition_band", "unknown")).replace("_", " ").capitalize())
 
 

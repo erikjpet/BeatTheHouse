@@ -254,6 +254,12 @@ func _render_detail() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	FoundationWidgets.set_control_font_color(title, VisualStyle.YELLOW)
 	header.add_child(title)
+	if _model.get("mode") == "meta_sale":
+		_render_sale_breakdown(item)
+		for action in item.get("actions", []): _add_action(action)
+		_add_global_actions()
+		_add_detail_copy(str(item.get("description", "")))
+		return
 	var effect_lines := JsonCoerceScript._copy_array(item.get("effect_lines", []))
 	var effect_summary := str(item.get("effect_summary", "")).strip_edges()
 	if not effect_lines.is_empty() or not effect_summary.is_empty():
@@ -281,25 +287,15 @@ func _render_detail() -> void:
 		FoundationWidgets.add_detail_row(_detail_box, "Collection", str(item.get("collection_display_name", "")))
 	if not str(item.get("tier", "")).is_empty():
 		FoundationWidgets.add_detail_row(_detail_box, "Tier", str(item.get("tier", "")).capitalize())
-	if int(item.get("instance_id", 0)) > 0:
-		FoundationWidgets.add_detail_row(_detail_box, "Exact item", "#%d" % int(item.get("instance_id", 0)))
-	if not str(item.get("source", "")).is_empty():
-		var source_text := str(item.get("source", "")).replace("_", " ").capitalize()
-		if not str(item.get("source_id", "")).is_empty():
-			source_text += " · %s" % str(item.get("source_id", ""))
-		FoundationWidgets.add_detail_row(_detail_box, "Source", source_text)
-	var floats: Dictionary = item.get("floats", {}) if typeof(item.get("floats", {})) == TYPE_DICTIONARY else {}
+	var floats: Dictionary = item.get("floats", {})
 	if not floats.is_empty():
-		FoundationWidgets.add_detail_row(_detail_box, "Floats", "P %.1f%%  C %.1f%%  R %.1f%%  U %.1f%%" % [float(floats.get("potency", 0.0)) * 100.0, float(floats.get("condition", 0.0)) * 100.0, float(floats.get("resonance", 0.0)) * 100.0, float(floats.get("usage", 0.0)) * 100.0])
-		FoundationWidgets.add_detail_row(_detail_box, "Condition", str(item.get("condition_band", "Unknown")))
+		FoundationWidgets.add_detail_row(_detail_box, "Wear", "%d%% worn" % roundi(100 * (1.0 - float(floats.get("usage", 1.0)))))
 	var description := str(item.get("description", ""))
 	if not description.is_empty():
 		FoundationWidgets.add_detail_row(_detail_box, "About", description)
 	var disabled_reason := str(item.get("disabled_reason", ""))
 	if not disabled_reason.is_empty():
 		FoundationWidgets.add_detail_row(_detail_box, "Unavailable", disabled_reason, true)
-	if str(_model.get("mode", "")) == "meta_sale" and bool(item.get("sale_eligible", false)):
-		_render_sale_breakdown(item)
 	for action_value in JsonCoerceScript._dictionary_array(item.get("actions", [])):
 		_add_action(action_value)
 	_add_global_actions()
@@ -378,17 +374,8 @@ func _add_detail_copy(text: String) -> void:
 func _render_sale_breakdown(item: Dictionary) -> void:
 	var quote: Dictionary = item.get("sale_breakdown", {}) if typeof(item.get("sale_breakdown", {})) == TYPE_DICTIONARY else {}
 	var final_price := int(item.get("sale_price", quote.get("price", 0)))
-	var heading := FoundationWidgets.label("OFFER BREAKDOWN", VisualStyle.TYPE_SMALL)
-	FoundationWidgets.set_control_font_color(heading, VisualStyle.role("warning"))
-	_detail_box.add_child(heading)
-	if quote.has("face_value"):
-		FoundationWidgets.add_detail_row(_detail_box, "Face value", "%d gold" % int(quote.get("face_value", 0)))
-		FoundationWidgets.add_detail_row(_detail_box, "Fence rate", "%d%%" % int(round(float(quote.get("gold_rate", 0.0)) * 100.0)))
-	else:
-		FoundationWidgets.add_detail_row(_detail_box, "Tier base", "%d gold" % int(quote.get("tier_base", final_price)))
-		FoundationWidgets.add_detail_row(_detail_box, "Exact floats", "%+.0f%%" % ((float(quote.get("rarity_multiplier", 1.0)) - 1.0) * 100.0))
-		FoundationWidgets.add_detail_row(_detail_box, "Sal's mode", "%d%%" % int(round(float(quote.get("listing_multiplier", 1.0)) * 100.0)))
-	FoundationWidgets.add_detail_row(_detail_box, "Your offer", "%d gold" % final_price)
+	_add_detail_heading("Sal offers %d gold" % final_price)
+	_add_detail_copy(str(quote.get("reason", "")))
 
 
 func _add_global_actions() -> void:

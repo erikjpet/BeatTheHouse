@@ -457,42 +457,58 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 		_show_meta_notice("Empty Shelf", "This locked shelf spot is empty. A later victory may restock it.", "meta_sal_shelf")
 		return
 	var item := FoundationMain.JsonCoerceScript._copy_dict(row.get("item", {}))
-	var quote := FoundationMain.JsonCoerceScript._copy_dict(row.get("quote_basis", {}))
-	var floats := FoundationMain.JsonCoerceScript._copy_dict(quote.get("clamped_floats", {}))
-	var contributions := FoundationMain.JsonCoerceScript._copy_dict(quote.get("rarity_contributions", {}))
-	var mode := str(row.get("listing_mode", "normal"))
-	var policy := "Normal shelf: ceil(max(quote + 1, quote × 1.5))."
-	if mode == FoundationMain.MetaCollectionServiceScript.LISTING_MODE_STARTER_DISCOUNT:
-		policy = "Starter discount: max(1, round(quote × 0.75))."
-	elif mode == FoundationMain.MetaCollectionServiceScript.LISTING_MODE_MOCKING_RELIST:
-		policy = "Sal's relist: ceil(quote × 10)."
-	var summary := "%s · %s · %s\nPotency %.2f%% · Condition %.2f%% · Resonance %.2f%% · Usage %.2f%%\nRarity contributions P %.4f · C %.4f · R %.4f · U %.4f\nRarity multiplier %.6fx · Pawn quote %d gold\n%s\nAsking price %d gold · You have %d gold" % [
-		ItemText.describe(row).name,
-		str(row.get("collection_display_name", "Collection")),
-		str(row.get("tier", "")).capitalize(),
-		float(floats.get("potency", item.get("potency", 0.0))) * 100.0,
-		float(floats.get("condition", item.get("condition", 0.0))) * 100.0,
-		float(floats.get("resonance", item.get("resonance", 0.0))) * 100.0,
-		float(floats.get("usage", item.get("usage", 0.0))) * 100.0,
-		float(contributions.get("potency", 0.0)),
-		float(contributions.get("condition", 0.0)),
-		float(contributions.get("resonance", 0.0)),
-		float(contributions.get("usage", 0.0)),
-		float(quote.get("rarity_multiplier", 1.0)),
-		int(quote.get("pawn_quote", 0)),
-		policy,
-		int(row.get("asking_price", 0)),
-		int(row.get("gold_balance", 0)),
-	]
-	app.popup_choices.show_meta_popup("Sal's Shelf · Slot %d" % (slot_index + 1), summary, "meta_sal_shelf")
-	app.popup_choices.add_meta_action_card(
-		"Buy exact item",
-		"Transfer instance %d with all four displayed values unchanged." % int(item.get("instance_id", 0)),
-		show_meta_sal_purchase_confirm.bind(slot_index),
-		"Buy",
-		true
-	)
+	var words := ItemText.describe(row)
+	var price := int(row.asking_price)
+	var wear := roundi((1.0 - float(item.get("usage", 1.0))) * 100)
+	var summary := "%d gold   ·   You have %d\n%s   ·   %s   ·   %d%% worn" % [price, row.gold_balance, row.collection_display_name, str(row.tier).capitalize(), wear]
+	app.popup_choices.show_meta_popup(str(words.name), summary, "meta_sal_shelf")
+	app.popup_choices.add_meta_action_card("Take home", words.summary, show_meta_sal_purchase_confirm.bind(slot_index), "Buy for %d gold" % price, true)
 	app.popup_choices.add_meta_close_card()
+
+
+func containers_for_sale() -> void:
+	if not app._is_meta_session(): return
+	var service := app.meta_collection_service
+	app.popup_choices.show_meta_popup("Sal’s luggage", "You have %d gold. Loans are available during a night." % service.snapshot().gold_balance, "containers")
+	for id in MetaCollectionService.Carry.config().container_prices:
+		var price := int(MetaCollectionService.Carry.config().container_prices[id])
+		var count := MetaCollectionService.Carry.size_of(id)
+		app.popup_choices.add_meta_action_card(str(id).capitalize(), "Holds %d more items." % count, _buy_container.bind(id), "Buy for %d gold" % price, true)
+	for row in service.containers():
+		var quote := service.sale_quote("container", row.instance_id)
+		if quote.ok:
+			app.popup_choices.add_meta_action_card(row.item_id.capitalize(), quote.reason, _show_meta_sale_confirm.bind("container", row.instance_id), "Sell for %d gold" % quote.price, false)
+	app.popup_choices.add_meta_close_card()
+
+
+func _buy_container(id: String) -> void:
+	if not app._is_meta_session(): return
+	var result := app.meta_collection_service.buy_container(id)
+	if _finish_counter_transaction(result, "Sal’s luggage", "containers", "Purchase"):
+		containers_for_sale()
+		app._refresh()
+
+
+func gold_history(page := 0) -> void:
+	var snapshot := app.meta_collection_service.presentation_snapshot()
+	var history: Array = snapshot.gold_history
+	var lines := []
+	for entry in history.slice(page, page + 6):
+		lines.append("%+d    %s    ·    %d left" % [entry.amount, entry.reason, entry.balance])
+	app.popup_choices.show_meta_popup("%d gold" % snapshot.gold_balance, "\n".join(lines) if not lines.is_empty() else "No gold has changed hands yet.", "gold_history")
+	if page > 0: app.popup_choices.add_meta_action_card("More recent", "", gold_history.bind(page - 6), "Newer", false)
+	if page + 6 < history.size(): app.popup_choices.add_meta_action_card("Earlier", "", gold_history.bind(page + 6), "Older", false)
+	app.popup_choices.add_meta_close_card()
+
+
+func _repair(id: int) -> void:
+	if not app._is_meta_session(): return
+	_refresh_item_leases()
+	var result := app.meta_collection_service.repair(id)
+	if _finish_counter_transaction(result, "Repairs", "meta_pawn_counter", "Repair"):
+		app._show_message(result.message)
+		refresh_meta_item_interaction()
+		app._refresh()
 
 
 func show_meta_sal_purchase_confirm(slot_index: int) -> void:
@@ -502,7 +518,7 @@ func show_meta_sal_purchase_confirm(slot_index: int) -> void:
 		return
 	app.popup_choices.show_meta_popup(
 		"Confirm Purchase",
-		"Buy %s for %d gold? The exact saved instance moves to your collection." % [str(quote.get("display_name", "collection item")), int(quote.get("asking_price", 0))],
+		"Buy %s for %d gold?" % [str(quote.get("display_name", "collection item")), int(quote.get("asking_price", 0))],
 		"meta_sal_shelf"
 	)
 	app.popup_choices.add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", confirm_meta_sal_purchase.bind(str(quote.get("token", ""))), "Confirm", true)
@@ -605,6 +621,12 @@ func on_meta_item_action_requested(action_id: String, payload: Dictionary) -> vo
 			_toggle_meta_item_pack(int(payload.get("instance_id", 0)), false)
 		"open_bag":
 			open_selected_meta_bag(int(payload.get("instance_id", 0)))
+		"repair":
+			_repair(payload.instance_id)
+		"luggage":
+			containers_for_sale()
+		"history":
+			gold_history()
 		"arm_sale":
 			_show_meta_sale_confirm(str(payload.get("kind", "")), int(payload.get("instance_id", 0)))
 		"toggle_trade":
@@ -748,7 +770,7 @@ func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 		_show_meta_notice("Sell Counter", str(quote.get("message", "Sale unavailable.")), "meta_pawn_counter")
 		return
 	var label := str(quote.get("display_name", "Item"))
-	app.popup_choices.show_meta_popup("Confirm Sale", "Sell %s for %d gold?" % [label, int(quote.get("price", 0))], "meta_pawn_counter")
+	app.popup_choices.show_meta_popup("Confirm Sale", "Sell %s for %d gold? %s" % [label, int(quote.get("price", 0)), quote.get("reason", "")], "meta_pawn_counter")
 	app.popup_choices.add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", confirm_meta_sale.bind(str(quote.get("token", ""))), "Confirm", true)
 	app.popup_choices.add_meta_close_card()
 

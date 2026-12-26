@@ -72,10 +72,13 @@ static func build(meta_service: Variant, mode: String, selected_key: String = ""
 			break
 	var resolved_key := selected_key if selection_found else str((visible_items[0] as Dictionary).get("selection_key", "")) if not visible_items.is_empty() else ""
 	var global_actions: Array = []
+	if mode == MODE_SALE:
+		global_actions.append({"id": "luggage", "label": "Buy or sell containers"})
+		global_actions.append({"id": "history", "label": "Gold history"})
 	if mode == MODE_TRADE and valid_trade_selected_ids.size() == 5:
 		global_actions.append({
 			"id": "arm_trade",
-			"label": "Arm Trade-Up",
+			"label": "Review trade",
 			"payload": {"instance_ids": JsonCoerceScript._int_array(valid_trade_selected_ids)},
 			"permanent": true,
 		})
@@ -191,6 +194,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				"enabled": trade_selected or (trade_compatible and trade_selected_ids.size() < 5),
 				"disabled_reason": trade_reason if not trade_compatible else "Five items are already selected." if trade_selected_ids.size() >= 5 and not trade_selected else "",
 			})
+		if mode == MODE_SALE and int(quote.get("repair", 0)) > 0:
+			actions.append({"id": "repair", "label": "Repair for %d gold" % quote.repair, "payload": {"instance_id": instance_id}})
 		var band: Dictionary = resolver.condition_band(definition, instance)
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
 		var exact_effect_lines := _meta_effect_lines(exact_effect)

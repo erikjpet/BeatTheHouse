@@ -295,7 +295,7 @@ func world_map_detail_view(location_id: String, selected_node_id: String) -> Dic
 	var description := "Your room, storage, and loadout."
 	if selected_node_id == pawn_location_id():
 		label = "Sal's Pawn Shop"
-		description = "Sal buys, repairs, and lends."
+		description = "Sal buys, sells and repairs for gold. Borrow cash during a night."
 	elif selected_node_id == META_LOCATION_START_RUN:
 		label = "Start Run"
 		description = "Begin a new run through the city."
@@ -447,6 +447,20 @@ func _home_interactable_objects(run_state: RunState, hover_target_id: String, fo
 	return objects
 
 
+func closed_pawn_fixtures(run: RunState) -> Array:
+	var rows := []
+	for id: String in SalPrints.LABELS:
+		var why := "Sal deals in cash tonight. Come back between runs for tickets."
+		var rect := _generated_object_interaction_rect(run, id)
+		if not rect.has_area():
+			var area := Rect2(180, 279, 145, 79) if id == SalPrints.TABLE else Rect2(651, 224, 82, 113)
+			rect = Rect2(area.position / Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE), area.size / Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE))
+		rows.append(_make_interactable_object({"object_id": id, "object_type": id, "source_id": id, "label": SalPrints.LABELS[id],
+			"visual_key": id, "prop": id, "surface": "floor", "placement_class": "floor_fixture",
+			"enabled": false, "interactive": true, "disabled_reason": why, "action_summary": why, "short_description": why, "focus_rect": rect}, "", "", ""))
+	return rows
+
+
 func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, focus_target_id: String, selected_object_id: String) -> Array:
 	var objects: Array = []
 	for shop: String in SalPrints.LABELS:
@@ -486,14 +500,14 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"source_id": str(index),
 			"label": str(slot.get("display_name", "Empty Shelf")),
 			"short_description": "%s, %s." % [str(slot.get("collection_display_name", "Collection")), str(slot.get("tier", "")).capitalize()] if occupied else "An empty spot behind Sal's locked glass.",
-			"identity_summary": "Instance %d" % int(item.get("instance_id", 0)) if occupied else "Slot %d" % (index + 1),
+			"identity_summary": "On sale" if occupied else "Empty",
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": occupied,
 			"disabled_reason": "This shelf spot is empty.",
-			"action_summary": "Inspect and buy this exact item." if occupied else "Nothing is listed here.",
+			"action_summary": "See the price and condition." if occupied else "Nothing is listed here.",
 			"status_summary": "%s listing" % mode.replace("_", " ").capitalize() if occupied else "Empty",
-			"effect_summary": "Rarity %.3fx · Sal pays %d" % [float(quote.get("rarity_multiplier", 1.0)), int(quote.get("pawn_quote", 0))] if occupied else "A later victory may restock it.",
+			"effect_summary": "Sal pays %d gold." % int(quote.get("pawn_quote", 0)) if occupied else "A later victory may restock it.",
 			"cost_summary": "%d gold · You have %d" % [int(slot.get("asking_price", 0)), int(slot.get("gold_balance", 0))] if occupied else "",
 			"runtime_state": {"slot": slot},
 			"visual_state": {"occupied": occupied, "listing_mode": mode, "tier": str(slot.get("tier", ""))},
@@ -518,7 +532,7 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": true,
-			"action_summary": "Talk to Sal or sell an item.",
+			"action_summary": "Buy, sell or repair with gold. Come back during a night for a loan.",
 			"effect_summary": "Sal handles the pawn shop's sales and cashouts from this counter.",
 			"visual_key": "meta_sal",
 			"prop": "pawn_broker",
@@ -529,7 +543,9 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			],
 			"inline_actions": [
 				{"label": "Talk", "emit_object_id": "meta_sal:talk"},
-				{"label": "Sell", "emit_object_id": "meta_sal:sell"},
+				{"label": "Sell or repair", "emit_object_id": "meta_sal:sell"},
+				{"label": "Containers", "emit_object_id": "meta_sal:containers"},
+				{"label": "Gold history", "emit_object_id": "meta_sal:history"},
 			],
 			"confirm_action_id": "talk_sal",
 			"focus_rect": _interaction_rect_for_object(run_state, "staff:pawn_counter_sal", CONTEXT_MODE_META_SAL_TALK, 0),

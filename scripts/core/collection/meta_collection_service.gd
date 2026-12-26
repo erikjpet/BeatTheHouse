@@ -84,12 +84,15 @@ var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.
 # The autosave is authoritative. Derive leases on entry to Home so even a
 # crash between saving a run and saving the collection cannot free its items.
 var item_leases := {}
+var away_container := -1
 var _backup_error := OK
 
 
 func bind_saved_run(saved: RunState) -> void:
 	var leases := {}
+	away_container = -1
 	if saved != null and not saved.is_terminal() and saved.meta_collection_enabled_for_run():
+		away_container = int(saved.challenge_modifiers().get("chosen_container", -1))
 		for id in saved.challenge_modifiers().get("meta_collection_carried_instance_ids", []):
 			leases[int(id)] = saved.narrative_flags.get("scratch_run_token", saved.seed_text)
 	if item_leases != leases:
@@ -633,7 +636,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 			if complete:
 				reward = TicketCollection.page_bonus(foil)
 				shelf.claimed_pages[page] = true
-				_store.gold_balance = int(_store.gold_balance) + reward
+				_set_gold_balance(int(_store.gold_balance) + reward, "Completed binder page", false)
 		_award_set(series)
 	if save() != OK:
 		_replace_store(before)
@@ -662,9 +665,11 @@ func redeem_ticket_gold(offers: Dictionary) -> Dictionary:
 		var receipt: Dictionary = shelf.copies[id].duplicate(false)
 		receipt.merge({"paid": true, "redeemed_by": "sal", "redeemed_gold": current[id]}, true)
 		shelf.copies[id] = receipt
-	_store.gold_balance = previous_balance + total
+	var previous_history: Array = _store.gold_history.duplicate()
+	_set_gold_balance(previous_balance + total, "Winning tickets", false)
 	if save() != OK:
 		ticket_shelf().copies.merge(unpaid, true)
+		_store.gold_history = previous_history
 		_store.gold_balance = previous_balance
 		return {"ok": false, "message": "Could not save the gold payout. Your tickets are still unpaid."}
 	gold_delta_applied.emit(total)
@@ -713,7 +718,7 @@ func _vend_sal_stock(id: String) -> Dictionary:
 			row.next_serial = int(row.next_serial) + 1
 			where = "ticket box"
 		row.remaining = int(row.remaining) - 1
-		_store.gold_balance = int(_store.gold_balance) - int(offer.gold)
+		_set_gold_balance(int(_store.gold_balance) - int(offer.gold), "Ticket machine", false)
 		if save() != OK:
 			_replace_store(before)
 			return {"ok":false, "message":"Could not save your purchase."}
@@ -772,7 +777,7 @@ func buy_ticket_product(product: String, series: String = "roadside") -> String:
 	if wrapper.is_empty():
 		return "Sal has no stock."
 	shelf.sal[sku] = int(shelf.sal[sku]) - 1
-	add_gold(-price)
+	add_gold(-price, "Ticket supplies")
 	return "%s added to your Bag Shelf." % wrapper.display_name
 
 
@@ -926,7 +931,7 @@ func purchase_housing_upgrade() -> Dictionary:
 	if gold < price:
 		return {"ok": false, "message": "Not enough gold for that home upgrade."}
 	var tier := str(upgrade.get("tier", ""))
-	_set_gold_balance(gold - price)
+	_set_gold_balance(gold - price, "Moved to " + str(upgrade.display_name))
 	_store["housing_tier"] = tier
 	var home := JsonCoerceScript._copy_dict(_store.get("meta_home", {}))
 	home["current_location"] = "home"
@@ -1221,6 +1226,7 @@ func apply_failure_decay(carried_ids: Array, rng_seed: String) -> Array:
 func sale_quote(kind: String, instance_id: int) -> Dictionary:
 	_ensure_store_ready()
 	var clean_kind := kind.strip_edges().to_lower()
+	if clean_kind == "container": return _container_quote(instance_id)
 	if clean_kind == SALE_KIND_BAG:
 		return _bag_sale_quote(instance_id)
 	return _item_sale_quote(instance_id)
@@ -1390,7 +1396,7 @@ func stage_terminal_special_outcome(plan: Dictionary) -> Dictionary:
 	else:
 		var gold := maxi(0, int(plan.get("heist_gold", 0)))
 		if gold > 0:
-			add_gold(gold)
+			add_gold(gold, "Heist")
 			result["heist_gold"] = gold
 			result["mutated"] = true
 		if not JsonCoerceScript._copy_dict(plan.get("card_stamp", {})).is_empty():
@@ -1608,7 +1614,7 @@ func confirm_sal_shelf_purchase(token: String) -> Dictionary:
 	var slots := JsonCoerceScript._copy_array(resale.get("slots", []))
 	var listing := JsonCoerceScript._copy_dict(slots[slot_index])
 	var item := JsonCoerceScript._copy_dict(listing.get("item", {}))
-	_set_gold_balance(gold - price)
+	_set_gold_balance(gold - price, "Bought " + str(quote.get("display_name", "an item")))
 	var owned := JsonCoerceScript._copy_array(_store.get("owned_instances", []))
 	owned.append(item.duplicate(true))
 	ticket_shelf().discovered_assets[str(item.itemdef_id)] = true
@@ -1702,7 +1708,7 @@ func resolve_starter_buyback(choice: String) -> Dictionary:
 	var loadout := _filtered_packed_ids(_store)
 	loadout.erase(instance_id)
 	_store["loadout"] = loadout
-	_set_gold_balance(int(_store.get("gold_balance", 0)) + offer_price)
+	_set_gold_balance(int(_store.get("gold_balance", 0)) + offer_price, "Sal bought back an item")
 	var provenance := JsonCoerceScript._copy_dict(pending.get("provenance", {}))
 	if provenance.is_empty():
 		provenance = {"source": "sal_starter_buyback", "source_id": "starter"}
@@ -1792,7 +1798,12 @@ func confirm_sale(token: String) -> Dictionary:
 		_store["pending_sale"] = {}
 		return {"ok": false, "message": "That sale quote changed before confirmation."}
 	var removed := false
-	if kind == SALE_KIND_BAG:
+	if kind == "container":
+		var rows := containers()
+		_store.owned_containers = rows.filter(func(row): return int(row.instance_id) != instance_id)
+		_store.chosen_container = int(_store.owned_containers[0].instance_id)
+		removed = true
+	elif kind == SALE_KIND_BAG:
 		removed = _remove_bag(instance_id)
 	else:
 		removed = remove_instance(instance_id)
@@ -1803,7 +1814,7 @@ func confirm_sale(token: String) -> Dictionary:
 		_store["pending_sale"] = {}
 		return {"ok": false, "message": "That item is no longer available to sell."}
 	var price := maxi(0, int(authoritative.get("price", 0)))
-	_set_gold_balance(int(_store.get("gold_balance", 0)) + price)
+	_set_gold_balance(int(_store.get("gold_balance", 0)) + price, "Sold " + str(authoritative.display_name))
 	var history := JsonCoerceScript._copy_array(_store.get("sale_history", []))
 	var record := pending.duplicate(true)
 	record["gold_balance"] = int(_store.get("gold_balance", 0))
@@ -1951,9 +1962,9 @@ func remove_instance(instance_id: int) -> bool:
 	return removed
 
 
-func add_gold(amount: int) -> int:
+func add_gold(amount: int, reason := "Night reward") -> int:
 	_ensure_store_ready()
-	_set_gold_balance(int(_store.get("gold_balance", 0)) + amount)
+	_set_gold_balance(int(_store.get("gold_balance", 0)) + amount, reason)
 	return int(_store.get("gold_balance", 0))
 
 
@@ -1988,7 +1999,7 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 			gold += int(reward.get("gold_awarded", 0))
 			added_collectible = added_collectible or reward.kind == "item" or reward.kind == "ticket"
 	_store["dive_bar_bottles_dropped"] = first + count
-	_store["gold_balance"] = int(_store.gold_balance) + gold
+	_set_gold_balance(int(_store.gold_balance) + gold, "Bar bottles", false)
 	# Count and currency finds leave the loaded collection's structure intact.
 	var error := save() if added_collectible else _write_current_store()
 	if error != OK:
@@ -2041,11 +2052,13 @@ func _dive_bar_reward(roll: RandomNumberGenerator, key: String, seed_value: int)
 
 
 # Emit currency changes only for actual mutations.
-func _set_gold_balance(value: int) -> void:
+func _set_gold_balance(value: int, reason: String, notify := true) -> void:
 	var amount := maxi(0, value) - int(_store.get("gold_balance", 0))
 	_store["gold_balance"] = maxi(0, value)
 	if amount != 0:
-		gold_delta_applied.emit(amount)
+		_store.gold_history.push_front({"amount": amount, "reason": reason, "balance": _store.gold_balance})
+		if _store.gold_history.size() > 100: _store.gold_history.resize(100)
+		if notify: gold_delta_applied.emit(amount)
 
 
 func snapshot() -> Dictionary:
@@ -2128,6 +2141,7 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 		var definition := Collectibles.wrapper_definition(bag)
 		if definition > 0:
 			album[str(definition)] = true
+	normalized.gold_history = JsonCoerceScript._copy_array(normalized.get("gold_history", [])).slice(0, 100)
 	normalized["gold_balance"] = maxi(0, int(normalized.get("gold_balance", 0)))
 	normalized["dive_bar_bottles_dropped"] = maxi(0, int(normalized.get("dive_bar_bottles_dropped", 0)))
 	normalized["dive_bar_change_cents"] = clampi(int(normalized.get("dive_bar_change_cents", 0)), 0, DIVE_BAR_CHANGE_TARGET - 1)
@@ -2660,6 +2674,47 @@ func _remove_bag(instance_id: int) -> bool:
 	return removed
 
 
+func buy_container(id: String) -> Dictionary:
+	var price := int(Carry.config().container_prices.get(id, 0))
+	if price <= 0 or int(_store.gold_balance) < price:
+		return {"ok": false, "message": "Not enough gold."}
+	var granted := grant_container(id)
+	if granted.is_empty(): return {"ok": false, "message": "That container is unavailable."}
+	_set_gold_balance(int(_store.gold_balance) - price, "Bought " + id.capitalize())
+	return {"ok": true, "message": "Your new %s is at Home." % id.capitalize(), "item": granted}
+
+
+func _container_quote(id: int) -> Dictionary:
+	var rows := containers()
+	if rows.size() < 2: return {"ok": false, "message": "Keep your last container."}
+	var row := {}
+	for candidate in rows:
+		if int(candidate.instance_id) == id: row = candidate
+	if row.is_empty(): return {"ok": false, "message": "That container is gone."}
+	if id == away_container: return {"ok": false, "message": AWAY_MESSAGE}
+	var next: Dictionary = rows[1] if id == int(rows[0].instance_id) else rows[0]
+	if carried_count() > int(next.capacity) + int(Carry.config().pockets) or stored_count() > total_owned_capacity() - int(row.capacity) - int(next.capacity) - int(Carry.config().pockets):
+		return {"ok": false, "message": "Make room for your things first."}
+	var price := floori(float(Carry.config().container_prices[row.item_id]) / 2.0)
+	return {"ok": true, "kind": "container", "instance_id": id, "display_name": str(row.item_id).capitalize(),
+		"price": price, "reason": "Half the price of a new one."}
+
+
+func repair(id: int) -> Dictionary:
+	var quote := _item_sale_quote(id)
+	if not quote.ok: return quote
+	var cost := int(quote.get("repair", 0))
+	if cost <= 0: return {"ok": false, "message": "No repair needed."}
+	if cost > int(_store.gold_balance): return {"ok": false, "message": "Not enough gold."}
+	for item in _store.owned_instances:
+		if int(item.instance_id) != id: continue
+		item.usage = 1.0
+		_rebuild_owned_instance_index()
+		_set_gold_balance(int(_store.gold_balance) - cost, "Repaired " + str(quote.display_name))
+		return {"ok": true, "message": "%s is good as new." % quote.display_name}
+	return {"ok": false, "message": "That item is gone."}
+
+
 func _item_sale_quote(instance_id: int) -> Dictionary:
 	if item_leases.has(instance_id):
 		return {"ok": false, "message": AWAY_MESSAGE}
@@ -2682,12 +2737,26 @@ func _item_sale_quote(instance_id: int) -> Dictionary:
 			"price": fenced_price,
 			"display_name": str(definition.get("display_name", "Grand Casino Chips")),
 			"tier": str(definition.get("tier", "gold")),
+			"reason": "Sal keeps a cut for cashing out casino chips.",
 			"face_value": face_value,
 			"gold_rate": gold_rate,
 		}
-	var breakdown := ordinary_collection_price_breakdown(instance, LISTING_MODE_PAWN)
-	if not bool(breakdown.get("ok", false)):
-		return breakdown
+	var breakdown: Dictionary
+	var restored: int
+	if definition.get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
+		var policy: Dictionary = Carry.config().souvenir_price
+		var shop := (float(definition.get("price_min", 0)) + float(definition.get("price_max", 0))) * 0.5
+		restored = clampi(roundi(shop * float(policy.rate)), int(policy.min), int(policy.max))
+		breakdown = {"ok": true, "instance_id": instance_id, "display_name": definition.display_name,
+			"price": maxi(1, roundi(restored * float(instance.usage))), "reason": "A souvenir from a night out."}
+	else:
+		breakdown = ordinary_collection_price_breakdown(instance, LISTING_MODE_PAWN)
+		if not breakdown.get("ok", false): return {"ok": false, "message": "Keep your Players Card."}
+		restored = int(ordinary_collection_price_breakdown(instance.merged({"usage": 1.0}, true)).price)
+		breakdown.reason = "%s tier, like new." % str(definition.tier).capitalize()
+	if float(instance.usage) < 1.0:
+		breakdown.repair = maxi(1, ceili(float(Carry.config().repair_multiplier) * (restored - int(breakdown.price))))
+		breakdown.reason = "Worn. Would be %d gold repaired." % restored
 	breakdown["kind"] = SALE_KIND_ITEM
 	return breakdown
 
@@ -2711,6 +2780,7 @@ func _bag_sale_quote(instance_id: int) -> Dictionary:
 	return {
 		"ok": true,
 		"kind": SALE_KIND_BAG,
+		"reason": "Still sealed.",
 		"instance_id": instance_id,
 		"price": price,
 		"display_name": str(bag.get("display_name", definition.get("display_name", "Collection Bag"))),

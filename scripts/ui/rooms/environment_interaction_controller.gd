@@ -79,6 +79,11 @@ static func interactable_object_view_list(host: Variant) -> Array:
 
 static func with_home_fixtures(host: Variant, catalog: Array) -> Array:
 	if host._is_meta_session(): return catalog
+	if host.run_state != null and host.run_state.current_environment.get("archetype_id") == host._meta_pawn_location_id():
+		var shop: Array = catalog.duplicate(false)
+		for fixture in host.meta_session().closed_pawn_fixtures(host.run_state):
+			if not shop.any(func(row): return row.object_id == fixture.object_id): shop.append(fixture)
+		return shop
 	if host.run_state == null or not host.run_state.is_current_home_environment():
 		return catalog
 	catalog = catalog.duplicate(false)

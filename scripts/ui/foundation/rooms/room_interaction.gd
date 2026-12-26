@@ -398,6 +398,12 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 			or not app.run_state.neutral_talk_dismissed_at_current_boundary("dialogue:sal_starter_offer")):
 		app.conversations.resume_sal_starter_offer()
 		return true
+	if object_id == "meta_sal:containers":
+		app.meta_items.containers_for_sale()
+		return true
+	if object_id == "meta_sal:history":
+		app.meta_items.gold_history()
+		return true
 	var sell_requested := object_id == "meta_sal:sell"
 	if sell_requested:
 		object_id = "meta_sal:talk"

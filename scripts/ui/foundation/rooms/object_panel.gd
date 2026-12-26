@@ -146,18 +146,22 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 		FoundationMain.CONTEXT_MODE_ENVIRONMENT_LAYER:
 			app._add_card_button(card, "Enter Room", Callable(app, "_enter_environment_layer").bind(source_id), false, true)
 		FoundationMain.CONTEXT_MODE_META_BAG:
-			app._add_card_button(card, "Open bag", Callable(app, "open_meta_bag").bind(int(source_id)), false, true)
+			if app._is_meta_session(): app._add_card_button(card, "Open bags", Callable(app, "open_meta_bag").bind(0), false, true)
 		FoundationMain.CONTEXT_MODE_META_TRADE_UP:
-			app._add_card_button(card, "Review trades", Callable(app, "open_meta_trade_up"), false, true)
+			if app._is_meta_session(): app._add_card_button(card, "Review trades", Callable(app, "open_meta_trade_up"), false, true)
 		FoundationMain.CONTEXT_MODE_META_PAWN_COUNTER:
-			app._add_card_button(card, "Sell", Callable(app, "open_meta_sell_counter"), false, true)
+			app._add_card_button(card, "Sell or repair", Callable(app, "open_meta_sell_counter"), false, true)
+			app._add_card_button(card, "Containers", app.meta_items.containers_for_sale, false, true)
+			app._add_card_button(card, "Gold history", app.meta_items.gold_history, false, true)
 		"sal_trade_table", "sal_ticket_machine":
-			app._add_card_button(card, "Browse", app.ticket_desk.open_sal_shop.bind(source_id), false, true)
+			if app._is_meta_session(): app._add_card_button(card, "Browse", app.ticket_desk.open_sal_shop.bind(source_id), false, true)
 		FoundationMain.CONTEXT_MODE_META_SAL_SHELF:
 			app._add_card_button(card, "Inspect", Callable(app, "open_meta_sal_shelf").bind(int(source_id)), false, true)
 		FoundationMain.CONTEXT_MODE_META_SAL_TALK:
 			app._add_card_button(card, "Talk", app.conversations.talk_to_sal, false, true)
-			app._add_card_button(card, "Sell", Callable(app, "open_meta_sell_counter"), false, true)
+			app._add_card_button(card, "Sell or repair", Callable(app, "open_meta_sell_counter"), false, true)
+			app._add_card_button(card, "Containers", app.meta_items.containers_for_sale, false, true)
+			app._add_card_button(card, "Gold history", app.meta_items.gold_history, false, true)
 		FoundationMain.CONTEXT_MODE_TRAVEL:
 			_add_context_travel_actions(card, source_id)
 		FoundationMain.CONTEXT_MODE_SERVICE:
@@ -403,6 +407,9 @@ func _add_context_game_hook_actions(card: VBoxContainer, object_data: Dictionary
 
 
 func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void:
+	if app._is_meta_session() and app.meta_session_location_id == FoundationMain.META_LOCATION_HOME:
+		app._add_card_button(card, "Front door", app.meta_items.front_door, false, true)
+		return
 	if target_id == "leave":
 		var sweep_wait := app.run_state.sweep_wait_action_status() if app.run_state != null else {}
 		if bool(sweep_wait.get("visible", false)):

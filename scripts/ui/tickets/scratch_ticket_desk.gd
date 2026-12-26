@@ -509,8 +509,8 @@ func _home_chrome() -> void:
 	if not host.meta_session_active:
 		CollectionStyle.button(home_bar, "Close", _close_collection)
 		return
-	for section: String in ["Wall frame", "All tickets", "Master binders", "Album"]:
-		var active := section == ("All tickets" if ticket_index else "Master binders" if show_binders else "Album" if show_album else "Wall frame")
+	for section: String in ["Wall frame", "All tickets", "Master binders", "Collection album"]:
+		var active := section == ("All tickets" if ticket_index else "Master binders" if show_binders else "Collection album" if show_album else "Wall frame")
 		CollectionStyle.button(home_bar, section, _select_home.bind(section), "nav", active)
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -525,7 +525,7 @@ func _scratch_from_collection() -> void:
 
 
 func _select_home(section: String) -> void:
-	if ticket_index == (section == "All tickets") and show_binders == (section == "Master binders") and show_album == (section == "Album"): return
+	if ticket_index == (section == "All tickets") and show_binders == (section == "Master binders") and show_album == (section == "Collection album"): return
 	if show_binders:
 		_put_binder_away(_show_home_section.bind(section))
 	else: _show_home_section(section)
@@ -533,7 +533,7 @@ func _select_home(section: String) -> void:
 
 func _show_home_section(section: String) -> void:
 	show_binders = section == "Master binders"
-	show_album = section == "Album"
+	show_album = section == "Collection album"
 	ticket_index = section == "All tickets"
 	clearing.clear()
 	title = section
