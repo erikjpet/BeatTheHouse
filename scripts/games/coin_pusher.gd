@@ -32,6 +32,9 @@ const DROP_DURABLE_KEYS := [
 	"drop_queue", "action_count", "total_cost", "last_message", "paid_drop_pending",
 ]
 const CABINET_SIZE := Vector2(900, 430)
+const EDGE_GLOW_TICKS := 32
+const CASCADE_GAP_TICKS := 45
+const PAYOUT_DISPLAY_TICKS := 108
 const V3_RAIL_DRAG_RECT := Rect2(208, 70, 484, 44)
 const JackpotRidgeScript := preload("res://scripts/games/coin_pusher/jackpot_ridge.gd")
 const VaultDropScript := preload("res://scripts/games/coin_pusher/vault_drop.gd")
@@ -1587,6 +1590,16 @@ func _cabinet_feedback(view: Dictionary, machine: Dictionary, session: Dictionar
 	view["coin_pusher_flights"] = flights
 	view["coin_pusher_feed"] = session.get("bonus_feed", {})
 	view["coin_pusher_coins_paid"] = int(session.get("coins_paid", 0))
+	var falls: Array = session.get("front_falls", [])
+	if not falls.is_empty() and simulation.tick - falls.back().tick >= EDGE_GLOW_TICKS:
+		session.erase("front_falls")
+		falls = []
+	view["coin_pusher_front_falls"] = falls
+	var win: Dictionary = session.get("coin_win", {})
+	if not win.is_empty() and simulation.tick - win.tick >= PAYOUT_DISPLAY_TICKS:
+		session.erase("coin_win")
+		win = {}
+	view["coin_pusher_win"] = win
 
 
 func _append_realtime_change(patch: Dictionary, current_surface_state: Dictionary, key: String, value: Variant) -> void:
@@ -1990,9 +2003,18 @@ func _settle_tray_coins(run_state: RunState, environment: Dictionary, machine: D
 	simulation["collected_value"] = int(simulation.get("collected_value", 0)) + settled_raw_value
 	if settled_cash > 0 and run_state != null:
 		run_state.change_bankroll(settled_cash)
-		# Only the cabinet counter is transient. The bankroll already includes this payout.
+		# Use the actual credit, including Ridge multipliers. Keep the display out of saves.
 		if machine.has("live_session"):
-			machine.live_session["coins_paid"] = int(machine.live_session.get("coins_paid", 0)) + settled_cash
+			var session: Dictionary = machine.live_session
+			session["coins_paid"] = int(session.get("coins_paid", 0)) + settled_cash
+			var win: Dictionary = session.get("coin_win", {})
+			if not win.is_empty() and simulation.tick - win.tick > CASCADE_GAP_TICKS:
+				win = {}
+			session["coin_win"] = {
+				"tick": simulation.tick,
+				"cash": int(win.get("cash", 0)) + settled_cash,
+				"count": int(win.get("count", 0)) + settled_count,
+			}
 		run_state.log_story(_story_entry("coin_pusher_tray_payout", "free", environment, settled_cash, 0, {
 			"tray_count": settled_count,
 			"automatic": true,
@@ -2169,6 +2191,14 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 					machine["target_payout_value"] = int(machine.get("target_payout_value", 0)) + instant_value
 			elif str(reward.get("kind", "")) == "drop_multiplier":
 				_catch_coin(machine, event, reward)
+			continue
+		if event_kind == "tray_fall_start" and event.get("body_kind") == "coin":
+			# Mark the crossing before the coin lands. Only settlement can show a dollar amount.
+			var falls: Array = machine.live_session.get("front_falls", []).duplicate()
+			falls.append({"tick": event.tick, "x": event.x})
+			if falls.size() > 12:
+				falls.pop_front()
+			machine.live_session["front_falls"] = falls
 			continue
 		if event_kind == "gutter_fall_start":
 			var side := "left" if int(event.get("x", 0)) < int(_definition_for_machine(machine).geometry.width) / 2 else "right"

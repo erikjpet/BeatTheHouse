@@ -620,6 +620,59 @@ func hardware_feedback(s, state: Dictionary, layout: Dictionary) -> void:
 			break
 
 
+func front_drop(s, lip: Vector2, age: int, reduced: bool) -> void:
+	var t := float(age) / CoinPusherGame.EDGE_GLOW_TICKS
+	var fade := 1.0 if reduced else 1.0 - smoothstep(0.45, 1.0, t)
+	var center := Vector2(lip.x, minf(lip.y, 323))
+	var width := 18.0 if reduced else 12.0 + 23.0 * sqrt(t)
+	for side in [-1, 1]:
+		var end := center + Vector2(side * width, 0)
+		s.draw_line(center, end, Color(MINT, 0.32 * fade), 10)
+		s.draw_line(center, end, Color(MINT, fade), 4)
+		s.draw_line(center, center.lerp(end, 0.55), Color(WHITE, fade), 2)
+	# The arrow follows the coin down behind the lip. Sparks stay above the readout.
+	var tip := center + Vector2(0, 6 if reduced else lerpf(-13, 6, minf(1, t * 3)))
+	for side in [-1, 1]:
+		var end := tip + Vector2(side * 11, -8)
+		s.draw_line(tip, end, Color(DARK, fade), 8)
+		s.draw_line(tip, end, Color(GOLD, fade), 4)
+	if reduced:
+		return
+	for i in 7:
+		var v := Vector2((i - 3) * 15, -72 - (i * 23) % 46)
+		var p := center + v * t + Vector2(0, 72 * t * t)
+		var tail := (v + Vector2(0, 144 * t)).normalized() * 6 * (1 - t)
+		s.draw_line(p - tail, p, Color(GOLD if i % 2 else MINT, fade), 3)
+		s.draw_rect(Rect2(p.round(), Vector2(3, 3)), Color(WHITE, fade))
+
+
+func coin_win(s, win: Dictionary, age: int, reduced: bool, token: Texture2D) -> void:
+	var duration := CoinPusherGame.PAYOUT_DISPLAY_TICKS
+	var fade := 1.0 if reduced else 1.0 - smoothstep(duration - 16, duration, age)
+	var hit := 0.0 if reduced else 1.0 - smoothstep(0, 18, age)
+	var center := Vector2(MID, 243 + roundf(hit * 12 * cos(age * 0.34)))
+	var amount := "+$%d" % int(win.cash)
+	var half := maxf(91, 55 + amount.length() * 8)
+	var plate := Rect2(center - Vector2(half, 19), Vector2(half * 2, 38))
+	for side in [-1, 1]:
+		for i in 3:
+			var p := center + Vector2(side * (half + 7 + i * 8 + hit * 8), 0)
+			var d := Vector2(side * 3, 10 - i * 2)
+			s.draw_line(p - d, p + d, Color(GOLD if i == 0 else MINT, fade * (1 - 0.24 * i)), 5)
+	s.draw_rect(plate.grow(3), Color(DARK, 0.88 * fade))
+	s.draw_rect(plate, Color(GOLD.lerp(WHITE, hit), fade))
+	s.draw_rect(plate.grow(-2), Color(MINT.darkened(0.72), fade))
+	s.draw_rect(plate.grow(-5), Color(DARK, fade))
+	var coin := Vector2(plate.position.x + 22, center.y)
+	var radius := 16.0 if reduced else 3.0 + 13.0 * absf(cos(mini(age, 24) * PI / 12))
+	s.draw_texture_rect(token, Rect2(coin - Vector2(radius, 15), Vector2(2 * radius, 30)), false, Color(GOLD, fade))
+	var count := Rect2(plate.position + Vector2(37, 0), Vector2(59, 38))
+	var label := "%d COIN%s" % [win.count, "" if win.count == 1 else "S"]
+	s.surface_label_centered_plain(label, count, 14, Color(GOLD, fade))
+	var value := Rect2(plate.position + Vector2(96, 0), Vector2(plate.size.x - 101, 38))
+	s.surface_label_centered_plain(amount, value, 27, Color(MINT.lerp(WHITE, hit), fade))
+
+
 func lights(s, state: Dictionary, colors: Dictionary) -> void:
 	var ticks := int(state.get("coin_pusher_tick",0))
 	var hit: Dictionary = state.get("coin_pusher_impact",{})

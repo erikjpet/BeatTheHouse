@@ -139,6 +139,9 @@ func draw(surface, state: Dictionary) -> bool:
 	if _kick != Vector2.ZERO:
 		surface.surface_begin_design_space(DESIGN_SIZE)
 	skin.lights(surface,state,colors)
+	var win: Dictionary = state.get("coin_pusher_win", {})
+	if not win.is_empty():
+		skin.coin_win(surface, win, int(state.coin_pusher_tick) - int(win.tick), state.get("reduce_motion", false), _coin_texture)
 	stage_started_usec = _capture_perf_stage("glass", stage_started_usec, capture_stages)
 	if not _prepare_hardware_cache(surface, state):
 		_draw_hardware(surface, state, colors)
@@ -384,6 +387,11 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 		_draw_delivery_targets(surface, state, apparatus, geometry, false)
 		_draw_interpolated_bodies(surface, state, colors, cabinet)
 		_draw_delivery_targets(surface, state, apparatus, geometry, true)
+		for fall: Dictionary in state.get("coin_pusher_front_falls", []):
+			var age := int(state.coin_pusher_tick) - int(fall.tick)
+			if age >= 0 and age < CoinPusherGame.EDGE_GLOW_TICKS:
+				var lip := _project(fall.x, tray_lip_y, payout_ramp_rise)
+				skin.front_drop(surface, lip, age, state.get("reduce_motion", false))
 
 
 func _draw_side_walls(surface, colors: Dictionary, back_y: int, height: int) -> void:
