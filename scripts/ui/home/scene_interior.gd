@@ -99,7 +99,7 @@ func interact(point: Vector2, _touch: bool) -> bool:
 	else:
 		var node := scene.get_node_or_null("Block" + key) as CanvasItem
 		if node != null:
-		node.modulate = Color(1.6, 1.6, 1.6) if node.modulate == Color.WHITE else Color.WHITE
+			node.modulate = Color(1.6, 1.6, 1.6) if node.modulate == Color.WHITE else Color.WHITE
 	return true
 
 
