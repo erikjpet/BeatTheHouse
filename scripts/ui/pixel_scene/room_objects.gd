@@ -279,10 +279,6 @@ static func _apply_draw_hints(object_data: Dictionary, object_type: String, inde
 			object_data["surface"] = "floor"
 		"home_container":
 			object_data["surface"] = "floor"
-			if in_interior:
-				var container := str(object_data.get("icon_key", ""))
-				if container in ["bag", "backpack", "suitcase", "trunk"]:
-					object_data["asset_path"] = ItemIconArt.ITEM_DIR + container + ".png"
 		"meta_bag":
 			object_data["surface"] = "floor"
 			if str(object_data.get("prop", "")).strip_edges().is_empty():

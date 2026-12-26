@@ -63,6 +63,20 @@ static func initialize_from_profile(run: RunState, home_archetype: Dictionary, n
 	})
 
 
+static func coffee(run: RunState) -> Dictionary:
+	if not run.is_current_home_environment() or run.is_terminal():
+		return {"ok": false, "message": "Come home for coffee."}
+	if int(run.home_state.get("coffee_day", 0)) == run.game_day():
+		return {"ok": false, "message": "One cup a day. Come back tomorrow."}
+	var settings: Dictionary = RunState.ItemGrants.CarryRules.config().coffee
+	var day := run.game_day()
+	var result := run.advance_game_clock_minutes(int(settings.minutes))
+	if not result.ok: return {"ok": false, "message": "No time for coffee."}
+	run.home_state.coffee_day = day
+	run.change_drunk(-mini(run.drunk_level, int(settings.drunk)))
+	return {"ok": true, "message": "A cup of coffee. Ten minutes to clear your head."}
+
+
 static func sleep(run: RunState) -> Dictionary:
 	if run.is_terminal():
 		return {"ok": false, "message": "This run is already over."}

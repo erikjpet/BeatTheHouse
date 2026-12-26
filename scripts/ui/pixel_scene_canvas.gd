@@ -2102,9 +2102,6 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 	var object_type := str(object_data.get("type", "item"))
 	var active := _developer_placement_mode_active() and object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
 	if _is_interior_pickup(object_data):
-		var icon := _interior_pickup_rect(object_data, rect)
-		_draw_object_shadow(icon, false, "contact")
-		_draw_game_object_icon(object_data, icon, C_TEAL, false, bool(object_data.get("disabled", false)))
 		return
 	if punchline != null:
 		var id := str(object_data.get("id", ""))

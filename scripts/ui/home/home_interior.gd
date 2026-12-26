@@ -71,6 +71,10 @@ func interact(_point: Vector2, _touch: bool) -> bool:
 	return false
 
 
+func react(_id: String) -> void:
+	pass
+
+
 func guides(_draw: Callable, _show_names: bool) -> void:
 	pass
 

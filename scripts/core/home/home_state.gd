@@ -24,7 +24,13 @@ static func build(run: RunState, service: MetaCollectionService, between: bool) 
 	for item: Dictionary in collection.get("owned_instances", []):
 		if not carrying.has(item.instance_id) and (between or not run.challenge_modifiers().get("meta_collection_carried_instance_ids", []).has(item.instance_id)):
 			stored.append(item)
+	var icons := {}
+	for slot in collection.get("shown", {}):
+		var item := service._owned_instance(int(collection.shown[slot]))
+		if not item.is_empty():
+			icons[slot] = service._collection_resolver().item_definition(item.itemdef_id).get("icon_key", "")
 	return {
+		"icons": icons,
 		"tier": tier, "row": row, "owned": owned, "between": between,
 		"tutorial": not between and run.is_tutorial_run(),
 		"containers": containers, "chosen": chosen, "carrying": carrying, "stored": stored,

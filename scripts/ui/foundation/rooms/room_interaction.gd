@@ -351,6 +351,9 @@ func inspect_casino_fixture(object_data: Dictionary) -> bool:
 
 
 func _home_action(data: Dictionary) -> bool:
+	if str(data.object_type).begins_with("home_") or data.object_type in ["meta_bag", "meta_trade_up"]:
+		app.game_audio.play_environment_cue("crt_move", -9.0, "crt_practice_console")
+		if app.environment_canvas.interior != null: app.environment_canvas.interior.react(data.object_id)
 	match data.get("confirm_action_id", ""):
 		"open_home_storage", "open_home_container":
 			if app._is_meta_session():
@@ -363,14 +366,19 @@ func _home_action(data: Dictionary) -> bool:
 			if app._is_meta_session():
 				app.meta_items.show_letter()
 			else:
-				app._show_message(data.short_description)
+				app.meta_items.show_letter(true)
 		"last_night":
-			app.meta_items.open_career_stats_screen()
+			app.meta_items.last_night()
 		"look_tickets":
 			if app._is_meta_session(): app.ticket_desk.open()
 			else: app._show_message("Look at your framed tickets. Move them after the night.")
 		"make_coffee":
-			app._show_message("Coffee is brewing.")
+			if app._is_meta_session(): app._show_message("Fresh coffee. Take a moment.")
+			else:
+				var cup := RunState.HomeManagement.coffee(app.run_state)
+				if cup.ok: app.autosaves.save_run("Autosaved.")
+				app._show_message(cup.message)
+				app._refresh()
 		"show_item":
 			var id := int(data.visual_state.get("instance_id", 0))
 			if app._is_meta_session():
@@ -395,6 +403,9 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 		object_id = "meta_sal:talk"
 	if object_id == "travel:leave":
 		app.room_catalog.focus_interactable_object(object_id)
+		if app.meta_session_location_id == FoundationMain.META_LOCATION_HOME:
+			app.meta_items.front_door()
+			return true
 		return app.open_world_map()
 	var object_data := _focus_available_object(object_id, true)
 	if object_data.is_empty():

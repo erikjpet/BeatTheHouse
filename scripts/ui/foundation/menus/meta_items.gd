@@ -349,7 +349,44 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 	return {"ok": true, "errors": [], "environment": app.run_state.current_environment.duplicate(true)}
 
 
-func show_letter() -> void:
+func last_night() -> void:
+	var history := app.profile_inventory.recent_run_history(1)
+	var text := "You haven’t had a night out yet."
+	if not history.is_empty():
+		var last: Dictionary = history[0]
+		text = "%s  ·  Day %d  ·  $%d left" % ["You won" if last.outcome == "victory" else "The house won", last.day_count, last.final_bankroll]
+	app.popup_choices.show_meta_popup("Last night", text, "last_night")
+	app.popup_choices.add_meta_action_card("Career Ledger", "Look back over every night.", _ledger, "Open ledger", true)
+	app.popup_choices.add_meta_close_card()
+
+
+func _ledger() -> void:
+	app.popup_choices.hide_event_choice_popup()
+	open_career_stats_screen()
+
+
+func front_door() -> void:
+	var service := app.meta_collection_service
+	var names := []
+	for item in service.normal_run_start_modifiers().meta_collection_loadout:
+		names.append(ItemText.describe(item).name)
+	var tickets: int = service.ticket_shelf().packed.size()
+	if tickets: names.append("%d tickets" % tickets)
+	var wrappers: int = service.ticket_shelf().container_packed.size()
+	if wrappers: names.append("%d sealed" % wrappers)
+	var text := "%s   ·   Carrying %d of %d\n%s" % [str(service.containers()[0].item_id).capitalize(), service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
+	app.popup_choices.show_meta_popup("Front door", text, "home_door")
+	app.popup_choices.add_meta_action_card("A new night", "Leave with what you’ve packed.", _new_night, "Start a night", true)
+	app.popup_choices.add_meta_action_card("Sal’s Pawn Shop", "Buy, repair or sell for gold.", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Visit Sal", false)
+	app.popup_choices.add_meta_close_card()
+
+
+func _new_night() -> void:
+	app.popup_choices.hide_event_choice_popup()
+	app.start_meta_quick_run()
+
+
+func show_letter(read_only := false) -> void:
 	var service := app.meta_collection_service
 	var upgrade := service.next_housing_upgrade()
 	if upgrade.is_empty():
@@ -359,8 +396,13 @@ func show_letter() -> void:
 	var summary := "%s costs %d gold. You have %d.\nStorage grows from %d to %d. Display spaces grow from %d to %d." % [
 		upgrade.display_name, upgrade.price, service.snapshot().gold_balance,
 		current.storage_slots, upgrade.storage_slots, current.display_slots, upgrade.display_slots]
+	summary += "\nWaiting items grow from %d to %d." % [current.waiting_items, upgrade.waiting_items]
+	if upgrade.bed and not current.bed: summary += " A bed, coffee and TV."
+	if upgrade.trade_up and not current.trade_up: summary += " A trade-up bench."
+	if upgrade.trophy_wall: summary += " A trophy wall."
+	if read_only: summary += " Move after the night."
 	app.popup_choices.show_meta_popup("A new home", summary, "meta_upgrade")
-	if upgrade.affordable:
+	if upgrade.affordable and not read_only:
 		app.popup_choices.add_meta_action_card("Move to " + str(upgrade.display_name), "Take everything with you.", buy_meta_home_upgrade, "Buy for %d gold" % upgrade.price, true)
 	app.popup_choices.add_meta_close_card()
 
@@ -377,7 +419,11 @@ func buy_meta_home_upgrade() -> void:
 	if app.store_saves.collection_pending():
 		message += "\n" + STORE_SAVE_PENDING_MESSAGE
 		app.meta_last_panel_message = message
-	_show_meta_notice("Upgrade Home", message, "meta_upgrade")
+	if result.ok:
+		app.popup_choices.hide_event_choice_popup()
+		app._show_message(message)
+	else:
+		_show_meta_notice("Moving", message, "meta_upgrade")
 	app._refresh()
 
 
@@ -675,7 +721,9 @@ func _arm_meta_trade_up(instance_ids: Array) -> void:
 	if not bool(result.get("ok", false)):
 		_show_meta_notice("Trade-Up Station", str(result.get("message", "Trade-up unavailable.")), "meta_trade_up")
 		return
-	app.popup_choices.show_meta_popup("Confirm Trade-Up", str(result.get("message", "Confirm trade-up.")), "meta_trade_up")
+	var options := CollectionItemResolver.new().item_definitions_for_collection_tier(result.collection_id, result.next_tier)
+	var names := options.map(func(item): return str(item.display_name))
+	app.popup_choices.show_meta_popup("Trade five items?", str(result.message) + "\nYou could get " + ", ".join(names) + ".", "meta_trade_up")
 	app.popup_choices.add_meta_action_card("Confirm", "This consumes the five listed items.", confirm_meta_trade_up.bind(str(result.get("token", ""))), "Confirm", true)
 	app.popup_choices.add_meta_close_card()
 

@@ -21,7 +21,7 @@ const FIXTURES := {
 	"home_coffee:pot": Rect2(1717, 286, 56, 62),
 	"home_display:0": Rect2(472, 282, 60, 52),
 	"home_display:1": Rect2(1483, 390, 55, 48),
-	"home_display:2": Rect2(1999, 268, 52, 53),
+	"home_display:2": Rect2(1999, 278, 52, 53),
 	"home_tenure:status": Art.RENT_HIT,
 	"home_console:tv": Rect2(1444, 432, 238, 195),
 	"travel:leave": Rect2(2170, 139, 145, 288),
@@ -77,7 +77,7 @@ func _init() -> void:
 	for room: String in CENTERS:
 		rooms[room] = {"center": CENTERS[room], "door": DOORS.get(room, Rect2()), "icon": NAV_ICONS[rooms.size()], "zoom": 1.14 if room in DOORS else 1.08}
 	spots = {
-		"home_container": [Rect2(2186, 394, 74, 83), Rect2(2020, 502, 70, 83), Rect2(2092, 502, 70, 83)],
+		"home_container": [Rect2(2186, 394, 74, 83), Rect2(2062, 390, 62, 83), Rect2(2124, 390, 62, 83)],
 		"item": [Rect2(1244, 331, 54, 54), Rect2(1884, 331, 54, 54)],
 		"meta_bag": [Rect2(1230, 406, 44, 55), Rect2(1280, 406, 44, 55), Rect2(1330, 406, 44, 55)],
 	}
@@ -192,6 +192,17 @@ func set_clock(minutes: int) -> void:
 
 func set_objects(objects: Array) -> void:
 	art.show_envelope = objects.any(func(o): return o.id == "home_tenure:status")
+	art.possessions = []
+	art.sealed = 0
+	for data in objects:
+		var state: Dictionary = data.get("visual_state", {})
+		if data.id == "meta_bags:all":
+			art.sealed = int(state.get("count", 0))
+		var area := item_rect(data)
+		if data.id.begins_with("home_display:") and int(state.get("instance_id", 0)) > 0:
+			area = places[data.id]
+		if area.has_area() and data.id != "meta_bags:all":
+			art.possessions.append({"area": area, "item": str(state.get("item_id", data.get("icon_key", ""))), "bag": data.type == "home_container"})
 
 
 func update_view(host, pointer: Vector2) -> void:
@@ -203,7 +214,15 @@ func update_view(host, pointer: Vector2) -> void:
 	update_pointer(pointer)
 	art.tv_on = host.selected_object_id == "home_console:tv"
 	art.storage_open = host.selected_object_id == "meta_bags:all"
+	art.bench_open = host.selected_object_id == "meta_trade_up:station"
 	art.exiting = host.selected_object_id == "travel:leave" or host.hovered_object_id == "travel:leave"
+
+
+func react(id: String) -> void:
+	if id == "home_coffee:pot": art.coffee_time = 3.0
+	if id == "meta_trade_up:station": art.bench_hold = 2.8
+	if id == "meta_bags:all": art.table_hold = 2.8
+	if places.has(id): art.tap(places[id].get_center())
 
 
 func guides(draw_sign: Callable, show_names: bool) -> void:

@@ -57,14 +57,14 @@ static func list_for(home: Dictionary) -> Array:
 		entries.append(entry)
 	if home.tutorial:
 		return entries
-	entries.append(_entry("meta_bags:all", "Coffee table" if row.get("bed", false) else "Sealed bags", "Open sealed bags, packs and boxes.", "open_meta_bag", "Open", "paper_bag", lock if not lock.is_empty() or between else "Bags open at Home, after the night.", {"count": home.bags.size()}))
+	entries.append(_entry("meta_bags:all", "Coffee table" if row.get("bed", false) else "Sealed bags", "%d sealed bags, packs and boxes." % home.bags.size(), "open_meta_bag", "Open", "paper_bag", lock if not lock.is_empty() or between else "Bags open at Home, after the night.", {"count": home.bags.size()}))
 	if row.get("trade_up", false):
 		entries.append(_entry("meta_trade_up:station", "Trade-up bench", "Trade five matching items for one from the next tier.", "open_trade_up", "Trade", "workbench", lock if not lock.is_empty() or between else "Trade after the night."))
 	if row.get("coffee", false):
-		entries.append(_entry("home_coffee:pot", "Coffee maker", "Pour a cup of coffee.", "make_coffee", "Pour", "coffee"))
+		entries.append(_entry("home_coffee:pot", "Coffee maker", "One cup a day takes ten minutes and lowers Drunk by 10.", "make_coffee", "Pour", "coffee"))
 	entries.append(_entry("home_tickets:wall", "Ticket wall", "Browse your scratch tickets.", "look_tickets", "Browse", "frame", lock))
 	for i in int(row.get("display_slots", 0)):
-		var spot := _entry("home_display:%d" % i, "Display", "Keep a favorite on show.", "show_item", "Choose" if between else "Look", "frame", lock, {"instance_id": home.shown.get(str(i), 0)})
+		var spot := _entry("home_display:%d" % i, "Display", "Keep a favorite on show.", "show_item", "Choose" if between else "Look", "frame", lock, {"instance_id": home.shown.get(str(i), 0), "item_id": home.icons.get(str(i), "")})
 		spot.focus_rect = Rect2(0.09 + 0.12 * i, 0.32, 0.055, 0.08)
 		entries.append(spot)
 	if row.get("trophy_wall", false):
