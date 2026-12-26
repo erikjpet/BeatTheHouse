@@ -1,0 +1,76 @@
+extends SceneTree
+
+var failed := false
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func check(value: bool, message: String) -> void:
+	if not value:
+		failed = true
+		push_error(message)
+
+
+func _run() -> void:
+	var library := ContentLibrary.new()
+	library.load()
+	_owned_homes(library)
+	_wear()
+	_price()
+	_away()
+	quit(1 if failed else 0)
+
+
+func _owned_homes(library: ContentLibrary) -> void:
+	var service := MetaCollectionService.new()
+	service.add_gold(1000)
+	for tier in ["back_alley", "motel_room", "apartment", "house"]:
+		if service.housing_tier() != tier:
+			check(service.purchase_housing_upgrade().ok, "Cannot buy " + tier)
+		var modifiers := service.normal_run_start_modifiers()
+		modifiers.owned = true
+		var run := RunState.new()
+		run.start_new("HOME", {"modifiers": modifiers})
+		run.begin_act(1)
+		RunGenerator.new(library).next_environment(run)
+		check(run.bankroll == 100 and run.home_state.get("owned", false), "Wrong start at " + tier)
+		RunState.HomeManagement.advance_day_rollovers(run, 1, 31)
+		check(not run.lose_home().ok and run.home_is_active() and run.home_state.tenure.is_empty(), "Lost " + tier)
+
+
+func _wear() -> void:
+	var service := MetaCollectionService.new()
+	var item := service.grant_instance({"itemdef_id": 1000, "condition": 0.7, "usage": 1.0})
+	var card := service.mint_players_card({})
+	var usage := 1.0
+	for loss in 30:
+		service.apply_failure_decay([item.instance_id, card.instance_id], str(loss))
+		var owned := service.owned_instances()
+		check(owned.size() == 1 and owned[0].instance_id == item.instance_id, "Only the Players Card burns")
+		var remaining := float(owned[0].usage)
+		check(is_equal_approx(owned[0].condition, 0.7) and remaining >= maxf(0.0, usage - 0.07501) and remaining <= maxf(0.0, usage - 0.01999), "Incorrect wear")
+		usage = remaining
+
+
+func _price() -> void:
+	var service := MetaCollectionService.new()
+	var previous := 0
+	for step in 101:
+		var quote := service.ordinary_collection_price_breakdown({"itemdef_id": 1000, "usage": step / 100.0})
+		check(quote.price >= previous and (step > 0 or quote.price == 1), "Wear increased a quote")
+		previous = quote.price
+
+
+func _away() -> void:
+	var service := MetaCollectionService.new()
+	var item := service.grant_instance({"itemdef_id": 1000, "usage": 1.0})
+	service.pack_instance(item.instance_id)
+	var sale := service.arm_sale("item", item.instance_id)
+	var saved := RunState.new()
+	saved.start_new("AWAY", {"modifiers": service.normal_run_start_modifiers()})
+	service.bind_saved_run(saved)
+	check(not service.confirm_sale(sale.token).ok and not service.pack_instance(item.instance_id).ok, "Sold or repacked a borrowed item")
+	service.bind_saved_run(null)
+	check(service.sale_quote("item", item.instance_id).ok, "Replacing a run did not release its items")

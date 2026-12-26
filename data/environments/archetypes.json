@@ -424,6 +424,11 @@
   {
     "id": "back_alley",
     "kind": "shop",
+    "home_profile": {
+      "starting_cash": [100, 100],
+      "starting_items": 0,
+      "tenure": {"type": "free"}
+    },
     "open_hours": null,
     "is_start": true,
     "next_archetypes": [

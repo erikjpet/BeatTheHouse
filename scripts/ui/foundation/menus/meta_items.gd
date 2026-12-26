@@ -230,6 +230,7 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	if clean_location == pawn_location:
 		app.run_start.ensure_full_content_library_loaded()
 	app.store_saves.ensure_meta_collection()
+	_refresh_item_leases()
 	var rollback := app.ui_recovery.capture()
 	if app.run_state == null or not app._is_meta_session():
 		app.run_state = RunState.new()
@@ -624,6 +625,7 @@ func _arm_meta_trade_up(instance_ids: Array) -> void:
 
 
 func confirm_meta_trade_up(token: String) -> void:
+	_refresh_item_leases()
 	var result: Dictionary = app.meta_collection_service.confirm_trade_up(token)
 	if not _finish_counter_transaction(result, "Trade-Up Station", "meta_trade_up", "Trade-up"):
 		return
@@ -647,7 +649,14 @@ func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 	app.popup_choices.add_meta_close_card()
 
 
+func _refresh_item_leases() -> void:
+	if app.save_service != null:
+		app.save_service.wait_for_async_save()
+		app.meta_collection_service.bind_saved_run(app.save_service.load_run(app.autosave_slot_id))
+
+
 func confirm_meta_sale(token: String) -> void:
+	_refresh_item_leases()
 	var result: Dictionary = app.meta_collection_service.confirm_sale(token)
 	if not _finish_counter_transaction(result, "Sell Counter", "meta_pawn_counter", "Sale"):
 		return

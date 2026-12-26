@@ -202,9 +202,14 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"summary": ". ".join(exact_effect_lines),
 			"badges": _cached_attribute_badges(presentation_definition, mode, int(instance.get("itemdef_id", -1)), item_class, int(quote.get("price", 0))),
 		})
+		var away: bool = meta_service.item_leases.has(instance_id)
 		var item_disabled_reason := trade_reason
 		if mode == MODE_CONTAINER and not packable:
-			item_disabled_reason = "This meta-only item stays in home storage."
+			item_disabled_reason = "This item stays at Home."
+		if away:
+			actions.clear()
+			trade_compatible = false
+			item_disabled_reason = MetaCollectionServiceScript.AWAY_MESSAGE
 		result.append({
 			"id": str(definition.get("id", "meta_item")),
 			"instance_id": instance_id,
@@ -229,7 +234,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"domain": "meta",
 			"icon_key": str(definition.get("icon_key", "")),
 			"asset_path": str(definition.asset_path) if definition.has("asset_path") else _asset_path_for_icon(str(definition.get("icon_key", ""))),
-			"storage_source": "carried" if packed else "stored",
+			"storage_source": MetaCollectionServiceScript.AWAY_MESSAGE if away else ("carried" if packed else "stored"),
 			"packed": packed,
 			"packable": packable,
 			"condition_band": str(band.get("display_name", band.get("id", "Unknown"))),

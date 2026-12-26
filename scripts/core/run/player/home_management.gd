@@ -14,7 +14,10 @@ static func initialize_from_profile(run: RunState, home_archetype: Dictionary, n
 	var tenure_profile := JsonCoerceScript._copy_dict(profile.get("tenure", {}))
 	var tenure_type := str(tenure_profile.get("type", "")).strip_edges().to_lower()
 	var tenure: Dictionary = {}
-	if tenure_type == RunState.HOME_TENURE_STAY:
+	var owned := bool(run.challenge_modifiers().get("owned", false)) and home_id == run.selected_home_archetype_id()
+	if owned or tenure_type == "free":
+		tenure = {}
+	elif tenure_type == RunState.HOME_TENURE_STAY:
 		tenure = {
 			"type": RunState.HOME_TENURE_STAY,
 			"days_remaining": maxi(0, int(tenure_profile.get("prepaid_days", tenure_profile.get("days_remaining", 3)))),
@@ -46,6 +49,7 @@ static func initialize_from_profile(run: RunState, home_archetype: Dictionary, n
 		home_display_name = str(name_nouns[0]) if not name_nouns.is_empty() else home_id.replace("_", " ").capitalize()
 	run.home_state = normalize_state({
 		"active": true,
+		"owned": owned,
 		"lost": false,
 		"act_index": maxi(1, run.act_index),
 		"home_archetype_id": home_id,
@@ -146,7 +150,7 @@ static func status_summary(run: RunState) -> String:
 				return "%s: %s $%d overdue, %d grace day(s) left." % [name, payment_label, rent_amount, int(status.get("grace_remaining", 0))]
 			return "%s: %s $%d due today." % [name, payment_label, rent_amount]
 		return "%s: %s $%d due day %d." % [name, payment_label, rent_amount, int(status.get("due_day", run.game_day()))]
-	return "%s: tenure active." % name
+	return name
 
 
 static func tenure_status(run: RunState) -> Dictionary:
@@ -156,6 +160,8 @@ static func tenure_status(run: RunState) -> Dictionary:
 	var tenure := JsonCoerceScript._copy_dict(state.get("tenure", {}))
 	var tenure_type := str(tenure.get("type", "")).strip_edges()
 	var current_day := run.game_day()
+	if tenure.is_empty() and state.active:
+		return {"active": true, "type": "free", "due": false, "summary": state.display_name}
 	if bool(state.get("lost", false)) or not bool(state.get("active", false)):
 		return {
 			"active": false,
@@ -431,6 +437,8 @@ static func move_item(run: RunState, from_container_id: String, to_container_id:
 
 
 static func lose_home(run: RunState, reason: String = "lost") -> Dictionary:
+	if run.home_state.get("owned", false):
+		return {"ok": false, "message": "This home is yours."}
 	if run.home_state.is_empty() or bool(run.home_state.get("lost", false)):
 		return {"ok": false, "message": "Home access is already gone."}
 	var clean_reason := reason.strip_edges()
@@ -579,6 +587,9 @@ static func normalize_state(data: Dictionary) -> Dictionary:
 	normalized["started_day"] = maxi(1, int(normalized.get("started_day", 1)))
 	normalized["lost_day"] = maxi(0, int(normalized.get("lost_day", 0)))
 	normalized["lost_reason"] = str(normalized.get("lost_reason", ""))
+	if normalized.get("owned", false):
+		normalized.tenure = {}
+		return normalized
 	var tenure := JsonCoerceScript._copy_dict(normalized.get("tenure", {}))
 	var tenure_type := str(tenure.get("type", "")).strip_edges().to_lower()
 	if tenure_type == RunState.HOME_TENURE_STAY:

@@ -472,7 +472,7 @@ func _preview_world_environment_data(run_state: RunState, target_archetype_id: S
 		_world_environment_build_stages_usec["environment_from_archetype"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
 	run_state.apply_town_generation_modifiers(environment_data, rng)
-	if str(archetype.get("kind", "")) == "home":
+	if _starts_at_home(run_state, archetype):
 		_apply_home_profile(run_state, environment_data, archetype, target_id, rng.fork("home_profile:%s" % target_id))
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["town_and_home"] = Time.get_ticks_usec() - perf_stage_started_usec
@@ -1176,7 +1176,7 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["games"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	if str(archetype.get("kind", "")) == "home":
+	if _starts_at_home(run_state, archetype):
 		_apply_home_profile(run_state, environment_data, archetype, node_id, rng.fork("home_profile:%s" % node_id))
 	if bool(generation_options.get("environment_test", false)):
 		var practice_exit_target := str(environment_data.get("archetype_id", node_id))
@@ -1891,6 +1891,14 @@ func _weighted_pick_archetype(archetypes: Array, rng: RngStream) -> Dictionary:
 	return rng.pick(weighted, {})
 
 
+func _starts_at_home(run: RunState, archetype: Dictionary) -> bool:
+	if archetype.get("kind") == "home":
+		return true
+	# A street venue is also a home only when it is this run's starting node.
+	return run.home_state.is_empty() and archetype.has("home_profile") \
+		and run.selected_home_archetype_id() == archetype.get("id") and run.challenge_modifiers().get("owned", false)
+
+
 func _apply_home_profile(run_state: RunState, environment_data: Dictionary, archetype: Dictionary, node_id: String, rng: RngStream) -> void:
 	var effective_archetype := library.environment_archetype_for_challenge(archetype, run_state.challenge_config) if library != null else archetype
 	var profile := JsonCoerceScript._copy_dict(environment_data.get("home_profile", effective_archetype.get("home_profile", {})))
@@ -1899,6 +1907,8 @@ func _apply_home_profile(run_state: RunState, environment_data: Dictionary, arch
 	run_state.initialize_home_from_profile(effective_archetype, node_id, profile)
 	var cash_range := JsonCoerceScript._int_range(profile.get("starting_cash", [RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL]), RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL)
 	var starting_cash := rng.randi_range(int(cash_range[0]), int(cash_range[1]))
+	if run_state.home_state.get("owned", false):
+		starting_cash = int(run_state.challenge_modifiers().get("home_cash", 100))
 	run_state.change_bankroll(starting_cash - run_state.bankroll)
 	var starting_pool := _home_starting_item_pool(profile, run_state.challenge_config)
 	var starting_item_offers := _home_starting_item_offers(profile, starting_pool, rng)
@@ -1906,7 +1916,8 @@ func _apply_home_profile(run_state: RunState, environment_data: Dictionary, arch
 	if containers.is_empty():
 		containers = _home_starting_containers(profile, starting_pool, rng)
 	environment_data["home_profile"] = profile.duplicate(true)
-	environment_data["item_offers"] = starting_item_offers
+	if archetype.get("kind") == "home":
+		environment_data["item_offers"] = starting_item_offers
 	environment_data["home_containers"] = containers
 	environment_data["home_container_index"] = containers.size()
 	environment_data["home_lost"] = false

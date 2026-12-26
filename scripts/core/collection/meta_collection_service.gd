@@ -20,7 +20,7 @@ const STORE_PATH := "user://meta_collection.json"
 const STORE_PATH_ENV := "BTH_META_COLLECTION_PATH"
 const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 const ITEMS_PATH := "res://data/items/items.json"
-const SCHEMA_VERSION := 3
+const SCHEMA_VERSION := 4
 const FIRST_INSTANCE_ID := 1
 const SAL_RESALE_SCHEMA_VERSION := 1
 const SAL_SHELF_SLOT_COUNT := 6
@@ -48,7 +48,7 @@ const LISTING_MODE_STARTER_BUYBACK := "starter_buyback"
 const LISTING_MODE_MOCKING_RELIST := "mocking_relist"
 const FAILURE_DECAY_FLAG := "_meta_collection_failure_decay_applied"
 const FIXTURE_POLLUTION_MIGRATION_FLAG := "_fixture_pollution_quarantined_v1"
-const FAILURE_DURABILITY_LOSS := 0.10
+const AWAY_MESSAGE := "Out on tonight’s run"
 const PLAYERS_CARD_ITEMDEF_ID := 9500
 const GRAND_CASINO_CHIPS_ITEMDEF_ID := 9501
 const PRESTIGE_RECOGNITION_HEAT_DELTA := -10
@@ -79,6 +79,22 @@ var _state_revision := 0
 var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.OUTCOME_NONE}
 
 
+# The autosave is authoritative. Derive leases on entry to Home so even a
+# crash between saving a run and saving the collection cannot free its items.
+var item_leases := {}
+var _backup_error := OK
+
+
+func bind_saved_run(saved: RunState) -> void:
+	var leases := {}
+	if saved != null and not saved.is_terminal() and saved.meta_collection_enabled_for_run():
+		for id in saved.challenge_modifiers().get("meta_collection_carried_instance_ids", []):
+			leases[int(id)] = saved.narrative_flags.get("scratch_run_token", saved.seed_text)
+	if item_leases != leases:
+		item_leases = leases
+		_state_revision += 1
+
+
 func _init() -> void:
 	_replace_store(_default_store())
 
@@ -96,13 +112,35 @@ func load() -> Dictionary:
 		_replace_store(_default_store())
 		return snapshot()
 	var data: Dictionary = last_load_outcome.get("data", {})
+	var legacy := int(data.get("schema_version", 0)) < SCHEMA_VERSION
+	_backup_error = OK
+	if legacy:
+		_backup_error = _preserve_original(path, data)
+		if _backup_error != OK:
+			last_load_outcome["migration_save_error"] = _backup_error
 	var migration := _migrate_fixture_pollution(_normalize_store(data))
 	_replace_store(JsonCoerceScript._copy_dict(migration.get("store", {})))
-	if bool(migration.get("migrated", false)) or str(JsonCoerceScript._copy_dict(data.get("ticket_shelf", {})).get("profile_namespace", "")).is_empty():
+	if legacy or bool(migration.get("migrated", false)) or str(JsonCoerceScript._copy_dict(data.get("ticket_shelf", {})).get("profile_namespace", "")).is_empty():
 		var migration_error := save()
 		if migration_error != OK:
 			last_load_outcome["migration_save_error"] = migration_error
 	return snapshot()
+
+
+func _preserve_original(path: String, data: Dictionary) -> Error:
+	var original := path + ".pre-home-08"
+	if FileAccess.file_exists(original):
+		if DurableStoreScript.read_json(original, Callable(self, "_meta_payload_valid")).ok:
+			return OK
+		return ERR_FILE_CORRUPT
+	var source := DurableStoreScript.backup_path(path) if last_load_outcome.get("outcome") == "loaded-backup" else path
+	var temp := original + ".tmp"
+	var error := DirAccess.copy_absolute(ProjectSettings.globalize_path(source), ProjectSettings.globalize_path(temp))
+	if error != OK:
+		return error
+	if DurableStoreScript.read_json(temp, Callable(self, "_meta_payload_valid")).get("data") != data:
+		return ERR_FILE_CORRUPT
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), ProjectSettings.globalize_path(original))
 
 
 func save() -> Error:
@@ -111,6 +149,8 @@ func save() -> Error:
 
 
 func _write_current_store() -> Error:
+	if _backup_error != OK:
+		return _backup_error
 	var payload := _store.duplicate(false)
 	payload.ticket_shelf = TicketCollection.for_storage(_store.ticket_shelf)
 	var result := DurableStoreScript.write_json(store_path(), payload, Callable(self, "_meta_payload_valid"))
@@ -914,6 +954,8 @@ func grant_container(item_id: String) -> Dictionary:
 
 
 func pack_instance(instance_id: int) -> Dictionary:
+	if item_leases.has(instance_id):
+		return {"ok": false, "message": AWAY_MESSAGE}
 	_ensure_store_ready()
 	if housing_tier() == HOUSING_BACK_ALLEY:
 		return {"ok": true, "message": "Homeless runs carry every loadout-eligible item.", "packed_instance_ids": carried_instance_ids()}
@@ -933,6 +975,8 @@ func pack_instance(instance_id: int) -> Dictionary:
 
 
 func unpack_instance(instance_id: int) -> Dictionary:
+	if item_leases.has(instance_id):
+		return {"ok": false, "message": AWAY_MESSAGE}
 	_ensure_store_ready()
 	if housing_tier() == HOUSING_BACK_ALLEY:
 		return {"ok": false, "message": "Back alley starts carry every owned item."}
@@ -968,12 +1012,13 @@ func _carried_run_items(carried_ids: Array, prestige_card_ids: Array) -> Array:
 
 
 func normal_run_start_modifiers() -> Dictionary:
-	var carried_ids := carried_instance_ids()
+	var carried_ids := carried_instance_ids().filter(func(id): return not item_leases.has(int(id)))
 	var prestige_card_ids: Array = []
 	var run_items := _carried_run_items(carried_ids, prestige_card_ids)
 	var result := {
 		"home_archetype_id": str(housing_definition().get("archetype_id", HOUSING_BACK_ALLEY)),
 		"meta_collection_enabled": true,
+		"home_cash": int(_meta_home_config().get("starting_cash", 100)),
 		"meta_collection_carried_instance_ids": carried_ids,
 		"meta_collection_loadout": run_items,
 		"meta_collection_containers": _container_rows_for(run_items),
@@ -1034,6 +1079,7 @@ func apply_failure_decay(carried_ids: Array, rng_seed: String) -> Array:
 			wanted_ids[instance_id] = true
 	if wanted_ids.is_empty():
 		return []
+	var bounds: Array = _meta_home_config().get("wear_per_loss", [0.02, 0.075])
 	var next_instances: Array = []
 	var decayed: Array = []
 	var deleted_ids: Array = []
@@ -1050,15 +1096,13 @@ func apply_failure_decay(carried_ids: Array, rng_seed: String) -> Array:
 				deleted_ids.append(instance_id)
 				decayed.append(after.duplicate(true))
 				continue
-			var before_condition := clampf(float(after.get("condition", 0.0)), 0.0, 1.0)
-			after["condition"] = 0.0 if before_condition <= FAILURE_DURABILITY_LOSS else clampf(before_condition - FAILURE_DURABILITY_LOSS, 0.0, 1.0)
-			after["failure_durability_loss"] = FAILURE_DURABILITY_LOSS
+			var roll := RandomNumberGenerator.new()
 			after["failure_rng_seed"] = "%s|%d" % [rng_seed, instance_id]
-			if float(after.get("condition", 0.0)) <= 0.0:
-				after["deleted"] = true
-				deleted_ids.append(instance_id)
-			else:
-				next_instances.append(after)
+			roll.seed = str(after.failure_rng_seed).hash()
+			var loss := roll.randf_range(float(bounds[0]), float(bounds[1]))
+			after.usage = maxf(0.0, float(after.usage) - loss)
+			after["failure_durability_loss"] = loss
+			next_instances.append(after)
 			decayed.append(after.duplicate(true))
 		else:
 			next_instances.append(instance)
@@ -1094,7 +1138,7 @@ func ordinary_collection_price_breakdown(instance: Dictionary, listing_mode: Str
 	}
 	var potency_score := snappedf(pow(absf(2.0 * float(floats.get("potency", 0.0)) - 1.0), 4.0), 0.000000000001)
 	var resonance_score := snappedf(pow(absf(2.0 * float(floats.get("resonance", 0.0)) - 1.0), 4.0), 0.000000000001)
-	var usage_score := snappedf(pow(absf(2.0 * float(floats.get("usage", 0.0)) - 1.0), 4.0), 0.000000000001)
+	var usage_score := float(floats.usage)
 	var condition_score := snappedf(pow(float(floats.get("condition", 0.0)), 4.0), 0.000000000001)
 	var scores := {
 		"potency": potency_score,
@@ -1120,7 +1164,7 @@ func ordinary_collection_price_breakdown(instance: Dictionary, listing_mode: Str
 	var tier := str(definition.get("tier", "blue"))
 	var prices := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(_meta_home_config().get("sale_prices", {})).get("items", {}))
 	var tier_base := maxi(1, int(prices.get(tier, 1)))
-	var pawn_quote := maxi(1, int(round(float(tier_base) * rarity_multiplier)))
+	var pawn_quote := maxi(1, int(round(float(tier_base) * rarity_multiplier * usage_score)))
 	var mode := listing_mode.strip_edges().to_lower()
 	if not [LISTING_MODE_PAWN, LISTING_MODE_NORMAL, LISTING_MODE_STARTER_DISCOUNT, LISTING_MODE_STARTER_BUYBACK, LISTING_MODE_MOCKING_RELIST].has(mode):
 		mode = LISTING_MODE_PAWN
@@ -1537,6 +1581,8 @@ func resolve_starter_buyback(choice: String) -> Dictionary:
 	if clean_choice != "sell_back":
 		return {"ok": false, "message": "Choose whether to keep it or sell it back."}
 	var instance_id := int(pending.get("instance_id", 0))
+	if item_leases.has(instance_id):
+		return {"ok": false, "message": AWAY_MESSAGE}
 	var owned_item := _owned_instance(instance_id)
 	if owned_item.is_empty() or not _same_sal_instance_identity(owned_item, JsonCoerceScript._copy_dict(pending.get("item", {}))):
 		return {"ok": false, "message": "The exact starter item is no longer available for Sal's offer."}
@@ -1689,6 +1735,8 @@ func arm_trade_up(instance_ids: Array) -> Dictionary:
 	var collection_id := ""
 	var tier := ""
 	for id in ids:
+		if item_leases.has(id):
+			return {"ok": false, "message": AWAY_MESSAGE}
 		var instance := _owned_instance(id)
 		var definition: Dictionary = resolver.item_definition(int(instance.get("itemdef_id", -1)))
 		if instance.is_empty() or definition.is_empty():
@@ -1730,6 +1778,9 @@ func confirm_trade_up(token: String) -> Dictionary:
 	var resolver: Variant = _collection_resolver()
 	var inputs: Array = []
 	for id_value in ids:
+		if item_leases.has(int(id_value)):
+			_store["pending_trade_up"] = {}
+			return {"ok": false, "message": AWAY_MESSAGE}
 		var instance := _owned_instance(int(id_value))
 		if instance.is_empty():
 			_store["pending_trade_up"] = {}
@@ -2463,6 +2514,8 @@ func _remove_bag(instance_id: int) -> bool:
 
 
 func _item_sale_quote(instance_id: int) -> Dictionary:
+	if item_leases.has(instance_id):
+		return {"ok": false, "message": AWAY_MESSAGE}
 	var instance := _owned_instance(instance_id)
 	if instance.is_empty():
 		return {"ok": false, "message": "That item is not owned."}

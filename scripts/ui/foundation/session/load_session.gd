@@ -159,6 +159,13 @@ func _reserve_packed_items(loaded: RunState) -> bool:
 	var collection := app.meta_collection_service
 	if collection == null:
 		return true
+	var modifiers := loaded.challenge_modifiers()
+	if not modifiers.has("owned") and modifiers.get("meta_collection_enabled", false) and loaded.meta_collection_enabled_for_run() and loaded.home_is_active():
+		var owned := str(loaded.home_state.home_archetype_id) == collection.housing_tier()
+		loaded.challenge_config.modifiers["owned"] = owned
+		loaded.home_state["owned"] = owned
+		if owned:
+			loaded.home_state.tenure = {}
 	var cargo_changed := MetaCollectionService.ContainerCarry.reconcile(collection, loaded)
 	var loans_changed := MetaCollectionService.TicketCollection.reconcile_loans(collection.ticket_shelf(), loaded)
 	if not (loans_changed or cargo_changed) or collection.save() == OK:

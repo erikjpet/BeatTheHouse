@@ -18,6 +18,8 @@
         "house"
       ],
       "starter_container_id": "bag",
+      "starting_cash": 100,
+      "wear_per_loss": [0.02, 0.075],
       "housing": {
         "back_alley": {
           "display_name": "Back Alley",
