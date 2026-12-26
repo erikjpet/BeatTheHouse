@@ -79,7 +79,10 @@ func shell(s, _colors: Dictionary) -> void:
 			var d := Vector2.from_angle(i * TAU / 8)
 			s.draw_line(p + d * 3, p + d * 8, main, 2)
 		s.draw_circle(p, 4, second)
-	# Flared control shelf and rolled leading edge.
+
+
+# The win chute runs behind the controls, even while a coin is still falling.
+func control_shelf(s) -> void:
 	s.draw_polygon(PackedVector2Array([Vector2(30, 345), Vector2(870, 345), Vector2(889, 423), Vector2(11, 423)]),
 		PackedColorArray([tint, tint, rim.darkened(0.45), rim.darkened(0.45)]))
 	for side: int in [-1, 1]:

@@ -139,15 +139,15 @@ func draw(surface, state: Dictionary) -> bool:
 	if _kick != Vector2.ZERO:
 		surface.surface_begin_design_space(DESIGN_SIZE)
 	skin.lights(surface,state,colors)
-	var win: Dictionary = state.get("coin_pusher_win", {})
-	if not win.is_empty():
-		skin.coin_win(surface, win, int(state.coin_pusher_tick) - int(win.tick), state.get("reduce_motion", false), _coin_texture)
 	stage_started_usec = _capture_perf_stage("glass", stage_started_usec, capture_stages)
 	if not _prepare_hardware_cache(surface, state):
 		_draw_hardware(surface, state, colors)
 	skin.hardware_feedback(surface, state, _entry_hardware_layout(state))
 	CoinPusherGame.Camera.draw(surface, state, int(surface.surface_simulation_time_msec()))
 	var reading := bool(state.get("coin_pusher_rules_open", false))
+	var win: Dictionary = state.get("coin_pusher_win", {})
+	if not reading and not win.is_empty():
+		skin.coin_win(surface, win, int(state.coin_pusher_tick) - int(win.tick), state.get("reduce_motion", false), _coin_texture)
 	var rules_hover := _hardware_hovered(surface, state, CoinPusherGame.RULES_ACTION)
 	skin.rocker(surface, Cabinet.RULES, "RULES", reading or rules_hover, true)
 	if reading:
@@ -1168,6 +1168,7 @@ func _button(surface, state: Dictionary, rect: Rect2, action: String, title: Str
 
 
 func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
+	skin.control_shelf(surface)
 	var bindings: Dictionary = state.get("surface_action_bindings", {}) if typeof(state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
 	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
 	var layout := _entry_hardware_layout(state)

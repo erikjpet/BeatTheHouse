@@ -32,7 +32,7 @@ const DROP_DURABLE_KEYS := [
 	"drop_queue", "action_count", "total_cost", "last_message", "paid_drop_pending",
 ]
 const CABINET_SIZE := Vector2(900, 430)
-const EDGE_GLOW_TICKS := 32
+const EDGE_GLOW_TICKS := 46
 const CASCADE_GAP_TICKS := 45
 const PAYOUT_DISPLAY_TICKS := 108
 const V3_RAIL_DRAG_RECT := Rect2(208, 70, 484, 44)
