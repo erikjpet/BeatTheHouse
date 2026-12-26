@@ -139,25 +139,14 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 					if delivery_verb.is_empty():
 						continue
 					app._add_card_button(card, str(delivery_action.get("label", delivery_verb.replace("_", " ").capitalize())), app.room_interaction.activate_delivery_physical_action.bind(delivery_verb), false, true)
-		FoundationMain.CONTEXT_MODE_HOME_TENURE:
-			app._add_card_button(card, str(object_data.get("label", "Pay")), Callable(app, "confirm_home_tenure_action"), false, true)
-		FoundationMain.CONTEXT_MODE_HOME_CONSOLE:
-			app._add_card_button(card, "Play Games", Callable(app, "open_practice_console"), false, true)
-		FoundationMain.CONTEXT_MODE_HOME_SLEEP:
-			app._add_card_button(card, "Sleep", Callable(app, "confirm_home_sleep_action"), false, true)
-		FoundationMain.CONTEXT_MODE_HOME_STORAGE:
-			app._add_card_button(card, "Place container", app.inventory_ui.show_place_container_popup, false, true)
-		FoundationMain.CONTEXT_MODE_HOME_CONTAINER:
-			if app._is_meta_session():
-				app._add_card_button(card, "Open contents", Callable(app, "open_meta_container").bind(source_id), false, true)
-			else:
-				app._add_card_button(card, "Open storage", Callable(app, "activate_interactable_object").bind(str(object_data.get("object_id", ""))), false, true)
+		"home_tenure", "home_console", "home_sleep", "home_storage", "home_container", "home_tickets", "home_coffee", "home_display", "home_trophies":
+			var actions: Array = object_data.get("available_actions", [])
+			if not actions.is_empty():
+				app._add_card_button(card, str(actions[0].label), app.activate_interactable_object.bind(object_data.object_id), false, true)
 		FoundationMain.CONTEXT_MODE_ENVIRONMENT_LAYER:
 			app._add_card_button(card, "Enter Room", Callable(app, "_enter_environment_layer").bind(source_id), false, true)
 		FoundationMain.CONTEXT_MODE_META_BAG:
 			app._add_card_button(card, "Open bag", Callable(app, "open_meta_bag").bind(int(source_id)), false, true)
-		FoundationMain.CONTEXT_MODE_META_UPGRADE:
-			app._add_card_button(card, "Buy upgrade", Callable(app, "buy_meta_home_upgrade"), false, true)
 		FoundationMain.CONTEXT_MODE_META_TRADE_UP:
 			app._add_card_button(card, "Review trades", Callable(app, "open_meta_trade_up"), false, true)
 		FoundationMain.CONTEXT_MODE_META_PAWN_COUNTER:

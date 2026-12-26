@@ -345,6 +345,22 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 	return {"ok": true, "errors": [], "environment": app.run_state.current_environment.duplicate(true)}
 
 
+func show_letter() -> void:
+	var service := app.meta_collection_service
+	var upgrade := service.next_housing_upgrade()
+	if upgrade.is_empty():
+		_show_meta_notice("Deed", "You own this home.", "meta_upgrade")
+		return
+	var current := service.housing_definition()
+	var summary := "%s costs %d gold. You have %d.\nStorage grows from %d to %d. Display spaces grow from %d to %d." % [
+		upgrade.display_name, upgrade.price, service.snapshot().gold_balance,
+		current.storage_slots, upgrade.storage_slots, current.display_slots, upgrade.display_slots]
+	app.popup_choices.show_meta_popup("A new home", summary, "meta_upgrade")
+	if upgrade.affordable:
+		app.popup_choices.add_meta_action_card("Move to " + str(upgrade.display_name), "Take everything with you.", buy_meta_home_upgrade, "Buy for %d gold" % upgrade.price, true)
+	app.popup_choices.add_meta_close_card()
+
+
 func buy_meta_home_upgrade() -> void:
 	var result: Dictionary = app.meta_collection_service.purchase_housing_upgrade()
 	if bool(result.get("ok", false)):

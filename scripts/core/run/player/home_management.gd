@@ -68,6 +68,8 @@ static func sleep(run: RunState) -> Dictionary:
 		return {"ok": false, "message": "This run is already over."}
 	if not run.is_current_home_environment():
 		return {"ok": false, "message": "You need to be home to sleep."}
+	if run.current_environment.get("kind") != "home":
+		return {"ok": false, "message": "There’s no bed here."}
 	var rollback_run := run.to_dict()
 	var rollback_environment := run.current_environment.duplicate(true)
 	var rollback_world_map := run.world_map.duplicate(true)

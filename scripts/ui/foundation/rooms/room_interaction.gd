@@ -44,6 +44,8 @@ func _activate_room_object(object_id: String, caller_rollback: Dictionary, from_
 	var object_data := _focus_available_object(object_id)
 	if object_data.is_empty():
 		return false
+	if _home_action(object_data):
+		return true
 	var pawn_lender := _attached_pawn_lender_id(object_data)
 	if not pawn_lender.is_empty():
 		return app.transactions.open_pawn_counter_after_input_guard(pawn_lender)
@@ -348,6 +350,34 @@ func inspect_casino_fixture(object_data: Dictionary) -> bool:
 	return true
 
 
+func _home_action(data: Dictionary) -> bool:
+	match data.get("confirm_action_id", ""):
+		"open_home_storage", "open_home_container":
+			if app._is_meta_session():
+				app.open_meta_container()
+			elif data.object_type == "home_container":
+				return app.inventory_ui.show_home_container_popup(data.source_id)
+			else:
+				app.open_run_inventory()
+		"moving_letter":
+			if app._is_meta_session():
+				app.meta_items.show_letter()
+			else:
+				app._show_message(data.short_description)
+		"last_night":
+			app.meta_items.open_career_stats_screen()
+		"look_tickets":
+			if app._is_meta_session(): app.ticket_desk.open()
+			else: app._show_message("Look at your framed tickets. Move them after the night.")
+		"make_coffee":
+			app._show_message("Coffee is brewing.")
+		"show_item", "look_trophies":
+			app._show_message(data.short_description)
+		_:
+			return false
+	return true
+
+
 func activate_meta_interactable_object(object_id: String) -> bool:
 	if app.conversations.sal_starter_offer_is_pending() and (app.run_state == null \
 			or not app.run_state.neutral_talk_dismissed_at_current_boundary("dialogue:sal_starter_offer")):
@@ -362,6 +392,8 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 	var object_data := _focus_available_object(object_id, true)
 	if object_data.is_empty():
 		return false
+	if _home_action(object_data):
+		return true
 	var object_type := str(object_data.get("object_type", ""))
 	var source_id := str(object_data.get("source_id", ""))
 	match object_type:
@@ -372,9 +404,6 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 			return true
 		FoundationMain.CONTEXT_MODE_META_BAG:
 			app.open_meta_bag(int(source_id))
-			return true
-		FoundationMain.CONTEXT_MODE_META_UPGRADE:
-			app.meta_items.buy_meta_home_upgrade()
 			return true
 		FoundationMain.CONTEXT_MODE_META_TRADE_UP:
 			app.open_meta_trade_up()

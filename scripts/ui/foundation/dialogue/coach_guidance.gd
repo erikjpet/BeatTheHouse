@@ -387,13 +387,13 @@ func _focus_tutorial_meta_home_card_lesson() -> void:
 	if app.coach_overlay == null \
 			or app.coach_overlay.active_lesson_id() != FoundationMain.TUTORIAL_META_HOME_CARD_LESSON_ID \
 			or not app._is_meta_session() \
-			or app.selected_object_id.begins_with("meta_container:"):
+			or app.selected_object_id.begins_with("home_container:"):
 		return
 	for object_value in app._interactable_object_view_list():
 		if typeof(object_value) != TYPE_DICTIONARY:
 			continue
 		var object_id := str((object_value as Dictionary).get("object_id", ""))
-		if object_id.begins_with("meta_container:"):
+		if object_id.begins_with("home_container:"):
 			app.room_catalog.focus_interactable_object(object_id)
 			return
 
@@ -871,7 +871,7 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 			if not rendered_rect.has_area():
 				continue
 			objects[object_id] = rendered_rect
-			if tutorial_meta_container_rect == Rect2() and object_id.begins_with("meta_container:"):
+			if tutorial_meta_container_rect == Rect2() and object_id.begins_with("home_container:"):
 				tutorial_meta_container_rect = rendered_rect
 		if tutorial_meta_container_rect.has_area():
 			objects[TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID] = tutorial_meta_container_rect

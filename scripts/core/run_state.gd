@@ -1035,7 +1035,7 @@ func home_is_active() -> bool:
 
 
 func is_current_home_environment() -> bool:
-	if current_environment.is_empty() or str(current_environment.get("kind", "")) != "home":
+	if current_environment.is_empty() or (current_environment.get("kind") != "home" and not home_state.get("owned", false)):
 		return false
 	if not home_is_active():
 		return false

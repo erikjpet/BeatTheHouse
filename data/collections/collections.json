@@ -24,7 +24,13 @@
         "back_alley": {
           "display_name": "Back Alley",
           "archetype_id": "back_alley",
-          "storage_slots": 0,
+          "storage_slots": 4,
+          "display_slots": 0,
+          "waiting_items": 0,
+          "bed": false,
+          "tv": false,
+          "coffee": false,
+          "trophy_wall": false,
           "upgrade_price": 0,
           "trade_up": false
         },
@@ -32,6 +38,12 @@
           "display_name": "Motel Room",
           "archetype_id": "motel_room",
           "storage_slots": 8,
+          "display_slots": 1,
+          "waiting_items": 1,
+          "bed": true,
+          "tv": true,
+          "coffee": true,
+          "trophy_wall": false,
           "upgrade_price": 60,
           "trade_up": false
         },
@@ -39,6 +51,12 @@
           "display_name": "Apartment",
           "archetype_id": "apartment",
           "storage_slots": 16,
+          "display_slots": 3,
+          "waiting_items": 2,
+          "bed": true,
+          "tv": true,
+          "coffee": true,
+          "trophy_wall": false,
           "upgrade_price": 250,
           "trade_up": true
         },
@@ -46,6 +64,12 @@
           "display_name": "House",
           "archetype_id": "house",
           "storage_slots": 32,
+          "display_slots": 6,
+          "waiting_items": 3,
+          "bed": true,
+          "tv": true,
+          "coffee": true,
+          "trophy_wall": true,
           "upgrade_price": 600,
           "trade_up": true
         }
