@@ -10,6 +10,7 @@ var _batch: MultiMesh
 var _white_texture: ImageTexture
 var _mask: Array = []
 var _regions: Array = []
+var _peeks: Array = []
 var _art_frame := Rect2()
 var _dimensions := Vector2i.ZERO
 var _mask_revision := -1
@@ -37,13 +38,15 @@ func draw(surface, ticket: Dictionary, art_frame: Rect2, state: Dictionary) -> v
 		palette = face.get("palette", palette)
 	if not palette is Dictionary:
 		palette = EMPTY_PALETTE
-	var layout_changed: bool = not is_same(regions, _regions) or _art_frame != art_frame \
+	var peeks: Array = state.get("scratch_xray_peeks", [])
+	var layout_changed: bool = not is_same(regions, _regions) or peeks != _peeks or _art_frame != art_frame \
 		or _dimensions != dimensions or _type_id != type_id or _palette != palette
 	if layout_changed:
 		_row_batches.clear()
 	if _batch == null or layout_changed or not is_same(mask, _mask) or _mask_revision != revision:
 		_mask = mask
 		_regions = regions
+		_peeks = peeks
 		_art_frame = art_frame
 		_dimensions = dimensions
 		_mask_revision = revision
@@ -102,6 +105,7 @@ func clear() -> void:
 	_batch = null
 	_mask = []
 	_regions = []
+	_peeks = []
 	_row_batches.clear()
 
 
@@ -162,6 +166,12 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color)
 	var row_start := clampi(ceili(float(values[1]) * rows - 0.5), 0, rows)
 	var row_end := clampi(ceili((float(values[1]) + float(values[3])) * rows - 0.5), row_start, rows)
 	var sample_size := Vector2(art_frame.size.x / float(columns), art_frame.size.y / float(rows))
+	# Let the original print show through without scratching the physical ticket.
+	var opacity := 1.0
+	for peek: Dictionary in _peeks:
+		if int(peek.get("index", -1)) == int(region.spot_index):
+			opacity = 0.42
+			break
 	for row in range(row_start, row_end):
 		var offset := row * columns
 		var key := Vector3i(column_start, column_end, row)
@@ -181,7 +191,7 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color)
 			column += 1
 			while column < samples.size() and _alpha_bucket(int(samples[column])) == alpha_bucket:
 				column += 1
-			var alpha := float(alpha_bucket) / 32.0
+			var alpha := float(alpha_bucket) / 32.0 * opacity
 			var run_rect := Rect2(
 				art_frame.position + Vector2(float(column_start + run_start) * sample_size.x, float(row) * sample_size.y),
 				Vector2(float(column - run_start) * sample_size.x + 0.20, sample_size.y + 0.20)

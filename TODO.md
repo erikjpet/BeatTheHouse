@@ -43,8 +43,6 @@ Include the in-game steps and what the player sees.
 - Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
   autosaving between spins can briefly freeze the cabinet.
 - Confirm the first Roulette spin on Web. The wheel can pause before it starts.
-- With cheats allowed on Web, carry X-Ray Glasses, buy a 2-fer and open the scratch mat.
-  The glasses add 6 Heat, but the foil still hides all three symbols.
 
 ## Decide (Erik)
 
