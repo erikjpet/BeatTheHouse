@@ -223,8 +223,15 @@ func _refuse_every_cheat() -> void:
 			app.game_surface_canvas.refusal = {}
 			var before := [app.game_surface_ui_state.duplicate(true), app.run_state.current_environment.game_states.duplicate(true), app.run_state.suspicion_level(), app.run_state.inventory.duplicate()]
 			if control[1] < 0:
-				app.pending_active_item_id = control[0]
-				app.confirm_pending_active_item_use()
+				app.run_state.set_active_item(control[0])
+				if not app.use_active_item_slot() or app.popup_choices.event_choice_focus_controls().is_empty():
+					_fail(id, "The active item did not offer confirmation")
+					continue
+				var confirm := app.popup_choices.event_choice_focus_controls().front() as Button
+				confirm.button_down.emit()
+				confirm.pressed.emit()
+				if not confirm.is_inside_tree() or confirm.is_visible_in_tree() or app.popup_choices.finish_event_choice_popup_button_press():
+					_fail(id, "Confirmation must close once and keep the input target attached through release")
 			else:
 				await _act(control[0], control[1])
 			if app.game_surface_canvas.refusal.is_empty():
