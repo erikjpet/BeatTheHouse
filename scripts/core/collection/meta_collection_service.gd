@@ -88,6 +88,21 @@ var away_container := -1
 var _backup_error := OK
 
 
+func start_home_guide() -> void:
+	if _store.has("tour"): return
+	_store.tour = "card"
+	if unopened_bag_count() == 0:
+		grant_bag(9000, "first-night/" + str(ticket_shelf().profile_namespace), {"source": "first_night"})
+
+
+func set_tour(stage: String) -> void:
+	_store.tour = stage
+
+
+func take_packing_notice() -> bool:
+	return _store.erase("packing_notice")
+
+
 func bind_saved_run(saved: RunState) -> void:
 	var leases := {}
 	away_container = -1

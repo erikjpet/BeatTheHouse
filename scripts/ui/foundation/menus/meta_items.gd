@@ -1,5 +1,8 @@
 extends RefCounted
 
+const FirstVisit := preload("res://scripts/ui/home/first_visit.gd")
+var guide: FirstVisit
+
 const StorageModel := preload("res://scripts/ui/home/storage_model.gd")
 var display_slot := -1
 var storage_message := ""
@@ -235,6 +238,13 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 		app.run_start.ensure_full_content_library_loaded()
 	app.store_saves.ensure_meta_collection()
 	_refresh_item_leases()
+	if tutorial_handoff:
+		app.meta_collection_service.start_home_guide()
+		app.store_saves.save(app.meta_collection_service, "First night", true)
+	if guide == null:
+		guide = FirstVisit.new()
+		guide.setup(app)
+	guide.resume_visit()
 	var rollback := app.ui_recovery.capture()
 	if app.run_state == null or not app._is_meta_session():
 		app.run_state = RunState.new()
@@ -294,6 +304,9 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	app._refresh()
 	if tutorial_handoff:
 		app.coach_guidance.defer_boundary_refresh()
+	elif clean_location == FoundationMain.META_LOCATION_HOME and app.meta_collection_service.take_packing_notice():
+		app.store_saves.save(app.meta_collection_service, "Storage", true)
+		_show_meta_notice("Packing has changed", "You now carry four items plus one container. Your biggest is ready. The rest of your things are safe in storage.", "packing")
 	if clean_location == pawn_location and app.conversations.sal_starter_offer_is_pending():
 		app.conversations.resume_sal_starter_offer()
 	return applied
@@ -366,6 +379,7 @@ func _ledger() -> void:
 
 
 func front_door() -> void:
+	if guide != null: guide.advance("leave")
 	var service := app.meta_collection_service
 	var names := []
 	for item in service.normal_run_start_modifiers().meta_collection_loadout:
@@ -421,7 +435,8 @@ func buy_meta_home_upgrade() -> void:
 		app.meta_last_panel_message = message
 	if result.ok:
 		app.popup_choices.hide_event_choice_popup()
-		app._show_message(message)
+		var additions := {"motel_room": "You have a bed, coffee, a TV and a place to put an item on show.", "apartment": "Try the trade-up bench under the ticket wall. You have two more display spaces.", "house": "Your trophy wall and three more display spaces are ready."}
+		app._show_message(str(additions.get(result.housing_tier, message)))
 	else:
 		_show_meta_notice("Moving", message, "meta_upgrade")
 	app._refresh()
@@ -566,6 +581,8 @@ func open_meta_item_interaction(mode: String, focus_key: String = "", container_
 	meta_item_interaction_mode = mode
 	display_slot = display
 	storage_message = ""
+	if mode == "meta_container" and guide != null and guide.stage == "pack":
+		storage_message = "Choose your new item and press Take to pack it. You can skip the guide back in the room."
 	if not focus_key.strip_edges().is_empty():
 		app.selected_meta_item_key = focus_key.strip_edges()
 	var model: Dictionary = _meta_item_model()
@@ -658,6 +675,7 @@ func _storage_action(action: String, args: Dictionary) -> void:
 		if result.ok:
 			app.selected_meta_item_key = ""
 			app.autosaves.save_run("Autosaved.")
+	if result.ok and action == "move" and args.taking and guide != null: guide.advance("packed")
 	storage_message = result.message
 	app._show_message(result.message)
 	refresh_meta_item_interaction()
@@ -702,6 +720,7 @@ func open_selected_meta_bag(instance_id: int) -> void:
 		app._show_message(app.meta_last_panel_message)
 		refresh_meta_item_interaction()
 		return
+	if guide != null: guide.advance("opened")
 	var revealed_item := FoundationMain.JsonCoerceScript._copy_dict(result.get("item", {}))
 	if not bool(apply_meta_environment(app.meta_session_location_id).get("ok", false)):
 		app._refresh()
