@@ -99,18 +99,14 @@ static func draw_coin(s, cab: Cabinet, face: Rect2, clip: Rect2, symbol: String,
 	cab.art.draw(s,symbol,stamp,clip)
 
 
-# Track the actual incoming cell. On the five-reel machines the coin peeks
-# into the bottom row, then travels another row to lock on the line.
-static func drum_lights(s, cab: Cabinet, sig: Dictionary, drum: Rect2, cell_h: float, last: int) -> void:
-	var center := drum.get_center()
-	var encore: bool = sig.get("encore",false)
-	if sig.get("listen",false) or encore:
+# Use the visible tile for the cue, catch frame and sparks, including the bounce.
+static func drum_lights(s, cab: Cabinet, sig: Dictionary, drum: Rect2, token_face: Rect2, last: int) -> void:
+	if sig.get("listen",false) or sig.get("encore",false):
 		if last != 0:
 			s.draw_rect(drum,Color(Cabinet.DARK,0.27 if sig.cue else 0.12*sig.wind))
 			return
 		var gap := drum.size.x*0.5
-		if not encore:
-			center.y = drum.end.y-cell_h*0.5
+		var center := token_face.get_center() if token_face.has_area() else Vector2(drum.get_center().x,drum.end.y)
 		var bright: bool = sig.cue
 		var color := Cabinet.WHITE if bright else Cabinet.GOLD
 		var power := 1.0-float(sig.flash) if bright else 0.45*float(sig.wind)
@@ -137,7 +133,10 @@ static func drum_lights(s, cab: Cabinet, sig: Dictionary, drum: Rect2, cell_h: f
 		return
 	var light := MINT if caught else Cabinet.RED
 	var fade := 1.0-smoothstep(0.36,0.86,age)
-	var face := Rect2(drum.position.x,center.y-cell_h*0.5,drum.size.x,cell_h) if caught else drum
+	var face := token_face if caught else drum
+	if not face.has_area():
+		return
+	var center := face.get_center()
 	s.draw_rect(face,Color(light,0.34*exp(-age*10.0)))
 	s.draw_rect(face.grow(-3),Color(Cabinet.DARK,fade*0.8),false,7)
 	s.draw_rect(face.grow(-3),Color(light,fade),false,4)
