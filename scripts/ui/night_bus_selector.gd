@@ -260,13 +260,11 @@ func _show_arrival(key: String) -> void:
 		room_photo.texture = _print_for(key, true)
 		return
 
-	# Use the first frame of the actual room art. Keep just the selected atlas
-	# and clip each prop at the photo edge, without copying textures from the GPU.
+	# Reuse the visible sprites' textures and clip at the photo edge.
 	var room := PunchlineRoom.new(key)
 	var view: Rect2 = PUNCHLINE_VIEWS[key]
 	var ratio := room_photo.size / view.size
 	var frame := AtlasTexture.new()
-	frame.atlas = room.atlas
 	frame.filter_clip = true
 	var layers := room.scenery + room.counter
 	for group: Array in room.fixtures.values():
@@ -279,17 +277,18 @@ func _show_arrival(key: String) -> void:
 			continue
 		var source := Rect2(sprite.source.position + visible_part.position - bounds.position, visible_part.size)
 		if visible_part == view:
+			frame.atlas = sprite.atlas
 			frame.region = source
 		else:
 			var target := Rect2((visible_part.position - view.position) * ratio, visible_part.size * ratio)
-			arrival_layers.append({"target": target, "source": source})
+			arrival_layers.append({"atlas": sprite.atlas, "target": target, "source": source})
 	room_photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	room_photo.texture = frame
 
 
 func _draw_arrival_layers() -> void:
 	for layer in arrival_layers:
-		room_photo.draw_texture_rect_region((room_photo.texture as AtlasTexture).atlas, layer.target, layer.source)
+		room_photo.draw_texture_rect_region(layer.atlas, layer.target, layer.source)
 
 
 func _take_ticket() -> void:
