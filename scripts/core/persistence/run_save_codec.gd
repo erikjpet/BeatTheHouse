@@ -639,8 +639,11 @@ static func _encode_value(value: Variant, registry: Dictionary, fingerprints: Di
 
 
 static func _encode_dictionary_child(source: Dictionary, key_value: Variant, registry: Dictionary, fingerprints: Dictionary, inside_environment: bool) -> Variant:
-	var key := str(key_value)
 	var child: Variant = source[key_value]
+	# These leaves pass through both regular and exact-integer encoding unchanged.
+	if child is String or child is bool or child is float or child == null:
+		return child
+	var key := str(key_value)
 	if key == SEEDED_SCENARIO_DEFINITIONS_KEY and child is Dictionary:
 		return _encode_seeded_scenario_definitions(child)
 	if _uses_exact_integer_encoding(source, key):
