@@ -487,12 +487,14 @@ func _celebrate(s, ms: int, state: Dictionary, active: Dictionary, sig: Dictiona
 			var age := ms - int(plan.get("celebration_start_msec", 0))
 			if age < 0:
 				return
-			if str(state.get("slot_animation_id", "")).begins_with("bonus:") and (active.is_empty() or active.get("visual_replay", false)):
-				_marquee(s, _win_title(state, "BONUS PAID"), _amount(int(state.slot_payout)))
-			elif not active.is_empty() or int(sig.visible_payout) <= 0:
+			if not active.is_empty() and not active.get("visual_replay", false):
 				return
-			if age < int(plan.get("celebration_duration_msec", 0)):
-				_rails(s, Tray.pours(str(plan.get("celebration_tier", ""))))
+			var large := Tray.pours(str(plan.get("celebration_tier", "")))
+			# Reduced motion goes straight to the end of the spin, past the live tray.
+			if str(state.get("slot_animation_id", "")).begins_with("bonus:") or (s.reduce_motion and large and int(sig.visible_payout) > 0):
+				_marquee(s, _win_title(state, "BONUS PAID"), _amount(int(state.slot_payout)))
+			if int(sig.visible_payout) > 0 and age < int(plan.get("celebration_duration_msec", 0)):
+				_rails(s, large)
 			return
 	_rails(s, true)
 
