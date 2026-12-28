@@ -1042,7 +1042,7 @@ func _grand_casino_objective_config(objective: Dictionary) -> Dictionary:
 	}
 	for key in card_defaults:
 		var configured_value := int(objective.get(key, card_defaults[key]))
-		if _run.is_tutorial_run() and key == "players_card_bronze_net_winnings":
+		if key == "players_card_bronze_net_winnings" and _run.is_tutorial_run():
 			config[key] = clampi(configured_value, -10000, 10000)
 		else:
 			config[key] = maxi(0, configured_value)
