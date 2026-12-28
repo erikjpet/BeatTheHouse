@@ -17,7 +17,7 @@ const ModalFocusScopeScript := preload("res://scripts/ui/modal_focus_scope.gd")
 const HUD_VALUE_WIDTH := 60.0
 const HUD_CHIPS_WIDTH := 44.0
 const HUD_METER_WIDTH := 76.0
-const HUD_CLOCK_WIDTH := 146.0
+const HUD_CLOCK_WIDTH := 131.0
 
 var wallet_value: Label
 var wallet_delta: Label
@@ -48,6 +48,7 @@ var portrait_layout_enabled := false
 var meta_location_value: Label
 var meta_gold_value: Label
 var meta_goal_value: Label
+var tier_progress := 0.0
 var reduce_motion := false
 var compact_mode := false
 var _wallet_delta_tone := ""
@@ -430,18 +431,22 @@ func _build() -> void:
 	var goal_chip := _value_chip("luck", "Next tier")
 	meta_goal_value = goal_chip.get_meta("value_label") as Label
 	meta_bar.add_child(goal_chip)
+	goal_chip.draw.connect(_draw_tier_progress.bind(goal_chip))
 	location_chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	location_chip.size_flags_stretch_ratio = 0.88
 	goal_chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meta_location_value.add_theme_font_override("font", Counter.DISPLAY)
-	meta_location_value.add_theme_font_size_override("font_size", 18)
+	meta_location_value.add_theme_font_size_override("font_size", 19)
+	meta_location_value.add_theme_color_override("font_color", Marquee.TEXT)
+	for chip: Control in [location_chip, gold_chip]:
+		chip.draw.connect(_draw_divider.bind(chip))
 	meta_goal_value.add_theme_color_override("font_color", Marquee.TEXT)
 	meta_goal_value.add_theme_font_size_override("font_size", 15)
 	meta_gold_value.add_theme_color_override("font_color", Marquee.GOLD)
 	meta_details_button = FoundationWidgets.variant_button("Info", _on_details_pressed)
-	Marquee.tab(meta_details_button, Marquee.ICE)
+	Marquee.tab(meta_details_button, Marquee.ICE, 14, "info")
 	meta_details_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	meta_details_button.custom_minimum_size = Vector2(64, 44)
+	meta_details_button.custom_minimum_size = Vector2(74, 44)
 	meta_details_button.clip_text = true
 	meta_details_button.accessibility_name = "Home details and exact values"
 	meta_bar.add_child(meta_details_button)
@@ -488,6 +493,21 @@ func _move_row_contents(source: Container, target: Container) -> void:
 	target.visible = was_visible
 
 
+func _draw_divider(chip: Control) -> void:
+	var x := chip.size.x + 4
+	chip.draw_line(Vector2(x, 3), Vector2(x, chip.size.y - 3), Marquee.LINE, 1)
+
+
+func _draw_tier_progress(chip: Control) -> void:
+	var w := chip.size.x - 40
+	if w < 20: return
+	var bar := Rect2(32, chip.size.y + 2, w, 3)
+	chip.draw_rect(bar, Marquee.LINE)
+	bar.size.x = roundf(w * tier_progress)
+	if bar.size.x > 0: chip.draw_rect(bar, Marquee.GOLD)
+	Marquee.lozenge(chip, Vector2(32 + bar.size.x, bar.position.y + 1), 3, Marquee.GOLD)
+
+
 func _render_meta(model: Dictionary) -> void:
 	_set_meta_mode(true)
 	var location := str(model.get("location_text", "Home"))
@@ -500,6 +520,9 @@ func _render_meta(model: Dictionary) -> void:
 	meta_gold_value.text = str(model.get("gold_text", "%dg" % int(model.get("gold", 0))))
 	meta_goal_value.text = str(model.get("next_goal_text", "Top tier"))
 	meta_goal_value.tooltip_text = meta_goal_value.text
+	var price := int(model.get("next_home_price", 0))
+	tier_progress = clampf(float(model.get("gold", 0)) / price, 0, 1) if price > 0 else 1.0
+	meta_goal_value.get_parent().get_parent().queue_redraw()
 	_refresh_open_details()
 
 
@@ -533,6 +556,7 @@ func _value_chip(icon_id: String, title: String) -> HBoxContainer:
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var icon_rect := TextureRect.new()
 	icon_rect.texture = UIArtScript.icon(icon_id)
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_rect.custom_minimum_size = VisualStyle.ICON_SMALL
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -568,6 +592,7 @@ func _meter_group(icon_id: String, title: String) -> HBoxContainer:
 	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var icon_rect := TextureRect.new()
 	icon_rect.texture = UIArtScript.icon(icon_id)
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_rect.custom_minimum_size = VisualStyle.ICON_SMALL
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

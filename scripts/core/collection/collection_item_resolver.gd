@@ -177,14 +177,15 @@ func prestige_config() -> Dictionary:
 
 func players_card_help() -> Dictionary:
 	var prestige := prestige_config()
+	var bonus := maxi(0, int(prestige.get("drop_tier_bonus_steps", 1)))
 	var lines: Array = [
-		"First Grand Casino entry: Heat %d (minimum 0)." % mini(0, int(prestige.get("recognition_heat_delta", -10))),
-		"Clean-play maximum Heat: %d from the usual ceiling." % mini(0, int(prestige.get("clean_heat_ceiling_delta", -5))),
-		"Collection reward drops improve by %d tier(s), up to Gold." % maxi(0, int(prestige.get("drop_tier_bonus_steps", 1))),
+		"Lose %d Heat on your first Grand Casino entry." % maxi(0, -int(prestige.get("recognition_heat_delta", -10))),
+		"The Heat limit for clean play drops by %d." % maxi(0, -int(prestige.get("clean_heat_ceiling_delta", -5))),
+		"Collection rewards rise %d tier%s, up to Gold." % [bonus, "" if bonus == 1 else "s"],
 	]
 	return {
 		"effect_lines": lines,
-		"use_instructions": "Pack this Card before starting a standard run. No activation is needed. If carried during a failed or abandoned run, it is permanently destroyed; Cards left in home storage stay safe. Its Critical condition does not decay and cannot be repaired.",
+		"use_instructions": "Works automatically when packed for a standard run. Fail or abandon the run and you lose the card for good. Cards in storage are safe. Its condition stays Critical and cannot be repaired.",
 	}
 
 

@@ -30,7 +30,15 @@ func _draw() -> void:
 
 
 func heading(title: Label, summary: Label = null, action: Control = null) -> PanelContainer:
-	var strip := panel(PAPER, 6)
+	var strip := PanelContainer.new()
+	var inset := StyleBoxEmpty.new()
+	inset.content_margin_left = 4
+	inset.content_margin_right = 4
+	inset.content_margin_top = 3
+	inset.content_margin_bottom = 11
+	strip.add_theme_stylebox_override("panel", inset)
+	strip.draw.connect(_header_rule.bind(strip))
+	title.add_theme_color_override("font_color", Marquee.TEXT)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	strip.add_child(row)
@@ -44,10 +52,18 @@ func heading(title: Label, summary: Label = null, action: Control = null) -> Pan
 	row.add_child(captions)
 	captions.add_child(title)
 	if summary != null:
+		summary.add_theme_color_override("font_color", Marquee.QUIET)
 		captions.add_child(summary)
 	if action != null:
 		row.add_child(action)
 	return strip
+
+
+func _header_rule(strip: Control) -> void:
+	var y := strip.size.y - 2
+	strip.draw_line(Vector2(0, y), Vector2(strip.size.x, y), Color(Marquee.BRASS, 0.55), 1)
+	strip.draw_line(Vector2(0, y), Vector2(60, y), Marquee.MINT, 2)
+	Marquee.lozenge(strip, Vector2(62, y), 3, Marquee.MINT)
 
 
 func deal(id: String, reduced: bool) -> void:
@@ -90,6 +106,23 @@ static func plate(fill: Color, edge: Color, padding := 9) -> StyleBoxFlat:
 	return box
 
 
+static func receipt() -> PanelContainer:
+	var paper := panel(PAPER, 18)
+	paper.draw.connect(_print_border.bind(paper))
+	return paper
+
+
+static func _print_border(paper: PanelContainer) -> void:
+	var face := Rect2(Vector2(5, 5), paper.size - Vector2(10, 10))
+	if face.size.x < 32 or face.size.y < 32: return
+	paper.draw_rect(face, Ticket.RULE, false, 1)
+	for x in [-1, 1]:
+		for y in [-1, 1]:
+			var corner := face.get_center() - (face.size / 2) * Vector2(x, y)
+			paper.draw_line(corner + Vector2(0, y * 10), corner + Vector2(x * 10, 0), Ticket.RULE, 1)
+			Marquee.lozenge(paper, corner + Vector2(x, y) * 3, 2, Ticket.GREEN)
+
+
 static func panel(fill := FELT, padding := 9) -> PanelContainer:
 	var host := PanelContainer.new()
 	host.add_theme_stylebox_override("panel", plate(fill, EDGE, padding))
@@ -116,10 +149,13 @@ static func dress(control: Button, points := 14) -> void:
 	control.add_theme_font_size_override("font_size", points)
 	control.add_theme_constant_override("outline_size", 0)
 	control.add_theme_constant_override("h_separation", 8)
-	var colors := {"normal": Marquee.DECK, "hover": Marquee.FACE.lightened(0.08), "pressed": Ticket.BLUE, "hover_pressed": Ticket.BLUE.lightened(0.08)}
+	var colors := {"normal": Marquee.DECK, "hover": Marquee.FACE, "pressed": Color("#17413e"), "hover_pressed": Color("#225550")}
 	for state: String in colors:
 		var box := plate(colors[state], Marquee.LINE if state == "normal" else Marquee.MINT, 8)
 		box.border_width_left = 4 if state.contains("pressed") else 1
+		box.content_margin_left = 12
+		box.corner_detail = 1
+		box.set_corner_radius_all(5)
 		control.add_theme_stylebox_override(state, box)
 		control.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", CREAM)
 	var focus := plate(Color.TRANSPARENT, GOLD)

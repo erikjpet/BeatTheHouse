@@ -92,8 +92,8 @@ func install(app, header: HBoxContainer) -> void:
 	notice.add_theme_color_override("font_color", Counter.CREAM)
 	add_theme_stylebox_override("embedded_border", panel)
 	add_theme_color_override("title_color", Color("#ffdb87"))
-	entry.custom_minimum_size = Vector2(118, 44)
-	Marquee.tab(entry, Marquee.GOLD)
+	entry.custom_minimum_size = Vector2(136, 44)
+	Marquee.tab(entry, Marquee.GOLD, 14, "ticket")
 	entry.pressed.connect(open)
 	get_ok_button().text = "Close"
 	var body := VBoxContainer.new()

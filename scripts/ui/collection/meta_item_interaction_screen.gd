@@ -222,7 +222,7 @@ func _build() -> void:
 	_surface.slot_selected.connect(_on_slot_selected)
 	_surface.slot_confirmed.connect(_on_slot_confirmed)
 	_body.add_child(_surface)
-	_detail_panel = Counter.panel(Counter.PAPER, 14)
+	_detail_panel = Counter.receipt()
 	_detail_panel.custom_minimum_size = Vector2(360, 280)
 	_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -458,9 +458,9 @@ func _position_popup() -> void:
 	var preferred := POPUP_SIZE
 	if storage.visible:
 		var count: int = _model.get("rows", []).size()
-		preferred = Vector2(910, 406 if count <= 3 and not storage.tools.visible else 604)
+		preferred = Vector2(940, 416 if count <= 3 and not storage.tools.visible else 594)
 	elif not _surface.visible:
-		preferred = Vector2(548, 344)
+		preferred = Vector2(536, 316)
 	var popup_size := preferred.min(available)
 	storage.body.vertical = popup_size.x < 610.0
 	_body.vertical = popup_size.x < 760.0

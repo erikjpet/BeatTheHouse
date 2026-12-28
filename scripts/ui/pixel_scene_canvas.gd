@@ -2711,15 +2711,17 @@ func _draw_room_caption(id: String) -> void:
 	if room_unlock_time.has(id) and not reduce_motion:
 		var elapsed := ROOM_UNLOCK_SECONDS - float(room_unlock_time[id])
 		emphasis = maxf(emphasis, 0.5 - 0.5 * cos(minf(elapsed, 1.0) * TAU))
+	if caption.route and not VisualStyleScript.high_contrast_enabled:
+		color = RoomObjectGuide.Marquee.GOLD
 	RoomObjectGuide.draw_plate(ink, rect, color, emphasis, opacity)
 	var font := get_theme_default_font()
-	ink.draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(Color.WHITE, opacity))
+	ink.draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(RoomObjectGuide.Marquee.TEXT, opacity), 3, 0, 0, 2.0)
 	if rect == caption.rect:
 		var hint_at := baseline + Vector2(0, font_size + 2)
 		var mix := readiness if not str(caption.old_hint).is_empty() else 1.0
 		if mix < 1.0:
 			ink.draw_string(font, hint_at, caption.old_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * (1.0 - mix)))
-		ink.draw_string(font, hint_at, caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * mix))
+		ink.draw_string(font, hint_at, caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * mix), 3, 0, 0, 2.0)
 
 
 func room_guides_visible() -> bool:

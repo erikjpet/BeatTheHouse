@@ -137,7 +137,9 @@ func _draw() -> void:
 func _draw_header() -> void:
 	var title := str(_model.get("bag_display_name", "Collection bag"))
 	draw_string(Counter.DISPLAY, _panel_rect.position + Vector2(26, 50), title, HORIZONTAL_ALIGNMENT_LEFT, _panel_rect.size.x - 196, 25, Counter.CREAM)
-	if _spin_complete: _draw_label("Added to your collection", _panel_rect.position + Vector2(27, 70), 14, Marquee.MINT)
+	if _spin_complete:
+		var destination := "Stored at Home" if str(_model.get("product", "")).is_empty() else "Added to your collection"
+		_draw_label(destination, _panel_rect.position + Vector2(27, 70), 14, Marquee.MINT)
 
 
 func _draw_reel() -> void:
@@ -185,7 +187,7 @@ func _draw_result() -> void:
 
 
 func _draw_showcase() -> void:
-	_draw_label(str(_model.get("contents_label", "Full possible contents")), _showcase_rect.position + Vector2(0, -12), 15, Counter.CREAM)
+	_draw_label(str(_model.get("contents_label", "Possible rewards")), _showcase_rect.position + Vector2(0, -12), 15, Counter.CREAM)
 	draw_rect(_showcase_rect, Marquee.NIGHT, true)
 	if _contents.is_empty():
 		return

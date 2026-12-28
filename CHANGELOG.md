@@ -16,7 +16,9 @@ All notable public release changes for Beat the House are recorded here.
 
 - On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
 
-- Neon tabs mark room actions and menu shortcuts. Home puts gold, upgrade progress and controls on one line on wide screens.
+- Room controls have illuminated icons and diamond markers. The pause menu explains item symbols on request.
+
+- Home shows progress toward your next place, space in your bag and storage, and the effects of each item. Your Players Card keeps its earned rank on the packing list and at the front door.
 
 - At Home, open a sealed bag to see the reward in storage. Select an item to inspect it, then use Take or Store. The front door lists what you’ll carry next night.
 

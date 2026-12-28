@@ -307,6 +307,8 @@ func refresh_run_menu() -> void:
 		return
 	var has_save := app._has_foundation_save()
 	var meta_context := app._is_meta_session()
+	if app.scene_overlays.symbol_toggle != null:
+		app.scene_overlays.symbol_toggle.disabled = false
 	var can_save := app.run_state != null and not app.dev_game_test_mode and not meta_context
 	var can_abandon := app.run_state != null and app.run_state.run_status == RunState.RUN_STATUS_ACTIVE and not meta_context and not app._crt_practice_active()
 	if app.run_menu_status_label != null:
@@ -314,16 +316,16 @@ func refresh_run_menu() -> void:
 		var status := "No active run"
 		if app.run_state != null:
 			venue = str(app.run_state.current_environment.get("display_name", "Current venue"))
-			status = "Seed %s | %s | Bankroll %d | Heat %d" % [
-				app.run_state.player_facing_seed_text(),
+			status = "%s   ·   $%d   ·   Heat %d\nSeed %s" % [
 				venue,
 				app._presented_bankroll(),
 				app.run_state.suspicion_level(),
+				app.run_state.player_facing_seed_text(),
 			]
 		var save_note := "Save overwrites your slot. Load replaces this run." if has_save else "Save to resume this run later."
 		if meta_context:
-			var resume_note := "Load resumes your saved run." if has_save else "Start a night at the door."
-			app.run_menu_status_label.text = "Progress saves automatically. " + resume_note
+			var resume_note := "Load resumes your saved run." if has_save else ""
+			app.run_menu_status_label.text = ("Progress saves automatically. " + resume_note).strip_edges()
 		else:
 			app.run_menu_status_label.text = "%s\n%s" % [status, save_note]
 		if not app._manual_save_error.is_empty():
@@ -337,6 +339,7 @@ func refresh_run_menu() -> void:
 		app.run_menu_save_button.tooltip_text = "Wait for the earlier Save to settle before retrying." if app._web_manual_save_reconciling else ("Progress here saves automatically." if meta_context else ("Overwrite the Resume Slot with this run." if can_save else "No active savable run."))
 	if app.run_menu_load_button != null:
 		app.run_menu_load_button.visible = not meta_context or has_save
+		app.run_menu_load_button.get_parent().visible = not meta_context or has_save
 		app.run_menu_load_button.disabled = not has_save or app._crt_practice_active()
 		app.run_menu_load_button.tooltip_text = "Load the Resume Slot and replace this run." if has_save else "No saved run in the Resume Slot."
 	if app.run_menu_journal_button != null:

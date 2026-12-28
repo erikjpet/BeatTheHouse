@@ -6,6 +6,9 @@ const CareerStatsScreenScript := preload("res://scripts/ui/reports/career_stats_
 
 var app: FoundationMain
 var run_menu_panel: Counter
+var symbol_guide: Control
+var symbol_grid: GridContainer
+var symbol_toggle: Button
 var world_map_panel: PanelContainer
 
 
@@ -324,10 +327,20 @@ func _layout_centered_panel(panel: Control, overlay: Control, maximum_size: Vect
 
 
 func layout_run_menu_panel() -> void:
-	var height := 512
+	var width := 532
+	var height := 478
 	if app._is_meta_session():
-		height = 410 if app.run_menu_load_button != null and app.run_menu_load_button.visible else 352
-	_layout_centered_panel(run_menu_panel, app.run_menu_overlay, Vector2(572, height))
+		height = 368 if app.run_menu_load_button != null and app.run_menu_load_button.visible else 306
+	for extra in [app.run_menu_skip_tutorial_button, app.run_menu_family_repay_button]:
+		if extra != null and extra.visible:
+			height += 62
+	if symbol_guide != null and symbol_guide.visible:
+		width = 684
+		var available := _modal_viewport_size(app.run_menu_overlay).x - 112
+		symbol_grid.columns = clampi(floori(available / 144.0), 1, 4)
+		var rows := ceili(float(symbol_grid.get_child_count()) / symbol_grid.columns)
+		height += 32 + rows * 24
+	_layout_centered_panel(run_menu_panel, app.run_menu_overlay, Vector2(width, height))
 
 
 func clamp_run_menu_action_visibility(action: Control) -> void:
@@ -427,7 +440,7 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	var shade := Panel.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
-	shade.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.84), VisualStyle.CYAN_2, 1))
+	shade.add_theme_stylebox_override("panel", Counter.Marquee.strip(Color("#050617", 0.76), Color.TRANSPARENT, 0))
 	app.run_menu_overlay.add_child(shade)
 
 	run_menu_panel = Counter.new()
@@ -445,6 +458,10 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	app.run_menu_overlay.visibility_changed.connect(func():
 		if app.run_menu_overlay.visible:
 			title.text = "Home" if app._is_meta_session() else "Run menu"
+			symbol_guide.hide()
+			symbol_toggle.text = "Item symbols"
+			symbol_toggle.accessibility_name = symbol_toggle.text
+			app.run_menu_scroll.scroll_vertical = 0
 			layout_run_menu_panel()
 			run_menu_panel.deal("home_door" if app._is_meta_session() else "last_night", app._reduce_motion_enabled()))
 
@@ -461,24 +478,28 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	scroll_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.run_menu_scroll.add_child(scroll_stack)
 
-	var button_grid := GridContainer.new()
-	button_grid.columns = 2
-	button_grid.add_theme_constant_override("h_separation", 10)
-	button_grid.add_theme_constant_override("v_separation", 10)
-	button_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll_stack.add_child(button_grid)
-
 	app.run_menu_action_controls = []
-	app.run_menu_resume_button = _add_run_menu_button(button_grid, "Resume", app.close_run_menu)
-	app.run_menu_save_button = _add_run_menu_button(button_grid, "Save", app.save_run_from_menu)
-	app.run_menu_load_button = _add_run_menu_button(button_grid, "Load", app.load_run_from_menu)
-	app.run_menu_journal_button = _add_run_menu_button(button_grid, "Journal", app.open_run_journal)
-	app.run_menu_settings_button = _add_run_menu_button(button_grid, "Settings", app.open_settings_menu)
-	app.run_menu_abandon_button = _add_run_menu_button(button_grid, "Abandon Run", app.abandon_run_from_menu)
-	app.run_menu_main_menu_button = _add_run_menu_button(button_grid, "Main Menu", app.return_to_main_menu)
-	app.run_menu_skip_tutorial_button = _add_run_menu_button(button_grid, "Skip Lessons", app.request_skip_tutorial)
-	app.run_menu_family_repay_button = _add_run_menu_button(button_grid, "Repay Family Loan", app.repay_family_loan_from_menu)
-	scroll_stack.add_child(_attribute_glyph_legend_panel())
+	app.run_menu_resume_button = _add_run_menu_button(scroll_stack, "Resume", app.close_run_menu)
+	var saves := HBoxContainer.new()
+	saves.add_theme_constant_override("separation", 10)
+	scroll_stack.add_child(saves)
+	app.run_menu_save_button = _add_run_menu_button(saves, "Save", app.save_run_from_menu)
+	app.run_menu_load_button = _add_run_menu_button(saves, "Load", app.load_run_from_menu)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	scroll_stack.add_child(grid)
+	app.run_menu_journal_button = _add_run_menu_button(grid, "Journal", app.open_run_journal)
+	app.run_menu_settings_button = _add_run_menu_button(grid, "Settings", app.open_settings_menu)
+	symbol_toggle = _add_run_menu_button(grid, "Item symbols", _toggle_symbols)
+	app.run_menu_main_menu_button = _add_run_menu_button(grid, "Main Menu", app.return_to_main_menu)
+	symbol_guide = _attribute_glyph_legend_panel()
+	symbol_guide.hide()
+	scroll_stack.add_child(symbol_guide)
+	app.run_menu_skip_tutorial_button = _add_run_menu_button(scroll_stack, "Skip Lessons", app.request_skip_tutorial)
+	app.run_menu_family_repay_button = _add_run_menu_button(scroll_stack, "Repay Family Loan", app.repay_family_loan_from_menu)
+	app.run_menu_abandon_button = _add_run_menu_button(scroll_stack, "Abandon Run", app.abandon_run_from_menu)
 
 	app.tutorial_skip_dialog = ConfirmationDialog.new()
 	app.tutorial_skip_dialog.title = "Skip the lessons?"
@@ -491,8 +512,9 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	layout_run_menu_panel()
 
 
-func _add_run_menu_button(grid: GridContainer, title: String, action: Callable) -> Button:
-	var button := Counter.tab(title, action, 2 if title in ["Abandon Run", "Skip Lessons"] else grid.get_child_count() % 2)
+func _add_run_menu_button(grid: Container, title: String, action: Callable) -> Button:
+	var dye := 0 if title == "Resume" else 2 if title in ["Abandon Run", "Skip Lessons"] else 1
+	var button := Counter.tab(title, action, dye)
 	button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
 	grid.add_child(button)
 	app.run_menu_action_controls.append(button)
@@ -500,36 +522,46 @@ func _add_run_menu_button(grid: GridContainer, title: String, action: Callable) 
 	return button
 
 
+func _toggle_symbols() -> void:
+	symbol_guide.visible = not symbol_guide.visible
+	symbol_toggle.text = "Hide symbols" if symbol_guide.visible else "Item symbols"
+	symbol_toggle.accessibility_name = symbol_toggle.text
+	layout_run_menu_panel()
+	app.run_menu_scroll.scroll_vertical = 0
+	if app.modal_focus_scope != null:
+		app.modal_focus_scope.call("refresh_scope", app.run_menu_overlay, symbol_toggle)
+
+
+func _draw_symbol_focus(cell: Control) -> void:
+	if cell.has_focus():
+		cell.draw_rect(Rect2(Vector2.ZERO, cell.size).grow(3), Counter.GOLD, false, 1)
+
+
 func _attribute_glyph_legend_panel() -> Control:
-	var panel := Counter.panel(Counter.FELT, 3)
-	panel.custom_minimum_size = Vector2(0, 72)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 6)
-	margin.add_theme_constant_override("margin_right", 6)
-	margin.add_theme_constant_override("margin_top", 4)
-	margin.add_theme_constant_override("margin_bottom", 4)
-	panel.add_child(margin)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 3)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.add_child(stack)
-	var title := Counter.label("Glyph legend", 14, Counter.GOLD, true)
-	stack.add_child(title)
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 8)
-	row.add_theme_constant_override("v_separation", 4)
-	stack.add_child(row)
-	for entry_value in FoundationMain.AttributeBadgesScript.legend_entries():
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value
+	var panel := Counter.panel(Counter.Marquee.NIGHT, 12)
+	symbol_grid = GridContainer.new()
+	symbol_grid.add_theme_constant_override("h_separation", 12)
+	symbol_grid.add_theme_constant_override("v_separation", 4)
+	panel.add_child(symbol_grid)
+	for entry: Dictionary in FoundationMain.AttributeBadgesScript.legend_entries():
 		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 3)
-		cell.tooltip_text = str(entry.get("description", entry.get("label", "")))
-		var badge: Dictionary = entry.get("badge", {}) if typeof(entry.get("badge", {})) == TYPE_DICTIONARY else {}
-		FoundationMain.AttributeBadgeRowScript.add_to(cell, [badge])
-		row.add_child(cell)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 8)
+		cell.tooltip_text = str(entry.description)
+		cell.focus_mode = Control.FOCUS_ALL
+		cell.accessibility_name = "%s. %s" % [entry.label, entry.description]
+		cell.focus_entered.connect(app._on_run_menu_action_focus_entered.bind(cell))
+		cell.focus_entered.connect(cell.queue_redraw)
+		cell.focus_exited.connect(cell.queue_redraw)
+		cell.draw.connect(_draw_symbol_focus.bind(cell))
+		var glyph := TextureRect.new()
+		glyph.texture = FoundationMain.AttributeBadgeRowScript.texture_for_badge(entry.badge, 18, true)
+		glyph.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		glyph.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(glyph)
+		cell.add_child(Counter.label(str(entry.label), 13, Counter.CREAM))
+		symbol_grid.add_child(cell)
 	return panel
 
 

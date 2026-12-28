@@ -411,7 +411,7 @@ func front_door() -> void:
 	app.popup_choices.home_ticket("Front door", text, "home_door")
 	app.popup_choices.home_action("Start a night", _new_night)
 	app.popup_choices.home_action("Change loadout", _pack_at_door, "", 1)
-	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "", 2)
+	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "", 1)
 	app.popup_choices.finish_home_ticket()
 
 

@@ -247,18 +247,19 @@ static func draw_mat(canvas: CanvasItem, face: Rect2) -> void:
 		return
 	for i in range(6, 0, -1):
 		canvas.draw_rect(Rect2(face.position + Vector2(0, 4), extent).grow(i), Color(0.04, 0.03, 0.045, 0.11))
-	canvas.draw_texture_rect(MAT, face, false, Color("#c2d4c6"))
-	canvas.draw_rect(face, Color(Marquee.NIGHT, 0.64))
-	canvas.draw_rect(face.grow(-1), Color("#171d1a"), false, 2)
-	canvas.draw_rect(face.grow(-6), Color("#bba06c"), false, 1)
-	for side in [0, 1]:
-		var x: float = 19.0 if side == 0 else extent.x - 75
-		var tint := Marquee.MINT if side == 0 else Marquee.ROSE
-		canvas.draw_rect(Rect2(x, 4, 56, 5), Color(tint, 0.24))
-		canvas.draw_rect(Rect2(x, 5, 56, 2), tint)
-	for x in [11.0, extent.x - 11]:
-		for y in [11.0, extent.y - 11]:
-			var stud := face.position + Vector2(x, y)
-			canvas.draw_circle(stud, 5, Color("#263328"), true, -1, true)
-			canvas.draw_circle(stud, 3.4, Color("#d9a85e"), true, -1, true)
-			canvas.draw_circle(stud - Vector2(1, 1), 1.4, Color("#ffedb4"), true, -1, true)
+	canvas.draw_rect(face, Marquee.NIGHT)
+	canvas.draw_texture_rect(MAT, face.grow(-3), false, Color(0.44, 0.56, 0.68, 0.45))
+	canvas.draw_rect(face.grow(-6), Color(Marquee.BRASS, 0.9), false, 1)
+	canvas.draw_rect(face.grow(-10), Color(Marquee.BRASS, 0.32), false, 1)
+	for x in [1, -1]:
+		for y in [1, -1]:
+			var inward := Vector2(x, y)
+			var corner := face.get_center() - (extent * 0.5 - Vector2(6, 6)) * inward
+			var points := PackedVector2Array()
+			for p in [Vector2(34, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10), Vector2(0, 34)]:
+				points.append(corner + inward * p)
+			canvas.draw_polyline(points, Marquee.GOLD, 1)
+			Marquee.lozenge(canvas, corner + inward * 4, 3, Marquee.GOLD)
+		var center := face.get_center() + Vector2(0, (extent.y * 0.5 - 6) * x)
+		canvas.draw_rect(Rect2(center - Vector2(46, 5), Vector2(92, 10)), Marquee.NIGHT)
+		Marquee.rule(canvas, center.y, center.x - 46, center.x + 46, Marquee.MINT)

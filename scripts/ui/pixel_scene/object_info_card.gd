@@ -36,9 +36,9 @@ const ITEM_MAX_CHARS := 44
 const DESCRIPTION_MAX_CHARS := 52
 const GAP := 8.0
 const PADDING_X := RoomObjectGuide.INFO_PADDING
-const BODY_Y := 31.0
+const BODY_Y := 35.0
 const BADGE_RAISE := 5.0
-const ACTION_HEIGHT := 21.0
+const ACTION_HEIGHT := 23.0
 const ACTION_GAP := 5.0
 const INLINE_ACTION_HEIGHT := 19.0
 const INLINE_ACTION_DETAIL_HEIGHT := 11.0
@@ -148,7 +148,7 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	for line in lines:
 		if y > body_bottom:
 			break
-		ink.draw_string(font, Vector2(card.position.x + PADDING_X, y), canvas._fit_draw_text(str(line), font, 9, card.size.x - PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - PADDING_X * 2.0, 9, Color(Marquee.TEXT, opacity))
+		ink.draw_string(font, Vector2(card.position.x + PADDING_X, y), canvas._fit_draw_text(str(line), font, 9, card.size.x - PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - PADDING_X * 2.0, 9, Color(Marquee.TEXT, opacity), 3, 0, 0, 2.0)
 		y += LINE_HEIGHT
 	if _selected_info_has_action_button(object_data):
 		var mouse_board_position := reveal.affine_inverse() * canvas._local_to_board_position(canvas.get_local_mouse_position())
@@ -1090,7 +1090,7 @@ func _object_info_action_content_width(object_data: Dictionary, font: Font) -> f
 
 
 func _object_info_header_width(title: String, type_text: String, font: Font) -> float:
-	return canvas._draw_text_width(title, font, 11) \
+	return canvas._draw_text_width(title, Marquee.DISPLAY, 11) \
 		+ _object_info_type_width(type_text, font) \
 		+ PADDING_X * 2.0 \
 		+ RoomObjectGuide.INFO_TYPE_GAP \

@@ -1,6 +1,8 @@
 class_name TalkDock
 extends Control
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 signal choice_requested(event_id: String, choice_id: String)
 signal occupied_rect_changed(rect: Rect2)
 signal conversation_active_changed(active: bool)
@@ -766,7 +768,16 @@ func _build() -> void:
 	outside_press.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	outside_press.hide()
 	outside_press.gui_input.connect(_outside_pressed)
-	panel = FoundationWidgets.panel_container(Color(VisualStyle.role("surface_overlay"), 0.98), VisualStyle.role("danger"))
+	panel = PanelContainer.new()
+	var frame := Marquee.notice(Marquee.GOLD)
+	frame.border_width_top = 1
+	frame.content_margin_left = 10
+	frame.content_margin_right = 10
+	frame.content_margin_top = 6
+	frame.content_margin_bottom = 8
+	frame.shadow_size = 7
+	frame.shadow_color = Color(Color.BLACK, 0.45)
+	panel.add_theme_stylebox_override("panel", frame)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.clip_contents = true
 	add_child(panel)
@@ -810,7 +821,8 @@ func _build() -> void:
 	header_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(header_text)
 
-	speaker_name_plate = FoundationWidgets.panel_container(VisualStyle.role("surface_raised"), VisualStyle.role("accent_secondary"))
+	speaker_name_plate = PanelContainer.new()
+	speaker_name_plate.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	speaker_name_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speaker_name_plate.custom_minimum_size.y = VisualStyle.TALK_CHOICE_HEIGHT
 	header_text.add_child(speaker_name_plate)
@@ -820,7 +832,8 @@ func _build() -> void:
 	speaker_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	speaker_label.max_lines_visible = 1
 	speaker_label.clip_text = false
-	FoundationWidgets.set_control_font_color(speaker_label, VisualStyle.YELLOW)
+	speaker_label.add_theme_font_override("font", Marquee.DISPLAY)
+	FoundationWidgets.set_control_font_color(speaker_label, Marquee.GOLD)
 	speaker_name_plate.add_child(speaker_label)
 	speaker_label.resized.connect(_fit_speaker_name)
 
@@ -841,6 +854,8 @@ func _build() -> void:
 	header_row.add_child(badge_label)
 
 	collapse_button = FoundationWidgets.button("Close", Callable(self, "_request_neutral_close"))
+	Marquee.tab(collapse_button, Marquee.ICE, 13)
+	collapse_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	collapse_button.tooltip_text = "End this conversation. No effect."
 	collapse_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	collapse_button.custom_minimum_size = Vector2(VisualStyle.TALK_COLLAPSE_WIDTH, VisualStyle.TALK_CHOICE_HEIGHT)
@@ -1063,6 +1078,7 @@ func _render_choices() -> void:
 			VisualStyle.FLEXIBLE_SIZE,
 			_choice_button_minimum_height(size_label, icon_kinds.size(), anticipated_panel_width, choice_list.columns)
 		)
+		Marquee.tab(button, Marquee.MINT, VisualStyle.TYPE_SMALL)
 		FoundationWidgets.set_control_font_size(button, VisualStyle.TYPE_SMALL)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1117,7 +1133,7 @@ func _choice_button_minimum_height(label: String, icon_count: int, panel_width: 
 	var wrapped_height := CHOICE_TEXT_VERTICAL_PADDING * 2.0
 	wrapped_height += float(line_count) * float(VisualStyle.TYPE_SMALL)
 	wrapped_height += float(maxi(0, line_count - 1)) * CHOICE_LINE_SPACING
-	return maxf(SmallScreenPolicyScript.control_height(VisualStyle.TALK_CHOICE_HEIGHT, small_screen_mode), wrapped_height)
+	return maxf(SmallScreenPolicyScript.control_height(44, small_screen_mode), wrapped_height)
 
 
 func _estimated_choice_line_count(label: String, available_width: float) -> int:
