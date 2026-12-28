@@ -155,7 +155,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	if view["game"].get("game_id") in ["video_poker", "slot"]:
 		PokerRecovery.observe(view, host.game_surface_canvas.realtime_surface_state())
 	elif view["game"].get("game_id") == "blackjack" and not bool(view["game"].get("boss_duel_active", false)):
-		DuelPolicy.observe_floor_peek(view["game"], host.current_game as BlackjackGame, host.game_surface_canvas)
+		DuelPolicy.observe_floor_peek(view["game"], host.current_game, host.game_surface_canvas)
 	var coach: Dictionary = host.coach_overlay.current_solver_snapshot() \
 		if advisory and host.coach_overlay != null else host.current_coach_snapshot()
 	view["crystal_ball_reveal_open"] = host.crystal_ball_reveal != null and host.crystal_ball_reveal.is_open()
