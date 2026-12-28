@@ -12,7 +12,6 @@ const RUN_UI_STAGE_SCRIPT_FIELDS := {
 }
 
 var app: FoundationMain
-var script_prewarm_active_path := ""
 var _web_script_prewarm_frame := -1
 var run_ui_script_prewarm_requests: Dictionary = {}
 var _ui_results: Dictionary = {}
@@ -27,7 +26,6 @@ func discard_script_prewarm_requests() -> void:
 		if app.script_prewarm_thread.is_started():
 			app.script_prewarm_thread.wait_to_finish()
 		app.script_prewarm_thread = null
-	script_prewarm_active_path = ""
 	run_ui_script_prewarm_requests.clear()
 	app.game_module_script_prewarm_requests.clear()
 	_ui_results.clear()
@@ -48,27 +46,36 @@ func _next_script_prewarm_path() -> String:
 	return ""
 
 
-func _load_script_on_worker(script_path: String) -> Resource:
-	return ResourceLoader.load(script_path)
+func _load_scripts_on_worker(paths: Array) -> Dictionary:
+	# A synchronous menu action may need to join this worker. Group small
+	# loads, but hand control back after a slow one.
+	var deadline := Time.get_ticks_usec() + 40_000
+	var loaded := {}
+	for path: String in paths:
+		loaded[path] = ResourceLoader.load(path)
+		if Time.get_ticks_usec() >= deadline:
+			break
+	return loaded
 
 
 func start_next_script_prewarm_worker() -> void:
 	if app.script_prewarm_stopping or app._crt_launch_waiting_for_prewarm or app.script_prewarm_thread != null:
 		return
-	var script_path := _next_script_prewarm_path()
-	if script_path.is_empty():
+	# Only batch the run UI. A cabinet selection can reorder the game queue.
+	if run_ui_script_prewarm_requests.is_empty() and app.game_module_script_prewarm_requests.is_empty():
 		return
-	script_prewarm_active_path = script_path
+	var paths := run_ui_script_prewarm_requests.keys()
+	if paths.is_empty():
+		paths.append(_next_script_prewarm_path())
 	app.script_prewarm_thread = Thread.new()
 	var start_error := app.script_prewarm_thread.start(
-		_load_script_on_worker.bind(script_path),
+		_load_scripts_on_worker.bind(paths),
 		Thread.PRIORITY_LOW
 	)
 	if start_error == OK:
 		return
 	app.script_prewarm_thread = null
-	script_prewarm_active_path = ""
-	load_and_publish_script_prewarm_path(script_path)
+	load_and_publish_script_prewarm_path(paths[0])
 
 
 func poll_script_prewarm_worker() -> void:
@@ -99,14 +106,13 @@ func poll_script_prewarm_worker() -> void:
 func join_active_script_prewarm_worker() -> void:
 	if app.script_prewarm_thread == null:
 		return
-	var script_path := script_prewarm_active_path
-	var loaded_resource: Variant = null
+	var loaded: Dictionary = {}
 	if app.script_prewarm_thread.is_started():
-		loaded_resource = app.script_prewarm_thread.wait_to_finish()
+		loaded = app.script_prewarm_thread.wait_to_finish()
 	app.script_prewarm_thread = null
-	script_prewarm_active_path = ""
-	_publish_script_prewarm_result(script_path, loaded_resource as Script,
-		run_ui_script_prewarm_requests.has(script_path), app.game_module_script_prewarm_requests.has(script_path))
+	for path: String in loaded:
+		_publish_script_prewarm_result(path, loaded[path] as Script,
+			run_ui_script_prewarm_requests.has(path), app.game_module_script_prewarm_requests.has(path))
 
 
 func _publish_script_prewarm_result(script_path: String, loaded_script: Script, publish_run_ui: bool, publish_game_module: bool) -> void:
