@@ -220,8 +220,21 @@ func build_meta_item_interaction_overlay() -> void:
 	app.add_child(app.bag_open_reel)
 
 
+func _ensure_collection_controls() -> bool:
+	if app.meta_item_interaction_screen != null:
+		return true
+	if not app.run_ui_built or not app.script_loader.ensure_scripts(["MetaItemInteractionScreenScript", "BagOpenReelScript"]):
+		return false
+	build_meta_item_interaction_overlay()
+	for view in [app.meta_item_interaction_screen, app.bag_open_reel]:
+		app.move_child(view, app.run_journal_overlay.get_index())
+		view.set_reduced_motion(app._reduce_motion_enabled())
+		view.set_small_screen_mode(app.ui_style.is_small_screen())
+	return true
+
+
 func enter_meta_location(location_id: String, tutorial_handoff: bool = false) -> Dictionary:
-	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app) or not _ensure_collection_controls():
 		return {"ok": false, "errors": [FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE]}
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return {"ok": false, "errors": [app.save_status_message]}
@@ -583,7 +596,7 @@ func _toggle_meta_item_pack(instance_id: int, should_pack: bool) -> void:
 
 
 func open_meta_item_interaction(mode: String, focus_key: String = "", container_id: String = "", display := -1) -> void:
-	if app.meta_item_interaction_screen == null or app.meta_collection_service == null:
+	if app.meta_collection_service == null or not _ensure_collection_controls():
 		return
 	app.popup_choices.hide_event_choice_popup()
 	close_meta_item_interaction()
@@ -748,7 +761,7 @@ func open_selected_meta_bag(instance_id: int) -> void:
 
 
 func _open_bag_reel(open_result: Dictionary) -> void:
-	if app.bag_open_reel == null:
+	if not _ensure_collection_controls():
 		return
 	var resolver: Variant = CollectionItemResolverScript.new()
 	var bag := FoundationMain.JsonCoerceScript._copy_dict(open_result.get(app.BagOpenReelViewModelScript.RESULT_BAG_KEY, {}))

@@ -283,6 +283,15 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 
 func ensure_run_ui_stage_scripts(stage_index: int) -> bool:
 	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
+	if OS.has_feature("web"):
+		# Keep view models available for shortcuts and pending rewards.
+		# Compiling the hidden inventory and report controls can wait.
+		stage_fields = stage_fields.filter(func(field: String) -> bool:
+			return field not in ["RunReportScreenScript", "RunInventoryScreenScript", "MetaItemInteractionScreenScript", "BagOpenReelScript"])
+	return ensure_scripts(stage_fields)
+
+
+func ensure_scripts(stage_fields: Array) -> bool:
 	if stage_fields.is_empty():
 		return true
 	var staged_scripts: Dictionary = {}
