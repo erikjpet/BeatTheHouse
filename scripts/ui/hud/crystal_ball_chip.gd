@@ -30,7 +30,7 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Marquee.tab(self, Marquee.MINT)
 	custom_minimum_size.y = 50
-	var row := HBoxContainer.new()	var row := HBoxContainer.new()
+	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.add_theme_constant_override("separation", VisualStyle.spacing(1))
