@@ -143,6 +143,14 @@ func _check_roll_results() -> void:
 		"come_out_naturals": [7, 11], "come_out_craps": [2, 3, 12],
 		"field_payouts": {"12": {"numerator": 3, "denominator": 1}},
 	}
+	var table := {"point": 0, "working_bets": {"come": {"6": 5}, "come_odds": {"6": 10}}}
+	var opening := {"total": 7, "dice": [3, 4]}
+	var settlement := GUIDE.Rules.settle_roll(table, {}, opening, rules)
+	var receipt := GUIDE.receipt(opening, settlement, [])
+	_check(settlement.bankroll_delta == 10 and GUIDE.Rules.working_wager_total(table.working_bets) == 0
+		and receipt.paid == 10 and receipt.returned == 10 and receipt.won == 0 and GUIDE.net(receipt) == -5
+		and receipt.rows.any(func(row: Dictionary) -> bool: return row.outcome == "refund" and row.stake == 10),
+		"A come-out seven loses the Come bet and returns its inactive odds once")
 	var field := {"id": "field", "label": "Field", "amount": 10}
 	var seven := {"id": "any_seven", "label": "Any Seven", "amount": 25}
 	var pass_line := {"id": "pass_line", "label": "Pass Line", "amount": 5}

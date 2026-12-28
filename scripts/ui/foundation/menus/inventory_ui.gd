@@ -224,6 +224,8 @@ func open_run_inventory() -> void:
 
 
 func close_run_inventory() -> void:
+	if not app._is_meta_session() and app.meta_items.meta_item_interaction_mode == "meta_container":
+		app.close_meta_item_interaction()
 	var previous_room := _inventory_inspection_room_stamp
 	var reuse_room := not previous_room.is_empty() and previous_room == read_only_room_stamp(FoundationMain.SCREEN_ENVIRONMENT) \
 		and app.run_inventory_popup_mode == "inspect" and app._run_inventory_popup_is_visible()
@@ -621,6 +623,7 @@ func build_run_inventory_overlay() -> void:
 	app.run_inventory_screen.configure(Callable(app, "_run_item_texture_for_asset_path"), app.modal_focus_scope)
 	app.run_inventory_screen.scratch_requested.connect(func(merchant: bool):
 		if app.ticket_desk != null: app.ticket_desk.open_inventory(merchant))
+	app.run_inventory_screen.swap_container_requested.connect(swap_container)
 	app.run_inventory_screen.close_requested.connect(Callable(app, "close_run_inventory"))
 	app.run_inventory_screen.gaze_requested.connect(_gaze_at_inventory_ball)
 	app.run_inventory_screen.item_selected.connect(Callable(app, "_on_run_inventory_screen_item_selected"))
@@ -698,6 +701,9 @@ func build_run_journal_overlay() -> void:
 
 
 func open_run_inventory_popup(mode: String = "inspect", container_id: String = "") -> void:
+	if mode in ["home_container", "place_container"] and app.run_state != null and app.run_state.home_state.get("owned", false):
+		app.meta_items.open_meta_item_interaction("meta_container")
+		return
 	_inventory_inspection_room_stamp = PackedInt64Array()
 	if app.run_inventory_screen == null:
 		return
@@ -913,7 +919,20 @@ func show_item_found_popups(result: Dictionary, inventory_before: Dictionary) ->
 				"display_name": item_id.replace("_", " ").capitalize(),
 			}
 		var asset_path := str(definition.get("asset_path", "")).strip_edges()
+		definition = definition.duplicate()
+		definition.offer_swap = RunState.ItemGrants.CarryRules.size_of(item_id) > RunState.ItemGrants.CarryRules.size_of(RunState.ItemGrants.CarryRules.chosen(app.run_state))
 		app.item_found_popup.show_item(definition, app._run_item_texture_for_asset_path(asset_path, item_id))
+
+
+func swap_container(id: String) -> void:
+	var run := app.run_state
+	if run == null or run.is_terminal(): return
+	var index := run.inventory.find_custom(func(item): return RunState._inventory_item_id(item) == id)
+	var result := RunState.ItemGrants.CarryRules.swap(run, index)
+	if result.ok: app.autosaves.save_run("Autosaved.")
+	app._show_message(result.message)
+	if app._run_inventory_popup_is_visible(): render_run_inventory_popup_contents()
+	app._refresh()
 
 
 func run_inventory_id_set() -> Dictionary:

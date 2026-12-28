@@ -49,6 +49,12 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 		if code == 0:
 			break # Preserve the native parser's terminator behavior.
 		if code == 34:
+			# Quoted keys, story text and the packed save contain no number
+			# tokens. Only an escape before the next quote needs a closer look.
+			var quote := text.find('"', index + 1)
+			if quote >= 0 and text.unicode_at(quote - 1) != 92:
+				index = quote + 1
+				continue
 			index += 1
 			while index < text_length:
 				if index >= next_check:
@@ -75,6 +81,11 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 					frame_started = Time.get_ticks_usec()
 			end += 1
 		var token := text.substr(index, end - index)
+		# A plain decimal this short always fits _number's exact coefficient
+		# and scale limits, so it would keep the native value unchanged.
+		if token.length() <= 15 and not token.contains("e") and not token.contains("E"):
+			index = end
+			continue
 		var approximate := token.to_float()
 		var corrected: float
 		if context.cache.has(token):

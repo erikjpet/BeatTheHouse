@@ -311,7 +311,7 @@ func release_cabinet_controls(env: Dictionary, now: int) -> Dictionary:
 
 
 func _can_add_play(m: Dictionary, run: RunState) -> bool:
-	return not m.stock.is_empty() and run.bankroll > FEE * (int(m.get("queued_plays",0)) + 1)
+	return RunState.ItemGrants.CarryRules.can_take(run, "prize", "pickup").ok and not m.stock.is_empty() and run.bankroll > FEE * (int(m.get("queued_plays",0)) + 1)
 
 
 func surface_action_command(action: String, index: int, _confirm: bool, ui: Dictionary, run: RunState, env: Dictionary) -> Dictionary:
@@ -511,6 +511,8 @@ func resolve_with_context(action: String, _stake: int, run: RunState, env: Dicti
 	match action:
 		"claw_play":
 			if m.phase != "idle": return {"ok":false, "message":"Finish the current drop first."}
+			var space := RunState.ItemGrants.CarryRules.can_take(run, "prize", "pickup")
+			if not space.ok: return space
 			_prune_owned(m, run)
 			if m.stock.is_empty() or run.bankroll <= FEE: return {"ok":false, "message":"No eligible prize or insufficient cash to cover the play."}
 			var instruction := "Aim for the center of a prize, then press DROP."
@@ -660,7 +662,7 @@ func surface_auto_action_command(ui: Dictionary, run: RunState, env: Dictionary,
 		return _changed()
 	if m.phase == "idle" and int(m.get("queued_plays",0)) > 0:
 		_prune_owned(m,run)
-		if run.is_terminal() or m.stock.is_empty() or run.bankroll <= FEE:
+		if run.is_terminal() or m.stock.is_empty() or run.bankroll <= FEE or not RunState.ItemGrants.CarryRules.can_take(run, "prize", "pickup").ok:
 			m.erase("queued_plays")
 			return _changed()
 		return _direct("claw_play")

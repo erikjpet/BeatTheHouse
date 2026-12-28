@@ -2,6 +2,7 @@ class_name ContentLibrary
 extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
+const ItemAbilities := preload("res://scripts/core/items/item_abilities.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
 
@@ -158,6 +159,8 @@ func _parse_next_content_pack() -> void:
 				_load_errors.append(str(failure_value))
 		&"environment_scenarios", &"character_chains":
 			set(property, _load_dictionary(path, required))
+		&"items":
+			items = ItemAbilities.accepted(_load_array(path, required), _load_errors)
 		&"events":
 			events = _normalize_event_definitions(_load_array(path, required))
 		&"dialogues":
@@ -187,6 +190,8 @@ func _finish_content_load(run_validation: bool) -> void:
 	else:
 		validation_errors = _load_errors.duplicate(true)
 		validation_warnings = []
+	# Web validates each selected overlay through _canonical_runtime_scenario_definition.
+	if not run_validation and not OS.has_feature("web"):
 		var overlays: Dictionary = scenario_sequence_catalog.get("overlays", {})
 		for pool in environment_scenarios.values():
 			if not pool is Array:
@@ -1788,6 +1793,7 @@ func _validate_item_definitions() -> void:
 		if typeof(item_def) != TYPE_DICTIONARY:
 			continue
 		var item_id := str(item_def.get("id", "")).strip_edges()
+		validation_errors.append_array(ItemAbilities.errors_for(item_def))
 		_validate_content_group_tags("items %s content_groups" % item_id, item_def.get("content_groups", []), group_ids)
 		if int(item_def.get("price_min", 0)) > int(item_def.get("price_max", 0)):
 			validation_errors.append("items %s has price_min greater than price_max." % item_id)

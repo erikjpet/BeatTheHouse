@@ -11,14 +11,13 @@ var first := 0.0
 
 
 func deal() -> void:
-	var counter := BlackjackGame.new()
 	var wanted := [1, -1, 1, 0]
 	for j in difficulty:
 		wanted.append(int(rng.pick([1, 0, -1])))
 	cards.clear()
 	values.clear()
 	for card in CardShoe.build_shoe(1, rng):
-		var value := counter._count_value_for_card(card)
+		var value := CardShoe.hi_lo_value(card.rank)
 		if value in wanted:
 			cards.append(card)
 			values.append(value)

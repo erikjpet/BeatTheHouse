@@ -74,7 +74,11 @@ func update_model(model: Dictionary) -> void:
 	var previous_hint := _selection_reconciliation_hint()
 	var previous_key := _selected_key
 	_model = model.duplicate(true)
-	_containers = JsonCoerceScript._dictionary_array(_model.get("containers", []))
+	# The surface owns the snapshot. Filter it once so selection and paging
+	# can read the same slots without copying every item's details.
+	_containers = _rows(_model.get("containers", []))
+	for container: Dictionary in _containers:
+		container["slots"] = _rows(container.get("slots", []))
 	if _containers.is_empty():
 		_containers = [_legacy_loose_container(_model)]
 	_selected_key = str(_model.get("selected_key", _selection_key_from_legacy(_model.get("selected", {})))).strip_edges()
@@ -86,6 +90,15 @@ func update_model(model: Dictionary) -> void:
 		_active_container_index = 0
 	_reconcile_selection(previous_hint)
 	_render_active_container()
+
+
+func _rows(value: Variant) -> Array:
+	var rows: Array = []
+	if value is Array:
+		for row in value:
+			if row is Dictionary:
+				rows.append(row)
+	return rows
 
 
 func selected_key() -> String:
@@ -104,11 +117,14 @@ func focus_selection(selection_key: String, emit_intent: bool = true) -> void:
 	_active_container_index = next_container_index
 	_selected_key = clean_key
 	_model["selected_key"] = _selected_key
-	if changed_container or _small_screen_mode:
+	var button := _button_for_key(clean_key)
+	if changed_container or (_small_screen_mode and button == null):
 		_render_active_container()
+		button = _button_for_key(clean_key)
 	else:
 		_apply_slot_styles()
-	_focus_button_for_key(_selected_key)
+	if button != null and button.is_inside_tree() and button.is_visible_in_tree():
+		button.grab_focus()
 	if emit_intent:
 		slot_selected.emit(_selected_key)
 
@@ -460,7 +476,10 @@ func _visible_container_indices() -> Array:
 
 
 func _normalized_slots(container: Dictionary) -> Array:
-	var slots := JsonCoerceScript._dictionary_array(container.get("slots", []))
+	# Only the slot itself gets presentation indices. Its item stays read-only.
+	var slots: Array = []
+	for slot: Dictionary in container.slots:
+		slots.append(slot.duplicate())
 	var capacity := maxi(0, int(container.get("capacity", 0)))
 	var target_count := capacity if capacity > 0 else slots.size()
 	while slots.size() < target_count:
@@ -562,7 +581,7 @@ func _container_art_rect(container_index: int) -> Rect2:
 
 func _occupied_slot_count(container: Dictionary) -> int:
 	var used_count := 0
-	for slot_value in _normalized_slots(container):
+	for slot_value in container.slots:
 		if bool((slot_value as Dictionary).get("occupied", false)):
 			used_count += 1
 	return used_count
@@ -723,7 +742,7 @@ func _layout_slots() -> void:
 		if not geometry_by_container.has(container_index):
 			var container: Dictionary = _containers[container_index] if container_index < _containers.size() else _active_container()
 			var container_type := str(container.get("container_type", "loose_carry"))
-			var full_slot_count := maxi(_normalized_slots(container).size(), int(container.get("capacity", 0)))
+			var full_slot_count := maxi(container.slots.size(), int(container.get("capacity", 0)))
 			var page_reflow := _small_screen_mode and full_slot_count > SMALL_SCREEN_PAGE_SIZE
 			var presentation := CatalogScript.presentation(container_type, _catalog)
 			geometry_by_container[container_index] = {
@@ -871,8 +890,10 @@ func _apply_slot_styles() -> void:
 				"selected": accent = VisualStyle.YELLOW
 				"focused": accent = VisualStyle.CYAN
 				"hovered": accent = VisualStyle.TEAL
+		button.begin_bulk_theme_override()
 		for state in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
 			button.add_theme_stylebox_override(state, style)
+		button.end_bulk_theme_override()
 		underline.visible = not cue.is_empty()
 		underline.color = accent
 		var state_marker := str(slot.get("state_marker", "")).strip_edges()
@@ -1043,7 +1064,7 @@ func _selection_reconciliation_hint() -> Dictionary:
 	if location.is_empty():
 		return {}
 	var container: Dictionary = location.get("container", {})
-	var slots := JsonCoerceScript._dictionary_array(container.get("slots", []))
+	var slots: Array = container.slots
 	var slot: Dictionary = location.get("slot", {})
 	var slot_index := int(slot.get("slot_index", slots.find(slot)))
 	var rects := CatalogScript.slot_rects(str(container.get("container_type", "loose_carry")), maxi(slots.size(), int(container.get("capacity", 0))), _catalog)
@@ -1058,7 +1079,7 @@ func _nearest_occupied_key(container_index: int, hint: Dictionary) -> String:
 	if container_index < 0 or container_index >= _containers.size():
 		return ""
 	var container: Dictionary = _containers[container_index]
-	var slots := JsonCoerceScript._dictionary_array(container.get("slots", []))
+	var slots: Array = container.slots
 	var rects := CatalogScript.slot_rects(str(container.get("container_type", "loose_carry")), maxi(slots.size(), int(container.get("capacity", 0))), _catalog)
 	var wanted_center: Vector2 = hint.get("center", Vector2.ZERO) if typeof(hint.get("center", Vector2.ZERO)) == TYPE_VECTOR2 else Vector2.ZERO
 	var best_key := ""
@@ -1089,7 +1110,7 @@ func _first_preferred_key(container_index: int, page_index := -1) -> String:
 	if container_index < 0 or container_index >= _containers.size():
 		return ""
 	var container := _containers[container_index] as Dictionary
-	var slots := JsonCoerceScript._dictionary_array(container.get("slots", []))
+	var slots: Array = container.slots
 	var start := 0
 	var end := slots.size()
 	if page_index >= 0:
@@ -1116,7 +1137,7 @@ func _page_size(slot_count: int) -> int:
 
 
 func _page_count(container: Dictionary) -> int:
-	var slot_count := maxi(JsonCoerceScript._dictionary_array(container.get("slots", [])).size(), int(container.get("capacity", 0)))
+	var slot_count := maxi(container.slots.size(), int(container.get("capacity", 0)))
 	return maxi(1, int(ceil(float(slot_count) / float(_page_size(slot_count)))))
 
 
@@ -1160,25 +1181,23 @@ func _grouped_card_stage_size_estimate() -> Vector2:
 func _selection_location(selection_key: String) -> Dictionary:
 	for container_index in range(_containers.size()):
 		var container: Dictionary = _containers[container_index]
-		for slot_value in JsonCoerceScript._dictionary_array(container.get("slots", [])):
+		for slot_value in container.slots:
 			if str(slot_value.get("selection_key", "")) == selection_key:
 				return {"container_index": container_index, "container": container, "slot": slot_value}
 	return {}
 
 
-func _focus_button_for_key(selection_key: String) -> void:
+func _button_for_key(selection_key: String) -> Button:
 	for index in range(_slot_models.size()):
 		if str((_slot_models[index] as Dictionary).get("selection_key", "")) == selection_key:
-			var button := _slot_buttons[index] as Button
-			if button.is_inside_tree() and button.is_visible_in_tree():
-				button.grab_focus()
-			return
+			return _slot_buttons[index] as Button
+	return null
 
 
 func _active_container() -> Dictionary:
 	if _containers.is_empty() or _active_container_index < 0 or _active_container_index >= _containers.size():
 		return {"key": "loose", "container_type": "loose_carry", "display_name": "Loose Carry", "capacity": 0, "slots": []}
-	return (_containers[_active_container_index] as Dictionary).duplicate(true)
+	return _containers[_active_container_index]
 
 
 func _container_index(container_key: String) -> int:

@@ -66,8 +66,7 @@ static func open_product(service: MetaCollectionService, run: RunState, id: Stri
 		var gear := resolver.resolve_run_item(bonus)
 		gear.id = "wrapped/"+str(bonus.wrapper_item_key)
 		gear.wrapper_collectible = bonus
-		run.inventory.append(gear)
-		run.invalidate_inventory_effect_cache()
+		RunState.ItemGrants.grant(run, gear, "prize")
 		for child: Dictionary in contents.packs:
 			cargo[child.vendor_key] = child
 		result.run_item = gear

@@ -33,7 +33,7 @@ purchases that affect the odds.
 
 ## Download
 
-[Version 0.7.0](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.7.0)
+[Version 0.7.2](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.7.2)
 includes all twelve games on Windows and Web. The trailer and images show
 development builds. See the [changelog](CHANGELOG.md) for what shipped.
 

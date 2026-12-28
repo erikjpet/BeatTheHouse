@@ -41,6 +41,8 @@ func begin(title: String, summary: String, snapshot: Dictionary, initial_focus: 
 	if app.event_choice_popup_title_label != null:
 		app.event_choice_popup_title_label.text = title
 	if app.event_choice_popup_summary_label != null:
+		var full: bool = snapshot.get("popup_type", "") in ["home_door", "meta_upgrade", "meta_trade_up", "gold_history", "home_trophies", "meta_pawn_counter"]
+		app.event_choice_popup_summary_label.max_lines_visible = -1 if full else FoundationMain.EVENT_CHOICE_SUMMARY_MAX_LINES
 		app.event_choice_popup_summary_label.text = summary
 	clear_event_choice_popup_choices()
 
@@ -257,7 +259,7 @@ func show_event_decision(entry: Dictionary) -> void:
 	for choice: Dictionary in entry.get("choices", []):
 		var id := str(choice["id"])
 		var label := str(choice.get("label", id))
-		var callback := app.resolve_event_choice.bind(event_id, id)
+		var callback := app.events.submit_triggered_choice.bind(event_id, id)
 		var enabled := bool(choice.get("enabled", true)) and not bool(choice.get("disabled", false))
 		if event_id == "eye_in_the_sky":
 			if app.current_game == null:
@@ -275,20 +277,20 @@ func show_event_decision(entry: Dictionary) -> void:
 
 
 func choose_table_destination(choice_id: String) -> void:
-	if not app._event_choice_popup_is_visible() or pending_snapshot.get("event_id") != "eye_in_the_sky" or app.current_game == null:
+	if app.event_choice_resolution_pending or not app._event_choice_popup_is_visible() or pending_snapshot.get("event_id") != "eye_in_the_sky" or app.current_game == null:
 		return
 	if pending_snapshot.get("choosing_table", false):
 		if choice_id == "back":
 			animate_decision_exit("back")
 			app.talk_queue._show_triggered_event_popup(app.run_state.active_triggered_event)
 		elif choice_id.begins_with("game:"):
-			app.resolve_event_choice("eye_in_the_sky", choice_id)
+			app.events.submit_triggered_choice("eye_in_the_sky", choice_id)
 		return
 	if choice_id != "change_table":
 		return
 	var targets := app._table_change_targets()
 	if targets.size() <= 1:
-		app.resolve_event_choice("eye_in_the_sky", choice_id)
+		app.events.submit_triggered_choice("eye_in_the_sky", choice_id)
 		return
 	animate_decision_exit("change_table")
 	_new_ticket()

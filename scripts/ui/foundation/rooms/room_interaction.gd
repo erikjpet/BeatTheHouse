@@ -44,6 +44,8 @@ func _activate_room_object(object_id: String, caller_rollback: Dictionary, from_
 	var object_data := _focus_available_object(object_id)
 	if object_data.is_empty():
 		return false
+	if _home_action(object_data):
+		return true
 	var pawn_lender := _attached_pawn_lender_id(object_data)
 	if not pawn_lender.is_empty():
 		return app.transactions.open_pawn_counter_after_input_guard(pawn_lender)
@@ -348,20 +350,74 @@ func inspect_casino_fixture(object_data: Dictionary) -> bool:
 	return true
 
 
+func _home_action(data: Dictionary) -> bool:
+	if str(data.object_type).begins_with("home_") or data.object_type in ["meta_bag", "meta_trade_up"]:
+		app.game_audio.play_environment_cue("crt_move", -9.0, "crt_practice_console")
+		if app.environment_canvas.interior != null: app.environment_canvas.interior.react(data.object_id)
+	match data.get("confirm_action_id", ""):
+		"open_home_storage", "open_home_container":
+			if app._is_meta_session():
+				app.open_meta_container()
+			elif app.run_state.is_tutorial_run():
+				return app.inventory_ui.show_home_container_popup(data.source_id)
+			else:
+				app.meta_items.open_meta_item_interaction("meta_container")
+		"moving_letter":
+			if app._is_meta_session():
+				app.meta_items.show_letter()
+			else:
+				app.meta_items.show_letter(true)
+		"last_night":
+			app.meta_items.last_night()
+		"look_tickets":
+			app.ticket_desk.open()
+		"make_coffee":
+			if app._is_meta_session(): app._show_message("Fresh coffee. Take a moment.")
+			else:
+				var cup := RunState.HomeManagement.coffee(app.run_state)
+				if cup.ok: app.autosaves.save_run("Autosaved.")
+				app._show_message(cup.message)
+				app._refresh()
+		"show_item":
+			var id := int(data.visual_state.get("instance_id", 0))
+			if app._is_meta_session():
+				app.meta_items.open_meta_item_interaction("meta_container", "meta:item:%d" % id if id > 0 else "", "", int(data.source_id))
+			else:
+				var item := app.meta_collection_service._owned_instance(id)
+				app._show_message("Put an item here after the night." if item.is_empty() else str(CollectionItemResolver.new().resolve_run_item(item).display_name))
+		"look_trophies":
+			var trophies: Array = app.meta_collection_service.ticket_shelf().trophies.values()
+			app.meta_items._show_meta_notice("Trophy wall", "Finish a ticket set to earn your first trophy." if trophies.is_empty() else "\n".join(trophies), "home_trophies")
+		_:
+			return false
+	return true
+
+
 func activate_meta_interactable_object(object_id: String) -> bool:
 	if app.conversations.sal_starter_offer_is_pending() and (app.run_state == null \
 			or not app.run_state.neutral_talk_dismissed_at_current_boundary("dialogue:sal_starter_offer")):
 		app.conversations.resume_sal_starter_offer()
+		return true
+	if object_id == "meta_sal:containers":
+		app.meta_items.containers_for_sale()
+		return true
+	if object_id == "meta_sal:history":
+		app.meta_items.gold_history()
 		return true
 	var sell_requested := object_id == "meta_sal:sell"
 	if sell_requested:
 		object_id = "meta_sal:talk"
 	if object_id == "travel:leave":
 		app.room_catalog.focus_interactable_object(object_id)
+		if app.meta_session_location_id == FoundationMain.META_LOCATION_HOME:
+			app.meta_items.front_door()
+			return true
 		return app.open_world_map()
 	var object_data := _focus_available_object(object_id, true)
 	if object_data.is_empty():
 		return false
+	if _home_action(object_data):
+		return true
 	var object_type := str(object_data.get("object_type", ""))
 	var source_id := str(object_data.get("source_id", ""))
 	match object_type:
@@ -372,9 +428,6 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 			return true
 		FoundationMain.CONTEXT_MODE_META_BAG:
 			app.open_meta_bag(int(source_id))
-			return true
-		FoundationMain.CONTEXT_MODE_META_UPGRADE:
-			app.meta_items.buy_meta_home_upgrade()
 			return true
 		FoundationMain.CONTEXT_MODE_META_TRADE_UP:
 			app.open_meta_trade_up()

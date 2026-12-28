@@ -4,29 +4,25 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
-static func weighted_pick(entries: Array, rng: RngStream) -> Dictionary:
-	var normalized: Array = []
-	var total := 0
-	for entry_value in entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
-		var weight := maxi(0, int(entry.get("weight", 0)))
-		entry["weight"] = weight
-		normalized.append(entry)
-		total += weight
-	if normalized.is_empty():
+static func weighted_pick(entries: Variant, rng: RngStream) -> Dictionary:
+	if entries is not Array:
 		return {}
-	if total <= 0:
-		return (normalized[0] as Dictionary).duplicate(true)
-	var roll := rng.randi_range(1, total)
-	var running := 0
-	for entry_value in normalized:
-		var entry: Dictionary = entry_value
-		running += maxi(0, int(entry.get("weight", 0)))
-		if running >= roll:
-			return entry.duplicate(true)
-	return (normalized[normalized.size() - 1] as Dictionary).duplicate(true)
+	var total := 0
+	for entry in entries:
+		if entry is Dictionary:
+			total += maxi(0, int(entry.get("weight", 0)))
+	# With no positive weights, keep the first valid entry without a draw.
+	var roll := rng.randi_range(1, total) if total > 0 else 0
+	for entry in entries:
+		if entry is not Dictionary:
+			continue
+		var weight := maxi(0, int(entry.get("weight", 0)))
+		roll -= weight
+		if roll <= 0:
+			var picked: Dictionary = entry.duplicate(true)
+			picked["weight"] = weight
+			return picked
+	return {}
 
 
 static func pick_reel_stops(reel_strips: Array, rng: RngStream) -> Array:

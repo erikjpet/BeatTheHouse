@@ -733,8 +733,8 @@
     "trigger": {"screen": "ENVIRONMENT", "state_predicates": [{"path": "run.challenge_id", "op": "equals", "value": "tutorial_meta_home_handoff"}, {"path": "meta.home", "op": "equals", "value": true}, {"path": "meta.starter_card_count", "op": "gt", "value": 0}]},
     "anchor": {"kind": "interactable_object", "id": "tutorial:meta_home_card_container"},
     "copy": "Open Bag and inspect the Bronze Players Card.",
-    "completion": {"type": "anchored_action", "action_id": "open_meta_container"},
-    "gating": {"allowed_action_ids": ["open_meta_container", "ui:any"]}
+    "completion": {"type": "anchored_action", "action_id": "open_home_container"},
+    "gating": {"allowed_action_ids": ["open_home_container", "ui:any"]}
   }
   ,
   {

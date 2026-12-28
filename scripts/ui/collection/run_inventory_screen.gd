@@ -17,6 +17,7 @@ signal sell_requested(item_id: String)
 signal repair_requested(item_id: String)
 signal pawn_requested(lender_id: String, item_id: String)
 signal redeem_pawn_requested(lender_id: String, debt_id: String)
+signal swap_container_requested(item_id: String)
 signal place_container_requested(item_id: String)
 signal store_item_requested(container_id: String, item_id: String)
 signal take_item_requested(container_id: String, item_id: String)
@@ -391,15 +392,12 @@ func _render_selected_detail() -> void:
 func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 	if _inventory_header_label == null or _inventory_hint_label == null:
 		return
-	var containers := JsonCoerceScript._copy_array(_model.get("containers", []))
+	var containers := _item_array(_model.get("containers", []))
 	var occupied := items.size()
 	if total_count < 0:
 		total_count = occupied
 	var capacity := 0
-	for container_value in containers:
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = container_value
+	for container: Dictionary in containers:
 		capacity += maxi(0, int(container.get("capacity", 0)))
 	var mode := _mode()
 	if mode == "home_container":
@@ -407,10 +405,10 @@ func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 		_inventory_hint_label.text = "Pick an item, then use the action panel to take it, store it, or move it directly to another visible container."
 	elif mode == "place_container":
 		_inventory_header_label.text = "Place Storage  -  carried containers"
-		_inventory_hint_label.text = "Choose a bag, backpack, suitcase, or trunk to place at home."
+		_inventory_hint_label.text = "Select a carried bag to inspect it. Place at Home moves it out of your inventory and opens it for storage."
 	elif mode == "pawn_counter":
 		_inventory_header_label.text = "Pawn Counter  -  inventory and tickets"
-		_inventory_hint_label.text = "Choose an item or ticket, then use the action panel to pawn, cash, or redeem it."
+		_inventory_hint_label.text = "Pawn gear for cash now. To get it back, select its pawn ticket and pay the redemption cost."
 	else:
 		_inventory_header_label.text = "Full Inventory  -  %d item%s%s" % [total_count, "" if total_count == 1 else "s", " / %d slots" % capacity if capacity > 0 else ""]
 		_inventory_hint_label.text = "Search or filter the list, then choose an item for its exact effect, usage instructions, and current actions."
@@ -423,12 +421,13 @@ func _filtered_display_model() -> Dictionary:
 	var result := _model.duplicate(true)
 	var filtered_items: Array = []
 	var filtered_containers: Array = []
-	var containers := JsonCoerceScript._dictionary_array(_model.get("containers", []))
+	# Work in the detached model while sorting and renumbering the slots.
+	var containers := _item_array(result.get("containers", []))
 	if containers.is_empty():
-		for item_value in _item_array(_model.get("items", [])):
+		for item_value in _item_array(result.get("items", [])):
 			var item: Dictionary = item_value
 			if _item_matches_browser(item):
-				filtered_items.append(item.duplicate(true))
+				filtered_items.append(item)
 		filtered_items.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 			return _item_sort_key(left_value as Dictionary) < _item_sort_key(right_value as Dictionary)
 		)
@@ -437,12 +436,11 @@ func _filtered_display_model() -> Dictionary:
 	for container_value in containers:
 		var container: Dictionary = container_value
 		var slots: Array = []
-		for slot_value in JsonCoerceScript._dictionary_array(container.get("slots", [])):
+		for slot_value in _item_array(container.get("slots", [])):
 			var slot: Dictionary = slot_value
 			var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
 			if item.is_empty() or not _item_matches_browser(item):
 				continue
-			slot["item"] = item.duplicate(true)
 			slots.append(slot)
 		slots.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 			var left_item: Dictionary = (left_value as Dictionary).get("item", {}) if typeof((left_value as Dictionary).get("item", {})) == TYPE_DICTIONARY else {}
@@ -463,6 +461,7 @@ func _item_matches_browser(item: Dictionary) -> bool:
 	var item_class := str(item.get("item_class", item.get("item_type", "item"))).strip_edges().to_lower()
 	var domain := str(item.get("domain", "global")).strip_edges().to_lower()
 	var active := bool(item.get("active_item", false))
+	var affinity := ""
 	match _filter_mode:
 		"active":
 			if not active:
@@ -474,8 +473,8 @@ func _item_matches_browser(item: Dictionary) -> bool:
 			if item_class != "consumable":
 				return false
 		"game":
-			var affinity := str(ItemCardViewModelScript.build(item).get("affinity_label", "All")).strip_edges().to_lower()
-			if domain != "games" and affinity in ["", "all", "general"]:
+			affinity = AttributeBadges.item_game_affinity_label(item)
+			if domain != "games" and affinity.strip_edges().to_lower() in ["", "all", "general"]:
 				return false
 		"contraband":
 			if item_class != "contraband":
@@ -497,7 +496,7 @@ func _item_matches_browser(item: Dictionary) -> bool:
 		item_class,
 		domain,
 		_item_location_label(item),
-		str(ItemCardViewModelScript.build(item).get("affinity_label", "")),
+		affinity if _filter_mode == "game" else AttributeBadges.item_game_affinity_label(item),
 	]
 	for effect_line in JsonCoerceScript._copy_array(item.get("effect_lines", [])):
 		search_parts.append(str(effect_line))
@@ -598,7 +597,7 @@ func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 	else:
 		match _mode():
 			"place_container":
-				_add_section_header("Action", "Place this carried container into your home.")
+				_add_section_header("Action", "Leave this bag at Home. Choose which items to store in it next.")
 				FoundationWidgets.add_card_button(_detail_box, "Place at Home", Callable(self, "_emit_place_container_requested").bind(str(item.get("id", ""))), false, true)
 			"home_container":
 				_render_home_storage_actions(item)
@@ -739,7 +738,7 @@ func _add_collection_float_rows(item: Dictionary) -> void:
 	var floats: Dictionary = meta_collection.get("floats", {}) if typeof(meta_collection.get("floats", {})) == TYPE_DICTIONARY else {}
 	if floats.is_empty():
 		return
-	FoundationWidgets.add_detail_row(_detail_box, "Floats", "P %.1f%%  C %.1f%%  R %.1f%%  U %.1f%%" % [float(floats.get("potency", 0.0)) * 100.0, float(floats.get("condition", 0.0)) * 100.0, float(floats.get("resonance", 0.0)) * 100.0, float(floats.get("usage", 0.0)) * 100.0])
+	FoundationWidgets.add_detail_row(_detail_box, "Wear", "%d%% worn" % roundi(100 * (1.0 - float(floats.get("usage", 1.0)))))
 	FoundationWidgets.add_detail_row(_detail_box, "Condition", str(meta_collection.get("condition_band", "unknown")).replace("_", " ").capitalize())
 
 
@@ -822,6 +821,8 @@ func _render_run_sale_breakdown(item: Dictionary) -> void:
 
 func _render_inventory_actions(item: Dictionary) -> void:
 	_add_section_header("Actions", "What you can do with this inventory item right now.")
+	if RunState.ItemGrants.CarryRules.size_of(item) > 0:
+		FoundationWidgets.add_card_button(_detail_box, "Use this one", func(): swap_container_requested.emit(str(item.id)))
 	if str(item.get("id", "")) == "crystal_ball" and str(item.get("storage_source", "carried")) == "carried":
 		FoundationWidgets.add_card_button(_detail_box, "Gaze", func(): gaze_requested.emit("crystal_ball"))
 		return
@@ -1105,7 +1106,7 @@ func _item_array(value: Variant) -> Array:
 		return result
 	for item_value in value:
 		if typeof(item_value) == TYPE_DICTIONARY:
-			result.append((item_value as Dictionary).duplicate(true))
+			result.append(item_value)
 	return result
 
 

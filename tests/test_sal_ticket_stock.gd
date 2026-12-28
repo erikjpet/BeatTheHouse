@@ -163,6 +163,7 @@ func check_run_cabinet(app) -> void:
 	machine.stock = machine.stock.slice(0, 7)
 	machine.stock[0].remaining = 0
 	machine.version = 6
+	machine.loser_pile = [{"id":"old-blank", "type_id":"two_fer", "settled":true, "payout":0, "mask_compacted":true}]
 	env.game_states.scratch_tickets = machine
 	game.enter(run, env)
 	var cash := run.bankroll
@@ -178,6 +179,9 @@ func check_run_cabinet(app) -> void:
 	check(event.slot == 9 and event.ticket.get("product") == "pack" and event.ticket.get("series") == slot.series and event.ticket.get("edition") == slot.edition, "Sunday pack lost its bay or artwork in the dispense event")
 	var restored := RunState.new()
 	restored.from_dict(run.to_dict())
+	var old_receipts: Array = restored.portable_ticket_state("scratch_tickets", env).get("loser_pile", [])
+	check(old_receipts.size() == 1 and old_receipts[0].get("origin_key") == RunState.portable_ticket_origin_key(env)
+		and old_receipts[0].get("origin_name") == RunState.portable_ticket_origin_name(env), "Old receipt lost its cabinet on reload")
 	var saved_event: Dictionary = game.surface_state(restored, restored.current_environment).scratch_dispense_events[0]
 	check(saved_event == event, "Loading changed the pack's dispense receipt")
 	var box: Dictionary = cargo.values()[0]

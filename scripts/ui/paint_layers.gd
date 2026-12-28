@@ -547,8 +547,15 @@ func draw_circle(position: Vector2, radius: float, color: Color, filled: bool = 
 	if _recording:
 		_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, position) * _disc_points(), PackedColorArray([color]), _disc_indices())
 		return
+	var target := pen if pen.is_valid() else _leaf()
+	var pose := Transform2D(0.0, Vector2(radius, radius), 0.0, position)
+	# The dummy rendering server can reject ArrayMesh allocation. Submit
+	# the same triangles directly on that backend.
+	if _direct_disc:
+		RenderingServer.canvas_item_add_triangle_array(target, _disc_indices(), pose * _disc_points(), PackedColorArray([color]))
+		return
 	# One shared disc avoids building a new GPU buffer for every circle.
-	RenderingServer.canvas_item_add_mesh(pen if pen.is_valid() else _leaf(), _disc_mesh().get_rid(), Transform2D(0.0, Vector2(radius, radius), 0.0, position), color)
+	RenderingServer.canvas_item_add_mesh(target, _disc_mesh().get_rid(), pose, color)
 
 
 func draw_arc(center: Vector2, radius: float, start_angle: float, end_angle: float, point_count: int, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
@@ -762,6 +769,7 @@ static var _QUAD := PackedInt32Array([0, 1, 2, 0, 2, 3])
 static var _TRIANGLE := PackedInt32Array([0, 1, 2])
 static var _font_kinds := {}
 static var _unit_disc := PackedVector2Array()
+static var _direct_disc := DisplayServer.get_name() == "headless"
 static var _unit_disc_indices := PackedInt32Array()
 
 

@@ -1,7 +1,5 @@
 extends RefCounted
 
-const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-
 
 static func remember_state(run: RunState, kind: String, environment: Dictionary, state: Dictionary) -> void:
 	var clean_kind := kind.strip_edges()
@@ -95,15 +93,10 @@ static func pile_summary(run: RunState, item_id: String) -> Dictionary:
 				unplayed_count += _array_size(state.get("tray_stack", []))
 				for ticket in _dictionary_array(state.get("ticket_stack", [])):
 					var ticket_data: Dictionary = ticket
-					var rows := JsonCoerceScript._copy_array(ticket_data.get("rows", []))
-					if int(ticket_data.get("revealed_count", 0)) < rows.size():
+					if int(ticket_data.get("revealed_count", 0)) < _array_size(ticket_data.get("rows")):
 						unplayed_count += 1
 			else:
-				unplayed_count += _array_size(state.get("tray_stack", []))
-				var active := JsonCoerceScript._copy_dict(state.get("active_ticket", {}))
-				if not active.is_empty():
-					unplayed_count += 1
-				unplayed_count += _array_size(state.get("pending_queue", []))
+				unplayed_count += _unplayed_scratch_count(state)
 	return {
 		"kind": kind,
 		"item_id": str(RunState.PORTABLE_TICKET_ITEM_IDS.get(kind, "")),
@@ -159,7 +152,7 @@ static func sync_inventory_markers(run: RunState) -> void:
 					count += _state_count(kind, state_value as Dictionary)
 		if count > 0:
 			if not run.inventory.has(item_id):
-				run.inventory.append(item_id)
+				RunState.ItemGrants.grant(run, item_id, "story")
 		elif run.inventory.has(item_id):
 			run.inventory.erase(item_id)
 			if run.active_item_id == item_id:
@@ -247,10 +240,16 @@ static func _state_count(kind: String, state: Dictionary, include_history := fal
 		count += _array_size(state.get("loser_pile", [])) + maxi(0, int(state.get("loser_archive_count", 0)))
 	if kind == "pull_tabs":
 		return count + _array_size(state.get("tray_stack", [])) + _array_size(state.get("ticket_stack", []))
-	if kind == "scratch_tickets" and not JsonCoerceScript._copy_dict(state.get("active_ticket", {})).is_empty():
-		count += 1
 	if kind == "scratch_tickets":
-		count += _array_size(state.get("tray_stack", [])) + _array_size(state.get("pending_queue", []))
+		count += _unplayed_scratch_count(state)
+	return count
+
+
+static func _unplayed_scratch_count(state: Dictionary) -> int:
+	var active: Variant = state.get("active_ticket")
+	var count := _array_size(state.get("tray_stack")) + _array_size(state.get("pending_queue"))
+	if active is Dictionary and not active.is_empty():
+		count += 1
 	return count
 
 

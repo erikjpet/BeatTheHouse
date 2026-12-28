@@ -80,7 +80,7 @@ static func record_table(run: RunState, key: String, round_name: String, table: 
 	_store(run, state, {"phase": next, "table": table.match_checkpoint()})
 	if next == "champion" and not run.carries_item(TROPHY):
 		run.narrative_flags["champ_trophy_earned_minute"] = run.game_clock_minutes
-		run.add_item(TROPHY)
+		RunState.ItemGrants.grant(run, TROPHY, "prize")
 	return true
 
 

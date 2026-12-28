@@ -1,6 +1,9 @@
 class_name MetaItemInteractionScreen
 extends Control
 
+const StorageView := preload("res://scripts/ui/home/storage_view.gd")
+var storage := StorageView.new()
+
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
@@ -58,7 +61,7 @@ func open(model: Dictionary) -> void:
 	move_to_front()
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", self, _close_button)
-	if not selected_key().is_empty():
+	if not storage.visible and not selected_key().is_empty():
 		_surface.focus_selection(selected_key(), false)
 	else:
 		_close_button.grab_focus()
@@ -72,8 +75,14 @@ func update_model(model: Dictionary) -> void:
 	_model = model.duplicate(true)
 	_title_label.text = str(_model.get("title", "Inventory"))
 	_summary_label.text = str(_model.get("summary", ""))
-	_apply_search()
-	_render_detail()
+	storage.visible = _model.get("storage", false)
+	_body.visible = not storage.visible
+	_search_input.get_parent().visible = not storage.visible
+	if storage.visible:
+		storage.refresh(_model, _texture)
+	else:
+		_apply_search()
+		_render_detail()
 	_position_popup()
 	if visible and modal_focus_scope != null:
 		modal_focus_scope.call("refresh_scope", self, _close_button)
@@ -86,6 +95,9 @@ func close() -> void:
 		modal_focus_scope.call("pop_scope", self)
 	visible = false
 	_model = {}
+	storage.search.clear()
+	storage.filter.clear()
+	storage.data = {}
 	_search_query = ""
 	if _search_input != null:
 		_search_input.set_block_signals(true)
@@ -162,12 +174,18 @@ func _build() -> void:
 	FoundationWidgets.set_control_font_color(_title_label, VisualStyle.YELLOW)
 	header.add_child(_title_label)
 	_close_button = FoundationWidgets.button("Close", Callable(self, "_emit_close"))
+	_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_close_button.custom_minimum_size = Vector2(88, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	header.add_child(_close_button)
 	_summary_label = FoundationWidgets.label("", 12)
 	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	FoundationWidgets.set_control_font_color(_summary_label, VisualStyle.CYAN)
 	stack.add_child(_summary_label)
+	stack.add_child(storage)
+	storage.action_requested.connect(_emit_action)
+	storage.selected.connect(func(key):
+		_model.selected_key = key
+		selection_changed.emit(key))
 	var browser_row := HBoxContainer.new()
 	browser_row.add_theme_constant_override("separation", 8)
 	stack.add_child(browser_row)
@@ -236,6 +254,12 @@ func _render_detail() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	FoundationWidgets.set_control_font_color(title, VisualStyle.YELLOW)
 	header.add_child(title)
+	if _model.get("mode") == "meta_sale":
+		_render_sale_breakdown(item)
+		for action in item.get("actions", []): _add_action(action)
+		_add_global_actions()
+		_add_detail_copy(str(item.get("description", "")))
+		return
 	var effect_lines := JsonCoerceScript._copy_array(item.get("effect_lines", []))
 	var effect_summary := str(item.get("effect_summary", "")).strip_edges()
 	if not effect_lines.is_empty() or not effect_summary.is_empty():
@@ -263,25 +287,15 @@ func _render_detail() -> void:
 		FoundationWidgets.add_detail_row(_detail_box, "Collection", str(item.get("collection_display_name", "")))
 	if not str(item.get("tier", "")).is_empty():
 		FoundationWidgets.add_detail_row(_detail_box, "Tier", str(item.get("tier", "")).capitalize())
-	if int(item.get("instance_id", 0)) > 0:
-		FoundationWidgets.add_detail_row(_detail_box, "Exact item", "#%d" % int(item.get("instance_id", 0)))
-	if not str(item.get("source", "")).is_empty():
-		var source_text := str(item.get("source", "")).replace("_", " ").capitalize()
-		if not str(item.get("source_id", "")).is_empty():
-			source_text += " · %s" % str(item.get("source_id", ""))
-		FoundationWidgets.add_detail_row(_detail_box, "Source", source_text)
-	var floats: Dictionary = item.get("floats", {}) if typeof(item.get("floats", {})) == TYPE_DICTIONARY else {}
+	var floats: Dictionary = item.get("floats", {})
 	if not floats.is_empty():
-		FoundationWidgets.add_detail_row(_detail_box, "Floats", "P %.1f%%  C %.1f%%  R %.1f%%  U %.1f%%" % [float(floats.get("potency", 0.0)) * 100.0, float(floats.get("condition", 0.0)) * 100.0, float(floats.get("resonance", 0.0)) * 100.0, float(floats.get("usage", 0.0)) * 100.0])
-		FoundationWidgets.add_detail_row(_detail_box, "Condition", str(item.get("condition_band", "Unknown")))
+		FoundationWidgets.add_detail_row(_detail_box, "Wear", "%d%% worn" % roundi(100 * (1.0 - float(floats.get("usage", 1.0)))))
 	var description := str(item.get("description", ""))
 	if not description.is_empty():
 		FoundationWidgets.add_detail_row(_detail_box, "About", description)
 	var disabled_reason := str(item.get("disabled_reason", ""))
 	if not disabled_reason.is_empty():
 		FoundationWidgets.add_detail_row(_detail_box, "Unavailable", disabled_reason, true)
-	if str(_model.get("mode", "")) == "meta_sale" and bool(item.get("sale_eligible", false)):
-		_render_sale_breakdown(item)
 	for action_value in JsonCoerceScript._dictionary_array(item.get("actions", [])):
 		_add_action(action_value)
 	_add_global_actions()
@@ -360,17 +374,8 @@ func _add_detail_copy(text: String) -> void:
 func _render_sale_breakdown(item: Dictionary) -> void:
 	var quote: Dictionary = item.get("sale_breakdown", {}) if typeof(item.get("sale_breakdown", {})) == TYPE_DICTIONARY else {}
 	var final_price := int(item.get("sale_price", quote.get("price", 0)))
-	var heading := FoundationWidgets.label("OFFER BREAKDOWN", VisualStyle.TYPE_SMALL)
-	FoundationWidgets.set_control_font_color(heading, VisualStyle.role("warning"))
-	_detail_box.add_child(heading)
-	if quote.has("face_value"):
-		FoundationWidgets.add_detail_row(_detail_box, "Face value", "%d gold" % int(quote.get("face_value", 0)))
-		FoundationWidgets.add_detail_row(_detail_box, "Fence rate", "%d%%" % int(round(float(quote.get("gold_rate", 0.0)) * 100.0)))
-	else:
-		FoundationWidgets.add_detail_row(_detail_box, "Tier base", "%d gold" % int(quote.get("tier_base", final_price)))
-		FoundationWidgets.add_detail_row(_detail_box, "Exact floats", "%+.0f%%" % ((float(quote.get("rarity_multiplier", 1.0)) - 1.0) * 100.0))
-		FoundationWidgets.add_detail_row(_detail_box, "Sal's mode", "%d%%" % int(round(float(quote.get("listing_multiplier", 1.0)) * 100.0)))
-	FoundationWidgets.add_detail_row(_detail_box, "Your offer", "%d gold" % final_price)
+	_add_detail_heading("Sal offers %d gold" % final_price)
+	_add_detail_copy(str(quote.get("reason", "")))
 
 
 func _add_global_actions() -> void:

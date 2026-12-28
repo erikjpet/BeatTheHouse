@@ -192,28 +192,6 @@ func _full_payline_plan(reel_count: int, row_count: int, rng: RngStream) -> Dict
 	}
 
 
-func payout_for(entry: Dictionary, stake: int, stake_cost: int, machine: Dictionary, definition: Dictionary) -> int:
-	var classification := str(entry.get("classification", "zero_loss"))
-	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
-	var normal_scale := float(math_variant.get("normal_pay_scale", 1.0))
-	match classification:
-		"replay":
-			return stake + 1
-		"ldw":
-			if stake_cost <= 1:
-				return 0
-			return maxi(1, stake_cost + int(entry.get("payout", -1)))
-		"true_win":
-			var multiplier := float(entry.get("payout_multiplier", 2.45))
-			if str(machine.get("format_id", "")) == "classic_3_reel":
-				multiplier *= 1.85
-			return mini(stake * 1200, int(ceil(float(stake) * multiplier * normal_scale)))
-		"free_games", "hold_and_spin", "monster_feature":
-			return 0
-		_:
-			return maxi(0, int(entry.get("payout", 0)))
-
-
 func opens_feature(classification: String) -> bool:
 	return FEATURE_CLASSES.has(classification)
 

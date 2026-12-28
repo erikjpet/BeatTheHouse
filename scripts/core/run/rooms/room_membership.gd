@@ -12,6 +12,8 @@ const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.
 
 static func publish_in_steps(run: RunState, frame_boundary: Signal = Signal()) -> Dictionary:
 	var staged := not frame_boundary.is_null()
+	if run._room_presentation_publication != null and run._room_presentation_publication.can_republish(run.current_environment):
+		return {"ok": true, "errors": []}
 	var proof := RoomPresentationPublicationScript.validate(run.current_environment)
 	if not bool(proof.get("ok", false)):
 		run._room_presentation_publication = null
@@ -69,7 +71,7 @@ static func _room_base_layout_without_projected_occupants(run: RunState) -> Dict
 	return layout
 
 
-static func reconcile_manifest_in_steps(run: RunState, refresh_layout: bool, frame_boundary: Signal = Signal()) -> Dictionary:
+static func reconcile_manifest_in_steps(run: RunState, refresh_layout: bool, frame_boundary: Signal = Signal(), finalizing := false) -> Dictionary:
 	if not RunState._scratch_scalper_legacy_rejection_errors(run.current_environment).is_empty():
 		return JsonCoerceScript._copy_dict(run.current_environment.get("object_manifest", {}))
 	if run.current_environment.is_empty():
@@ -77,9 +79,13 @@ static func reconcile_manifest_in_steps(run: RunState, refresh_layout: bool, fra
 	var showdown_changed := run._sync_grand_casino_showdown_event(run.current_environment)
 	sync_all_manifest_entries(run, run.current_environment)
 	if refresh_layout or showdown_changed:
-		run.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(run.current_environment)
+		run.current_environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(run.current_environment, null, {}, frame_boundary)
 	else:
 		EnvironmentInstance.reconcile_object_manifest(run.current_environment)
+	if finalizing:
+		# The scenario finalizer validates and publishes the completed layer.
+		run._room_presentation_publication = null
+		return {}
 	if not frame_boundary.is_null():
 		await frame_boundary
 	if run._owned_turn_publication_depth > 0:

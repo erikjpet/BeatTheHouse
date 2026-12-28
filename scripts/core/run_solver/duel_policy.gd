@@ -45,10 +45,12 @@ static func observe_duel_ante(game: Dictionary, surface: Dictionary) -> void:
 	game["duel_ante"] = floori(float(double_quote) / 2.0) if double_quote > 0 else int(surface.get("selected_stake", 0))
 
 
-static func observe_floor_peek(game: Dictionary, blackjack: BlackjackGame, canvas: Control) -> void:
-	if blackjack == null or canvas == null or not bool(game.get("peek_available", false)):
+static func observe_floor_peek(game: Dictionary, blackjack: GameModule, canvas: Control) -> void:
+	# Use the seated game without loading the Blackjack table with the advice service.
+	if blackjack == null or canvas == null or not bool(game.get("peek_available", false)) \
+			or not blackjack.has_method("_dealer_focus_for_surface_state"):
 		return
-	var focus := blackjack._dealer_focus_for_surface_state(canvas, canvas.realtime_surface_state())
+	var focus: Dictionary = blackjack._dealer_focus_for_surface_state(canvas, canvas.realtime_surface_state())
 	var still_looking_away := not bool(focus.get("lookaway_active", false)) \
 		or int(focus.get("lookaway_remaining_msec", 0)) >= LOOKAWAY_INPUT_MARGIN_MSEC
 	game["peek_window_open"] = bool(focus.get("peek_window_open", false)) and still_looking_away

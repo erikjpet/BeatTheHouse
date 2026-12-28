@@ -141,7 +141,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 			room_objects = room_canvas.current_solver_objects() if geometry_key.is_empty() \
 				else _cached_piece(cache, "room_objects", geometry_key, room_canvas.current_solver_objects)
 		else:
-			room_objects = _room_objects(view["room_canvas"], room_canvas)
+			room_objects = _room_objects(view["room_canvas"], room_canvas, host.run_state)
 	view["clickable"] = {
 		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._panorama_active() \
 			and not bool(popup.get("visible", false)) and not bool(talk.get("visible", false)) else {},
@@ -155,7 +155,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	if view["game"].get("game_id") in ["video_poker", "slot"]:
 		PokerRecovery.observe(view, host.game_surface_canvas.realtime_surface_state())
 	elif view["game"].get("game_id") == "blackjack" and not bool(view["game"].get("boss_duel_active", false)):
-		DuelPolicy.observe_floor_peek(view["game"], host.current_game as BlackjackGame, host.game_surface_canvas)
+		DuelPolicy.observe_floor_peek(view["game"], host.current_game, host.game_surface_canvas)
 	var coach: Dictionary = host.coach_overlay.current_solver_snapshot() \
 		if advisory and host.coach_overlay != null else host.current_coach_snapshot()
 	view["crystal_ball_reveal_open"] = host.crystal_ball_reveal != null and host.crystal_ball_reveal.is_open()
@@ -664,7 +664,7 @@ static func _talk_choices(dock: Variant, talk: Dictionary) -> Array:
 	return rows
 
 
-static func _room_objects(room: Dictionary, canvas: Variant) -> Array:
+static func _room_objects(room: Dictionary, canvas: Variant, run: RunState = null) -> Array:
 	var result := []
 	if canvas == null or not canvas.is_visible_in_tree():
 		return result
@@ -677,6 +677,8 @@ static func _room_objects(room: Dictionary, canvas: Variant) -> Array:
 			continue
 		var id := str(row.get("id", row.get("object_id", ""))).strip_edges()
 		if id.is_empty():
+			continue
+		if run != null and id.begins_with("item:") and not RunState.ItemGrants.CarryRules.can_take(run, id.trim_prefix("item:"), "pickup").ok:
 			continue
 		var object_rect: Rect2 = canvas.global_rect_for_object(id)
 		var clipped := object_rect.intersection(room_rect)
@@ -780,8 +782,8 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 static func _buttons(host: Variant, view: Dictionary, room: Dictionary, popup: Dictionary) -> Array:
 	var rows := []
 	var screen: Dictionary = view["screen"]
-	if not room.is_empty() and host.environment_canvas.apartment != null:
-		var bedroom: Button = host.environment_canvas.apartment.tabs["Bedroom"]
+	if not room.is_empty() and host.environment_canvas.interior != null and host.environment_canvas.interior.tabs.has("Bedroom"):
+		var bedroom: Button = host.environment_canvas.interior.tabs["Bedroom"]
 		if bedroom.is_visible_in_tree():
 			rows.append(_button(str(bedroom.get_path()), bedroom.accessibility_name))
 	var inventory: Variant = host.top_inventory_button

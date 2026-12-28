@@ -1,6 +1,8 @@
 class_name MetaItemInteractionViewModel
 extends RefCounted
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
@@ -70,10 +72,13 @@ static func build(meta_service: Variant, mode: String, selected_key: String = ""
 			break
 	var resolved_key := selected_key if selection_found else str((visible_items[0] as Dictionary).get("selection_key", "")) if not visible_items.is_empty() else ""
 	var global_actions: Array = []
+	if mode == MODE_SALE:
+		global_actions.append({"id": "luggage", "label": "Buy or sell containers"})
+		global_actions.append({"id": "history", "label": "Gold history"})
 	if mode == MODE_TRADE and valid_trade_selected_ids.size() == 5:
 		global_actions.append({
 			"id": "arm_trade",
-			"label": "Arm Trade-Up",
+			"label": "Review trade",
 			"payload": {"instance_ids": JsonCoerceScript._int_array(valid_trade_selected_ids)},
 			"permanent": true,
 		})
@@ -163,6 +168,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 		var packed := carried_lookup.has(instance_id)
 		var packable := bool(definition.get("loadout_eligible", true))
 		var trade_visible := item_class == CollectionItemResolverScript.ITEM_CLASS_COLLECTION
+		if mode == MODE_TRADE and (meta_service.item_leases.has(instance_id) or meta_service.presentation_snapshot().shown.values().has(instance_id)):
+			trade_visible = false
 		var trade_compatible := trade_visible
 		var trade_reason := ""
 		if mode == MODE_TRADE and trade_visible and not first_trade_definition.is_empty():
@@ -187,27 +194,34 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				"enabled": trade_selected or (trade_compatible and trade_selected_ids.size() < 5),
 				"disabled_reason": trade_reason if not trade_compatible else "Five items are already selected." if trade_selected_ids.size() >= 5 and not trade_selected else "",
 			})
+		if mode == MODE_SALE and int(quote.get("repair", 0)) > 0:
+			actions.append({"id": "repair", "label": "Repair for %d gold" % quote.repair, "payload": {"instance_id": instance_id}})
 		var band: Dictionary = resolver.condition_band(definition, instance)
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
-		var exact_effect_lines := _meta_effect_lines(exact_effect)
-		var use_instructions := _meta_use_instructions(packable, exact_effect_lines.is_empty())
-		if item_class == CollectionItemResolverScript.ITEM_CLASS_PLAYERS_CARD:
-			var card_help: Dictionary = resolver.players_card_help()
-			exact_effect_lines = card_help.get("effect_lines", [])
-			use_instructions = str(card_help.get("use_instructions", ""))
+		var words := ItemText.describe(presentation_definition, {
+			"home": true, "effect": exact_effect, "sale_price": int(quote.get("price", 0)),
+		})
+		var away: bool = meta_service.item_leases.has(instance_id)
 		var item_disabled_reason := trade_reason
 		if mode == MODE_CONTAINER and not packable:
-			item_disabled_reason = "This meta-only item stays in home storage."
+			item_disabled_reason = "This item stays at Home."
+		if away:
+			actions.clear()
+			trade_compatible = false
+			item_disabled_reason = MetaCollectionServiceScript.AWAY_MESSAGE
 		result.append({
 			"id": str(definition.get("id", "meta_item")),
 			"instance_id": instance_id,
 			"itemdef_id": int(instance.get("itemdef_id", -1)),
 			"selection_key": selection_key,
-			"display_name": str(definition.get("display_name", "Collection Item")),
+			"display_name": words.name,
 			"description": presentation_description,
-			"effect_summary": ". ".join(exact_effect_lines),
-			"effect_lines": exact_effect_lines,
-			"use_instructions": use_instructions,
+			"effect_summary": words.summary,
+			"effect_lines": words.lines,
+			"use_instructions": words.use,
+			"game_affinity_label": words.affinity,
+			"games": words.games,
+			"synergy_lines": words.synergies,
 			"effect": exact_effect.duplicate(true),
 			"collection_display_name": str(collection.get("display_name", "Grand Casino Rewards" if item_class != CollectionItemResolverScript.ITEM_CLASS_COLLECTION else "Collection")),
 			"collection_id": str(definition.get("collection_id", "")),
@@ -222,7 +236,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"domain": "meta",
 			"icon_key": str(definition.get("icon_key", "")),
 			"asset_path": str(definition.asset_path) if definition.has("asset_path") else _asset_path_for_icon(str(definition.get("icon_key", ""))),
-			"storage_source": "carried" if packed else "stored",
+			"storage_source": MetaCollectionServiceScript.AWAY_MESSAGE if away else ("carried" if packed else "stored"),
 			"packed": packed,
 			"packable": packable,
 			"condition_band": str(band.get("display_name", band.get("id", "Unknown"))),
@@ -232,7 +246,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				"resonance": clampf(float(instance.get("resonance", 0.0)), 0.0, 1.0),
 				"usage": clampf(float(instance.get("usage", 0.0)), 0.0, 1.0),
 			},
-			"attribute_badges": _cached_attribute_badges(presentation_definition, mode, int(instance.get("itemdef_id", -1)), item_class, int(quote.get("price", 0))),
+			"attribute_badges": words.badges,
 			"sale_eligible": bool(quote.get("ok", false)),
 			"sale_price": int(quote.get("price", 0)),
 			"sale_breakdown": quote.duplicate(true),
@@ -243,54 +257,6 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"state_marker": str(trade_position_by_id.get(instance_id, "")),
 		})
 	return result
-
-
-static func _meta_effect_lines(effect: Dictionary) -> Array:
-	var lines: Array = []
-	for key_value in effect.keys():
-		var key := str(key_value)
-		var value: Variant = effect.get(key)
-		if typeof(value) == TYPE_DICTIONARY:
-			var nested_parts: Array[String] = []
-			for nested_key_value in (value as Dictionary).keys():
-				var nested_key := str(nested_key_value)
-				nested_parts.append("%s %s" % [_meta_effect_label(nested_key), _meta_effect_value((value as Dictionary).get(nested_key))])
-			if not nested_parts.is_empty():
-				lines.append("%s: %s" % [_meta_effect_label(key), "; ".join(nested_parts)])
-			continue
-		lines.append("%s %s" % [_meta_effect_label(key), _meta_effect_value(value)])
-	return lines
-
-
-static func _meta_effect_label(key: String) -> String:
-	match key:
-		"win_chance": return "Better odds"
-		"legal_win_chance": return "Clean-play odds"
-		"loss_reduction": return "Loss cushion"
-		"win_bonus": return "Win payout"
-		"baseline_luck_delta": return "Baseline luck"
-		"travel_scouting_level": return "Route scouting"
-		"debt_grace_turns": return "Debt grace"
-		"debt_default_heat_delta": return "Default heat"
-		_:
-			var clean := key.trim_suffix("_delta").replace("_", " ")
-			return clean.capitalize()
-
-
-static func _meta_effect_value(value: Variant) -> String:
-	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
-		var amount := float(value)
-		var value_text := str(int(amount)) if is_equal_approx(amount, float(int(amount))) else str(amount)
-		return "+%s" % value_text if amount > 0.0 else value_text
-	return str(value)
-
-
-static func _meta_use_instructions(packable: bool, no_run_effect: bool) -> String:
-	if not packable:
-		return "This stays in home storage as a collection item and cannot be equipped for a run."
-	if no_run_effect:
-		return "Pack it into your carried collection from this screen. It has no direct run modifier, but remains available for its collection and trade actions."
-	return "Choose Pack to add it to your carried collection. Its listed effect then applies automatically during a run; condition and remaining usage determine the exact strength shown here."
 
 
 static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, mode: String) -> Array:

@@ -82,14 +82,13 @@ static func draw(surface, state: Dictionary) -> void:
 	# Most of the table only changes when the dice land and when they are back.
 	var stage := 0 if progress < LAND else 1 if progress < 1.0 else 2
 	var settling := progress if stage == 1 else float(stage)
-	var paying: bool = stage == 1 and int(state.last_payout) > 0
 	surface.surface_still("room", _draw_room.bind(surface, state, progress, shooter), stage)
 	if practice.practice:
 		surface.surface_still("patrons", _draw_patron_control.bind(surface, state))
 	_draw_cast(surface, state, shooter)
 	surface.draw_texture_rect(TABLE, TABLE_RECT, false, Color("#e7c18a") if state.get("craps_variant", "") == "street_craps" else Color.WHITE)
 	surface.surface_still("seats", _draw_seat_rail.bind(surface, state, shooter), stage)
-	surface.surface_still("felt", _draw_felt.bind(surface, state, point, progress, receipt), settling if paying else float(stage))
+	surface.surface_still("felt", _draw_felt.bind(surface, state, point, progress, receipt), stage)
 	surface.surface_still("player", _draw_player.bind(surface, shooter, progress), progress)
 	surface.surface_still("shooter", _paint_shooter.bind(surface, state, progress, shooter, shot), progress)
 	surface.surface_still("dice", _draw_dice.bind(surface, state, progress, shooter, shot), progress)
@@ -355,11 +354,18 @@ static func _draw_felt(surface, state: Dictionary, point: int, progress: float, 
 				surface.surface_add_exact_hit(rect, "craps_bet", index)
 			if highlighted and not str(cell.label).is_empty():
 				hint = str(state.bet_targets[index].payout).replace("\u00b7", "/")
-	if not state.reduce_motion and int(state.last_payout) > 0 and progress >= LAND and progress < RETURN_END:
-		var travel := smoothstep(LAND, RETURN_END, progress)
-		var chip_at := Vector2(229, 307).lerp(Vector2(144, 402), travel) - Vector2(0, 22 * sin(travel * PI))
-		_chip_stack(surface, chip_at, int(state.last_payout), GOLD, 1.0 - smoothstep(0.78, 1.0, travel))
+	if int(state.last_payout) > 0 and progress >= LAND and progress < 1.0:
+		surface.live(_draw_payout_chips.bind(surface, int(state.last_payout)))
 	_draw_number_modes(surface, state, hint, receipt)
+
+
+static func _draw_payout_chips(surface, amount: int) -> void:
+	var progress: float = surface.surface_animation_progress("craps_roll")
+	if progress >= RETURN_END:
+		return
+	var travel := smoothstep(LAND, RETURN_END, progress)
+	var chip_at := Vector2(229, 307).lerp(Vector2(144, 402), travel) - Vector2(0, 22 * sin(travel * PI))
+	_chip_stack(surface, chip_at, amount, GOLD, 1.0 - smoothstep(0.78, 1.0, travel))
 
 
 static func _draw_print(surface, cell: Dictionary, mode: int, on: bool) -> void:

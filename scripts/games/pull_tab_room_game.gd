@@ -370,34 +370,32 @@ func _machine_name_for_environment(environment: Dictionary) -> String:
 
 
 func _read_machine_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var game_states_value: Variant = environment.get("game_states", {})
-	if typeof(game_states_value) == TYPE_DICTIONARY:
-		var game_states: Dictionary = game_states_value
-		var machine_value: Variant = game_states.get(get_id(), {})
-		if typeof(machine_value) == TYPE_DICTIONARY and not (machine_value as Dictionary).is_empty():
-			var machine := _normalize_machine_state(machine_value as Dictionary)
-			_merge_portable_ticket_state_readonly(run_state, environment, machine)
-			return machine
-	var generated := _generate_machine_state(run_state, environment)
-	_merge_portable_ticket_state_readonly(run_state, environment, generated)
-	return generated
+	var states: Variant = environment.get("game_states")
+	var stored: Variant = states.get(get_id()) if states is Dictionary else null
+	return _machine_preview(run_state, environment, stored if stored is Dictionary else {}, true)
 
 
-func _merge_portable_ticket_state_readonly(run_state: RunState, environment: Dictionary, machine: Dictionary) -> void:
-	if run_state == null:
-		return
-	var portable := run_state.portable_ticket_state(get_id(), environment)
-	if portable.is_empty():
-		return
-	for field in ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]:
-		var value: Variant = portable.get(field, [])
-		if typeof(value) == TYPE_DICTIONARY:
-			machine[field] = (value as Dictionary).duplicate(true)
-		elif typeof(value) == TYPE_ARRAY:
-			machine[field] = (value as Array).duplicate(true)
-		else:
-			machine[field] = value
-	machine["loser_archive_count"] = maxi(0, int(portable.get("loser_archive_count", 0)))
+func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dictionary, normalize: bool) -> Dictionary:
+	var portable := run_state.portable_ticket_state(get_id(), environment) if run_state != null else {}
+	var piles := ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]
+	var machine: Dictionary
+	if stored.is_empty():
+		machine = _generate_machine_state(run_state, environment)
+	else:
+		# The wallet replaces all four piles. Skip copying and normalizing the
+		# counter's copies, but keep their positions in the saved dictionary.
+		if not portable.is_empty():
+			stored = stored.duplicate(false)
+			for field in piles:
+				if stored.has(field):
+					stored[field] = []
+		machine = _normalize_machine_state(stored) if normalize else stored.duplicate(true)
+	if not portable.is_empty():
+		for field in piles:
+			var value: Variant = portable.get(field, [])
+			machine[field] = value.duplicate(true) if value is Array or value is Dictionary else value
+		machine["loser_archive_count"] = maxi(0, int(portable.get("loser_archive_count", 0)))
+	return machine
 
 
 func _normalize_machine_state(machine: Dictionary) -> Dictionary:

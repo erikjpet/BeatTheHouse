@@ -47,10 +47,12 @@ func _render() -> void:
 		var key := Paper.Trade.variant_key(shelf.copies[id])
 		if not available.has(key): available[key] = []
 		available[key].append(id)
+	Style.label(self, "Pick a pocket and File a matching copy. It stays yours in the binder. Unpack or unframe tickets first.", 14, Style.CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tabs = HFlowContainer.new()
 	add_child(tabs)
 	for set_id: String in Paper.Series.SETS:
-		var tab := Style.button(tabs, Paper.Series.name_of(set_id), _choose_set.bind(set_id), "tab", set_id == series)
+		var progress := Paper.progress(shelf, set_id)
+		var tab := Style.button(tabs, "%s  %d/%d" % [Paper.Series.name_of(set_id), progress.x, progress.y], _choose_set.bind(set_id), "tab", set_id == series)
 		tab.disabled = not desk.filed_hand_copy.is_empty()
 	finishes = HBoxContainer.new()
 	add_child(finishes)

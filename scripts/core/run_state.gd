@@ -1,6 +1,8 @@
 class_name RunState
 extends RefCounted
 
+const ItemGrants := preload("res://scripts/core/run/player/item_grants.gd")
+
 # State, signals and public commands stay on the run. Domain rules take it as an argument.
 const Alcohol := preload("res://scripts/core/run/player/alcohol.gd")
 const CasinoFinance := preload("res://scripts/core/run/casino/casino_finance.gd")
@@ -1033,7 +1035,7 @@ func home_is_active() -> bool:
 
 
 func is_current_home_environment() -> bool:
-	if current_environment.is_empty() or str(current_environment.get("kind", "")) != "home":
+	if current_environment.is_empty() or (current_environment.get("kind") != "home" and not home_state.get("owned", false)):
 		return false
 	if not home_is_active():
 		return false
@@ -3062,11 +3064,7 @@ func scene_item_acquisition_luck(item_id: String) -> int:
 
 
 func add_item(item_id: String) -> void:
-	if item_id.is_empty():
-		return
-	if not inventory.has(item_id):
-		inventory.append(item_id)
-		invalidate_inventory_effect_cache()
+	ItemGrants.grant(self, item_id, "story")
 
 
 func remove_item(item_id: String) -> void:
@@ -4699,6 +4697,10 @@ func _debt_index(debt_id: String) -> int:
 
 
 func resolve_event(event_id: String, profile_stages: bool = false, next_archetype_additions: Array = []) -> Dictionary:
+	return resolve_event_in_steps.call(event_id, profile_stages, next_archetype_additions, Signal())
+
+
+func resolve_event_in_steps(event_id: String, profile_stages: bool, next_archetype_additions: Array, frame_boundary: Signal) -> Dictionary:
 	if current_environment.is_empty() or event_id.is_empty():
 		return {}
 	var resolved: Array = current_environment.get("resolved_event_ids", [])
@@ -4715,6 +4717,11 @@ func resolve_event(event_id: String, profile_stages: bool = false, next_archetyp
 			layer_state["resolved_event_ids"] = layer_resolved
 			layer_states[layer_id_value] = layer_state
 		current_environment["layer_states"] = layer_states
+	# Layered rooms and the Grand Casino publish the full room on resolution.
+	# Use the same staged path as travel while the response owns the table.
+	if not frame_boundary.is_null() and (is_layered_environment() or _is_grand_casino_environment(current_environment)):
+		await frame_boundary
+		return await prepare_current_environment_membership_in_steps(false, frame_boundary)
 	return prepare_resolved_event_membership_for_publication(event_id, profile_stages, next_archetype_additions)
 
 
@@ -5152,15 +5159,38 @@ func capture_autosave_projection() -> Dictionary:
 	return {"snapshot": snapshot, "rooms": rooms, "room_index": 0}
 
 
+# A Web frame may end between two layers of the same detached room.
+# The exit drain drives the same coroutine to completion without another frame.
+class SaveRoomStep:
+	signal resume_projection
+	var finished := false
+
+	func project(room: Dictionary) -> void:
+		var owner: Dictionary = room["owner"]
+		var key: Variant = room["key"]
+		owner[key] = await RoomStorage.project_in_steps(owner[key], false, room["active"], room["authority"], resume_projection, true)
+		finished = true
+
+
 static func advance_autosave_projection(job: Dictionary, budget_usec: int = 0) -> bool:
 	var started := Time.get_ticks_usec()
 	var rooms: Array[Dictionary] = job["rooms"]
 	while int(job["room_index"]) < rooms.size():
 		var room := rooms[int(job["room_index"])]
-		var owner: Dictionary = room["owner"]
-		var key: Variant = room["key"]
-		owner[key] = _environment_for_persistent_storage(owner[key], false, room["active"], room["authority"])
-		job["room_index"] += 1
+		var step: SaveRoomStep = job.get("projection_step")
+		if step != null:
+			step.resume_projection.emit()
+		elif budget_usec > 0:
+			step = SaveRoomStep.new()
+			job["projection_step"] = step
+			step.project(room)
+		else:
+			var owner: Dictionary = room["owner"]
+			var key: Variant = room["key"]
+			owner[key] = RoomStorage.project_in_steps.call(owner[key], false, room["active"], room["authority"], Signal(), true)
+		if step == null or step.finished:
+			job.erase("projection_step")
+			job["room_index"] += 1
 		if budget_usec > 0 and Time.get_ticks_usec() - started >= budget_usec:
 			break
 	return int(job["room_index"]) >= rooms.size()

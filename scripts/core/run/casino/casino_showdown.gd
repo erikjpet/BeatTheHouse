@@ -527,10 +527,9 @@ static func _return_crew_handoff(run: RunState) -> void:
 		if RunState._inventory_item_id(item_entry) != handoff_item_id:
 			return
 		if not run.carries_item(handoff_item_id):
-			run.inventory.append(item_entry.duplicate(true))
-			run.invalidate_inventory_effect_cache()
+			RunState.ItemGrants.grant(run, item_entry, "returned")
 	else:
-		run.add_item(handoff_item_id)
+		RunState.ItemGrants.grant(run, handoff_item_id, "returned")
 	run.narrative_flags.erase("grand_casino_showdown_crew_handoff_item_id")
 	run.narrative_flags.erase("grand_casino_showdown_crew_handoff_item_entry")
 	run.narrative_flags["grand_casino_showdown_crew_handoff_returned"] = handoff_item_id

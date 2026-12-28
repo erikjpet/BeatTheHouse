@@ -18,15 +18,17 @@ var deal := Deal.new()
 
 func draw(s, state: Dictionary) -> void:
 	deal.clock(s, state)
-	var flights := [deal.card_time, deal.chip_time, deal.award_time]
-	var settled: bool = state.phase == "idle" and not state.last_result.is_empty() and not deal.settling(state)
+	var dealing := deal.card_time >= 0
+	var settling := deal.settling(state)
+	var settled: bool = state.phase == "idle" and not state.last_result.is_empty() and not settling
+	var phase := [dealing, settling]
 	s.surface_still("table", _table.bind(s, state))
-	s.surface_still("dealer", _dealer.bind(s, state), flights)
+	s.surface_still("dealer", _dealer.bind(s, state), dealing)
 	for i in mini(state.seats.size(), state.seat_indices.size()):
-		s.surface_still("guest %d" % i, _guest.bind(s, state, i, settled), flights)
-	s.surface_still("board", _board.bind(s, state, settled), flights)
-	s.surface_still("wagers", deal.wagers.bind(s, state), flights)
-	s.surface_still("player", _player.bind(s, state), flights)
+		s.surface_still("guest %d" % i, _guest.bind(s, state, i, settled), phase)
+	s.surface_still("board", _board.bind(s, state, settled), [dealing, settling, _shuffling(state)])
+	s.surface_still("wagers", deal.wagers.bind(s, state), [deal.chip_time >= 0, deal.award_time >= 0])
+	s.surface_still("player", _player.bind(s, state), dealing)
 	deal.flights(s)
 	if _shuffling(state):
 		Shuffle.quick(s, Rect2(300, 166, 300, 62), (deal.card_time - state.shuffle_window[0]) / state.shuffle_window[1], state.marks.size(), int(state.hand_number), int(deal.card_time))
@@ -34,7 +36,7 @@ func draw(s, state: Dictionary) -> void:
 		s.live(func() -> void: Sight.draw(s, state.eyes, int(s.surface_simulation_time_msec())))
 		s.surface_still("nails", _nails.bind(s, state))
 	s.surface_still("verdict", _verdict.bind(s, state))
-	s.surface_still("rail", Rail.draw.bind(s, state, deal.card_time >= 0.0, deal.settling(state)), flights)
+	s.surface_still("rail", Rail.draw.bind(s, state, dealing, settling), phase)
 
 
 func _shuffling(state: Dictionary) -> bool:
@@ -141,8 +143,8 @@ func _dealer(s, state: Dictionary) -> void:
 		return
 	var working := deal.card_time >= 0
 	var pos: Vector2 = Deal.STATION.character_foot
-	var reach := 0.0 if state.reduce_motion or not working else sin(deal.card_time / 105.0) * 1.8
 	s.live(func() -> void:
+		var reach := 0.0 if state.reduce_motion or not working else sin(deal.card_time / 105.0) * 1.8
 		var time := Cast._surface_clock(s)
 		_character(s, state.dealer_member_id, state.dealer_character_model, pos, 0.92, time,
 			"deal" if working else "watching", sin(time * 1.2) * 1.5, reach))

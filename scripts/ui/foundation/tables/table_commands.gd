@@ -67,6 +67,13 @@ class Settlement:
 
 var app: FoundationMain
 var _rourke_resolution_generation := 0
+signal spin_step
+var spin_pending := false
+
+
+func drain_spin() -> void:
+	while spin_pending:
+		spin_step.emit()
 
 
 func _init(scene: FoundationMain) -> void:
@@ -74,6 +81,8 @@ func _init(scene: FoundationMain) -> void:
 
 
 func _input_waits_for_refresh() -> bool:
+	if spin_pending:
+		return true
 	if not app._deferred_embedded_refresh_blocks_current_surface_input():
 		return false
 	app.deferred_embedded_refresh_blocked_surface_input_count += 1
@@ -504,6 +513,7 @@ func _request_slot_auto_confirmation(command: Dictionary, environment_changed: b
 
 
 func back_to_environment() -> void:
+	drain_spin()
 	if not app.terminal_game_result_presentation.is_empty():
 		return
 	drain_rourke_resolution()
@@ -623,7 +633,18 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	settlement.begin(wager_confirmed and app.wager_gate.risks_last_cash(action_id, wager))
 	var stage := _record_stage(timing, "host_pre_module", started)
 	if authority != null:
-		settlement.result = app._sealed_action_host_resolve_intent(action_id, wager.stake, authority_delivery, authority_prepared)
+		var game_id := app.current_game.get_id()
+		if OS.has_feature("web") and OS.has_feature("nothreads") and app.is_inside_tree() \
+				and ((game_id == "slot" and action_id == "spin") or (game_id == "roulette" and action_id == "spin_roulette")):
+			# Keep ownership through independent replay. The cabinet can draw
+			# between phases, but no new input or save may see a partial wager.
+			spin_pending = true
+			await spin_step
+			settlement.result = await app._sealed_action_host.resolve_intent_in_steps(
+				action_id, wager.stake, authority_delivery, authority_prepared, spin_step)
+			spin_pending = false
+		else:
+			settlement.result = app._sealed_action_host_resolve_intent(action_id, wager.stake, authority_delivery, authority_prepared)
 	elif not settlement.fund_and_resolve(action_id, wager.stake, wager.cost, wager.ui_state):
 		app._show_message(str(settlement.result.get("message", "You do not have enough cash or chips for that wager.")))
 		app._refresh()
@@ -722,8 +743,13 @@ func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) 
 	var accepted := bool(result.get("ok", false))
 	if accepted and (authority == null or not bool(result.get(authority.HOST_COMMITTED_KEY, false))):
 		var started := Time.get_ticks_usec() if not timing.is_empty() else 0
-		if (background or not result.get("continues_paid_attempt", false)) and not app._advance_environment_turns_checked(1, timing):
+		# Local wagers already own a full pre-funding rollback. A compact
+		# token covers only the cabinet, so keep its detached turn path.
+		var owns_turn: bool = authority == null and not settlement._fallback.is_empty() and not settlement._compact.get("supported", false)
+		if (background or not result.get("continues_paid_attempt", false)) and not app._advance_environment_turns_checked(1, timing, owns_turn):
 			settlement.rollback()
+			if owns_turn:
+				app.room_runtime.refresh_runtime_environment_views()
 			return false
 		_record_stage(timing, "host_advance_turn", started)
 		if bool(result.get("host_apply_result", false)):

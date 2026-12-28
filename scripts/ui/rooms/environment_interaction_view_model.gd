@@ -81,9 +81,12 @@ static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 	if run_state == null:
 		return {}
 	var snapshot := RunState.environment_context_snapshot(run_state.current_environment)
-	snapshot["object_manifest"] = JsonCoerceScript._copy_dict(run_state.current_environment.get("object_manifest", {}))
-	snapshot["object_manifest_revision"] = int(run_state.current_environment.get("object_manifest_revision", JsonCoerceScript._copy_dict(snapshot.get("object_manifest", {})).get("revision", 0)))
-	snapshot["object_manifest_digest"] = str(run_state.current_environment.get("object_manifest_digest", JsonCoerceScript._copy_dict(snapshot.get("object_manifest", {})).get("digest", "")))
+	# The context snapshot already owns a deep copy of the room's manifest.
+	if snapshot.get("object_manifest") is not Dictionary:
+		snapshot["object_manifest"] = {}
+	var manifest: Dictionary = snapshot["object_manifest"]
+	snapshot["object_manifest_revision"] = int(snapshot.get("object_manifest_revision", manifest.get("revision", 0)))
+	snapshot["object_manifest_digest"] = str(snapshot.get("object_manifest_digest", manifest.get("digest", "")))
 	snapshot.merge(room_feedback(run_state, data.get("recent_result", {}), str(data.get("outcome_object_id", "")), str(data.get("outcome_message", ""))), true)
 	snapshot["drunk_time_scale_percent"] = run_state.drunk_time_scale_percent()
 	snapshot["drunk_world_speed_percent"] = run_state.drunk_time_scale_percent()

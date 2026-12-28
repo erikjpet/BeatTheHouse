@@ -208,7 +208,7 @@ func _install_environment_steps(run_state: RunState, environment_data: Dictionar
 	if typeof(trusted_definition_value) == TYPE_DICTIONARY:
 		# Keep validation/catalog receipts in RunState's process-local cache.
 		run_state.cache_runtime_scenario_definition(trusted_definition_value as Dictionary)
-	var install_data: Dictionary = JsonCoerceScript._copy_dict(trusted.get("environment", {}))
+	var install_data: Dictionary = trusted["environment"]
 	if _world_environment_timing_enabled:
 		_world_environment_install_stages_usec["trusted_copy"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
@@ -472,7 +472,7 @@ func _preview_world_environment_data(run_state: RunState, target_archetype_id: S
 		_world_environment_build_stages_usec["environment_from_archetype"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
 	run_state.apply_town_generation_modifiers(environment_data, rng)
-	if str(archetype.get("kind", "")) == "home":
+	if _starts_at_home(run_state, archetype):
 		_apply_home_profile(run_state, environment_data, archetype, target_id, rng.fork("home_profile:%s" % target_id))
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["town_and_home"] = Time.get_ticks_usec() - perf_stage_started_usec
@@ -881,6 +881,10 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if target_id.is_empty():
 		if had_source and restore_on_failure: _restore_travel_snapshot(run_state, rollback)
 		return EnvironmentInstance.from_dict(run_state.current_environment) if not run_state.current_environment.is_empty() else _legacy_next_environment(run_state, target_archetype_id, rng)
+	if FirstNightDemo.enabled() and not FirstNightDemo.allows_room(map_data, target_id):
+		_last_environment_install_errors = ["This destination is outside the first night."]
+		if had_source and restore_on_failure: _restore_travel_snapshot(run_state, rollback)
+		return EnvironmentInstance.from_dict(run_state.current_environment)
 	var node := WorldMap.node_by_id(map_data, target_id)
 	if node.is_empty():
 		_last_environment_install_errors = ["Travel destination node %s is missing from the active map." % target_id]
@@ -954,7 +958,7 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if not had_source and not run_state.is_tutorial_run():
 		var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crystal_ball/config.json"))
 		if bool(config.get("start_with_crystal_ball", false)):
-			run_state.add_item("crystal_ball")
+			RunState.ItemGrants.grant(run_state, "crystal_ball", "story")
 	if initialized_tutorial_map:
 		run_state.set_world_map(_apply_tutorial_initial_map_targets(run_state.world_map, run_state))
 	run_state.save_rng(rng)
@@ -1101,7 +1105,7 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 		var actual_source := run_state.current_environment
 		run_state.current_environment = stored_environment.duplicate(true)
 		var refreshed := refresh_current_venue_scenario_cycle(run_state, false, actual_source)
-		stored_environment = run_state.current_environment.duplicate(true)
+		stored_environment = run_state.current_environment
 		run_state.current_environment = actual_source
 		if not bool(refreshed.get("ok", false)):
 			_last_environment_install_errors = JsonCoerceScript._copy_array(refreshed.get("errors", []))
@@ -1112,7 +1116,7 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 	if restore_stored:
 		if not frame_boundary.is_null():
 			await frame_boundary
-		var restored := stored_environment.duplicate(true)
+		var restored := stored_environment # Detached before refreshing the venue cycle.
 		if not restored.has(ENVIRONMENT_SITUATION_CYCLE_KEY):
 			restored[ENVIRONMENT_SITUATION_CYCLE_KEY] = _environment_situation_cycle_id(run_state, node_id)
 		run_state.apply_town_living_world_context(restored, rng.fork("town_reentry:%s" % node_id))
@@ -1176,7 +1180,7 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["games"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	if str(archetype.get("kind", "")) == "home":
+	if _starts_at_home(run_state, archetype):
 		_apply_home_profile(run_state, environment_data, archetype, node_id, rng.fork("home_profile:%s" % node_id))
 	if bool(generation_options.get("environment_test", false)):
 		var practice_exit_target := str(environment_data.get("archetype_id", node_id))
@@ -1222,6 +1226,10 @@ func _environment_situation_cycle_id(run_state: RunState, archetype_id: String) 
 
 # One owner transaction for clock, action, Continue and lazy destination entry.
 func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_room: bool = true, rollback_source_environment: Dictionary = {}) -> Dictionary:
+	return refresh_venue_in_steps.call(run_state, Signal(), persist_world_room, rollback_source_environment)
+
+
+func refresh_venue_in_steps(run_state: RunState, frame_boundary: Signal, persist_world_room: bool = true, rollback_source_environment: Dictionary = {}) -> Dictionary:
 	if run_state == null or library == null or run_state.current_environment.is_empty() or run_state.is_terminal():
 		return {"ok": true, "changed": false}
 	var source := run_state.current_environment
@@ -1267,15 +1275,31 @@ func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_roo
 		return {"ok": true, "changed": true, "adopted_legacy": true}
 	# Restore the prior room if lazy installation fails.
 	if not rollback_source_environment.is_empty(): run_state.current_environment = rollback_source_environment
-	var rollback := _travel_rollback_snapshot(run_state)
+	# While frames continue to draw, the cabinet must see the last complete
+	# floor (including a paid hand), never one of the other layers in progress.
+	var staged := not frame_boundary.is_null()
+	var rollback := {} if staged else _travel_rollback_snapshot(run_state)
 	run_state.current_environment = source
-	var result := _refresh_venue_scenario_cycle_candidate(run_state, archetype, cycle, old_cycle, record)
+	var working := run_state.detached_world_travel_candidate() if staged else run_state
+	if staged:
+		record = record.duplicate(true)
+		await frame_boundary
+	var result := await _refresh_venue_scenario_cycle_candidate(working, archetype, cycle, old_cycle, record, frame_boundary)
 	if not bool(result.get("ok", false)):
-		_restore_travel_snapshot(run_state, rollback)
+		if not staged:
+			_restore_travel_snapshot(run_state, rollback)
 		return result
-	var candidate := run_state.current_environment
-	source.clear(); source.merge(candidate, true); run_state.current_environment = source
-	if persist_world_room:
+	if staged:
+		if persist_world_room:
+			var membership := await working.prepare_current_environment_membership_in_steps(false, frame_boundary)
+			if not membership.get("ok", false):
+				return membership
+		await frame_boundary
+		RunState.TurnTransaction.publish_environment_turn_candidate(run_state, working)
+	else:
+		var candidate := run_state.current_environment
+		source.clear(); source.merge(candidate, true); run_state.current_environment = source
+	if persist_world_room and not staged:
 		run_state.store_current_world_node_environment()
 		run_state.store_grand_casino_room_environment(source)
 	return {"ok": true, "changed": true, "phase": phase, "cycle_id": cycle.cycle_id, "scenario_id": source.get("scenario_id", "")}
@@ -1301,17 +1325,19 @@ static func _dictionary_or_empty(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
 
 
-func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dictionary, cycle: Dictionary, old_cycle: Dictionary, record: Dictionary) -> Dictionary:
-	var source := run_state.current_environment.duplicate(true)
+func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dictionary, cycle: Dictionary, old_cycle: Dictionary, record: Dictionary, frame_boundary: Signal) -> Dictionary:
+	var source := run_state.current_environment
 	var archetype_id := str(source.get("archetype_id", ""))
 	var node_id := str(source.get("world_node_id", archetype_id))
 	var current_layer := str(source.get("current_layer_id", "room"))
-	var rooms := JsonCoerceScript._copy_dict(source.get("layer_states", {}))
-	var current_body := source.duplicate(true); current_body.erase("layer_states")
+	var rooms := _dictionary_or_empty(source.get("layer_states", {})).duplicate(false)
+	var current_body := source.duplicate(false)
+	current_body.erase("layer_states")
 	rooms[current_layer] = current_body
 	var history := JsonCoerceScript._copy_dict(record.get("history", {}))
 	var profiles := JsonCoerceScript._copy_dict(record.get("base_profiles", {}))
 	var base_rooms: Dictionary = {}
+	var layer_archetypes := {}
 	var layer_keys := rooms.keys(); layer_keys.sort()
 	for layer_value in layer_keys:
 		var layer := str(layer_value)
@@ -1326,7 +1352,7 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 			# Authenticate retirement against the saved catalog definition.
 			if definition.is_empty() or not run_state.cache_runtime_scenario_definition(definition):
 				return {"ok": false, "errors": ["Retiring scenario %s has no validated catalog definition." % definition_id]}
-			var before := run_state.scenario_finalize_installed_environment(library)
+			var before := await run_state.finalize_installed_scenario_in_steps(library, {}, frame_boundary)
 			if not bool(before.get("ok", false)): return before
 			room = run_state.current_environment
 			var retired := ScenarioVenueCycleScript.retirement_record(room, definition, old_cycle, run_state.game_clock_minutes)
@@ -1337,12 +1363,14 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 				return {"ok": false, "errors": ["Venue retirement journal conflicts with accepted scenario history."]}
 			if not history.has(history_key): history[history_key] = retirement
 		var flat := EnvironmentInstance._archetype_for_layer(archetype, layer) if layer != "room" else archetype
+		layer_archetypes[layer] = flat
 		var tutorial_layer := _prepare_legacy_tutorial_layer_for_cycle(run_state, room, flat)
 		if not bool(tutorial_layer.get("ok", false)): return tutorial_layer
 		var base := ScenarioVenueCycleScript.clear_scenario(room, flat, JsonCoerceScript._copy_dict(profiles.get(layer, {})))
 		profiles[layer] = ScenarioVenueCycleScript.base_profiles(base)
 		base[ENVIRONMENT_SITUATION_CYCLE_KEY] = cycle.cycle_id
 		base_rooms[layer] = base
+		if not frame_boundary.is_null(): await frame_boundary
 	record.merge({"history": history, "base_profiles": profiles}, true)
 	if str(record.get("cycle_id", "")) != str(cycle.cycle_id):
 		record.erase("scenario_closes_at")
@@ -1365,17 +1393,19 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 	var finished: Dictionary = {}
 	for layer_value in layer_keys:
 		var layer := str(layer_value)
-		var room := JsonCoerceScript._copy_dict(base_rooms[layer])
-		var flat := EnvironmentInstance._archetype_for_layer(archetype, layer) if layer != "room" else archetype
+		var room: Dictionary = base_rooms[layer]
+		var flat: Dictionary = layer_archetypes[layer]
 		ScenarioVenueCycleScript.attach(room, selected, flat)
 		if bool(room.get("world_map_travel", false)):
 			_apply_world_travel_targets(room, run_state, run_state.world_map, node_id)
 		_apply_scenario_sequence_travel_targets(room, selected)
 		run_state.current_environment = room
-		run_state.reconcile_current_environment_object_manifest(true)
+		if not frame_boundary.is_null(): await frame_boundary
+		await RunState.RoomMembership.reconcile_manifest_in_steps(run_state, true, frame_boundary, true)
+		if not frame_boundary.is_null(): await frame_boundary
 		var membership_errors := EnvironmentInstance.object_manifest_errors(run_state.current_environment)
 		if not membership_errors.is_empty(): return {"ok": false, "errors": membership_errors}
-		var finalized := run_state.scenario_finalize_installed_environment(library)
+		var finalized := await run_state.finalize_installed_scenario_in_steps(library, {}, frame_boundary)
 		if not bool(finalized.get("ok", false)): return finalized
 		finished[layer] = run_state.current_environment
 	var final := JsonCoerceScript._copy_dict(finished[current_layer])
@@ -1720,10 +1750,10 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 	var perf_stages: Dictionary = {}
 	if run_state == null or library == null or rng == null:
 		return {}
-	var modifiers := JsonCoerceScript._copy_dict(run_state.challenge_config.get("modifiers", {}))
-	var pins := JsonCoerceScript._copy_dict(modifiers.get("scenario_pins", {}))
+	var modifiers := _dictionary_or_empty(run_state.challenge_config.get("modifiers"))
+	var pins := _dictionary_or_empty(modifiers.get("scenario_pins"))
 	var pinned_id := str(pins.get(archetype_id, "")).strip_edges()
-	var tutorial_overrides := JsonCoerceScript._copy_dict(modifiers.get("tutorial_environment_overrides", {}))
+	var tutorial_overrides := _dictionary_or_empty(modifiers.get("tutorial_environment_overrides"))
 	if _world_environment_timing_enabled:
 		perf_stages["modifiers"] = Time.get_ticks_usec() - perf_stage_usec
 		perf_stage_usec = Time.get_ticks_usec()
@@ -1891,6 +1921,14 @@ func _weighted_pick_archetype(archetypes: Array, rng: RngStream) -> Dictionary:
 	return rng.pick(weighted, {})
 
 
+func _starts_at_home(run: RunState, archetype: Dictionary) -> bool:
+	if archetype.get("kind") == "home":
+		return true
+	# A street venue is also a home only when it is this run's starting node.
+	return not run.home_state.has("home_node_id") and archetype.has("home_profile") \
+		and run.selected_home_archetype_id() == archetype.get("id") and run.challenge_modifiers().get("owned", false)
+
+
 func _apply_home_profile(run_state: RunState, environment_data: Dictionary, archetype: Dictionary, node_id: String, rng: RngStream) -> void:
 	var effective_archetype := library.environment_archetype_for_challenge(archetype, run_state.challenge_config) if library != null else archetype
 	var profile := JsonCoerceScript._copy_dict(environment_data.get("home_profile", effective_archetype.get("home_profile", {})))
@@ -1899,15 +1937,20 @@ func _apply_home_profile(run_state: RunState, environment_data: Dictionary, arch
 	run_state.initialize_home_from_profile(effective_archetype, node_id, profile)
 	var cash_range := JsonCoerceScript._int_range(profile.get("starting_cash", [RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL]), RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL)
 	var starting_cash := rng.randi_range(int(cash_range[0]), int(cash_range[1]))
+	if run_state.home_state.get("owned", false):
+		starting_cash = int(run_state.challenge_modifiers().get("home_cash", 100))
 	run_state.change_bankroll(starting_cash - run_state.bankroll)
+	if run_state.home_state.get("owned", false):
+		profile.starting_items = int(run_state.challenge_modifiers().get("home_waiting", profile.get("starting_items", 0)))
 	var starting_pool := _home_starting_item_pool(profile, run_state.challenge_config)
 	var starting_item_offers := _home_starting_item_offers(profile, starting_pool, rng)
 	var containers := _meta_collection_starting_containers(run_state.challenge_config)
 	if containers.is_empty():
 		containers = _home_starting_containers(profile, starting_pool, rng)
 	environment_data["home_profile"] = profile.duplicate(true)
-	environment_data["item_offers"] = starting_item_offers
-	environment_data["home_containers"] = containers
+	if archetype.get("kind") == "home":
+		environment_data["item_offers"] = starting_item_offers
+	environment_data["home_containers"] = containers if archetype.get("kind") == "home" else []
 	environment_data["home_container_index"] = containers.size()
 	environment_data["home_lost"] = false
 
@@ -2000,6 +2043,7 @@ func _meta_collection_starting_containers(challenge_config: Dictionary) -> Array
 		container["capacity"] = capacity
 		container["meta_loadout"] = true
 		containers.append(container)
+		if modifiers.has("chosen_container"): break
 	return containers
 
 

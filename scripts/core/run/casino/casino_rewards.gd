@@ -305,7 +305,7 @@ static func _award_rare_crystal_ball(run: RunState) -> bool:
 	for container: Dictionary in home.get("environment", {}).get("home_containers", []):
 		if container.get("items", []).has("crystal_ball"):
 			return false
-	run.add_item("crystal_ball")
+	RunState.ItemGrants.grant(run, "crystal_ball", "prize")
 	return true
 
 

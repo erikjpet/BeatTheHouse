@@ -2,7 +2,7 @@ extends RefCounted
 
 const Rules := preload("res://scripts/games/craps/craps_rules.gd")
 const PASS_OPENING := ["7 or 11 wins", "2, 3 or 12 loses", "Other totals set the point.", "Roll it again before 7."]
-const DONT_OPENING := ["2 or 3 wins. 12 ties.", "7 or 11 loses.", "12 ties. After a point,", "you want 7 first."]
+const DONT_OPENING := ["2 or 3 wins.", "7 or 11 loses.", "12 ties. After a point,", "you want 7 first."]
 const QUICK_BETS := [
 	{"id": "pass_line", "label": "Pass Line", "risk": "LOW", "multiple": 1},
 	{"id": "field", "label": "Field", "risk": "MEDIUM", "multiple": 2},
@@ -241,8 +241,9 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 				text = "Won %d / %d still on felt" % [profit, stake]
 				described[_wager_label(label)] = true
 			"off":
-				text = "Off this roll / %d stays" % stake
-				described[_wager_label(label)] = true
+				# The base bet resolved, so its inactive odds came back.
+				outcome = "refund"
+				text = "Odds off / %d returned" % stake
 			_:
 				if outcome.begins_with("moved_"):
 					var number := outcome.trim_prefix("moved_")

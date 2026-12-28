@@ -570,14 +570,25 @@ static func _z85_encode_gdscript(source: PackedByteArray) -> String:
 	var group_count := int(ceil(float(source.size()) / 4.0))
 	var encoded := PackedByteArray()
 	encoded.resize(group_count * 5)
+	var size := source.size()
 	for group in range(group_count):
-		var value := 0
-		for offset in range(4):
-			var source_index := group * 4 + offset
-			value = (value << 8) | (int(source[source_index]) if source_index < source.size() else 0)
-		for digit_index in range(4, -1, -1):
-			encoded[group * 5 + digit_index] = alphabet[value % 85]
-			value /= 85
+		# A big-endian word becomes five digits. Only the last word can need padding.
+		var start := group * 4
+		var value := source[start] << 24
+		if start + 3 < size:
+			value |= (source[start + 1] << 16) | (source[start + 2] << 8) | source[start + 3]
+		else:
+			for offset in range(1, size - start):
+				value |= source[start + offset] << (24 - offset * 8)
+		var out := group * 5
+		encoded[out + 4] = alphabet[value % 85]
+		value /= 85
+		encoded[out + 3] = alphabet[value % 85]
+		value /= 85
+		encoded[out + 2] = alphabet[value % 85]
+		value /= 85
+		encoded[out + 1] = alphabet[value % 85]
+		encoded[out] = alphabet[value / 85]
 	return encoded.get_string_from_ascii()
 
 
@@ -602,14 +613,20 @@ static func _z85_decode_gdscript(encoded_text: String, expected_size: int) -> Pa
 	var decoded := PackedByteArray()
 	decoded.resize((encoded.size() / 5) * 4)
 	for group in range(encoded.size() / 5):
-		var value := 0
-		for digit_index in range(5):
-			var digit := int(digit_by_byte[encoded[group * 5 + digit_index]])
-			if digit == 255:
-				return PackedByteArray()
-			value = value * 85 + digit
-		for offset in range(4):
-			decoded[group * 4 + offset] = (value >> ((3 - offset) * 8)) & 0xff
+		var start := group * 5
+		var a := digit_by_byte[encoded[start]]
+		var b := digit_by_byte[encoded[start + 1]]
+		var c := digit_by_byte[encoded[start + 2]]
+		var d := digit_by_byte[encoded[start + 3]]
+		var e := digit_by_byte[encoded[start + 4]]
+		if a == 255 or b == 255 or c == 255 or d == 255 or e == 255:
+			return PackedByteArray()
+		var value := (((a * 85 + b) * 85 + c) * 85 + d) * 85 + e
+		var out := group * 4
+		decoded[out] = (value >> 24) & 0xff
+		decoded[out + 1] = (value >> 16) & 0xff
+		decoded[out + 2] = (value >> 8) & 0xff
+		decoded[out + 3] = value & 0xff
 	if expected_size > decoded.size():
 		return PackedByteArray()
 	decoded.resize(expected_size)
@@ -639,8 +656,11 @@ static func _encode_value(value: Variant, registry: Dictionary, fingerprints: Di
 
 
 static func _encode_dictionary_child(source: Dictionary, key_value: Variant, registry: Dictionary, fingerprints: Dictionary, inside_environment: bool) -> Variant:
-	var key := str(key_value)
 	var child: Variant = source[key_value]
+	# These leaves pass through both regular and exact-integer encoding unchanged.
+	if child is String or child is bool or child is float or child == null:
+		return child
+	var key := str(key_value)
 	if key == SEEDED_SCENARIO_DEFINITIONS_KEY and child is Dictionary:
 		return _encode_seeded_scenario_definitions(child)
 	if _uses_exact_integer_encoding(source, key):
@@ -883,47 +903,28 @@ static func _looks_like_environment(value: Dictionary) -> bool:
 	return value.has("id") and value.has("game_states") and (value.has("archetype_id") or value.has("kind"))
 
 
-static func _storage_numeric_refinement(left: Variant, right: Variant) -> bool:
-	var pending: Array = [[left, right, 0, 0, null]]
-	while not pending.is_empty():
-		var frame: Array = pending[-1]
-		var left_value: Variant = frame[0]
-		var right_value: Variant = frame[1]
-		var left_type: int = typeof(left_value)
-		var right_type: int = typeof(right_value)
-		if left_type != right_type:
-			if left_type in [TYPE_INT, TYPE_FLOAT] and right_type in [TYPE_INT, TYPE_FLOAT]:
-				return false
-			pending.pop_back()
-			continue
-		if left_type == TYPE_FLOAT:
-			if left_value == 0.0 and right_value == 0.0 and StorageNumericJsonScript._bits(left_value) != StorageNumericJsonScript._bits(right_value):
-				return false
-		elif left_type in [TYPE_DICTIONARY, TYPE_ARRAY]:
-			if is_same(left_value, right_value) or int(frame[2]) > NATIVE_EQUALITY_MAX_RECURSION:
-				pending.pop_back()
-				continue
-			var index: int = int(frame[3])
-			if left_type == TYPE_DICTIONARY:
-				if frame[4] == null:
-					frame[4] = left_value.keys()
-				var keys: Array = frame[4]
-				if index >= keys.size():
-					pending.pop_back()
-					continue
-				var key: Variant = keys[index]
-				frame[3] = index + 1
-				pending.append([left_value.get(key), right_value.get(key), int(frame[2]) + 2, 0, null])
-			else:
-				if index >= left_value.size():
-					pending.pop_back()
-					continue
-				frame[3] = index + 1
-				pending.append([left_value[index], right_value[index], int(frame[2]) + 2, 0, null])
-			continue
-		elif left_type in [TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY]:
-			for index in range(left_value.size()):
-				if left_value[index] == 0.0 and right_value[index] == 0.0 and StorageNumericJsonScript._bits(left_value[index]) != StorageNumericJsonScript._bits(right_value[index]):
+# Native equality already matched the structure. Check the numeric distinctions
+# it ignores, stopping at the same nesting limit as the equality check.
+static func _storage_numeric_refinement(left: Variant, right: Variant, depth: int = 0) -> bool:
+	var kind := typeof(left)
+	var other := typeof(right)
+	if kind != other:
+		return not (kind in [TYPE_INT, TYPE_FLOAT] and other in [TYPE_INT, TYPE_FLOAT])
+	if kind == TYPE_FLOAT:
+		return left != 0.0 or right != 0.0 or StorageNumericJsonScript._bits(left) == StorageNumericJsonScript._bits(right)
+	if kind == TYPE_DICTIONARY or kind == TYPE_ARRAY:
+		if is_same(left, right) or depth > NATIVE_EQUALITY_MAX_RECURSION:
+			return true
+		if kind == TYPE_DICTIONARY:
+			for key in left:
+				if not _storage_numeric_refinement(left.get(key), right.get(key), depth + 2):
 					return false
-		pending.pop_back()
+		else:
+			for index in range(left.size()):
+				if not _storage_numeric_refinement(left[index], right[index], depth + 2):
+					return false
+	elif kind == TYPE_PACKED_FLOAT32_ARRAY or kind == TYPE_PACKED_FLOAT64_ARRAY:
+		for index in range(left.size()):
+			if left[index] == 0.0 and right[index] == 0.0 and StorageNumericJsonScript._bits(left[index]) != StorageNumericJsonScript._bits(right[index]):
+				return false
 	return true

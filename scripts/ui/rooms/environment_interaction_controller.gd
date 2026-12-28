@@ -1,5 +1,7 @@
 extends RefCounted
 
+const HomeObjects := preload("res://scripts/core/home/home_objects.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
@@ -72,7 +74,26 @@ static func _event_option_with_exact_host(option_value: Dictionary, action_hosts
 static func interactable_object_view_list(host: Variant) -> Array:
 	if host._is_meta_session():
 		return host._meta_interactable_object_view_list()
-	return host.room_catalog_snapshot()
+	return with_home_fixtures(host, host.room_catalog_snapshot())
+
+
+static func with_home_fixtures(host: Variant, catalog: Array) -> Array:
+	if host._is_meta_session(): return catalog
+	if host.run_state != null and host.run_state.current_environment.get("archetype_id") == host._meta_pawn_location_id():
+		var shop: Array = catalog.duplicate(false)
+		for fixture in host.meta_session().closed_pawn_fixtures(host.run_state):
+			if not shop.any(func(row): return row.object_id == fixture.object_id): shop.append(fixture)
+		return shop
+	if host.run_state == null or not host.run_state.is_current_home_environment():
+		return catalog
+	catalog = catalog.duplicate(false)
+	var existing := {}
+	for record: Dictionary in catalog:
+		existing[record.object_id] = true
+	for fixture: Dictionary in host._home_interactable_objects():
+		if not existing.has(fixture.object_id):
+			catalog.append(fixture)
+	return catalog
 
 
 static func prepare_room_catalog_at_boundary(host: Variant) -> Array:
@@ -137,7 +158,13 @@ static func _gather_live_records(host: Variant) -> Array:
 	var before_travel_objects: Array = []
 	var all_event_options: Array = host._eligible_event_option_view_list()
 	before_travel_objects.append_array(game_hook_interactable_objects(host))
-	before_travel_objects.append_array(host._home_interactable_objects())
+	# Only room fixtures with authored world slots participate in the
+	# scenario manifest. Collection close-ups use their own fixed places.
+	for fixture: Dictionary in host._home_interactable_objects():
+		if fixture.object_type == "home_container" and int(fixture.get("visual_state", {}).get("index", 0)) > 0:
+			continue
+		if fixture.object_type in HomeObjects.BASE and host.run_state.current_environment.get("kind") == "home":
+			before_travel_objects.append(fixture)
 	before_travel_objects.append_array(casino_spatial_interactable_objects(host))
 	before_travel_objects.append_array(environment_layer_interactable_objects(host))
 	before_travel_objects.append_array(numbers_interactable_objects(host))
@@ -2304,113 +2331,15 @@ static func game_hook_interactable_objects(host: Variant) -> Array:
 
 static func home_interactable_objects(host: Variant) -> Array:
 	var objects: Array = []
-	if host.run_state == null or host.library == null or not host.run_state.is_current_home_environment():
+	if host.run_state == null or not host.run_state.is_current_home_environment():
 		return objects
-	if EnvironmentPlacementScript.HomePracticeConsoleScript.eligible(host.run_state.current_environment):
-		objects.append(host._make_interactable_object(EnvironmentPlacementScript.HomePracticeConsoleScript.interactable_record(
-			host._interaction_rect_for_object("home_console:tv", "home_console", 0))))
-	var tenure_status = host.run_state.home_tenure_status()
-	var tenure_action = host.run_state.home_tenure_action_status()
-	var tenure_available := bool(tenure_action.get("available", false))
-	var tenure_enabled := tenure_available and bool(tenure_action.get("enabled", false))
-	var tenure_label := str(tenure_action.get("label", "Home Status"))
-	var tenure_description := str(tenure_status.get("summary", host.run_state.home_status_summary()))
-	var tenure_actions := [{"id": "home_tenure_action", "label": tenure_label}] if tenure_available else []
-	objects.append(host._make_interactable_object({
-		"object_id": "home_tenure:status",
-		"object_type": host.CONTEXT_MODE_HOME_TENURE,
-		"visual_type": host.CONTEXT_MODE_HOME_TENURE,
-		"source_id": "status",
-		"label": tenure_label,
-		"short_description": tenure_description,
-		"presence": "fixture",
-		"interactive": tenure_available,
-		"enabled": tenure_enabled,
-		"disabled_reason": "" if tenure_enabled else str(tenure_action.get("disabled_reason", "")),
-		"action_summary": "Settle the home clock." if tenure_enabled else tenure_description,
-		"status_summary": tenure_description,
-		"cost_summary": "Cost: %d" % int(tenure_action.get("cost", 0)) if tenure_available else "",
-		"visual_key": "home_tenure",
-		"prop": "paper_note",
-		"icon_key": "service",
-		"available_actions": tenure_actions if tenure_enabled else [],
-		"confirm_action_id": "home_tenure_action" if tenure_enabled else "",
-		"focus_rect": host._interaction_rect_for_object("home_tenure:status", host.CONTEXT_MODE_HOME_TENURE, 0),
-	}))
-	objects.append(host._make_interactable_object({
-		"object_id": "home_sleep:bed",
-		"object_type": host.CONTEXT_MODE_HOME_SLEEP,
-		"visual_type": host.CONTEXT_MODE_HOME_SLEEP,
-		"source_id": "bed",
-		"label": "Sleep",
-		"short_description": "Sleep at home for four to eight hours.",
-		"presence": "fixture",
-		"interactive": true,
-		"enabled": true,
-		"action_summary": "Sleep until you wake naturally.",
-		"status_summary": "Several hours pass.",
-		"effect_summary": "Cools heat and steadies the room.",
-		"visual_key": "home_sleep",
-		"prop": "bed",
-		"icon_key": "motel_room",
-		"available_actions": [{"id": "home_sleep", "label": "Sleep"}],
-		"confirm_action_id": "home_sleep",
-		"focus_rect": host._interaction_rect_for_object("home_sleep:bed", host.CONTEXT_MODE_HOME_SLEEP, 0),
-	}))
-	var held_containers = host.inventory_ui.held_container_item_options()
-	var storage_enabled = not held_containers.is_empty()
-	var placement_label := "Choose a container"
-	if held_containers.size() == 1:
-		placement_label = "Place %s here" % str(held_containers[0].get("display_name", "container"))
-	objects.append(host._make_interactable_object({
-		"object_id": "home_storage:place",
-		"object_type": host.CONTEXT_MODE_HOME_STORAGE,
-		"visual_type": host.CONTEXT_MODE_HOME_STORAGE,
-		"source_id": "place",
-		"label": "Storage Spot",
-		"short_description": "Place a carried container here for home storage.",
-		"presence": "fixture",
-		"interactive": true,
-		"enabled": storage_enabled,
-		"disabled_reason": "" if storage_enabled else "Carry a container first.",
-		"action_summary": "Place a carried container." if storage_enabled else "No carried container to place.",
-		"status_summary": "%d carried container(s)" % held_containers.size(),
-		"visual_key": "home_storage",
-		"prop": "crate",
-		"icon_key": "service",
-		"available_actions": [{"id": "place_home_container", "label": placement_label}] if storage_enabled else [],
-		"confirm_action_id": "place_home_container" if storage_enabled else "",
-		"focus_rect": host._interaction_rect_for_object("home_storage:place", host.CONTEXT_MODE_HOME_STORAGE, 0),
-	}))
-	var containers = host.run_state.current_home_containers()
-	for index in range(containers.size()):
-		if typeof(containers[index]) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = containers[index]
-		var container_id := str(container.get("id", ""))
-		var stored_items = JsonCoerceScript._raw_string_array(container.get("items", []))
-		var capacity := maxi(0, int(container.get("capacity", 0)))
-		var object_id := "home_container:%s" % container_id
-		objects.append(host._make_interactable_object({
-			"object_id": object_id,
-			"object_type": host.CONTEXT_MODE_HOME_CONTAINER,
-			"visual_type": host.CONTEXT_MODE_HOME_CONTAINER,
-			"source_id": container_id,
-			"label": str(container.get("display_name", "Container")),
-			"short_description": "Home storage. Stored items do not grant effects while stashed.",
-			"presence": "fixture",
-			"interactive": true,
-			"enabled": true,
-			"action_summary": "Move items in or out.",
-			"status_summary": "%d/%d stored" % [stored_items.size(), capacity],
-			"effect_summary": host.inventory_ui.home_container_contents_summary(container),
-			"visual_key": "home_container",
-			"prop": "satchel",
-			"icon_key": str(container.get("item_id", "service")),
-			"available_actions": [{"id": "manage_home_container", "label": "Open"}],
-			"confirm_action_id": "manage_home_container",
-			"focus_rect": host._interaction_rect_for_object(object_id, host.CONTEXT_MODE_HOME_CONTAINER, index),
-		}))
+	var home := HomeObjects.State.build(host.run_state, host.meta_collection_service, false)
+	for source: Dictionary in HomeObjects.list_for(home):
+		if source.object_id == "travel:leave":
+			continue # The city supplies the active route and lock state.
+		var rect: Rect2 = host.room_catalog._generated_object_interaction_rect(source.object_id)
+		if rect.has_area(): source.focus_rect = rect
+		objects.append(host._make_interactable_object(source))
 	return objects
 
 

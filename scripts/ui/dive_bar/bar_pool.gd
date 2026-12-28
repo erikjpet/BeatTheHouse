@@ -254,9 +254,16 @@ func _step(dt: float) -> void:
 	for left in range(BALL_COUNT):
 		if pocketed[left]:
 			continue
+		var center := balls[left]
 		for right in range(left + 1, BALL_COUNT):
-			if not pocketed[right]:
-				_resolve_collision(left, right)
+			if pocketed[right]:
+				continue
+			var distance_squared := balls[right].distance_squared_to(center)
+			if distance_squared >= DIAMETER * DIAMETER:
+				continue
+			_resolve_collision(left, right, distance_squared)
+			# Separation can move both balls before the next pair.
+			center = balls[left]
 	for ball in range(BALL_COUNT):
 		if not pocketed[ball] and (velocities[ball] != Vector2.ZERO or roll[ball] != Vector2.ZERO):
 			return
@@ -323,11 +330,8 @@ func _bank(ball: int, velocity: Vector2, normal: Vector2) -> Vector2:
 	return velocity + normal * (incoming * (1.0 + CUSHION_BOUNCE)) + tangent * grip
 
 
-func _resolve_collision(left: int, right: int) -> void:
+func _resolve_collision(left: int, right: int, distance_squared: float) -> void:
 	var separation := balls[right] - balls[left]
-	var distance_squared := separation.length_squared()
-	if distance_squared >= DIAMETER * DIAMETER:
-		return
 	var distance := sqrt(distance_squared)
 	var normal := separation / distance if distance > 0.0001 else Vector2.RIGHT
 	var correction := normal * ((DIAMETER - distance) * 0.5)

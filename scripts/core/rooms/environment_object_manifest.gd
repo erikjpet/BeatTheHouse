@@ -89,11 +89,8 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 	for scenario_row_value in scenario_rows:
 		_upsert_row(rows_by_id, _dict(scenario_row_value))
 
-	var rows: Array = []
-	for row_value in rows_by_id.values():
-		var normalized := _normalize_row(_dict(row_value))
-		if not normalized.is_empty():
-			rows.append(normalized)
+	# _upsert_row stores only normalized rows.
+	var rows := rows_by_id.values()
 	rows.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 		var left := _dict(left_value)
 		var right := _dict(right_value)

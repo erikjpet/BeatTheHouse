@@ -14,6 +14,7 @@ const SHADOW := Color(0.055, 0.045, 0.065, 0.62)
 var board := Transform2D.IDENTITY
 var field := Vector2(1000, 580)
 var props: Dictionary = {}
+var _rosettes: Dictionary = {}
 
 
 func prepare_plates() -> void:
@@ -58,13 +59,27 @@ func _rule(y: float, start: float, end: float, ink: Color, pitch := 7.0) -> void
 		x += pitch
 
 
-func _rosette(at: Vector2, radius: float, ink: Color) -> void:
+func _rosette_paths(at: Vector2, radius: float) -> Array[PackedVector2Array]:
+	var key := [at, radius]
+	if _rosettes.has(key):
+		return _rosettes[key]
+	# The prize has two concentric rosettes. Bound the cache across resizes.
+	if _rosettes.size() >= 2:
+		_rosettes.clear()
+	var paths: Array[PackedVector2Array] = []
 	for layer in 3:
 		var points := PackedVector2Array()
 		for i in 145:
 			var a := TAU * i / 144.0
 			var r := radius * (0.82 + 0.13 * cos(12*a + layer*1.9) - layer*0.047)
 			points.append(at + Vector2.from_angle(a)*r)
+		paths.append(points)
+	_rosettes[key] = paths
+	return paths
+
+
+func _rosette(at: Vector2, radius: float, ink: Color) -> void:
+	for points in _rosette_paths(at, radius):
 		draw_polyline(points, ink, 1)
 	draw_arc(at,radius,0,TAU,64,ink,1)
 

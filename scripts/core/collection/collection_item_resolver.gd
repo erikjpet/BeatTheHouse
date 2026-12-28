@@ -2,6 +2,7 @@ class_name CollectionItemResolver
 extends RefCounted
 
 
+const ItemAbilities := preload("res://scripts/core/items/item_abilities.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const StaticDataCacheScript := preload("res://scripts/core/static_data_cache.gd")
@@ -105,7 +106,7 @@ func item_definition(itemdef_id: int) -> Dictionary:
 	if itemdef_id >= KEEPSAKE_ID_BASE:
 		if _keepsake_definitions.is_empty():
 			var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json"))
-			for item: Dictionary in rows:
+			for item: Dictionary in ItemAbilities.accepted(rows):
 				if not can_keep_run_item(item) or item.get("class", "") == "container":
 					continue
 				var id := keepsake_itemdef_id(str(item.id))
@@ -412,8 +413,11 @@ func _ensure_loaded() -> void:
 
 func _index_definitions() -> void:
 	var used_itemdef_ids := {}
-	for collection_value in JsonCoerceScript._copy_array(_root.get("collections", [])):
-		var collection := JsonCoerceScript._copy_dict(collection_value)
+	for collection_value in _root.get("collections", []):
+		if not collection_value is Dictionary:
+			continue
+		var collection: Dictionary = collection_value
+		collection["items"] = ItemAbilities.accepted(JsonCoerceScript._copy_array(collection.get("items", [])))
 		var collection_id := str(collection.get("id", "")).strip_edges()
 		if not collection_id.is_empty():
 			_index_collection(collection, collection_id, used_itemdef_ids)

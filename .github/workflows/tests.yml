@@ -56,8 +56,8 @@ jobs:
           fi
       - name: Run core game tests
         if: github.event_name != 'workflow_dispatch'
-        # Each case boots its own process, and travel includes a cold Continue.
-        run: timeout --kill-after=10s 8m godot --headless --path . --script res://tests/run_all.gd
+        # Each case boots its own process. Leave room for the demo and the cold Continue.
+        run: timeout --kill-after=10s 10m godot --headless --path . --script res://tests/run_all.gd
       - name: Check no-input room and game animation
         if: github.event_name != 'workflow_dispatch'
         run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd

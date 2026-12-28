@@ -12,6 +12,7 @@ const SLOT_PROP_PREVIEW_LAYER_CACHE_LIMIT := 64
 
 var canvas: PixelSceneCanvas
 var ink: PaintLayers
+var _claw_cabinet: Script
 var _slot_prop_static_layer_cache: Dictionary = {}
 var _slot_prop_preview_layer_cache: Dictionary = {}
 var slot_prop_preview_layer_rebuild_count := 0
@@ -48,8 +49,10 @@ func draw(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
 	if prop != "street_craps_circle":
 		canvas._draw_interactable_light(rect, accent, selected)
 	if prop == "claw_machine":
-		var cabinet := preload("res://scripts/ui/game_props/claw_room_prop.gd")
-		cabinet.draw(ink, rect, object_data, selected, disabled, canvas.room_clock)
+		# The claw shares its prize textures and motion code with the game in this room.
+		if _claw_cabinet == null:
+			_claw_cabinet = load("res://scripts/ui/game_props/claw_room_prop.gd")
+		_claw_cabinet.draw(ink, rect, object_data, selected, disabled, canvas.room_clock)
 	elif prop == "coin_pusher_room":
 		CoinPusherRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "scratch_ticket_room":

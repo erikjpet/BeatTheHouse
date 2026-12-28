@@ -19,7 +19,6 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 ## Now
 
-- Ship a stable 0.7.0 playtest build for outside testers.
 - Keep Web city frames within 33 ms at 4× Chromium CPU throttling during map pans,
   inspection, the Motel–Bar–Motel switch and the full 3D ride on an idle host.
 - Sustain 30 fps on the Web city map on a physical integrated GPU at 1280×720
@@ -32,8 +31,6 @@ Include the in-game steps and what the player sees.
 
 - On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
   The original crashes have no faulting stack, and the same route has since completed.
-- Stay at Underground Blackjack through 2:30 a.m. or 4 a.m. on the game clock.
-  The table pauses while all three rooms change scenarios. Paid hands survive the change.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.
   Deal and Stand can feel slow even between room changes.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
@@ -53,25 +50,19 @@ Include the in-game steps and what the player sees.
 - Should we still shorten the Count? One early run took 389 actions. Recent automated wins
   take 240–290, inside the planned 150–350.
 - What should the scenario polish pass cover?
-- Should the layered room music on `test` ship? Compare the Gas Station Casino mix
-  with main and c06 through heat, showdown and a win. The Web music adds about 46 MB.
 
 ## Later
 
 ### 1.0 (Act 1)
 
-- Give the other off-screen talk events a visible speaker or a phone or note framing.
-- Refine Home so first-time players understand how to leave the House, inspect or use
-  an object, place bags, set loadouts, pawn items and use the binder.
-- Build a Steam demo of the first night that ends at the Grand Casino door with a wishlist card.
+- Connect the demo end card to the Steam wishlist and Discord invite when both links are available.
 
 ### Performance and reliability
 
 - Shorten the Web pause after Skip Tutorial while a new Apartment run loads.
 - After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
   are less likely to affect another.
-- Bring Windows return-trip spikes below about 50 ms and check Compatibility
-  startup on lower-end GPUs.
+- Check Windows Compatibility startup on lower-end GPUs.
 - Reduce first city draw and travel spikes in the pinned single-thread Web export.
   Forced shutdown can log a worker cleanup error after travel and Continue have finished.
 - Smooth out Windows pauses on Craps throws and payouts.

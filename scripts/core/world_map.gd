@@ -58,7 +58,7 @@ func build(run_state: RunState, rng: RngStream) -> Dictionary:
 	var archetypes_by_id := _archetypes_by_id()
 	if archetypes_by_id.is_empty():
 		return {}
-	var start_id := _pick_start_id(archetypes_by_id, run_state, rng)
+	var start_id: String = FirstNightDemo.STOPS[0] if FirstNightDemo.enabled() else _pick_start_id(archetypes_by_id, run_state, rng)
 	var ids: Array = []
 	for id_value in _sorted_keys(archetypes_by_id):
 		var archetype_id := str(id_value)
@@ -68,12 +68,23 @@ func build(run_state: RunState, rng: RngStream) -> Dictionary:
 		if str(archetype.get("kind", "")) == "home" and archetype_id != start_id:
 			continue
 		ids.append(archetype_id)
+	if FirstNightDemo.enabled():
+		ids = FirstNightDemo.STOPS + [FirstNightDemo.DOOR]
 	if ids.size() < 2:
 		return {}
 	var nodes: Array = []
 	var positions := _layout_positions(ids, archetypes_by_id, start_id, rng.fork("world_map_layout"))
-	var edges := _build_edges(ids, archetypes_by_id, positions, start_id)
-	var discovered_at_spawn_ids := _initial_discovered_ids(ids, start_id, edges, archetypes_by_id, rng.fork("world_map_discovery"))
+	var edges: Array
+	var discovered_at_spawn_ids: Array
+	if FirstNightDemo.enabled():
+		var links := {}
+		for index in range(1, ids.size()):
+			_add_edge(links, ids[index - 1], ids[index], positions)
+		edges = links.values()
+		discovered_at_spawn_ids = ids
+	else:
+		edges = _build_edges(ids, archetypes_by_id, positions, start_id)
+		discovered_at_spawn_ids = _initial_discovered_ids(ids, start_id, edges, archetypes_by_id, rng.fork("world_map_discovery"))
 	for id_value in ids:
 		var archetype_id := str(id_value)
 		var archetype: Dictionary = archetypes_by_id.get(archetype_id, {})
@@ -191,6 +202,15 @@ func route_for_target_prepared(map_data: Dictionary, current_id: String, target_
 		route["method"] = str(route.get("travel_method", ""))
 	route["generated_world_route"] = true
 	route = _apply_directional_route_overrides(route, source_id, destination_id)
+	if FirstNightDemo.enabled():
+		# This itinerary has no outside tip or invitation sources.
+		for field in ["requires_flags", "requires_travel_count_min", "condition_text", "locked_hint", "hide_until_travel_count_met"]:
+			route.erase(field)
+		route["travel_method_kind"] = TRAVEL_METHOD_WALK
+		route["travel_method"] = travel_method_label(TRAVEL_METHOD_WALK)
+		route["method"] = route.travel_method
+		route["cost"] = 0
+		route["base_cost"] = 0
 	return route
 
 
@@ -575,6 +595,8 @@ static func _append_travel_targets(result: Array, candidates: Array, limit: int)
 
 
 static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_new: int = TRAVEL_NEW_TARGET_LIMIT, max_total: int = TRAVEL_TOTAL_TARGET_LIMIT, enabled_target_ids: Array = []) -> Array:
+	if FirstNightDemo.enabled():
+		return FirstNightDemo.targets(map_data)
 	var normalized := normalize_topology(map_data)
 	var source_id := node_id.strip_edges()
 	if source_id.is_empty():

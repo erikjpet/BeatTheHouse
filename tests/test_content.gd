@@ -15,6 +15,8 @@ func _run() -> void:
 	library.load()
 	for failure in library.validation_errors:
 		failures.append(str(failure))
+	_check_item_abilities(library, failures)
+	_check_item_cards(library, failures)
 	_check_alternate_item_icons(library, failures)
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
@@ -27,7 +29,7 @@ func _run() -> void:
 	_check_scene_souvenir_luck(library, failures)
 	_check_scenario_dispatch(failures)
 	_check_shelter_signage(library, failures)
-	_check_shelter_window(library, failures)
+	await _check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
 	_check_staged_runtime_catalog(failures)
 	_check_outcome_stinger_cache(failures)
@@ -170,6 +172,55 @@ func _check_talk_dock_scenario_clearance(failures: Array[String]) -> void:
 	if not choice_rect.has_area() or not actor_rect.has_area() or protected != [choice_rect, actor_rect]:
 		failures.append("Talk clearance changed the visible scenario choice and actor geometry.")
 	canvas.free()
+
+
+func _check_item_abilities(library: ContentLibrary, failures: Array[String]) -> void:
+	const Abilities := preload("res://scripts/core/items/item_abilities.gd")
+	var resolver := CollectionItemResolver.new()
+	var rolled := resolver.item_definitions().filter(func(item): return item.get("item_class", "collection") == "collection")
+	if library.items.size() != 96 or rolled.size() != 28 or not Abilities.catalog_errors().is_empty():
+		failures.append("The item catalog dropped a run or Home definition.")
+	for invalid in [
+		{"effect": {"unknown_bonus": 1}},
+		{"effect": {"families": {"wheel": {"win_bonus": 1}}}},
+		{"effect": {"synergies": [{"families": {"cards": {"unknown_bonus": 1}}}]}},
+		{"effect": {"slot_first_bonus_bonus_percent": 10}},
+		{"float_bindings": {"resonance": {"effect_key": "unknown_bonus"}}},
+		{"abilities": ["trip_plug"]},
+	]:
+		if Abilities.errors_for(invalid).is_empty():
+			failures.append("An unused item ability passed validation: %s" % [invalid])
+
+
+func _check_item_cards(library: ContentLibrary, failures: Array[String]) -> void:
+	const Text := preload("res://scripts/core/items/item_text.gd")
+	for item: Dictionary in library.items:
+		var words := Text.describe(item)
+		if words.summary.is_empty() or words.lines.is_empty() or words.games.is_empty():
+			failures.append("Missing ability details for %s." % item.id)
+		if item.id == "sleeve_rig" and words.synergies.size() != 2:
+			failures.append("Missing combinations for %s." % item.id)
+	var resolver := CollectionItemResolver.new()
+	for item: Dictionary in resolver.item_definitions():
+		if not item.has("float_bindings"):
+			continue
+		var instance := resolver.roll_instance(item.itemdef_id, "ITEM-CARD")
+		var home := Text.describe(item, {"effect": resolver.resolved_effect(item, instance), "home": true})
+		var carried := Text.describe(resolver.resolve_run_item(instance))
+		if home.lines.is_empty() or home.lines != carried.lines or home.games != carried.games:
+			failures.append("The roll for %s changed between Home and the bag." % item.id)
+	var run := RunState.new()
+	run.start_new("ITEM-CARD")
+	run.current_environment = {"item_offers": [{"id": "foil_sleeve", "price": 3}]}
+	var actions := RunActionService.new()
+	actions.setup(library, run)
+	var offer := actions.item_offer("foil_sleeve")
+	var detail := actions.inventory_item_detail("foil_sleeve")
+	if offer.is_empty() or offer.get("effect_lines") != detail.get("effect_lines") or "roulette" not in detail.games:
+		failures.append("The shop and bag disagree on Foil Sleeve coverage.")
+	var sleeve := Text.describe(library.item("foil_sleeve"))
+	if "slot" not in sleeve.games or "roulette" not in sleeve.games or "rourke" not in sleeve.games:
+		failures.append("Foil Sleeve is missing a table or a showdown use.")
 
 
 func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:
@@ -958,7 +1009,7 @@ func _check_shelter_window(library: ContentLibrary, failures: Array[String]) -> 
 		failures.append("Continue changed or ended the shelter window before its deadline: %s" % str(before))
 		return
 	restored.advance_game_clock_minutes(1)
-	var expired := generator.refresh_current_venue_scenario_cycle(restored)
+	var expired := await generator.refresh_venue_in_steps(restored, process_frame)
 	var archetype := library.environment_archetype(VENUE)
 	if not bool(expired.get("ok", false)) or not str(restored.current_environment.get("scenario_id", "")).is_empty() \
 			or not restored.scenario_for_node(VENUE).is_empty():

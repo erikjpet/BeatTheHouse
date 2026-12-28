@@ -75,7 +75,9 @@ static func load_catalog(root_path: String = DEFAULT_ROOT) -> Dictionary:
 			if typeof(entry_value) != TYPE_DICTIONARY:
 				package_failures.append("scenario sequence package %s scenarios[%d] must be a dictionary." % [file_name, index])
 				continue
-			var entry := (entry_value as Dictionary).duplicate(true)
+			# Each package is freshly parsed. The catalog can keep its nested
+			# dictionaries directly once the temporary package goes out of scope.
+			var entry := entry_value as Dictionary
 			_validate_keys("scenario sequence package %s scenarios[%d]" % [file_name, index], entry, ENTRY_KEYS, package_failures)
 			var scenario_id := str(entry.get("scenario_id", "")).strip_edges()
 			if not _valid_id(scenario_id):
@@ -87,7 +89,7 @@ static func load_catalog(root_path: String = DEFAULT_ROOT) -> Dictionary:
 			if typeof(entry.get("sequence", {})) != TYPE_DICTIONARY or (entry.get("sequence", {}) as Dictionary).is_empty():
 				package_failures.append("scenario sequence package %s scenario %s requires a sequence dictionary." % [file_name, scenario_id])
 				continue
-			var authoring := _dict(entry.get("authoring", {}))
+			var authoring: Dictionary = entry["authoring"] if entry.get("authoring") is Dictionary else {}
 			_validate_keys("scenario sequence package %s scenario %s authoring" % [file_name, scenario_id], authoring, AUTHORING_KEYS, package_failures)
 			_validate_authoring(scenario_id, authoring, package_failures)
 			local_overlays[scenario_id] = {
@@ -96,7 +98,7 @@ static func load_catalog(root_path: String = DEFAULT_ROOT) -> Dictionary:
 				"package_file": file_name,
 				"handler_pack": handler_pack,
 				"renderer_id": renderer_id,
-				"sequence": _dict(entry.get("sequence", {})),
+				"sequence": entry["sequence"],
 				"authoring": authoring,
 			}
 			(package_row["scenario_ids"] as Array).append(scenario_id)
@@ -233,7 +235,7 @@ static func _parse_dictionary(path: String, failures: Array) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		failures.append("scenario sequence content file must contain a JSON dictionary: %s" % path)
 		return {}
-	return (parsed as Dictionary).duplicate(true)
+	return parsed as Dictionary
 
 
 static func _validate_keys(label: String, value: Dictionary, allowed: Array, failures: Array) -> void:

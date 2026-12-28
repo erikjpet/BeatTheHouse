@@ -287,7 +287,7 @@ func test_shelf_view(app) -> void:
 	check(app.ticket_desk.location() == "Ticket Shelf" and app.ticket_desk.entry.visible, "Home shelf not reachable")
 	var records: Array = app._interactable_object_view_list()
 	var ids := records.map(func(r: Dictionary): return str(r.get("object_id", "")))
-	check(ids.has("meta_bags:all") and ids.any(func(id: String): return id.begins_with("meta_container:")), "Home shelves or storage are missing: %s" % [ids])
+	check(ids.has("meta_bags:all") and ids.any(func(id: String): return id.begins_with("home_container:")), "Home shelves or storage are missing: %s" % [ids])
 
 	var shelf: Dictionary = app.meta_collection_service.ticket_shelf()
 	for id in shelf.copies:
@@ -306,7 +306,7 @@ func test_shelf_view(app) -> void:
 		app.open_meta_home()
 		await _check_home_shelf(app, room, expected)
 		var home_ids: Array = app._interactable_object_view_list().map(func(r): return r.object_id)
-		check(home_ids.has("meta_bags:all") and home_ids.has("meta_trade_up:station"), "Missing %s shelf or station: %s" % [expected, home_ids])
+		check(home_ids.has("meta_bags:all") and home_ids.has("meta_trade_up:station") == profile.trade_up_unlocked(), "Missing %s shelf or station: %s" % [expected, home_ids])
 	app._enter_meta_location(app._meta_pawn_location_id())
 	check(app.ticket_desk.location() == "Sealed stock" and app._interactable_object_view_list().any(func(r): return r.object_id == "meta_sal:talk"), "Sealed stock must coexist with Sal's counter")
 

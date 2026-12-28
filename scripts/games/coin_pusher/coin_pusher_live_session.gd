@@ -72,7 +72,6 @@ static func begin(machine: Dictionary, machine_definition: Dictionary, seed: int
 		"input_cursor": 0,
 		"input_count": 0,
 		"rng": rng.snapshot(),
-		"start_snapshot": CoinPusherSolverScript.canonical_digest(simulation),
 		"liveness_ticks": 0,
 		"durable_ready": true,
 		"durable_dirty": false,
