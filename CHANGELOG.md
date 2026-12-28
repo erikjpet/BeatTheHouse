@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- On Web, room audio loads in smaller steps to shorten the pause at the curb. Browsers using software graphics draw the 3D city at lower resolution while map labels and controls stay sharp.
 - Windows return trips load more smoothly. Web players can choose the First Night lesson while the game loads.
 - Underground Blackjack keeps drawing while the three rooms change scenarios at 2:30 and 4 a.m. Your hand stays at the table.
 - The Steam demo follows the first night from the Gas Station to the Grand Casino door. Replay with a new seed and keep your full-game saves separate.
