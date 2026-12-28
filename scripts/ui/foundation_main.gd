@@ -765,6 +765,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if table_commands.spin_pending:
+		table_commands.spin_step.emit()
+		return
 	if room_catalog.venue_refresh_active:
 		room_catalog.advance_venue_refresh()
 		return
@@ -822,7 +825,7 @@ func _process(delta: float) -> void:
 		return
 	if current_screen == SCREEN_GAME:
 		_timed("snapshot_builds", _advance_game_surface_frame_callable)
-		if not _rourke_resolution.is_empty():
+		if table_commands.spin_pending or not _rourke_resolution.is_empty():
 			return
 	if status_hud.financial_hud_dirty:
 		_timed("snapshot_builds", financial_hud_refresh_callable)
@@ -839,7 +842,7 @@ func _process(delta: float) -> void:
 
 func _advance_game_surface_frame() -> void:
 	_timed("surface_automation", _advance_game_surface_automation_callable)
-	if not _rourke_resolution.is_empty():
+	if table_commands.spin_pending or not _rourke_resolution.is_empty():
 		return
 	_timed("surface_realtime", _advance_game_surface_realtime_callable)
 
@@ -1053,7 +1056,7 @@ func _input(event: InputEvent) -> void:
 		return
 	settings.cancel_portrait_start_pointer(event)
 	settings.cancel_portrait_hud_pointer(event)
-	if room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if table_commands.spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		get_viewport().set_input_as_handled()
 		return
 	if game_audio.is_web_audio_unlock_gesture(event):
@@ -1146,7 +1149,7 @@ func _flush_pending_autosave_for_lifecycle() -> bool:
 		return false
 	if not pending_autosave and not save_service.async_save_in_flight() and not _web_manual_save_writing:
 		return false
-	if room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if table_commands.spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return false
 	_lifecycle_save_flush_active = true
 	var saved := autosaves.write_foundation_run_save("Saving to Resume Slot...", true) if _web_manual_save_writing \
@@ -1191,6 +1194,7 @@ func _remove_web_lifecycle_callbacks() -> void:
 
 func _exit_tree() -> void:
 	_remove_web_lifecycle_callbacks()
+	table_commands.drain_spin()
 	table_commands.cancel_rourke_resolution(false)
 	travel_transition.cancel_travel_presentation()
 	if modal_focus_scope != null and modal_focus_scope.has_method("clear"):

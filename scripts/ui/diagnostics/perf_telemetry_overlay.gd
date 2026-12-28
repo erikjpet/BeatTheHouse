@@ -589,6 +589,7 @@ func _measure_low_end_gas_station() -> void:
 		if not app.pending_wager_confirm_action_id.is_empty():
 			app.confirm_pending_wager_action()
 		var confirmation_ms := _duration_ms_since(started_usec)
+		while app.table_commands.spin_pending: await get_tree().process_frame
 		await _wait_frames(2)
 		var settled := _low_end_slot_spin_count(run, key) == previous_count + 1
 		mark_event("low_end_slot_input", {
@@ -3230,6 +3231,7 @@ func _trigger_timed_surface_game_action(game_id: String) -> Dictionary:
 	var started_usec := Time.get_ticks_usec()
 	_emit_surface_action(action_id, 0, true)
 	var confirmation_call_ms := _duration_ms_since(started_usec)
+	while app.table_commands.spin_pending: await get_tree().process_frame
 	await _wait_frames(2)
 	var resolve_elapsed_usec := Time.get_ticks_usec() - started_usec
 	var result: Dictionary = app.get("last_game_result") if typeof(app.get("last_game_result")) == TYPE_DICTIONARY else {}
