@@ -29,7 +29,6 @@ var slot_spacing := Vector2.ONE
 var dragging := false
 var center_stage_on_arrival := false
 var art_key: String
-var atlas: Texture2D
 var scenery: Array[Dictionary] = []
 var fixtures := {}
 var counter: Array[Dictionary] = []
@@ -53,12 +52,16 @@ func _init(key: String) -> void:
 		slot_offset += art_origin * SCALE
 	var rooms: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(INDEX))
 	var room: Dictionary = rooms[key]
-	atlas = load("res://assets/art/environments/%s.png" % room.sheet)
+	var sheets := {}
 	for layer: Dictionary in room.layers:
+		var sheet: String = layer.get("sheet", room.sheet)
+		if not sheets.has(sheet):
+			sheets[sheet] = load("res://assets/art/environments/%s.png" % sheet)
 		var r: Array = layer.region
 		var source := Rect2(r[0], r[1], r[2], r[3])
 		var bounds := Rect2(Vector2(layer.at[0], layer.at[1]), source.size)
 		var sprite := {
+			"atlas": sheets[sheet],
 			"source": source, "bounds": bounds,
 			"frames": int(layer.get("frames", 1)), "fps": float(layer.get("fps", 0.0)),
 		}
@@ -165,7 +168,7 @@ func draw_fixture(canvas: PaintLayers, id: String, rect: Rect2, seconds: float, 
 		var source := _frame(sprite, seconds)
 		if focused and sprite.frames > 1 and sprite.fps == 0.0:
 			source.position.x += source.size.x
-		canvas.draw_texture_rect_region(atlas, target, source)
+		canvas.draw_texture_rect_region(sprite.atlas, target, source)
 		if sprite.has("motion"):
 			# The four poker seats follow the table through layout edits.
 			sprite.brush_bounds = Rect2(target.position / SCALE - art_origin, target.size / SCALE)
@@ -185,7 +188,7 @@ func _draw_fixed(canvas: PaintLayers, sprite: Dictionary) -> void:
 			var anchor := (bounds.position + motion.pivot + art_origin) * SCALE
 			var turn := Transform2D(motion.angle, anchor).translated_local(-anchor)
 			canvas.draw_set_transform_matrix(board_transform * turn)
-	canvas.draw_texture_rect_region(atlas, target, source)
+	canvas.draw_texture_rect_region(sprite.atlas, target, source)
 	if motion != null and motion.angle != 0.0:
 		canvas.draw_set_transform_matrix(board_transform)
 	if motion != null:

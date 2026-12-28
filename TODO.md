@@ -33,8 +33,6 @@ Include the in-game steps and what the player sees.
 
 - Start a run after visiting Sal and quit while the city loads. The game crashed once
   during automated shutdown. A player crash is unconfirmed.
-- On Web with 2 GiB for Chromium, follow the Motel parking lot tip and take a taxi
-  to the Punchline. Near arrival the tab can crash or ask you to reload.
 - On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
   The original crashes have no faulting stack, and the same route has since completed.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.

@@ -77,7 +77,7 @@ static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
 	var type_id := str(item.get("type_id", ""))
 	surface.draw_rect(fitted.grow(maxf(0.65,unit*0.55)), Color("#dfceab"))
-	Background.draw_print(surface, item, fitted)
+	Background.draw_print(surface, item, fitted, Color.WHITE, on_table)
 	Finish.ticket(surface,item,fitted,still)
 	if item.get("condition") == "Untouched":
 		if not sealed_regions.has(type_id):
@@ -115,7 +115,7 @@ static func draw_on_table(canvas, item: Dictionary, at: Vector2, still: bool, bo
 	var dimensions := physical_size(item)
 	if not item.get("box",false) or item.get("product","")=="booster":
 		var extent := dimensions * TABLE_SCALE
-		return draw(canvas,item,Rect2(at - extent * 0.5, extent),false,still)
+		return draw(canvas,item,Rect2(at - extent * 0.5, extent),true,still)
 	var world := dimensions/float(PACKAGE_LENGTH.booster)
 	var center := Vector2(0.5,Carton.DEPTH*0.5)
 	var x := Carton.project(center.x+world.x*0.5,center.y,0)-Carton.project(center.x-world.x*0.5,center.y,0)
