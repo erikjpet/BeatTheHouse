@@ -392,15 +392,12 @@ func _render_selected_detail() -> void:
 func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 	if _inventory_header_label == null or _inventory_hint_label == null:
 		return
-	var containers := JsonCoerceScript._copy_array(_model.get("containers", []))
+	var containers := _item_array(_model.get("containers", []))
 	var occupied := items.size()
 	if total_count < 0:
 		total_count = occupied
 	var capacity := 0
-	for container_value in containers:
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = container_value
+	for container: Dictionary in containers:
 		capacity += maxi(0, int(container.get("capacity", 0)))
 	var mode := _mode()
 	if mode == "home_container":
@@ -424,12 +421,13 @@ func _filtered_display_model() -> Dictionary:
 	var result := _model.duplicate(true)
 	var filtered_items: Array = []
 	var filtered_containers: Array = []
-	var containers := JsonCoerceScript._dictionary_array(_model.get("containers", []))
+	# Work in the detached model while sorting and renumbering the slots.
+	var containers := _item_array(result.get("containers", []))
 	if containers.is_empty():
-		for item_value in _item_array(_model.get("items", [])):
+		for item_value in _item_array(result.get("items", [])):
 			var item: Dictionary = item_value
 			if _item_matches_browser(item):
-				filtered_items.append(item.duplicate(true))
+				filtered_items.append(item)
 		filtered_items.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 			return _item_sort_key(left_value as Dictionary) < _item_sort_key(right_value as Dictionary)
 		)
@@ -438,12 +436,11 @@ func _filtered_display_model() -> Dictionary:
 	for container_value in containers:
 		var container: Dictionary = container_value
 		var slots: Array = []
-		for slot_value in JsonCoerceScript._dictionary_array(container.get("slots", [])):
+		for slot_value in _item_array(container.get("slots", [])):
 			var slot: Dictionary = slot_value
 			var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
 			if item.is_empty() or not _item_matches_browser(item):
 				continue
-			slot["item"] = item.duplicate(true)
 			slots.append(slot)
 		slots.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 			var left_item: Dictionary = (left_value as Dictionary).get("item", {}) if typeof((left_value as Dictionary).get("item", {})) == TYPE_DICTIONARY else {}
@@ -1108,7 +1105,7 @@ func _item_array(value: Variant) -> Array:
 		return result
 	for item_value in value:
 		if typeof(item_value) == TYPE_DICTIONARY:
-			result.append((item_value as Dictionary).duplicate(true))
+			result.append(item_value)
 	return result
 
 
