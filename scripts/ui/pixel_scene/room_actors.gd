@@ -297,11 +297,20 @@ func draw_scenario_actor(rect: Rect2, object_data: Dictionary, active: bool) -> 
 		canvas._neon_text("EYE", Vector2(center.x - 10.0, rect.end.y - 4.0), 8, VisualStyle.WHITE)
 
 
-func _stable_character_animation_hash(value: String, salt: int = 0) -> int:
-	var hash_value := 97 + salt * 131
-	for index in range(value.length()):
-		hash_value = int(fposmod(float(hash_value * 37 + value.unicode_at(index) + salt), 1000003.0))
-	return hash_value
+# All 60 samples for a new character use the same key. Each step
+# multiplies both the base value and the salt's coefficient by 37,
+# then adds the character code and one more copy of the salt.
+class IdlePattern:
+	var base := 97
+	var stride := 131
+
+	func _init(key: String) -> void:
+		for i in key.length():
+			base = (base * 37 + key.unicode_at(i)) % 1000003
+			stride = (stride * 37 + 1) % 1000003
+
+	func sample(salt: int) -> int:
+		return (base + stride * salt) % 1000003
 
 
 func _character_idle_gestures_for_role(role: String) -> Array:
@@ -340,12 +349,12 @@ func _character_idle_pose_choices(role: String, authored: Dictionary, hash_a: in
 	return poses
 
 
-func _build_character_idle_gesture_events(cache_key: String, poses: Array, segment_duration: float) -> Array:
+func _build_character_idle_gesture_events(pattern: IdlePattern, poses: Array, segment_duration: float) -> Array:
 	var events: Array = []
 	var previous_pose := ""
 	for index in range(CHARACTER_IDLE_GESTURE_SEGMENT_COUNT):
-		var pose_hash := _stable_character_animation_hash(cache_key, 83 + index * 37)
-		var timing_hash := _stable_character_animation_hash(cache_key, 149 + index * 53)
+		var pose_hash := pattern.sample(83 + index * 37)
+		var timing_hash := pattern.sample(149 + index * 53)
 		var pose_index := index if index < poses.size() else pose_hash % poses.size()
 		var pose := str(poses[pose_index])
 		if index >= poses.size() and pose_hash % 6 == 0:
@@ -355,7 +364,7 @@ func _build_character_idle_gesture_events(cache_key: String, poses: Array, segme
 		if not pose.is_empty():
 			previous_pose = pose
 		var duration_fraction := float(timing_hash % 1000) / 999.0
-		var start_fraction := float(_stable_character_animation_hash(cache_key, 211 + index * 71) % 1000) / 999.0
+		var start_fraction := float(pattern.sample(211 + index * 71) % 1000) / 999.0
 		var duration := 0.68 + duration_fraction * 0.92
 		var start_span := maxf(0.0, segment_duration - duration - 0.80)
 		var start := 0.35 + start_fraction * start_span
@@ -368,11 +377,11 @@ func _build_character_idle_gesture_events(cache_key: String, poses: Array, segme
 	return events
 
 
-func _build_character_idle_blink_events(cache_key: String, segment_duration: float) -> Array:
+func _build_character_idle_blink_events(pattern: IdlePattern, segment_duration: float) -> Array:
 	var events: Array = []
 	for index in range(CHARACTER_IDLE_BLINK_SEGMENT_COUNT):
-		var blink_hash := _stable_character_animation_hash(cache_key, 307 + index * 43)
-		var start_fraction := float(_stable_character_animation_hash(cache_key, 401 + index * 61) % 1000) / 999.0
+		var blink_hash := pattern.sample(307 + index * 43)
+		var start_fraction := float(pattern.sample(401 + index * 61) % 1000) / 999.0
 		var duration := 0.075 + float(blink_hash % 45) / 1000.0
 		var start_span := maxf(0.0, segment_duration - duration - 0.72)
 		events.append({
@@ -390,15 +399,16 @@ func _character_idle_profile(identity: String, role: String, authored: Dictionar
 	var cache_key := "%s|%s" % [normalized_identity, role.to_lower()]
 	if _character_idle_profile_cache.has(cache_key):
 		return _character_idle_profile_cache.get(cache_key, {})
-	var hash_a := _stable_character_animation_hash(cache_key, 11)
-	var hash_b := _stable_character_animation_hash(cache_key, 29)
-	var hash_c := _stable_character_animation_hash(cache_key, 47)
-	var hash_d := _stable_character_animation_hash(cache_key, 67)
+	var pattern := IdlePattern.new(cache_key)
+	var hash_a := pattern.sample(11)
+	var hash_b := pattern.sample(29)
+	var hash_c := pattern.sample(47)
+	var hash_d := pattern.sample(67)
 	var gesture_poses := _character_idle_pose_choices(role, authored, hash_a, hash_b, hash_c)
 	var gesture_segment_duration := 4.15 + float(hash_d % 245) / 100.0
-	var gesture_events := _build_character_idle_gesture_events(cache_key, gesture_poses, gesture_segment_duration)
+	var gesture_events := _build_character_idle_gesture_events(pattern, gesture_poses, gesture_segment_duration)
 	var blink_segment_duration := 3.15 + float(hash_c % 245) / 100.0
-	var blink_events := _build_character_idle_blink_events(cache_key, blink_segment_duration)
+	var blink_events := _build_character_idle_blink_events(pattern, blink_segment_duration)
 	var primary_event: Dictionary = gesture_events[0]
 	var secondary_event: Dictionary = gesture_events[1]
 	var gesture_cycle_duration := gesture_segment_duration * float(gesture_events.size())
