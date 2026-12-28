@@ -43,18 +43,18 @@ func resume_visit() -> void:
 	match stage:
 		"bags":
 			target = "meta_bags:all"
-			words.text = "Your first sealed bag is here. Open it to see what you earned."
+			words.text = "Open your sealed reward bag. The item goes into storage at Home."
 		"pack", "card":
 			var bags := app.meta_collection_service.carried_container_rows()
 			target = "home_storage:place" if bags.is_empty() else "home_container:" + str(bags[0].id)
 			var name_on_card := "Storage" if bags.is_empty() else str(bags[0].item_id).capitalize()
 			if stage == "card":
-				words.text = "Select %s to inspect it. Choose Open to see your Players Card." % name_on_card
+				words.text = "Your Bronze Players Card is packed. Select %s to inspect it, then choose Open." % name_on_card
 			else:
-				words.text = "Open %s. Select your new item, then Take to pack it for the next night." % name_on_card
+				words.text = "Open %s and find your reward under At Home. Choose Take to pack it." % name_on_card
 		"door":
 			target = "travel:leave"
-			words.text = "Choose Leave at the front door. Check your bag, visit Sal or start a night."
+			words.text = "Select the front door and choose Leave. Check what you’ll carry before you start a night."
 
 
 func advance(action: String) -> void:

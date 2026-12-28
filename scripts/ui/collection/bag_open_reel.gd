@@ -26,6 +26,7 @@ var _panel_rect := Rect2()
 var _reel_rect := Rect2()
 var _showcase_rect := Rect2()
 var _button: Counter.Tab
+var _focus_scope: ModalFocusScope
 var _reveal := 1.0
 
 
@@ -33,8 +34,9 @@ func _init() -> void:
 	_build()
 
 
-func configure(texture_provider: Callable) -> void:
+func configure(texture_provider: Callable, focus_scope: ModalFocusScope = null) -> void:
 	_texture_provider = texture_provider
+	_focus_scope = focus_scope
 
 
 func open(model: Dictionary) -> void:
@@ -48,7 +50,10 @@ func open(model: Dictionary) -> void:
 	_warm_texture_cache()
 	visible = true
 	move_to_front()
-	_button.grab_focus()
+	if _focus_scope != null:
+		_focus_scope.push_scope(self, _button)
+	else:
+		_button.grab_focus()
 	_update_button()
 	_position_button()
 	set_process(not _spin_complete)
@@ -56,6 +61,8 @@ func open(model: Dictionary) -> void:
 
 
 func close() -> void:
+	if visible and _focus_scope != null:
+		_focus_scope.pop_scope(self)
 	visible = false
 	_model = {}
 	_sequence = []

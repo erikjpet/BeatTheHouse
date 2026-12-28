@@ -3750,8 +3750,8 @@ func _meta_interactable_object_view_list() -> Array:
 
 func open_meta_container(container_id: String = "") -> void:
 	coach_guidance.notify_player_action("open_home_container")
-	if meta_items.guide != null: meta_items.guide.advance("container")
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key, container_id)
+	if meta_items.guide != null: meta_items.guide.advance("container")
 
 
 func open_meta_bag(instance_id: int) -> void:

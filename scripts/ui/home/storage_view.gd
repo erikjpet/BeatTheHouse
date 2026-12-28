@@ -91,7 +91,8 @@ func refresh(model: Dictionary, art: Callable) -> void:
 
 func _clear(box: Control) -> void:
 	for node in box.get_children():
-		box.remove_child(node)
+		# Keep the pressed control in the tree through the touch release.
+		node.hide()
 		node.queue_free()
 
 
@@ -106,6 +107,9 @@ func _render() -> void:
 		if a[field] == b[field]: return a.name < b.name
 		if field == "tier": return ["Blue","Purple","Pink","Red","Gold"].find(a.tier) < ["Blue","Purple","Pink","Red","Gold"].find(b.tier)
 		return a[field] > b[field] if field == "newest" else a[field] < b[field])
+	var choices := ButtonGroup.new()
+	var populated := [false, false]
+	var inspected := false
 	var rule: Array = filters.get(filter.text, [])
 	for row in rows:
 		if not rule.is_empty():
@@ -128,28 +132,31 @@ func _render() -> void:
 		button.add_theme_constant_override("icon_max_width", 34)
 		button.icon = texture_for.call(row.art)
 		button.toggle_mode = true
+		button.button_group = choices
 		button.button_pressed = selection == row.key
-		sides[0 if row.packed else 1].box.add_child(button)
+		var side := 0 if row.packed else 1
+		populated[side] = true
+		sides[side].box.add_child(button)
 		if selection == row.key:
+			inspected = true
 			_details(row)
 			if restore: button.grab_focus()
-	for side in sides.slice(0, 2):
-		if side.box.get_child_count() == 0: side.box.add_child(Counter.label("Nothing here", 14, Counter.CREAM))
-	if detail.get_child_count() == 0:
+	for side in 2:
+		if not populated[side]: sides[side].box.add_child(Counter.label("Nothing here", 14, Counter.CREAM))
+	if not inspected:
 		if not data.bags.is_empty():
 			_copy("Your loadout", 18)
-			_copy("Pick a bag above. Its extra spaces count toward Carrying. Spare bags stay at Home.", 14)
-		_copy("Select an item to inspect it. Choose Take or Store, or select it again to move it.", 15)
+			_copy("Your chosen bag adds space to your pockets. Other bags stay at Home.", 14)
+		_copy("Select an item to inspect it. Use Take or Store to move it.", 15)
 
 
 func _select(row: Dictionary) -> void:
-	if row.key == selection and not row.actions.is_empty() and row.actions[0].id in ["move", "night", "legacy"]:
-		_send(row.actions[0])
-	else:
-		selection = row.key
-		selected.emit(selection)
-		_render()
-		detail.get_parent().scroll_vertical = 0
+	detail.get_parent().scroll_vertical = 0
+	if row.key == selection: return
+	selection = row.key
+	selected.emit(selection)
+	_clear(detail)
+	_details(row)
 
 
 func _send(action: Dictionary) -> void:
@@ -172,10 +179,15 @@ func _details(row: Dictionary) -> void:
 	art.visible = art.texture != null
 	detail.add_child(art)
 	_copy(row.name, 18)
-	_copy(" · ".join([row.tier, row.collection, row.place].filter(func(s): return s != "")), 13)
+	var rarity := "" if row.tier.is_empty() else "%s rarity" % row.tier
+	_copy(" · ".join([rarity, row.collection, row.place].filter(func(s): return s != "")), 13)
 	_copy("   ".join([row.wear, row.price]), 14)
-	if not row.actions.is_empty() and row.actions[0].id in ["move", "night", "legacy"]:
-		_copy("Select this item again to %s it." % str(row.actions[0].label).to_lower(), 13)
+	if not row.actions.is_empty():
+		match row.actions[0].id:
+			"move":
+				_copy("Store leaves this at Home next night." if row.packed else "Take packs this for your next night.", 13)
+			"night", "legacy":
+				_copy("Store leaves this at Home." if row.packed else "Take adds this to your inventory tonight.", 13)
 	for action in row.actions:
 		var button := Counter.tab(action.label, _send.bind(action), 1 if action.id == "display" else 0, 15, 44)
 		detail.add_child(button)

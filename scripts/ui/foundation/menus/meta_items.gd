@@ -215,7 +215,7 @@ func build_meta_item_interaction_overlay() -> void:
 	app.meta_item_interaction_screen.action_requested.connect(Callable(app, "_on_meta_item_action_requested"))
 	app.add_child(app.meta_item_interaction_screen)
 	app.bag_open_reel = app.BagOpenReelScript.new()
-	app.bag_open_reel.configure(Callable(app, "_run_item_texture_for_asset_path"))
+	app.bag_open_reel.configure(Callable(app, "_run_item_texture_for_asset_path"), app.modal_focus_scope)
 	app.bag_open_reel.close_requested.connect(Callable(app, "_close_bag_open_reel"))
 	app.add_child(app.bag_open_reel)
 
@@ -407,9 +407,9 @@ func front_door() -> void:
 	if wrappers: names.append("%d sealed" % wrappers)
 	var containers := service.containers()
 	var bag_name := "Pockets" if containers.is_empty() else str(containers[0].item_id).capitalize()
-	var text := "%s   ·   Carrying %d of %d\n%s" % [bag_name, service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
+	var text := "Next night   ·   %s   ·   %d of %d slots\n%s" % [bag_name, service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
 	app.popup_choices.home_ticket("Front door", text, "home_door")
-	app.popup_choices.home_action("Start a night", _new_night, "Only packed items come with you.")
+	app.popup_choices.home_action("Start a night", _new_night, "Everything else stays at Home.")
 	app.popup_choices.home_action("Pack bag", _pack_at_door, "Choose a bag or change what you carry.", 1)
 	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Buy, repair or sell gear for gold.", 2)
 	app.popup_choices.finish_home_ticket()
@@ -607,7 +607,7 @@ func open_meta_item_interaction(mode: String, focus_key: String = "", container_
 	display_slot = display
 	storage_message = ""
 	if mode == "meta_container" and guide != null and guide.stage == "pack":
-		storage_message = "Choose your new item and press Take to pack it. You can skip the guide back in the room."
+		storage_message = "Look under At Home for your reward. Choose Take to pack it for your next night."
 	if not focus_key.strip_edges().is_empty():
 		app.selected_meta_item_key = focus_key.strip_edges()
 	var model: Dictionary = _meta_item_model()
