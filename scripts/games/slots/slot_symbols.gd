@@ -298,19 +298,23 @@ func _print_ink(img: Image, word: String, ink: Color) -> void:
 
 
 func _neon(img: Image, trim: Color) -> void:
-	# Trace the silhouette and colour changes once when a symbol is loaded.
-	var original := img.duplicate() as Image
-	for y in range(1,63):
-		for x in range(1,63):
-			var c := original.get_pixel(x,y)
-			if c.a < 0.5:
+	# Keep the original luminance for neighbours as we paint in place.
+	# In RGBA8, -1 is always beyond the edge threshold for an opaque pixel.
+	var light := PackedFloat64Array()
+	light.resize(SIZE * SIZE)
+	for y in SIZE:
+		for x in SIZE:
+			var c := img.get_pixel(x,y)
+			light[y * SIZE + x] = c.get_luminance() if c.a >= 0.5 else -1.0
+	for y in range(1, SIZE - 1):
+		for x in range(1, SIZE - 1):
+			var index := y * SIZE + x
+			var center := light[index]
+			if center < 0.0:
 				continue
-			var edge := false
-			for offset in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
-				var neighbor := original.get_pixel(x+offset.x,y+offset.y)
-				if neighbor.a<0.5 or absf(neighbor.get_luminance()-c.get_luminance())>0.36:
-					edge = true
-					break
+			var edge := absf(light[index - 1] - center) > 0.36 or absf(light[index + 1] - center) > 0.36 \
+					or absf(light[index - SIZE] - center) > 0.36 or absf(light[index + SIZE] - center) > 0.36
+			var c := img.get_pixel(x,y)
 			if edge:
 				img.set_pixel(x,y,trim.lightened(0.42) if c==INK else c.lightened(0.29))
 			elif c!=INK:
