@@ -877,7 +877,8 @@ func _advance_clock_in_steps(delta: float, frame_boundary: Signal) -> void:
 	var scratch_env := run_state.current_environment
 	var scratch_machine: Dictionary = scratch_env.get("game_states", {}).get("scratch_tickets", {})
 	var room_refresh_needed := not scratch_machine.is_empty() and room_runtime.advance_ticket_line(scratch_machine, delta)
-	environment_clock_fractional_minutes += maxf(0.0, delta) * GAME_CLOCK_MINUTES_PER_REAL_SECOND
+	var minutes_per_second := FirstNightDemo.MINUTES_PER_SECOND if FirstNightDemo.enabled() else GAME_CLOCK_MINUTES_PER_REAL_SECOND
+	environment_clock_fractional_minutes += maxf(0.0, delta) * minutes_per_second
 	var elapsed_minutes := int(floor(environment_clock_fractional_minutes))
 	if elapsed_minutes <= 0:
 		if room_refresh_needed:
@@ -899,7 +900,7 @@ func _advance_clock_in_steps(delta: float, frame_boundary: Signal) -> void:
 	if CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes) != previous_ball_bucket:
 		inventory_ui.request_crystal_ball_refresh()
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
-	room_runtime.advance_stored_ticket_lines(scratch_env, elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND)
+	room_runtime.advance_stored_ticket_lines(scratch_env, elapsed_minutes / minutes_per_second)
 	if structured_hud != null and run_state.narrative_flags.has("scratch_schedules"):
 		structured_hud.update_ticket_schedule(FoundationHudViewModelScript.ticket_schedule(run_state))
 
