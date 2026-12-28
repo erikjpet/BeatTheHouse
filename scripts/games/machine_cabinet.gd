@@ -62,32 +62,41 @@ static func panel(s, r: Rect2, top: Color, bottom: Color) -> void:
 
 # One shared sprite sheet for the rail, marquee and alert lights. Keep the
 # individual chase phases, but submit one textured quad per bulb.
+# Stamp each disc a row at a time. Sample at pixel centers, including the
+# half-pixel shift up and left for the small reflection.
+static func _lamp_disc(radius: float, center: float) -> Array[Rect2i]:
+	var spans: Array[Rect2i] = []
+	for y in BULB:
+		var dy := y + 0.5 - center
+		if absf(dy) >= radius:
+			continue
+		var reach := sqrt(radius * radius - dy * dy)
+		var left := ceili(center - reach - 0.5)
+		var right := floori(center + reach - 0.5)
+		spans.append(Rect2i(left, y, right - left + 1, 1))
+	return spans
+
+
 func _build_lamps() -> Texture2D:
 	var palette := [main, second, GOLD, RED, Color("#81ffca")]
 	lamp_rows.clear()
 	var sheet := Image.create(BULB*LEVELS, BULB*palette.size(), false, Image.FORMAT_RGBA8)
-	for y in BULB:
-		for x in BULB:
-			var offset := Vector2(x+0.5,y+0.5)-Vector2.ONE*(BULB*0.5)
-			var dist := offset.length()
-			if dist>9.5:
-				continue
-			var glint := (offset+Vector2(0.5,0.5)).length()<2.3
-			for level in LEVELS:
-				var power := float(level)/(LEVELS-1)
-				for row in palette.size():
-					var ink: Color = palette[row]
-					if dist<=4.1:
-						ink = ink.darkened(0.72*(1.0-power))
-						if glint:
-							ink = ink.lerp(WHITE,smoothstep(0.35,1.0,power))
-					elif dist<=5.5:
-						ink = DARK.lerp(ink,0.25*power)
-					else:
-						ink.a = power*(0.23 if dist<6.5 else 0.08)
-					sheet.set_pixel(x+level*BULB,y+row*BULB,ink)
+	var mid := BULB * 0.5
+	var discs := [_lamp_disc(9.5, mid), _lamp_disc(6.5, mid), _lamp_disc(5.5, mid),
+		_lamp_disc(4.1, mid), _lamp_disc(2.3, mid - 0.5)]
 	for row in palette.size():
-		lamp_rows[palette[row]] = row*BULB
+		var ink: Color = palette[row]
+		lamp_rows[ink] = row*BULB
+		for level in LEVELS:
+			var power := float(level)/(LEVELS-1)
+			var core := ink.darkened(0.72*(1.0-power))
+			var shades := [Color(ink,power*0.08), Color(ink,power*0.23),
+				DARK.lerp(ink,0.25*power), core, core.lerp(WHITE,smoothstep(0.35,1.0,power))]
+			var origin := Vector2i(level*BULB,row*BULB)
+			for i in discs.size():
+				var shade: Color = shades[i]
+				for span: Rect2i in discs[i]:
+					sheet.fill_rect(Rect2i(origin + span.position, span.size), shade)
 	return ImageTexture.create_from_image(sheet)
 
 
