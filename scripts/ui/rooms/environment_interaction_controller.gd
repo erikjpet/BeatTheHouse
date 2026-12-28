@@ -586,18 +586,17 @@ static func _manifest_layout_correlation_errors(manifest_rows: Array, bindings: 
 	return RoomPresentationPublicationScript._manifest_layout_correlation_errors(manifest_rows, bindings)
 
 
-static func _manifest_layout_annotated_record(record: Dictionary, bindings: Dictionary, object_rects: Dictionary, manifest_object_id: String, presentation_id: String, family: String) -> Dictionary:
+static func _manifest_layout_annotated_record(result: Dictionary, bindings: Dictionary, object_rects: Dictionary, manifest_object_id: String, presentation_id: String, family: String) -> Dictionary:
 	var binding_id := presentation_id if bindings.has(presentation_id) else manifest_object_id if bindings.has(manifest_object_id) else ""
 	if binding_id.is_empty():
-		return record
+		return result
 	var binding := _dict(bindings.get(binding_id, {}))
-	var manifest_exact_slot_id := str(record.get("manifest_exact_slot_id", "")).strip_edges()
+	var manifest_exact_slot_id := str(result.get("manifest_exact_slot_id", "")).strip_edges()
 	if str(binding.get("slot_family", "")) != family \
-			or family != "exit" and str(binding.get("placement_class", "")) != str(record.get("placement_class", "")) \
+			or family != "exit" and str(binding.get("placement_class", "")) != str(result.get("placement_class", "")) \
 			or family in ["fixed", "exit"] and not manifest_exact_slot_id.is_empty() \
 					and str(binding.get("slot_id", "")) != manifest_exact_slot_id:
-		return record
-	var result := record.duplicate(true)
+		return result
 	if str(result.get("slot_id", "")).strip_edges().is_empty():
 		result["slot_id"] = str(binding.get("slot_id", ""))
 	if str(result.get("slot_family", "")).strip_edges().is_empty():
@@ -694,8 +693,9 @@ static func _manifest_host_record(row: Dictionary, manifest_object_id: String, p
 	}, row, manifest_object_id, presentation_id, family)
 
 
-static func _manifest_annotated_record(record: Dictionary, row: Dictionary, manifest_object_id: String, presentation_id: String, family: String) -> Dictionary:
-	var result := record.duplicate(true)
+# The caller supplies a fresh host or a record detached by _join_object_manifest.
+static func _manifest_annotated_record(result: Dictionary, row: Dictionary, manifest_object_id: String, presentation_id: String, family: String) -> Dictionary:
+	var actions := _array(row.get("action_ids"))
 	var metadata := _dict(row.get("metadata", {}))
 	var render_key := str(row.get("render_key", metadata.get("render_key", ""))).strip_edges()
 	result["manifest_object_id"] = manifest_object_id
@@ -707,11 +707,11 @@ static func _manifest_annotated_record(record: Dictionary, row: Dictionary, mani
 	result["manifest_required"] = bool(row.get("required", false))
 	result["manifest_physical"] = true
 	result["manifest_render_key"] = render_key
-	result["manifest_action_ids"] = _array(row.get("action_ids", []))
+	result["manifest_action_ids"] = actions.duplicate(true)
 	result["manifest_metadata"] = metadata.duplicate(true)
 	result["physical"] = true
 	result["exact_slot_id"] = str(row.get("exact_slot_id", ""))
-	result["action_ids"] = _array(row.get("action_ids", []))
+	result["action_ids"] = actions.duplicate(true)
 	result["render_key"] = render_key
 	result["slot_family"] = family
 	if str(result.get("slot_id", "")).strip_edges().is_empty():
