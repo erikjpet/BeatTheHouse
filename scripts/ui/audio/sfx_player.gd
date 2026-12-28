@@ -177,6 +177,7 @@ const EVENT_SECONDS := {
 	"coin_pusher_alarm": 1.10,
 }
 const NATIVE_SLOT_DELIVERY_EVENTS := {
+	"coin_flood": true, "coin_flood_big": true,
 	"button": true, "button_pinball": true, "button_buffalo": true, "button_digital": true,
 	"lever": true, "lever_buffalo": true, "lever_digital": true,
 	"nudge": true, "nudge_pinball": true, "nudge_buffalo": true, "nudge_digital": true,
@@ -2051,6 +2052,13 @@ func _native_delivery_event_stream(event_id: String) -> AudioStreamWAV:
 
 
 func _web_delivery_event_stream(event_id: String) -> AudioStreamWAV:
+	# Both builds use the original 16-bit coin spills. Keep the same bridge
+	# payload as the synthesized fallback.
+	if event_id in ["coin_flood", "coin_flood_big"]:
+		var stream := _native_delivery_event_stream(event_id)
+		if stream != null:
+			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream)
+		return stream
 	return AudioDeliveryScript.load_web(event_id)
 
 
