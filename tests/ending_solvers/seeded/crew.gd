@@ -12,27 +12,37 @@ var path
 var run: RunState
 var error := ""
 var early_contacts := false
+var defer_loan := false
 
 
 func prepare_stop(route) -> String:
 	path = route
 	run = path.run
-	if run.crew_reputation() == 0 and "the_crew" in run.current_environment.get("lender_hooks", []):
-		var service := RunActionService.new()
-		service.setup(path.library, run)
-		var loan := service.use_hook("lender", "the_crew")
-		if loan.ok:
-			path.record("Take the Crew loan", loan.message, {"lender": "the_crew", "reputation": run.crew_reputation()})
+	# A loan introduces Rook and extra Crew into the club. A crowded room
+	# can reject entry, so on the final attempt borrow in the casino instead.
+	defer_loan = path.opening_profile == "reserve_first"
+	if not defer_loan and run.crew_reputation() == 0:
+		_try_loan()
 	if not _recruit():
 		return error
 	# Revealing the Grand and the Punchline can push earlier stops off the
 	# map. On a retry, use the Crew marker to revisit the alley first.
-	if path.opening_profile != "riverboat_first" and not early_contacts \
+	if path.opening_profile == "lounge_first" and not early_contacts \
 			and run.current_world_node_id() == "kitty_cat_lounge" and run.crew_reputation() > 0:
 		early_contacts = true
 		if not _revisit_alley():
 			return error
 	return ""
+
+
+func _try_loan() -> void:
+	if "the_crew" not in run.current_environment.get("lender_hooks", []):
+		return
+	var service := RunActionService.new()
+	service.setup(path.library, run)
+	var loan := service.use_hook("lender", "the_crew")
+	if loan.ok:
+		path.record("Take the Crew loan", loan.message, {"lender": "the_crew", "reputation": run.crew_reputation()})
 
 
 func _revisit_alley() -> bool:
@@ -193,7 +203,7 @@ func _visit_contacts() -> bool:
 
 
 func _reach_table() -> bool:
-	if not _visit_contacts():
+	if not defer_loan and not _visit_contacts():
 		return false
 	if not _travel(CLUB) or not _recruit():
 		return false
@@ -202,6 +212,8 @@ func _reach_table() -> bool:
 			return false
 	if not _recruit():
 		return false
+	if defer_loan and not run.crew_heist_planning_status().visible:
+		_try_loan()
 	# The forecast only guides detours. Check actual standing after meeting
 	# everyone present before rejecting this opening.
 	if not run.crew_heist_planning_status().visible:
