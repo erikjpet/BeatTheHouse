@@ -1,6 +1,7 @@
 class_name EnvironmentHeader
 extends PanelContainer
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const CONFIG_PATH := "res://data/ui/environment_ui.json"
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const MIN_TEXT_TITLE_SIZE := 14
@@ -30,7 +31,22 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 	var archetype_id := str(environment.get("archetype_id", environment.get("kind", ""))).strip_edges()
 	var display_name := str(environment.get("display_name", archetype_id.replace("_", " ").capitalize()))
 	var config := _config_for(archetype_id)
-	var text_title := str(config.get("title_mode", "art")) == "text"
+	var home := archetype_id in ["back_alley", "motel_room", "apartment", "house", "pawn_shop"]
+	var text_title := home or str(config.get("title_mode", "art")) == "text"
+	if current_archetype_id != archetype_id:
+		add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5) if home else VisualStyle.state_box("normal"))
+		blurb_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if home else TextServer.AUTOWRAP_OFF
+		blurb_label.max_lines_visible = 2 if home else 1
+		blurb_label.clip_text = not home
+		blurb_label.custom_minimum_size.y = 34 if home else 0
+		accessible_title.get_parent().size_flags_vertical = Control.SIZE_SHRINK_CENTER if home else Control.SIZE_FILL
+		accessible_title.custom_minimum_size.x = 218 if home else VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x
+		if home:
+			accessible_title.add_theme_font_override("font", Counter.DISPLAY)
+			accessible_title.add_theme_color_override("font_color", Counter.GOLD)
+		else:
+			accessible_title.remove_theme_font_override("font")
+			accessible_title.add_theme_color_override("font_color", VisualStyle.YELLOW)
 	var layer_id := str(environment.get("current_layer_id", "")).strip_edges()
 	var layer_blurbs := _dict(config.get("layer_blurbs", {}))
 	var layer_options := _dict(config.get("layer_options", {}))
@@ -64,7 +80,7 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 
 func _fit_text_title(display_name: String) -> void:
 	var font_size := VisualStyle.TYPE_TITLE
-	var maximum_width := VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x - float(VisualStyle.SPACE_2 * 2)
+	var maximum_width := accessible_title.custom_minimum_size.x - float(VisualStyle.SPACE_2 * 2)
 	var font := accessible_title.get_theme_font("font")
 	while font_size > MIN_TEXT_TITLE_SIZE \
 			and font.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x > maximum_width:

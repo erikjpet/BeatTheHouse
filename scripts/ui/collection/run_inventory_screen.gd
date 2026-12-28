@@ -1,6 +1,7 @@
 class_name RunInventoryScreen
 extends Control
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
@@ -45,7 +46,7 @@ var _selected_item_id: String = ""
 var _selected_item_source: String = ""
 var _selected_item_selection_key: String = ""
 
-var _panel: PanelContainer
+var _panel: Counter
 var _body: BoxContainer
 var _inventory_panel: PanelContainer
 var _inventory_header_label: Label
@@ -123,6 +124,7 @@ func open(model: Dictionary) -> void:
 			modal_focus_scope.call("refresh_scope", self, _close_button)
 	_position_popup()
 	call_deferred("_position_popup")
+	_panel.deal("meta_sale" if _mode() in ["merchant_sale", "pawn_counter"] else "packing", _reduced_motion)
 
 
 func update_model(model: Dictionary) -> void:
@@ -219,7 +221,7 @@ func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-	_panel = FoundationWidgets.panel_container(Color("#080817", 0.98), VisualStyle.AMBER)
+	_panel = Counter.new()
 	_panel.custom_minimum_size = RUN_INVENTORY_POPUP_SIZE
 	_panel.clip_contents = true
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -233,23 +235,17 @@ func _build() -> void:
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_panel.add_child(stack)
 
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	stack.add_child(header)
-	_title_label = FoundationWidgets.label("Inventory", 18)
-	FoundationWidgets.set_control_font_color(_title_label, VisualStyle.YELLOW)
-	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_title_label)
-	scratch_button = FoundationWidgets.button("Scratch mat", func(): scratch_requested.emit(_mode()=="merchant_sale"))
-	header.add_child(scratch_button)
-	_close_button = FoundationWidgets.button("Close", Callable(self, "_emit_close_requested"))
-	_close_button.custom_minimum_size = Vector2(88, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	header.add_child(_close_button)
-
-	_summary_label = FoundationWidgets.label("", 12)
-	FoundationWidgets.set_control_font_color(_summary_label, VisualStyle.CYAN)
-	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stack.add_child(_summary_label)
+	_title_label = Counter.label("Inventory", 21, Counter.INK, true)
+	_summary_label = Counter.label("", 14, Counter.INK)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scratch_button = Counter.tab("Scratch mat", func(): scratch_requested.emit(_mode() == "merchant_sale"), 0, 15)
+	actions.add_child(scratch_button)
+	_close_button = Counter.tab("Close", _emit_close_requested, 1, 15)
+	_close_button.custom_minimum_size.x = (_close_button as Counter.Tab).unwrapped_width()
+	actions.add_child(_close_button)
+	stack.add_child(_panel.heading(_title_label, _summary_label, actions))
 
 	_body = BoxContainer.new()
 	_body.vertical = false
@@ -259,7 +255,7 @@ func _build() -> void:
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(_body)
 
-	_inventory_panel = FoundationWidgets.panel_container(Color("#0b0b18", 0.96), VisualStyle.AMBER)
+	_inventory_panel = Counter.panel(Counter.FELT, 8)
 	_inventory_panel.custom_minimum_size = Vector2(420, 360)
 	_inventory_panel.clip_contents = true
 	_inventory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -273,12 +269,10 @@ func _build() -> void:
 	inventory_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_inventory_panel.add_child(inventory_stack)
 
-	_inventory_header_label = FoundationWidgets.label("Bag Space", 15)
-	FoundationWidgets.set_control_font_color(_inventory_header_label, VisualStyle.YELLOW)
+	_inventory_header_label = Counter.label("Bag Space", 16, Counter.GOLD, true)
 	inventory_stack.add_child(_inventory_header_label)
 
-	_inventory_hint_label = FoundationWidgets.muted_label("Click any item in any visible bag. Its actions appear on the right.", 12)
-	_inventory_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inventory_hint_label = Counter.label("", 13, Counter.CREAM)
 	inventory_stack.add_child(_inventory_hint_label)
 
 	_browse_toolbar = BoxContainer.new()
@@ -288,18 +282,17 @@ func _build() -> void:
 	inventory_stack.add_child(_browse_toolbar)
 
 	_search_input = LineEdit.new()
-	_search_input.placeholder_text = "Search names, effects, or game..."
+	_search_input.placeholder_text = "Search items"
 	_search_input.tooltip_text = "Search item names, mechanics, game affinity, type, and location."
 	_search_input.clear_button_enabled = true
 	_search_input.custom_minimum_size = Vector2(180, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	_search_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	FoundationWidgets.set_control_font_color(_search_input, VisualStyle.WHITE)
-	_search_input.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color(VisualStyle.role("surface_raised"), 0.98), VisualStyle.TEAL, VisualStyle.BORDER_STANDARD))
-	_search_input.add_theme_stylebox_override("focus", VisualStyle.pixel_box(Color(VisualStyle.role("surface_overlay"), 0.98), VisualStyle.CYAN, VisualStyle.BORDER_STANDARD))
+	Counter.field(_search_input)
 	_search_input.text_changed.connect(_on_search_changed)
 	_browse_toolbar.add_child(_search_input)
 
 	_filter_option = OptionButton.new()
+	Counter.selector(_filter_option)
 	_filter_option.tooltip_text = "Show only one kind of item."
 	_filter_option.custom_minimum_size = Vector2(118, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	for label in INVENTORY_FILTER_LABELS:
@@ -308,6 +301,7 @@ func _build() -> void:
 	_browse_toolbar.add_child(_filter_option)
 
 	_sort_option = OptionButton.new()
+	Counter.selector(_sort_option)
 	_sort_option.tooltip_text = "Sort the visible items."
 	_sort_option.custom_minimum_size = Vector2(104, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	for label in INVENTORY_SORT_LABELS:
@@ -315,13 +309,14 @@ func _build() -> void:
 	_sort_option.item_selected.connect(_on_sort_selected)
 	_browse_toolbar.add_child(_sort_option)
 
-	_filter_status_label = FoundationWidgets.muted_label("", 11)
+	_filter_status_label = Counter.label("", 12, Counter.GOLD)
 	_filter_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_filter_status_label.clip_text = true
 	inventory_stack.add_child(_filter_status_label)
 
 	_items_scroll = InventoryContainerSurfaceScript.new()
 	_container_surface = _items_scroll as InventoryContainerSurface
+	_container_surface.use_counter_style()
 	_container_surface.configure(_texture_provider, InventoryContainerCatalogScript.load_catalog())
 	_container_surface.slot_selected.connect(_on_surface_slot_selected)
 	_container_surface.slot_confirmed.connect(_on_surface_slot_confirmed)
@@ -331,7 +326,7 @@ func _build() -> void:
 	_items_scroll.size_flags_stretch_ratio = 1.45
 	inventory_stack.add_child(_items_scroll)
 
-	_detail_panel = FoundationWidgets.panel_container(VisualStyle.DARK_2, VisualStyle.CYAN_2)
+	_detail_panel = Counter.panel(Counter.FELT.darkened(0.16), 10)
 	_detail_panel.custom_minimum_size = Vector2(590, 260)
 	_detail_panel.clip_contents = true
 	_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -361,6 +356,8 @@ func _render() -> void:
 	var mode := _mode()
 	scratch_button.visible = mode in ["inspect","merchant_sale"]
 	scratch_button.text = "Sell untouched tickets" if mode == "merchant_sale" else "Scratch mat"
+	scratch_button.accessibility_name = scratch_button.text
+	scratch_button.custom_minimum_size.x = (scratch_button as Counter.Tab).unwrapped_width()
 	scratch_button.tooltip_text = "Sell untouched tickets for face value." if mode == "merchant_sale" else "Scratch a ticket, peel collected pull tabs or open sealed packs."
 	var merchant_mode := mode == "merchant_sale" or mode == "pawn_counter"
 	if _title_label != null:
@@ -387,18 +384,15 @@ func _render_selected_detail() -> void:
 	var items := _item_array(_display_model.get("items", _model.get("items", [])))
 	var merchant_mode := _mode() == "merchant_sale" or _mode() == "pawn_counter"
 	_render_detail(_selected_item(items), merchant_mode)
+	Counter.turn_page(_detail_box, _reduced_motion)
 
 
 func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 	if _inventory_header_label == null or _inventory_hint_label == null:
 		return
-	var containers := _item_array(_model.get("containers", []))
 	var occupied := items.size()
 	if total_count < 0:
 		total_count = occupied
-	var capacity := 0
-	for container: Dictionary in containers:
-		capacity += maxi(0, int(container.get("capacity", 0)))
 	var mode := _mode()
 	if mode == "home_container":
 		_inventory_header_label.text = "Bag Space  -  Carried inventory + all home containers"
@@ -410,8 +404,8 @@ func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 		_inventory_header_label.text = "Pawn Counter  -  inventory and tickets"
 		_inventory_hint_label.text = "Pawn gear for cash now. To get it back, select its pawn ticket and pay the redemption cost."
 	else:
-		_inventory_header_label.text = "Full Inventory  -  %d item%s%s" % [total_count, "" if total_count == 1 else "s", " / %d slots" % capacity if capacity > 0 else ""]
-		_inventory_hint_label.text = "Search or filter the list, then choose an item for its exact effect, usage instructions, and current actions."
+		_inventory_header_label.text = "What you carry" if mode == "inspect" else "For sale"
+		_inventory_hint_label.text = ""
 	if _filter_status_label != null:
 		var filtered := not _search_query.is_empty() or _filter_mode != "all"
 		_filter_status_label.text = "Showing %d of %d items%s" % [occupied, total_count, " · sorted by %s" % _sort_mode.capitalize() if total_count > 1 else ""] if filtered or total_count > 1 else "All items shown"
@@ -561,6 +555,24 @@ func _apply_small_screen_targets(node: Node) -> void:
 		_apply_small_screen_targets(child)
 
 
+func _detail_row(key: String, value: String, muted := false) -> void:
+	if value.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var caption := Counter.label(key, 13, Counter.GOLD)
+	caption.size_flags_stretch_ratio = 0.64
+	row.add_child(caption)
+	row.add_child(Counter.label(value, 13 if muted else 14, Counter.CREAM))
+	_detail_box.add_child(row)
+
+
+func _action_tab(caption: String, callback: Callable, disabled := false, primary := false) -> void:
+	var button := Counter.tab(caption, callback, 0 if primary else 1, 15, 44)
+	button.disabled = disabled
+	_detail_box.add_child(button)
+
+
 func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 	if _detail_box == null:
 		return
@@ -568,20 +580,20 @@ func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 	if item.is_empty():
 		_add_section_header("No Item Selected")
 		var empty_message := "No items match the current search or filter." if not _search_query.is_empty() or _filter_mode != "all" else "Select an item to see exactly what it changes, when it works, and how to use it."
-		_detail_box.add_child(FoundationWidgets.muted_label(empty_message, 13))
+		_detail_box.add_child(Counter.label(empty_message, 14, Counter.CREAM))
 		return
 	_add_selected_item_header(item)
 	var card := ItemCardViewModelScript.build(item)
 	_add_item_quick_facts(item, card)
 	if _mode() == "place_container":
 		_add_open_container_preview(item)
-	_add_section_header("Effect", "The mechanic this item changes.")
+	_add_section_header("Effect")
 	_add_item_effect_copy(item)
-	_add_section_header("How to Use", "When the effect is active and what you need to do.")
+	_add_section_header("How to Use")
 	var use_copy := str(item.get("use_instructions", item.get("behavior_summary", ""))).strip_edges()
 	var use_label := FoundationWidgets.label(use_copy if not use_copy.is_empty() else _action_summary_for_item(item), 13)
 	use_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	FoundationWidgets.set_control_font_color(use_label, VisualStyle.YELLOW)
+	FoundationWidgets.set_control_font_color(use_label, Counter.CREAM)
 	_detail_box.add_child(use_label)
 	if _item_is_portable_ticket_pile(item):
 		_render_ticket_pile_summary(item)
@@ -598,7 +610,7 @@ func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 		match _mode():
 			"place_container":
 				_add_section_header("Action", "Leave this bag at Home. Choose which items to store in it next.")
-				FoundationWidgets.add_card_button(_detail_box, "Place at Home", Callable(self, "_emit_place_container_requested").bind(str(item.get("id", ""))), false, true)
+				_action_tab("Place at Home", Callable(self, "_emit_place_container_requested").bind(str(item.get("id", ""))), false, true)
 			"home_container":
 				_render_home_storage_actions(item)
 			_:
@@ -616,13 +628,13 @@ func _add_item_quick_facts(item: Dictionary, card: Dictionary) -> void:
 	var affinity := str(card.get("affinity_label", "All"))
 	var stack_text := str(card.get("stack_text", "+1")).trim_prefix("+")
 	for fact_text in [type_text, _item_location_label(item), "%s owned" % stack_text, affinity if affinity not in ["", "All", "General"] else "All games"]:
-		var fact := FoundationWidgets.muted_label(str(fact_text), 11)
+		var fact := Counter.label(str(fact_text), 12, Counter.GOLD)
 		fact.autowrap_mode = TextServer.AUTOWRAP_OFF
 		fact.clip_text = true
 		fact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		facts.add_child(fact)
 	if item.has("capacity") and int(item.get("capacity", 0)) > 0:
-		FoundationWidgets.add_detail_row(_detail_box, "Storage capacity", "%d items" % int(item.get("capacity", 0)))
+		_detail_row("Storage capacity", "%d items" % int(item.get("capacity", 0)))
 
 
 func _add_item_effect_copy(item: Dictionary) -> void:
@@ -636,7 +648,7 @@ func _add_item_effect_copy(item: Dictionary) -> void:
 	for line_value in effect_lines:
 		var line := FoundationWidgets.label("• %s" % str(line_value), 13)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		FoundationWidgets.set_control_font_color(line, VisualStyle.WHITE)
+		FoundationWidgets.set_control_font_color(line, Counter.CREAM)
 		_detail_box.add_child(line)
 
 
@@ -644,17 +656,17 @@ func _add_item_reference_details(item: Dictionary) -> void:
 	var synergy_lines := JsonCoerceScript._copy_array(item.get("synergy_lines", []))
 	var badges := ItemCardViewModelScript.detail_badges(item)
 	if not badges.is_empty() or not synergy_lines.is_empty() or not _collection_float_rows_empty(item):
-		_add_section_header("Mechanics", "Exact modifiers and combinations.")
+		_add_section_header("Mechanics")
 		_add_attribute_badges(item)
 		_add_collection_float_rows(item)
 		for synergy_value in synergy_lines:
-			var synergy := FoundationWidgets.label("• %s" % str(synergy_value), 12)
+			var synergy := Counter.label("• %s" % str(synergy_value), 13, Counter.CREAM)
 			synergy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_detail_box.add_child(synergy)
 	var description := str(item.get("description", "")).strip_edges()
 	if not description.is_empty():
 		_add_section_header("About")
-		var flavor := FoundationWidgets.muted_label(description, 12)
+		var flavor := Counter.label(description, 13, Counter.CREAM)
 		flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_box.add_child(flavor)
 
@@ -701,12 +713,12 @@ func _add_selected_item_header(item: Dictionary) -> void:
 	header.add_theme_constant_override("separation", 10)
 	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_box.add_child(header)
-	var icon_frame := PanelContainer.new()
-	icon_frame.add_theme_stylebox_override("panel", VisualStyle.pixel_box(VisualStyle.DARK_3, VisualStyle.CYAN_2, 1))
+	var icon_frame := Counter.panel(Counter.FELT, 4)
 	header.add_child(icon_frame)
 	var icon := TextureRect.new()
 	icon.texture = _texture_for_item(item)
 	icon.custom_minimum_size = Vector2(62, 62)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_frame.add_child(icon)
@@ -714,21 +726,18 @@ func _add_selected_item_header(item: Dictionary) -> void:
 	title_stack.add_theme_constant_override("separation", 2)
 	title_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title_stack)
-	var title := FoundationWidgets.label(display_name, 17)
-	FoundationWidgets.set_control_font_color(title, VisualStyle.YELLOW)
+	var title := Counter.label(display_name, 19, Counter.GOLD, true)
 	title_stack.add_child(title)
 	var behavior := str(item.get("behavior_summary", "")).strip_edges()
-	var subtitle := FoundationWidgets.muted_label(behavior if not behavior.is_empty() else _action_summary_for_item(item), 12)
-	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title_stack.add_child(subtitle)
+	if not behavior.is_empty() and behavior != str(item.get("use_instructions", behavior)).strip_edges():
+		title_stack.add_child(Counter.label(behavior, 14, Counter.CREAM))
 
 
 func _add_section_header(title_text: String, help_text: String = "") -> void:
-	var title := FoundationWidgets.label(title_text.to_upper(), 12)
-	FoundationWidgets.set_control_font_color(title, VisualStyle.AMBER)
+	var title := Counter.label(title_text, 15, Counter.GOLD, true)
 	_detail_box.add_child(title)
 	if not help_text.strip_edges().is_empty():
-		var help := FoundationWidgets.muted_label(help_text, 11)
+		var help := Counter.label(help_text, 13, Counter.CREAM)
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_box.add_child(help)
 
@@ -738,8 +747,8 @@ func _add_collection_float_rows(item: Dictionary) -> void:
 	var floats: Dictionary = meta_collection.get("floats", {}) if typeof(meta_collection.get("floats", {})) == TYPE_DICTIONARY else {}
 	if floats.is_empty():
 		return
-	FoundationWidgets.add_detail_row(_detail_box, "Wear", "%d%% worn" % roundi(100 * (1.0 - float(floats.get("usage", 1.0)))))
-	FoundationWidgets.add_detail_row(_detail_box, "Condition", str(meta_collection.get("condition_band", "unknown")).replace("_", " ").capitalize())
+	_detail_row("Wear", "%d%% worn" % roundi(100 * (1.0 - float(floats.get("usage", 1.0)))))
+	_detail_row("Condition", str(meta_collection.get("condition_band", "unknown")).replace("_", " ").capitalize())
 
 
 func _render_ticket_pile_summary(item: Dictionary) -> void:
@@ -747,9 +756,9 @@ func _render_ticket_pile_summary(item: Dictionary) -> void:
 	var ticket_count := maxi(0, int(item.get("ticket_count", 0)))
 	var unplayed_count := maxi(0, int(item.get("ticket_unplayed_count", 0)))
 	var winner_count := maxi(0, int(item.get("ticket_winner_count", 0)))
-	FoundationWidgets.add_detail_row(_detail_box, "Held", "%d ticket%s" % [ticket_count, "" if ticket_count == 1 else "s"])
-	FoundationWidgets.add_detail_row(_detail_box, "Unplayed", "%d unopened" % unplayed_count)
-	FoundationWidgets.add_detail_row(_detail_box, "Revealed winners", "%d worth $%d face value" % [winner_count, maxi(0, int(item.get("ticket_face_value", 0)))])
+	_detail_row("Held", "%d ticket%s" % [ticket_count, "" if ticket_count == 1 else "s"])
+	_detail_row("Unplayed", "%d unopened" % unplayed_count)
+	_detail_row("Revealed winners", "%d worth $%d face value" % [winner_count, maxi(0, int(item.get("ticket_face_value", 0)))])
 	var origins := JsonCoerceScript._copy_array(item.get("ticket_origin_names", []))
 	var origin_text := "Unknown purchase location"
 	if not origins.is_empty():
@@ -760,11 +769,11 @@ func _render_ticket_pile_summary(item: Dictionary) -> void:
 				labels.append(origin)
 		if not labels.is_empty():
 			origin_text = ", ".join(labels)
-	FoundationWidgets.add_detail_row(_detail_box, "Return to", origin_text)
+	_detail_row("Return to", origin_text)
 	var action := "Open collected tickets on the scratch mat. You can cash winners at Sal's counter."
 	if item.get("id") == "pile_of_pull_tabs":
 		action = "Collect the tray at The Master. Choose Pull tabs on the scratch mat to keep playing. Cash winners at the original counter or sell them to Sal."
-	FoundationWidgets.add_detail_row(_detail_box, "Action", action, true)
+	_detail_row("Action", action, true)
 
 
 func _item_is_portable_ticket_pile(item: Dictionary) -> bool:
@@ -776,67 +785,67 @@ func _render_pawn_actions(item: Dictionary) -> void:
 	_add_section_header("Counter Action", "Pawn, cash, or redeem the selected item.")
 	var pawn_action := str(item.get("pawn_action", ""))
 	if pawn_action == "pawn":
-		FoundationWidgets.add_card_button(_detail_box, "Pawn for $%d" % int(item.get("loan_amount", 0)), Callable(self, "_emit_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
+		_action_tab("Pawn for $%d" % int(item.get("loan_amount", 0)), Callable(self, "_emit_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
 	elif pawn_action == "cash_ticket_pile":
-		FoundationWidgets.add_detail_row(_detail_box, "Winning value", "$%d" % int(item.get("ticket_face_value", 0)))
-		FoundationWidgets.add_card_button(_detail_box, "Cash winners for $%d" % int(item.get("sal_cash_value", 0)), Callable(self, "_emit_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
+		_detail_row("Winning value", "$%d" % int(item.get("ticket_face_value", 0)))
+		_action_tab("Cash winners for $%d" % int(item.get("sal_cash_value", 0)), Callable(self, "_emit_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
 	elif pawn_action == "redeem":
 		var turns := maxi(0, int(item.get("turns_remaining", 0)))
-		FoundationWidgets.add_detail_row(_detail_box, "Due", "Now" if turns <= 0 else "%d turn%s" % [turns, "" if turns == 1 else "s"])
+		_detail_row("Due", "Now" if turns <= 0 else "%d turn%s" % [turns, "" if turns == 1 else "s"])
 		if bool(item.get("pawn_action_enabled", false)):
-			FoundationWidgets.add_card_button(_detail_box, "Redeem for $%d" % int(item.get("payoff_amount", 0)), Callable(self, "_emit_redeem_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("debt_id", ""))), false, true)
+			_action_tab("Redeem for $%d" % int(item.get("payoff_amount", 0)), Callable(self, "_emit_redeem_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("debt_id", ""))), false, true)
 		else:
-			FoundationWidgets.add_detail_row(_detail_box, "Redeem", str(item.get("disabled_reason", "Unavailable")), true)
+			_detail_row("Redeem", str(item.get("disabled_reason", "Unavailable")), true)
 	else:
-		FoundationWidgets.add_detail_row(_detail_box, "Action", "No pawn action available.", true)
+		_detail_row("Action", "No pawn action available.", true)
 
 
 func _render_merchant_actions(item: Dictionary) -> void:
-	_add_section_header("Offer Breakdown", "The exact quote used when the sale is confirmed.")
+	_add_section_header("Offer Breakdown")
 	_render_run_sale_breakdown(item)
-	_add_section_header("Shop Action", "Repair or sell the selected carried item.")
+	_add_section_header("Shop Action")
 	var any_action := false
 	if bool(item.get("repairable", false)):
-		FoundationWidgets.add_card_button(_detail_box, "Repair for %d" % int(item.get("repair_cost", 0)), Callable(self, "_emit_repair_requested").bind(str(item.get("id", ""))), false, true)
+		_action_tab("Repair for %d" % int(item.get("repair_cost", 0)), Callable(self, "_emit_repair_requested").bind(str(item.get("id", ""))), false, true)
 		any_action = true
 	if bool(item.get("sellable", false)):
-		FoundationWidgets.add_card_button(_detail_box, "Sell for %d" % int(item.get("sale_price", 0)), Callable(self, "_emit_sell_requested").bind(str(item.get("id", ""))), false, true)
+		_action_tab("Sell for %d" % int(item.get("sale_price", 0)), Callable(self, "_emit_sell_requested").bind(str(item.get("id", ""))), false, true)
 		any_action = true
 	if not any_action:
-		FoundationWidgets.add_detail_row(_detail_box, "Shop", "This item cannot be repaired or sold here.", true)
+		_detail_row("Shop", "This item cannot be repaired or sold here.", true)
 
 
 func _render_run_sale_breakdown(item: Dictionary) -> void:
 	var breakdown: Dictionary = item.get("sale_breakdown", {}) if typeof(item.get("sale_breakdown", {})) == TYPE_DICTIONARY else {}
 	var final_price := int(item.get("sale_price", breakdown.get("final_price", 0)))
 	if breakdown.is_empty():
-		FoundationWidgets.add_detail_row(_detail_box, "Offer", "$%d" % final_price)
+		_detail_row("Offer", "$%d" % final_price)
 		return
-	FoundationWidgets.add_detail_row(_detail_box, "Market midpoint", "$%d" % int(breakdown.get("market_midpoint", final_price)))
-	FoundationWidgets.add_detail_row(_detail_box, "Condition / usage", "%+d" % (int(breakdown.get("condition_adjustment", 0)) + int(breakdown.get("usage_adjustment", 0))))
-	FoundationWidgets.add_detail_row(_detail_box, "Merchant rate", "%d%%" % int(round(float(breakdown.get("merchant_rate", 1.0)) * 100.0)))
-	FoundationWidgets.add_detail_row(_detail_box, "Merchant adjustment", "%+d" % int(breakdown.get("merchant_adjustment", 0)))
-	FoundationWidgets.add_detail_row(_detail_box, "Your offer", "$%d" % final_price)
+	_detail_row("Market midpoint", "$%d" % int(breakdown.get("market_midpoint", final_price)))
+	_detail_row("Condition / usage", "%+d" % (int(breakdown.get("condition_adjustment", 0)) + int(breakdown.get("usage_adjustment", 0))))
+	_detail_row("Merchant rate", "%d%%" % int(round(float(breakdown.get("merchant_rate", 1.0)) * 100.0)))
+	_detail_row("Merchant adjustment", "%+d" % int(breakdown.get("merchant_adjustment", 0)))
+	_detail_row("Your offer", "$%d" % final_price)
 
 
 func _render_inventory_actions(item: Dictionary) -> void:
-	_add_section_header("Actions", "What you can do with this inventory item right now.")
+	_add_section_header("Actions")
 	if RunState.ItemGrants.CarryRules.size_of(item) > 0:
-		FoundationWidgets.add_card_button(_detail_box, "Use this one", func(): swap_container_requested.emit(str(item.id)))
+		_action_tab("Use this one", func(): swap_container_requested.emit(str(item.id)))
 	if str(item.get("id", "")) == "crystal_ball" and str(item.get("storage_source", "carried")) == "carried":
-		FoundationWidgets.add_card_button(_detail_box, "Gaze", func(): gaze_requested.emit("crystal_ball"))
+		_action_tab("Gaze", func(): gaze_requested.emit("crystal_ball"))
 		return
 	if bool(item.get("active_item", false)):
 		var selected := bool(item.get("active_selected", false))
-		FoundationWidgets.add_card_button(_detail_box, "Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)
+		_action_tab("Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)
 	else:
-		FoundationWidgets.add_detail_row(_detail_box, "Active item", "Passive, stored, or not usable as an active item.", true)
+		_detail_row("Active item", "Passive, stored, or not usable as an active item.", true)
 	if bool(item.get("repairable", false)):
-		FoundationWidgets.add_detail_row(_detail_box, "Repair", "Visit a shopkeeper.", true)
+		_detail_row("Repair", "Visit a shopkeeper.", true)
 	if bool(item.get("sellable", false)):
-		FoundationWidgets.add_detail_row(_detail_box, "Sale", "Visit a merchant.", true)
+		_detail_row("Sale", "Visit a merchant.", true)
 	elif not bool(item.get("repairable", false)):
-		FoundationWidgets.add_detail_row(_detail_box, "Sale", "Cannot sell.", true)
+		_detail_row("Sale", "Cannot sell.", true)
 
 
 func _render_home_storage_actions(item: Dictionary) -> void:
@@ -844,16 +853,16 @@ func _render_home_storage_actions(item: Dictionary) -> void:
 	if source == "carried" and bool(item.get("active_item", false)):
 		_add_section_header("Use", "Carried active items can still be equipped before you store them.")
 		var selected := bool(item.get("active_selected", false))
-		FoundationWidgets.add_card_button(_detail_box, "Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)
+		_action_tab("Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)
 	_add_section_header("Move Item", _transfer_help_for_item(item))
 	var container_id := str(item.get("container_id", _model.get("container_id", "")))
 	if bool(item.get("container_read_only", false)) or source == "loadout":
-		FoundationWidgets.add_detail_row(_detail_box, "Transfer", str(item.get("disabled_reason", "Packed meta-home items are read-only during this run.")), true)
+		_detail_row("Transfer", str(item.get("disabled_reason", "Packed meta-home items are read-only during this run.")), true)
 	elif source == "container":
-		FoundationWidgets.add_card_button(_detail_box, "Take into carried inventory", Callable(self, "_emit_take_item_requested").bind(container_id, str(item.get("id", ""))), false, true)
+		_action_tab("Take into carried inventory", Callable(self, "_emit_take_item_requested").bind(container_id, str(item.get("id", ""))), false, true)
 		_add_storage_destination_buttons(item, container_id)
 	elif bool(item.get("container_full", false)):
-		FoundationWidgets.add_detail_row(_detail_box, "Store", "Every available home container is full.", true)
+		_detail_row("Store", "Every available home container is full.", true)
 	else:
 		_add_storage_destination_buttons(item, "")
 
@@ -898,7 +907,7 @@ func _position_popup() -> void:
 		minf(preferred_size.x, available_size.x),
 		minf(preferred_size.y, available_size.y)
 	)
-	var stacked_layout := popup_size.x < 820.0
+	var stacked_layout := popup_size.x < 864.0
 	var portrait := overlay_rect.size.y > overlay_rect.size.x
 	if _browse_toolbar != null:
 		_browse_toolbar.vertical = portrait
@@ -909,20 +918,20 @@ func _position_popup() -> void:
 	if _summary_label != null:
 		_summary_label.visible = not stacked_layout
 	if _inventory_hint_label != null:
-		_inventory_hint_label.visible = not stacked_layout
-	var estimated_chrome_height := 120.0 if not stacked_layout else 152.0
+		_inventory_hint_label.visible = not stacked_layout and popup_size.y >= 590 and _mode() in ["home_container", "place_container", "pawn_counter"]
+	var estimated_chrome_height := 138.0 if not stacked_layout else 152.0
 	var body_budget := maxf(120.0, popup_size.y - estimated_chrome_height)
 	if _items_scroll != null:
-		var inventory_surface_minimum := Vector2(0.0, minf(maxf(56.0, body_budget * 0.30), body_budget * 0.40)) if stacked_layout else Vector2(minf(420.0, maxf(260.0, popup_size.x * 0.34)), minf(360.0, maxf(150.0, body_budget)))
+		var inventory_surface_minimum := Vector2(0.0, minf(maxf(56.0, body_budget * 0.30), body_budget * 0.40)) if stacked_layout else Vector2(minf(420.0, maxf(260.0, popup_size.x * 0.34)), minf(360.0, maxf(100.0, body_budget - 178.0)))
 		_items_scroll.custom_minimum_size = inventory_surface_minimum
 		if _container_surface != null:
-			_container_surface.set_stage_minimum_size(inventory_surface_minimum if stacked_layout else Vector2(inventory_surface_minimum.x, minf(360.0, maxf(180.0, body_budget))))
+			_container_surface.set_stage_minimum_size(inventory_surface_minimum)
 	if _body != null:
 		_body.vertical = stacked_layout
 	if _inventory_panel != null:
-		_inventory_panel.custom_minimum_size = Vector2(maxf(220.0, popup_size.x - 16.0), minf(maxf(64.0, body_budget * 0.30), body_budget * 0.40)) if stacked_layout else Vector2(minf(420.0, maxf(260.0, popup_size.x * 0.36)), minf(360.0, maxf(140.0, body_budget)))
+		_inventory_panel.custom_minimum_size = Vector2(maxf(220.0, popup_size.x - 2 * Counter.Decision.EDGE), minf(maxf(64.0, body_budget * 0.30), body_budget * 0.40)) if stacked_layout else Vector2(minf(420.0, maxf(260.0, popup_size.x * 0.36)), minf(360.0, maxf(140.0, body_budget)))
 	if _detail_panel != null:
-		_detail_panel.custom_minimum_size = Vector2(maxf(220.0, popup_size.x - 16.0), minf(maxf(52.0, body_budget * 0.24), body_budget * 0.34)) if stacked_layout else Vector2(minf(520.0, maxf(300.0, popup_size.x * 0.46)), minf(250.0, maxf(120.0, body_budget)))
+		_detail_panel.custom_minimum_size = Vector2(maxf(220.0, popup_size.x - 2 * Counter.Decision.EDGE), minf(maxf(52.0, body_budget * 0.24), body_budget * 0.34)) if stacked_layout else Vector2(minf(520.0, maxf(300.0, popup_size.x * 0.46)), minf(250.0, maxf(120.0, body_budget)))
 	if _detail_scroll != null:
 		_detail_scroll.custom_minimum_size = Vector2(0.0, 0.0)
 	var final_popup_size := popup_size
@@ -1050,9 +1059,9 @@ func _add_storage_destination_buttons(item: Dictionary, from_container_id: Strin
 		if from_container_id.is_empty():
 			var fallback_container_id := str(_model.get("container_id", ""))
 			if not fallback_container_id.is_empty():
-				FoundationWidgets.add_card_button(_detail_box, "Move to Storage", Callable(self, "_emit_store_item_requested").bind(fallback_container_id, str(item.get("id", ""))), false, true)
+				_action_tab("Move to Storage", Callable(self, "_emit_store_item_requested").bind(fallback_container_id, str(item.get("id", ""))), false, true)
 		else:
-			FoundationWidgets.add_detail_row(_detail_box, "Move", "No other home containers are available.", true)
+			_detail_row("Move", "No other home containers are available.", true)
 		return
 	var item_id := str(item.get("id", ""))
 	var added := 0
@@ -1065,20 +1074,20 @@ func _add_storage_destination_buttons(item: Dictionary, from_container_id: Strin
 			continue
 		var destination_name := str(destination.get("display_name", "Storage"))
 		if bool(destination.get("read_only", false)):
-			FoundationWidgets.add_detail_row(_detail_box, destination_name, "Read-only.", true)
+			_detail_row(destination_name, "Read-only.", true)
 			continue
 		if bool(destination.get("full", false)):
-			FoundationWidgets.add_detail_row(_detail_box, destination_name, "Full.", true)
+			_detail_row(destination_name, "Full.", true)
 			continue
 		if from_container_id.is_empty():
-			FoundationWidgets.add_card_button(_detail_box, _destination_button_label("Store in", destination), Callable(self, "_emit_store_item_requested").bind(destination_id, item_id), false, true)
+			_action_tab(_destination_button_label("Store in", destination), Callable(self, "_emit_store_item_requested").bind(destination_id, item_id), false, true)
 		else:
-			FoundationWidgets.add_card_button(_detail_box, _destination_button_label("Move to", destination), Callable(self, "_emit_transfer_item_requested").bind(from_container_id, destination_id, item_id), false, true)
+			_action_tab(_destination_button_label("Move to", destination), Callable(self, "_emit_transfer_item_requested").bind(from_container_id, destination_id, item_id), false, true)
 		added += 1
 	if added == 0 and from_container_id.is_empty():
-		FoundationWidgets.add_detail_row(_detail_box, "Store", "No open container space.", true)
+		_detail_row("Store", "No open container space.", true)
 	elif added == 0:
-		FoundationWidgets.add_detail_row(_detail_box, "Move", "No open destination container.", true)
+		_detail_row("Move", "No open destination container.", true)
 
 
 func _texture_for_item(item: Dictionary) -> Texture2D:

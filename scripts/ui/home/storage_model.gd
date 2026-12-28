@@ -22,6 +22,13 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 		var resolved := resolver.resolve_run_item(item)
 		var quote := service.sale_quote("item", id)
 		var row := _row(resolved, definition, "meta:item:%d" % id, id, packed)
+		if resolver.is_players_card_instance(item):
+			var stamp: Dictionary = item.get("instance_data", {})
+			var rank := str(stamp.get("tier_reached", "")).capitalize()
+			if not rank.is_empty():
+				row.name = "%s Players Card" % rank
+			if between and selected.is_empty() and saved.get("tour") == "card" and stamp.get("starter_card", false):
+				selected = row.key
 		var slot := str(shown.find_key(id))
 		var away := between and service.item_leases.has(id)
 		row.place = "Out on tonight’s run" if away else ("At Home tonight" if not between else row.place)
@@ -74,7 +81,7 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 		title = "Tonight   ·   " + (chosen.capitalize() if not chosen.is_empty() else "Pockets")
 	return {"storage": true, "rows": rows, "title": title, "selected_key": selected, "bags": bags,
 		"left": "Carrying %d of %d" % [used, limit], "right": "At Home %d of %d" % [stored, service.storage_slots()],
-		"summary": notice if not notice.is_empty() else ("Select an item to inspect it. Take packs it for next night. Store leaves it here." if between else "Select an item to inspect it. Take or Store moves it tonight.")}
+		"summary": notice if not notice.is_empty() else ("You own these items. Carrying shows what goes with you next night." if between else "Select an item to inspect it. Use Take or Store to move it tonight.")}
 
 
 static func _action(row: Dictionary, action: String, label: String, payload: Dictionary) -> void:

@@ -268,6 +268,11 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", bag.get("collection_id", ""))))
 		var quote: Dictionary = meta_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_BAG, instance_id) if mode == MODE_SALE and meta_service != null and meta_service.has_method("sale_quote") else {}
 		var actions: Array = []
+		var instructions := "Open to store the item at Home. Choose Take to pack it for your next night."
+		if bag.get("product", "") == "pack":
+			instructions = "Open to move the prints to the Ticket Shelf."
+		elif bag.has("product"):
+			instructions = "Open to reveal the item and store any sealed packs on the Bag Shelf."
 		if mode == MODE_BAGS:
 			actions.append({"id": "open_bag", "label": "Open", "payload": {"instance_id": instance_id}})
 		elif mode == MODE_SALE and bool(quote.get("ok", false)):
@@ -281,7 +286,7 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 			"description": str(bag.get("contents", definition.get("flavor", "An unopened collection bag."))),
 			"effect_summary": str(bag.get("contents", "Contains a random collection item from this bag's named collection and tier.")),
 			"effect_lines": [bag.get("contents", "Contains one random collection item from this collection and tier")],
-			"use_instructions": "Open to move the prints to the Ticket Shelf." if bag.get("product", "") == "pack" else "Open to reveal the item and store any sealed packs on the Bag Shelf.",
+			"use_instructions": instructions,
 			"collection_display_name": str(collection.get("display_name", "Collection")),
 			"collection_id": str(definition.get("collection_id", bag.get("collection_id", ""))),
 			"tier": str(definition.get("tier", bag.get("tier", ""))),
@@ -367,7 +372,7 @@ static func _summary(mode: String, item_count: int, trade_selected_ids: Array, g
 		MODE_SALE:
 			if item_count <= 0:
 				return "Nothing to sell yet. Sal's counter wakes up after your first haul."
-			return "%d sale option%s. Sal pays in gold; you have %d." % [item_count, "" if item_count == 1 else "s", gold_balance]
+			return "%d sale option%s. Sal pays in gold. You have %d." % [item_count, "" if item_count == 1 else "s", gold_balance]
 		MODE_TRADE:
 			if item_count <= 0:
 				return "Trade-up needs five matching collection items. Win bags first."

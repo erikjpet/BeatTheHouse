@@ -4,6 +4,7 @@ extends Control
 signal use_container(id: String)
 var swap_button: Button
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const ItemText := preload("res://scripts/core/items/item_text.gd")
 
 signal display_started(item_id: String)
@@ -17,12 +18,12 @@ const MAX_PENDING_ITEMS := 32
 var pending_items: Array = []
 var current_item: Dictionary = {}
 
-var panel: Panel
+var panel: Counter
 var item_icon: TextureRect
 var title_label: Label
 var body_label: Label
 var dismiss_timer: Timer
-var attention_tween: Tween
+var reduced_motion := false
 
 
 func _ready() -> void:
@@ -54,7 +55,6 @@ func clear_all() -> void:
 	visible = false
 	if dismiss_timer != null:
 		dismiss_timer.stop()
-	_stop_attention_animation()
 	if item_icon != null:
 		item_icon.texture = null
 	if was_active:
@@ -65,7 +65,6 @@ func dismiss_current() -> void:
 	var was_active := not current_item.is_empty() or visible
 	if dismiss_timer != null:
 		dismiss_timer.stop()
-	_stop_attention_animation()
 	visible = false
 	current_item = {}
 	if pending_items.is_empty():
@@ -98,63 +97,47 @@ func is_open() -> bool:
 
 
 func _build() -> void:
-	panel = FoundationWidgets.panel(Color("#080817", 0.98), VisualStyle.CYAN)
+	panel = Counter.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.custom_minimum_size = POPUP_SIZE
 	panel.clip_contents = true
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	panel.size_flags_vertical = Control.SIZE_SHRINK_END
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	add_child(panel)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 8)
-	margin.add_theme_constant_override("margin_right", 8)
-	margin.add_theme_constant_override("margin_top", 6)
-	margin.add_theme_constant_override("margin_bottom", 6)
-	panel.add_child(margin)
-
+	var slip := Counter.panel(Counter.PAPER, 4)
+	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(slip)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(row)
-
-	var icon_frame := PanelContainer.new()
-	icon_frame.custom_minimum_size = Vector2(88, 88)
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slip.add_child(row)
+	var icon_frame := Counter.panel(Counter.FELT, 3)
+	icon_frame.custom_minimum_size = Vector2(62, 62)
 	icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_frame.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#060611", 1.0), VisualStyle.YELLOW, 2))
 	row.add_child(icon_frame)
 
 	item_icon = TextureRect.new()
-	item_icon.custom_minimum_size = Vector2(80, 80)
+	item_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	item_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	item_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	item_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon_frame.add_child(item_icon)
 
 	var copy := VBoxContainer.new()
-	copy.add_theme_constant_override("separation", 5)
-	copy.custom_minimum_size = Vector2(260, 88)
+	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	copy.add_theme_constant_override("separation", 1)
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	copy.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(copy)
 
-	title_label = FoundationWidgets.label("INNER THOUGHT", 12)
-	FoundationWidgets.set_control_font_color(title_label, VisualStyle.YELLOW)
+	title_label = Counter.label("INNER THOUGHT", 12, Counter.Ticket.GREEN, true)
 	copy.add_child(title_label)
-
-	body_label = FoundationWidgets.label("", 17)
-	body_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	body_label.max_lines_visible = 1
-	body_label.clip_text = true
-	body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_label = Counter.label("", 16, Counter.INK, true)
+	body_label.max_lines_visible = 2
+	body_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	copy.add_child(body_label)
-	swap_button = FoundationWidgets.button("Use this one", func():
-		use_container.emit(str(current_item.id))
-		dismiss_current())
+	swap_button = Counter.tab("Use this one", _use_container, 0, 15, 44)
+	swap_button.custom_minimum_size.x = (swap_button as Counter.Tab).unwrapped_width()
+	swap_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	swap_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(swap_button)
 
 	dismiss_timer = Timer.new()
@@ -162,6 +145,11 @@ func _build() -> void:
 	dismiss_timer.wait_time = DISPLAY_SECONDS
 	dismiss_timer.timeout.connect(Callable(self, "dismiss_current"))
 	add_child(dismiss_timer)
+
+
+func _use_container() -> void:
+	use_container.emit(str(current_item.id))
+	dismiss_current()
 
 
 func _show_next_item() -> void:
@@ -182,7 +170,7 @@ func _show_next_item() -> void:
 	move_to_front()
 	_position_panel()
 	dismiss_timer.start(8.0 if swap_button.visible else DISPLAY_SECONDS)
-	_play_attention_animation()
+	panel.deal("meta_bags", reduced_motion)
 	display_started.emit(item_id)
 
 
@@ -198,7 +186,8 @@ func _position_panel() -> void:
 		maxf(260.0, size.x - VIEWPORT_MARGIN.x * 2.0),
 		maxf(90.0, size.y - VIEWPORT_MARGIN.y * 2.0)
 	)
-	var target_size := Vector2(minf(POPUP_SIZE.x, available.x), minf(POPUP_SIZE.y, available.y))
+	var width := POPUP_SIZE.x + (swap_button.custom_minimum_size.x + 10 if swap_button.visible else 0.0)
+	var target_size := Vector2(minf(width, available.x), minf(POPUP_SIZE.y, available.y))
 	panel.anchor_left = 0.0
 	panel.anchor_right = 0.0
 	panel.anchor_top = 1.0
@@ -207,24 +196,3 @@ func _position_panel() -> void:
 	panel.offset_right = VIEWPORT_MARGIN.x + target_size.x
 	panel.offset_top = -VIEWPORT_MARGIN.y - target_size.y
 	panel.offset_bottom = -VIEWPORT_MARGIN.y
-
-
-func _play_attention_animation() -> void:
-	if panel == null:
-		return
-	_stop_attention_animation()
-	panel.modulate = Color(1.0, 1.0, 1.0, 0.82)
-	panel.position.x = VIEWPORT_MARGIN.x - 12.0
-	attention_tween = create_tween()
-	attention_tween.set_trans(Tween.TRANS_CUBIC)
-	attention_tween.set_ease(Tween.EASE_OUT)
-	attention_tween.tween_property(panel, "position:x", VIEWPORT_MARGIN.x, 0.14)
-	attention_tween.parallel().tween_property(panel, "modulate", Color.WHITE, 0.14)
-
-
-func _stop_attention_animation() -> void:
-	if attention_tween != null and attention_tween.is_valid():
-		attention_tween.kill()
-	attention_tween = null
-	if panel != null:
-		panel.modulate = Color.WHITE

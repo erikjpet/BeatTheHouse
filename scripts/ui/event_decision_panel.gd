@@ -109,6 +109,19 @@ func _pose(t: float) -> void:
 	var angle := -0.032
 	var zoom := -0.055
 	match event_id:
+		"home_door":
+			drift = Vector2(72 * side, 6)
+			angle = 0.04
+		"meta_upgrade", "last_night", "gold_history":
+			drift = Vector2(16, -64 * side)
+			angle = 0.065
+		"meta_trade_up", "home_trophies":
+			drift = Vector2(0, 28)
+			zoom = -0.13
+			angle = 0
+		"containers", "meta_pawn_counter", "meta_sal_shelf":
+			drift = Vector2(-72 * side, -8)
+			angle = -0.048
 		"eye_in_the_sky":
 			drift = Vector2(-48 if selected == "change_table" else 0, -36)
 			zoom = 0.105 if not leaving or selected == "press_anyway" else -0.08
@@ -171,7 +184,8 @@ func _pose(t: float) -> void:
 
 
 func fit(available: Vector2, font_scale: float, control_scale: float) -> void:
-	var width := floorf(minf(available.x, 610 * maxf(1, font_scale)))
+	var preferred := 720 if event_id in ["containers", "home_door", "gold_history"] else 610
+	var width := floorf(minf(available.x, preferred * maxf(1, font_scale)))
 	var inner := width - EDGE * 2
 	var compact := available.y < 400
 	var gap := 10 if compact else 14
@@ -197,7 +211,7 @@ func _measure(width: float, compact: bool, control_scale: float) -> float:
 	columns = count if count <= 3 and required <= width else 1
 	# Destination lists get two columns and a full-width Back tab. Keep
 	# these as direct children for keyboard focus, replay and accessibility.
-	var grid := event_id == "eye_in_the_sky_destination" and count > 3 and width >= 440
+	var grid := event_id in ["eye_in_the_sky_destination", "home_door", "containers"] and count > 3 and width >= 440
 	if grid:
 		columns = 2
 	var row_height := 0.0
@@ -213,24 +227,31 @@ func _measure(width: float, compact: bool, control_scale: float) -> float:
 		var h := tab.custom_minimum_size.y
 		row_height = maxf(row_height, h)
 		if (i + 1) % columns == 0 or i == count - 1:
+			if grid and i % 2 == 1:
+				actions.get_child(i - 1).custom_minimum_size.y = row_height
+				tab.custom_minimum_size.y = row_height
 			total += row_height + (GAP if total > 0 else 0)
 			row_height = 0
 	return ticket.measure(width, compact) + total
 
 
 func _draw() -> void:
-	if size.x < EDGE * 2 or size.y < EDGE * 2:
+	draw_mat(self, Rect2(Vector2.ZERO, size))
+
+
+static func draw_mat(canvas: CanvasItem, face: Rect2) -> void:
+	var extent := face.size
+	if extent.x < EDGE * 2 or extent.y < EDGE * 2:
 		return
-	var face := Rect2(Vector2.ZERO, size)
 	for i in range(6, 0, -1):
-		draw_rect(Rect2(Vector2(0, 4), size).grow(i), Color(0.04, 0.03, 0.045, 0.11))
-	draw_texture_rect(MAT, face, false, Color("#c2d4c6"))
-	draw_rect(face.grow(-1), Color("#171d1a"), false, 2)
-	draw_rect(face.grow(-6), Color("#bba06c"), false, 1)
-	draw_rect(face.grow(-10), Color("#758470"), false, 1)
-	for x in [11.0, size.x - 11]:
-		for y in [11.0, size.y - 11]:
-			var stud := Vector2(x, y)
-			draw_circle(stud, 5, Color("#263328"), true, -1, true)
-			draw_circle(stud, 3.4, Color("#d9a85e"), true, -1, true)
-			draw_circle(stud - Vector2(1, 1), 1.4, Color("#ffedb4"), true, -1, true)
+		canvas.draw_rect(Rect2(face.position + Vector2(0, 4), extent).grow(i), Color(0.04, 0.03, 0.045, 0.11))
+	canvas.draw_texture_rect(MAT, face, false, Color("#c2d4c6"))
+	canvas.draw_rect(face.grow(-1), Color("#171d1a"), false, 2)
+	canvas.draw_rect(face.grow(-6), Color("#bba06c"), false, 1)
+	canvas.draw_rect(face.grow(-10), Color("#758470"), false, 1)
+	for x in [11.0, extent.x - 11]:
+		for y in [11.0, extent.y - 11]:
+			var stud := face.position + Vector2(x, y)
+			canvas.draw_circle(stud, 5, Color("#263328"), true, -1, true)
+			canvas.draw_circle(stud, 3.4, Color("#d9a85e"), true, -1, true)
+			canvas.draw_circle(stud - Vector2(1, 1), 1.4, Color("#ffedb4"), true, -1, true)

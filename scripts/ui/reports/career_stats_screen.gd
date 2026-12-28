@@ -3,6 +3,7 @@ extends VBoxContainer
 
 signal close_requested
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const CareerStatsViewModelScript := preload("res://scripts/ui/reports/career_stats_view_model.gd")
 const FoundationWidgetsScript := preload("res://scripts/ui/foundation_widgets.gd")
 
@@ -17,6 +18,7 @@ var release_grid: GridContainer
 var challenge_stack: VBoxContainer
 var history_stack: VBoxContainer
 var notes_stack: VBoxContainer
+var close_button: Button
 var empty_panel: PanelContainer
 var _built := false
 
@@ -74,43 +76,42 @@ func _ensure_built() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", VisualStyle.SPACE_4)
-	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(header)
-	var title := FoundationWidgetsScript.label("Career Ledger", VisualStyle.TYPE_TITLE)
-	FoundationWidgetsScript.set_control_font_color(title, VisualStyle.role("focus"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	var close_button := FoundationWidgetsScript.variant_button("Back", Callable(self, "_on_close_pressed"))
-	close_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 3.0, VisualStyle.TOUCH_TARGET)
-	header.add_child(close_button)
-
-	var subtitle := FoundationWidgetsScript.muted_label("Your permanent ledger fills in as runs end: routes, streaks, money, and scars.", VisualStyle.TYPE_BODY)
-	subtitle.max_lines_visible = 2
-	add_child(subtitle)
+	var counter := Counter.new()
+	counter.size_flags_vertical = SIZE_EXPAND_FILL
+	add_child(counter)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 10)
+	counter.add_child(stack)
+	var title := Counter.label("Career ledger", 23, Counter.INK, true)
+	var subtitle := Counter.label("Routes, streaks and money from every finished night.", 14, Counter.INK)
+	close_button = Counter.tab("Back", _on_close_pressed, 1)
+	close_button.custom_minimum_size.x = 106
+	close_button.size_flags_horizontal = SIZE_SHRINK_END
+	close_button.size_flags_vertical = SIZE_SHRINK_CENTER
+	stack.add_child(counter.heading(title, subtitle, close_button))
+	visibility_changed.connect(func():
+		if is_visible_in_tree(): counter.deal("gold_history", reduce_motion))
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
+	stack.add_child(scroll)
 
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", VisualStyle.SPACE_5)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(body)
 
-	empty_panel = _panel(VisualStyle.role("surface_raised"), VisualStyle.role("selected"))
+	empty_panel = _panel(VisualStyle.role("selected"))
 	body.add_child(empty_panel)
 	var empty_stack := VBoxContainer.new()
 	empty_stack.add_theme_constant_override("separation", VisualStyle.SPACE_2)
 	empty_panel.add_child(empty_stack)
-	var empty_title := FoundationWidgetsScript.label("No runs recorded yet", VisualStyle.TYPE_HEADING)
-	FoundationWidgetsScript.set_control_font_color(empty_title, VisualStyle.role("selected"))
+	var empty_title := Counter.label("No runs recorded yet", 18, Counter.GOLD, true)
 	empty_stack.add_child(empty_title)
-	empty_stack.add_child(FoundationWidgetsScript.muted_label("Start a run. Win or lose, the ledger will record the route, money, and what came home.", VisualStyle.TYPE_BODY))
+	empty_stack.add_child(_note("Start a run. Win or lose, the ledger will record the route, money, and what came home.", VisualStyle.TYPE_BODY))
 
 	headline_grid = GridContainer.new()
 	headline_grid.columns = 1 if small_screen_mode else 2
@@ -128,7 +129,7 @@ func _ensure_built() -> void:
 	body.add_child(route_grid)
 
 	body.add_child(_section_heading("Money and Streaks"))
-	var money_panel := _panel(VisualStyle.role("surface_raised"), VisualStyle.role("accent_primary"))
+	var money_panel := _panel(VisualStyle.role("accent_primary"))
 	body.add_child(money_panel)
 	money_stack = VBoxContainer.new()
 	money_stack.add_theme_constant_override("separation", VisualStyle.SPACE_3)
@@ -202,27 +203,26 @@ func _render_money() -> void:
 	daily_stack.add_child(FoundationWidgetsScript.stat_chip(null, "Daily streak", "%d / best %d" % [int(daily.get("current_streak", 0)), int(daily.get("best_streak", 0))]))
 	var last_date := str(daily.get("last_completed_date", "")).strip_edges()
 	if not last_date.is_empty():
-		daily_stack.add_child(FoundationWidgetsScript.muted_label("Last daily clear: %s" % last_date, VisualStyle.TYPE_SMALL))
+		daily_stack.add_child(_note("Last daily clear: %s" % last_date, VisualStyle.TYPE_SMALL))
 
 
 func _render_release_ledger() -> void:
 	FoundationWidgetsScript.clear(release_grid)
 	for section_value in _array(model.get("release_0_6", [])):
 		var section := _dict(section_value)
-		var panel := _panel(VisualStyle.role("surface_raised"), VisualStyle.role("focus"))
+		var panel := _panel(VisualStyle.role("focus"))
 		release_grid.add_child(panel)
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", VisualStyle.SPACE_2)
 		panel.add_child(stack)
-		var title := FoundationWidgetsScript.label(str(section.get("title", "Ledger")), VisualStyle.TYPE_SUBHEAD)
-		FoundationWidgetsScript.set_control_font_color(title, VisualStyle.role("focus"))
+		var title := Counter.label(str(section.get("title", "Ledger")), 17, Counter.GOLD, true)
 		stack.add_child(title)
 		for row_value in _array(section.get("rows", [])):
 			var row := _dict(row_value)
 			var line := HBoxContainer.new()
 			line.set_meta("career_release_row", true)
 			line.add_theme_constant_override("separation", VisualStyle.SPACE_3)
-			var label := FoundationWidgetsScript.muted_label(str(row.get("label", "")), VisualStyle.TYPE_SMALL)
+			var label := _note(str(row.get("label", "")), VisualStyle.TYPE_SMALL)
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			label.size_flags_stretch_ratio = 0.58
 			line.add_child(label)
@@ -232,7 +232,7 @@ func _render_release_ledger() -> void:
 			value.size_flags_stretch_ratio = 0.42
 			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			FoundationWidgetsScript.set_control_font_color(value, VisualStyle.role("selected"))
+			FoundationWidgetsScript.set_control_font_color(value, Counter.GOLD)
 			line.add_child(value)
 			stack.add_child(line)
 
@@ -241,7 +241,7 @@ func _render_challenges() -> void:
 	FoundationWidgetsScript.clear(challenge_stack)
 	var challenges := _array(model.get("challenges", []))
 	if challenges.is_empty():
-		challenge_stack.add_child(FoundationWidgetsScript.muted_label("No challenge clears yet. Optional runs will leave their stamp here.", VisualStyle.TYPE_BODY))
+		challenge_stack.add_child(_note("No challenge clears yet. Optional runs will leave their stamp here.", VisualStyle.TYPE_BODY))
 		return
 	for challenge_value in challenges:
 		var challenge := _dict(challenge_value)
@@ -252,12 +252,12 @@ func _render_history() -> void:
 	FoundationWidgetsScript.clear(history_stack)
 	var history := _array(model.get("history", []))
 	if history.is_empty():
-		history_stack.add_child(FoundationWidgetsScript.muted_label("No finished runs yet. Your first bust or victory becomes the opening entry.", VisualStyle.TYPE_BODY))
+		history_stack.add_child(_note("No finished runs yet. Your first bust or victory becomes the opening entry.", VisualStyle.TYPE_BODY))
 		return
 	for entry_value in history:
 		var entry := _dict(entry_value)
 		var accent := VisualStyle.role("success") if bool(entry.get("won", false)) else VisualStyle.role("danger")
-		var panel := _panel(VisualStyle.role("surface_raised"), accent)
+		var panel := _panel(accent)
 		history_stack.add_child(panel)
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", VisualStyle.SPACE_2)
@@ -266,39 +266,44 @@ func _render_history() -> void:
 		FoundationWidgetsScript.set_control_font_color(title, accent)
 		stack.add_child(title)
 		var detail := "%s · %s · %s" % [str(entry.get("bankroll", "")), str(entry.get("day", "")), str(entry.get("actions", ""))]
-		stack.add_child(FoundationWidgetsScript.muted_label(detail, VisualStyle.TYPE_SMALL))
+		stack.add_child(_note(detail, VisualStyle.TYPE_SMALL))
 
 
 func _render_notes() -> void:
 	FoundationWidgetsScript.clear(notes_stack)
 	for note_value in _array(model.get("missing_stats", [])):
-		notes_stack.add_child(FoundationWidgetsScript.muted_label(str(note_value), VisualStyle.TYPE_SMALL))
+		notes_stack.add_child(_note(str(note_value), VisualStyle.TYPE_SMALL))
 
 
 func _stat_card(label_text: String, value_text: String, detail_text: String, accent: Color) -> PanelContainer:
-	var card := _panel(VisualStyle.role("surface_raised"), accent)
+	var card := _panel(accent)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", VisualStyle.SPACE_2)
 	card.add_child(stack)
-	var label := FoundationWidgetsScript.muted_label(label_text, VisualStyle.TYPE_CAPTION)
+	var label := Counter.label(label_text, 15, Counter.GOLD, true)
 	stack.add_child(label)
-	var value := FoundationWidgetsScript.label(value_text, VisualStyle.TYPE_HEADING)
-	FoundationWidgetsScript.set_control_font_color(value, accent)
+	var value := Counter.label(value_text, 21, Counter.CREAM, true)
 	stack.add_child(value)
 	if not detail_text.strip_edges().is_empty():
-		stack.add_child(FoundationWidgetsScript.muted_label(detail_text, VisualStyle.TYPE_SMALL))
+		stack.add_child(_note(detail_text, VisualStyle.TYPE_SMALL))
 	return card
 
 
+func _note(text: String, points: int) -> Label:
+	return Counter.label(text, maxi(14, points), Color("#dfd3b8"))
+
+
 func _section_heading(text: String) -> Label:
-	var heading := FoundationWidgetsScript.label(text, VisualStyle.TYPE_SUBHEAD)
-	FoundationWidgetsScript.set_control_font_color(heading, VisualStyle.role("focus"))
-	return heading
+	return Counter.label(text, 18, Counter.GOLD, true)
 
 
-func _panel(fill: Color, border: Color) -> PanelContainer:
-	var panel := FoundationWidgetsScript.panel_container(fill, border)
+func _panel(border: Color) -> PanelContainer:
+	var panel := Counter.panel(Counter.FELT, 12)
+	var line := Counter.plate(Counter.FELT, Counter.EDGE, 12)
+	line.border_width_left = 3
+	line.border_color = border.lerp(Counter.GOLD, 0.78)
+	panel.add_theme_stylebox_override("panel", line)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return panel
 

@@ -10,6 +10,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
 
+- At Home, selecting an item only inspects it. Use Take to pack it or Store to leave it at Home. The first visit shows where your reward goes and what you’ll carry next night.
+
 - Taking a taxi to the Punchline on Web uses less memory on arrival, reducing the risk of a tab crash. Swap table tickets still show their full artwork when inspected.
 
 - Practice tables keep the stakes you chose when the venue opens. The fifth $1 spin on the practice Roulette wheel no longer gets stuck on Retry.
