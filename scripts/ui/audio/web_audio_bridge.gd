@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 21;
+	var BRIDGE_VERSION = 22;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -547,10 +547,13 @@ const WEB_AUDIO_SCRIPT := """
 			return active;
 		},
 		pcmStats: function () {
+			return JSON.stringify(this.pcmUsage());
+		},
+		pcmUsage: function () {
 			var keys = Object.keys(this.pcmBuffers);
 			var bytes = 0;
 			for (var index = 0; index < keys.length; index += 1) bytes += Number((this.pcmMeta[keys[index]] || {}).bytes || 0);
-			return JSON.stringify({ count: keys.length, bytes: bytes, budget_bytes: this.pcmBudgetBytes, keys: keys });
+			return { count: keys.length, bytes: bytes, budget_bytes: this.pcmBudgetBytes, keys: keys };
 		},
 		touchPcm: function (key) {
 			if (!this.pcmMeta[key]) return;
@@ -569,7 +572,7 @@ const WEB_AUDIO_SCRIPT := """
 				delete this.pcmMeta[key];
 				removed.push(key);
 			}
-			return JSON.stringify({ removed_keys: removed, stats: JSON.parse(this.pcmStats()) });
+			return JSON.stringify({ removed_keys: removed, stats: this.pcmUsage() });
 		},
 		clearInactivePcm: function () {
 			var active = this.activePcmKeys();
@@ -579,28 +582,23 @@ const WEB_AUDIO_SCRIPT := """
 		setPcmBudget: function (payload) {
 			payload = parsePayload(payload, {});
 			this.pcmBudgetBytes = Math.max(0, Math.floor(Number(payload.budget_bytes || 0)));
-			return this.evictPcm(Array.isArray(payload.protected_keys) ? payload.protected_keys : []);
+			this.evictPcm(Array.isArray(payload.protected_keys) ? payload.protected_keys : []);
+			return this.pcmStats();
 		},
 		evictPcm: function (protectedKeys) {
-			var protectedSet = this.activePcmKeys();
-			protectedKeys = Array.isArray(protectedKeys) ? protectedKeys : [];
-			for (var protectIndex = 0; protectIndex < protectedKeys.length; protectIndex += 1) protectedSet[String(protectedKeys[protectIndex] || "")] = true;
-			var stats = JSON.parse(this.pcmStats());
-			while (stats.bytes > this.pcmBudgetBytes) {
-				var victim = "";
-				var oldest = Number.MAX_SAFE_INTEGER;
-				var keys = Object.keys(this.pcmBuffers);
-				for (var index = 0; index < keys.length; index += 1) {
-					var key = keys[index];
-					var age = Number((this.pcmMeta[key] || {}).lastUsed || 0);
-					if (!protectedSet[key] && age < oldest) { victim = key; oldest = age; }
-				}
-				if (!victim) break;
-				delete this.pcmBuffers[victim];
-				delete this.pcmMeta[victim];
-				stats = JSON.parse(this.pcmStats());
+			var active = this.activePcmKeys();
+			var meta = this.pcmMeta;
+			var usage = this.pcmUsage();
+			if (usage.bytes <= this.pcmBudgetBytes) return;
+			for (var key of protectedKeys) active[key] = true;
+			var inactive = usage.keys.filter(function (key) { return !active[key]; });
+			inactive.sort(function (a, b) { return meta[a].lastUsed - meta[b].lastUsed; });
+			for (var key of inactive) {
+				usage.bytes -= meta[key].bytes;
+				delete this.pcmBuffers[key];
+				delete meta[key];
+				if (usage.bytes <= this.pcmBudgetBytes) break;
 			}
-			return this.pcmStats();
 		},
 		// Prepared buffers belong to one pending load. They become part of
 		// the shared cache only when the complete group starts playback.
