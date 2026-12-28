@@ -70,9 +70,11 @@ func _result(path: Path, ending: String, seed_text: String, reason: String) -> D
 		and outcome.get("won", false) and report.get("seed") == seed_text and key in TARGETS[ending]
 	if not won and reason.is_empty():
 		reason = "Unexpected outcome" if run.is_terminal() else "No terminal report"
+	var grade := str(run.narrative_flags.get("grand_casino_duel_outcome", key)) if ending == "rourke" else key
 	return {
 		"seed": seed_text, "ending_target": ending, "ending": key, "victory": won,
 		"reason": "terminal" if won else reason, "error": path.error,
 		"report_seed": report.get("seed", ""), "actions": path.steps.size(), "steps": path.steps,
+		"grade": grade if won else "",
 		"version": VERSION,
 	}

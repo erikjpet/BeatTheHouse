@@ -9,14 +9,22 @@ func solve(path) -> String:
 	var error := Gold.play_craps(path, 30)
 	if not error.is_empty():
 		return error
-	# A later summons derives a different duel from the same run. Branch
-	# before entering the cabinet, then keep only the winning plan.
+	# Another roll changes the seeded duel. Keep the first survival as a
+	# fallback while looking for a clean exit that cashes out every chip.
+	var fallback := {}
+	var fallback_steps: Array[Dictionary] = []
 	for attempt in MAX_ATTEMPTS:
 		var before := run.capture_runtime_rollback()
 		var count: int = path.steps.size()
 		error = _summon(path)
-		if not error.is_empty() or run.run_status != RunState.RUN_STATUS_FAILED:
-			return error
+		if not error.is_empty():
+			break
+		var outcome := str(run.narrative_flags.get("grand_casino_duel_outcome", ""))
+		if outcome == GrandCasinoDuelModel.OUTCOME_WALK_OUT_CLEAN:
+			return ""
+		if outcome == GrandCasinoDuelModel.OUTCOME_SHOWN_THE_DOOR and fallback.is_empty():
+			fallback = run.capture_runtime_rollback()
+			fallback_steps = path.steps.duplicate()
 		if attempt + 1 == MAX_ATTEMPTS:
 			break
 		path.host._set_active_game_binding()
@@ -25,8 +33,12 @@ func solve(path) -> String:
 		path.steps.resize(count)
 		error = Gold.play_craps(path, 0, 1)
 		if not error.is_empty():
-			return error
-	return "Rourke won all %d duel attempts." % MAX_ATTEMPTS
+			break
+	if not fallback.is_empty():
+		run.restore_runtime_rollback(fallback)
+		path.steps = fallback_steps
+		return ""
+	return error if not error.is_empty() else "Rourke won all %d duel attempts." % MAX_ATTEMPTS
 
 
 func _summon(path) -> String:

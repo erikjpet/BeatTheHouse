@@ -44,6 +44,7 @@ def main():
                 row = json.loads(line)
                 solver.validate(row, row["ending_target"])
                 if row["victory"]:
+                    row["grade"] = solver.grade(row)
                     cache[row["ending_target"], row["seed"]] = row
 
         loaded = stamp

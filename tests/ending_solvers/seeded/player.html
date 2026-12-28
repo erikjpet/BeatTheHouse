@@ -128,7 +128,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;color:
 const {images,runs,live}=/*PAYLOAD*/;
 const $=id=>document.getElementById(id);
 const titles={gold:"Linda · Gold Players Card",rourke:"Rourke · Showdown",crew:"Crew · The Count"};
-const results={players_card:"Gold Players Card",showdown_survived:"Showdown survived",heist_clean_sweep:"Clean sweep",heist_out_hot:"Out hot",heist_somebody_got_pinched:"Somebody got pinched"};
+const results={players_card:"Gold Players Card",showdown_survived:"Showdown survived",walk_out_clean:"Walk out clean",shown_the_door:"Shown the door",heist_clean_sweep:"Clean sweep",heist_out_hot:"Out hot",heist_somebody_got_pinched:"Somebody got pinched"};
 let run,index=0,timer=null;
 const pad=n=>String(n).padStart(2,"0");
 function element(tag,cls,text=""){
@@ -173,7 +173,7 @@ function scene(step,last){
    drawHand(award,"Dealer",data.dealer);
    drawHand(award,"You",data.player);
   }else award.append(prize);
-  award.append(element("small","","Victory"),element("strong","",results[run.ending]));
+  award.append(element("small","","Victory"),element("strong","",results[run.grade]||results[run.ending]));
   visual.append(award);
  }else if(data.player || data.game==="craps" || data.game==="blackjack"){
   const table=element("div","table");
@@ -237,7 +237,7 @@ function showRun(result){
  file.href=URL.createObjectURL(new Blob([JSON.stringify(run,null,2)],{type:"application/json"}));
  file.hidden=false;
  document.querySelector(".player").inert=false;
- $("status").textContent=run.victory?"Verified win · "+results[run.ending]:"Unsolved";
+ $("status").textContent=run.victory?"Verified win · "+(results[run.grade]||results[run.ending]):"Unsolved";
  $("status").style.color=run.victory?"var(--mint)":"var(--pink)";
  $("steps").replaceChildren();
  run.steps.forEach((step,i)=>{

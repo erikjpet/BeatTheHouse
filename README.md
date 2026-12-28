@@ -174,8 +174,10 @@ repeat the batch command with `--from-logs OLD_DIRECTORY` and a new output path.
 The solver starts a fresh standard run and uses the release's game rules,
 settlements and terminal report. It can look ahead at copies of the seeded
 dice stream and blackjack hands. It tries up to three openings and eight
-showdown routes per opening. A win requires the requested ending, a winning
-report and the original seed. A missed route returns a nonzero exit status.
+showdown routes per opening. Rourke's solver prefers a clean cash-out and
+keeps the first survival as a fallback. The grade distinguishes these two
+wins. A win requires the requested ending, a winning report and the original
+seed. A missed route returns a nonzero exit status.
 An unsuccessful search doesn't prove a seed is unwinnable. A successful
 search doesn't establish the shortest or most profitable route. Use the
 UI checks above to test actual input and presentation.

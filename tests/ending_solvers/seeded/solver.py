@@ -39,6 +39,23 @@ def validate(row: dict, ending: str) -> None:
         and row["reason"] == "terminal" and not row["error"]
     ):
         raise ValueError(f"Unverified victory for {ending} seed {seed}")
+    if row["victory"] and "grade" in row:
+        allowed = {"walk_out_clean", "shown_the_door", "showdown_survived"} if ending == "rourke" else {row["ending"]}
+        if row["grade"] not in allowed:
+            raise ValueError(f"Unexpected victory grade for {ending} seed {seed}")
+
+
+def grade(row: dict) -> str:
+    """Distinguish the two winning showdown outcomes in early 0.7.2 traces."""
+    if not row["victory"]:
+        return ""
+    if row["ending"] != "showdown_survived" or row.get("grade"):
+        return row.get("grade", row["ending"])
+    # On a win only Walk Out Clean cashes in a nonempty rack. If the
+    # player brought no chips there is not enough evidence to tell.
+    if len(row["steps"]) > 1 and row["steps"][-2]["chips"] > 0:
+        return "walk_out_clean" if row["steps"][-1]["chips"] == 0 else "shown_the_door"
+    return row["ending"]
 
 
 def read_log(log: Path, ending: str, seeds: tuple[str, ...]) -> list[dict]:
@@ -52,6 +69,7 @@ def read_log(log: Path, ending: str, seeds: tuple[str, ...]) -> list[dict]:
                 continue
             row = json.loads(line.removeprefix(PREFIX))
             validate(row, ending)
+            row["grade"] = grade(row)
             rows.append(row)
     if tuple(row["seed"] for row in rows) != seeds:
         raise ValueError(f"Missing, duplicate or out-of-order seeds in {log}")
@@ -62,7 +80,8 @@ def run_worker(godot: str, output: Path, ending: str, seeds: tuple[str, ...]) ->
     work = output / ending
     work.mkdir()
     env = {key: value for key, value in os.environ.items() if not key.startswith("BTH_")}
-    for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA", "HOME"):
+    for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "APPDATA", "LOCALAPPDATA",
+                "HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"):
         folder = work / key.lower()
         folder.mkdir()
         env[key] = str(folder)
@@ -126,9 +145,10 @@ def write_replay(output: Path, rows: list[dict]) -> Path:
 def publish(output: Path, groups: list[list[dict]]) -> Path:
     rows = [row for group in groups for row in group]
     with (output / "runs.jsonl").open("w", encoding="utf-8") as traces, \
-            (output / "runs.csv").open("w", encoding="utf-8", newline="") as table:
+            (output / "runs.csv").open("w", encoding="utf-8-sig", newline="") as table:
         writer = csv.writer(table)
-        writer.writerow(["seed", "target", "won", "outcome", "reason", "actions", "cash", "chips", "heat", "route", "rolls", "wagers", "decisions"])
+        writer.writerow(["seed", "target", "won", "outcome", "grade", "reason", "actions", "cash",
+                         "chips", "heat", "route", "rolls", "wagers", "decisions"])
         for row in rows:
             print(json.dumps(row, ensure_ascii=False), file=traces)
             last = row["steps"][-1]
@@ -138,12 +158,12 @@ def publish(output: Path, groups: list[list[dict]]) -> Path:
             seed = row["seed"]
             if seed.startswith(("=", "+", "-", "@")):
                 seed = "'" + seed
-            writer.writerow([seed, row["ending_target"], row["victory"], row["ending"],
+            writer.writerow([seed, row["ending_target"], row["victory"], row["ending"], grade(row),
                              row["error"] or row["reason"], row["actions"],
                              last["cash"], last["chips"], last["heat"], route, len(wagers), " → ".join(wagers), decisions])
     for group in groups:
         wins = [row for row in group if row["victory"]]
-        counts = Counter(row["ending"] if row["victory"] else row["reason"] for row in group)
+        counts = Counter(grade(row) if row["victory"] else row["reason"] for row in group)
         print(group[0]["ending_target"], f"{len(wins)}/{len(group)}", dict(counts))
         if wins:
             print("Median actions per win", statistics.median(r["actions"] for r in wins))
