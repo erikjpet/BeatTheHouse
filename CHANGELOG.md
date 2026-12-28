@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Practice tables keep the stakes you chose when the venue opens. The fifth $1 spin on the practice Roulette wheel no longer gets stuck on Retry.
+
 - Room guides at the edge of the Gas Station now keep the Side Door and Loose ticket basket labels inside their backgrounds.
 
 - Web autosaves encode and compare rooms a few fields at a time, then prepare the compressed save in smaller pieces between Slot spins.

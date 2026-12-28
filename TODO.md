@@ -36,8 +36,6 @@ Include the in-game steps and what the player sees.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
 - Open the Web game on a slower phone, then press Play as soon as the title
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
-- On Web, open Roulette in the practice console with the default seed. Bet $1 on zero five times.
-  The fifth spin shows Retry and Cancel. Retry leaves the bet on the table without spinning.
 
 ## Decide (Erik)
 
