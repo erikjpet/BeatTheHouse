@@ -10,6 +10,7 @@ uniform float intensity = 0.0;
 uniform int ui_protected_rect_count = 0;
 uniform float ui_intensity_scale = 0.333333;
 uniform vec4 ui_rects[32];
+uniform int ui_spans[64];
 
 float readable_rect_mask(vec4 rect, vec2 uv) {
 	if (uv.x <= rect.x || uv.x >= rect.z || uv.y <= rect.y || uv.y >= rect.w) {
@@ -22,9 +23,14 @@ float readable_rect_mask(vec4 rect, vec2 uv) {
 }
 
 float readable_ui_mask(vec2 uv) {
+	if (ui_protected_rect_count == 0) {
+		return 0.0;
+	}
+	ivec2 tile = clamp(ivec2(uv * 8.0), ivec2(0), ivec2(7));
+	int span = ui_spans[tile.y * 8 + tile.x];
 	float mask = 0.0;
-	for (int i = 0; i < 32; i++) {
-		if (i >= ui_protected_rect_count || mask >= 1.0) {
+	for (int i = span / 64; i < span % 64; i++) {
+		if (mask >= 1.0) {
 			break;
 		}
 		mask = max(mask, readable_rect_mask(ui_rects[i], uv));
@@ -182,6 +188,10 @@ func _apply_ui_protected_rects() -> void:
 	_shader_material.set_shader_parameter("ui_protected_rect_count", _ui_protected_rects.size())
 	var uv_rects := PackedVector4Array()
 	uv_rects.resize(SHADER_RECT_CAPACITY)
+	# Bound the exact feather tests by screen tile. Most fragments only
+	# overlap the table, far from the buttons and readable HUD.
+	var spans := PackedInt32Array()
+	spans.resize(64)
 	for i in range(_ui_protected_rects.size()):
 		var rect: Rect2 = _ui_protected_rects[i]
 		var top_left := Vector2(
@@ -193,4 +203,11 @@ func _apply_ui_protected_rects() -> void:
 			clampf(rect.end.y / safe_size.y, 0.0, 1.0)
 		)
 		uv_rects[i] = Vector4(top_left.x, top_left.y, bottom_right.x, bottom_right.y)
+		for y in range(floori(top_left.y * 8), mini(8, floori(bottom_right.y * 8) + 1)):
+			for x in range(floori(top_left.x * 8), mini(8, floori(bottom_right.x * 8) + 1)):
+				var tile := y * 8 + x
+				# First rectangle index and exclusive end, six bits apiece.
+				var first := i if spans[tile] == 0 else spans[tile] >> 6
+				spans[tile] = (first << 6) + i + 1
+	_shader_material.set_shader_parameter("ui_spans", spans)
 	_shader_material.set_shader_parameter("ui_rects", uv_rects)
