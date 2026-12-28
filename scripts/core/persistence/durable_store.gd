@@ -16,6 +16,12 @@ static var debug_force_write_failure := false
 
 
 static func write_json(path: String, payload: Dictionary, validator: Callable = Callable(), reuse_validated_image: bool = false, validated_primary_sha256: String = "") -> Dictionary:
+	return write_json_text(path, JSON.stringify(payload, "\t"), validator, reuse_validated_image, validated_primary_sha256)
+
+
+# Serialization may happen earlier. All file operations and validation still
+# run together, including inspection of a primary changed since capture.
+static func write_json_text(path: String, text: String, validator: Callable = Callable(), reuse_validated_image: bool = false, validated_primary_sha256: String = "") -> Dictionary:
 	var clean_path := path.strip_edges()
 	if clean_path.is_empty():
 		return _result(false, ERR_INVALID_PARAMETER, "empty_path", OUTCOME_NONE)
@@ -32,7 +38,7 @@ static func write_json(path: String, payload: Dictionary, validator: Callable = 
 	var file := FileAccess.open(temp_absolute, FileAccess.WRITE)
 	if file == null:
 		return _result(false, FileAccess.get_open_error(), "temporary_open_failed", OUTCOME_NONE)
-	file.store_string(JSON.stringify(payload, "\t"))
+	file.store_string(text)
 	var write_error := file.get_error()
 	file.close()
 	if write_error != OK:

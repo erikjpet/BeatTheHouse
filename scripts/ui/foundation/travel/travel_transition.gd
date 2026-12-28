@@ -213,6 +213,7 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 	match stage:
 		0:
 			label = "room_authority"
+			app.travel_destination_preparation.erase("catalog_inputs")
 			if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 				return
 			app.travel_destination_preparation["catalog_sources_ready"] = app.room_catalog.prepare_room_presentation_sources()
@@ -244,8 +245,12 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 		3:
 			label = "room_catalog_sources"
 			if bool(app.travel_destination_preparation.get("catalog_sources_ready", false)):
-				app.travel_destination_preparation["catalog_inputs"] = app._with_presentation_reads(
-					app.EnvironmentInteractionControllerScript.begin_room_catalog_at_boundary.bind(app))
+				var inputs: Dictionary = app.travel_destination_preparation.get_or_add("catalog_inputs", {})
+				var advance: Callable = app.EnvironmentInteractionControllerScript.advance_catalog_inputs.bind(app, inputs)
+				while not app._with_presentation_reads(advance):
+					if not drain and should_use_atomic_web_travel_transition():
+						next_stage = stage
+						break
 		4:
 			label = "room_catalog_projection"
 			if app.travel_destination_preparation.has("catalog_inputs"):

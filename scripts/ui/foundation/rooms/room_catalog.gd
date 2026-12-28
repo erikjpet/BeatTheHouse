@@ -245,6 +245,10 @@ func room_presentation_requires_scenario_finalization() -> bool:
 
 
 func prepare_room_presentation_sources(restored_scenario: Dictionary = {}) -> bool:
+	return prepare_sources_in_steps.call(restored_scenario, Signal())
+
+
+func prepare_sources_in_steps(restored_scenario: Dictionary, frame_boundary: Signal) -> bool:
 	if app.run_state == null or app.library == null or app._is_meta_session():
 		return false
 	if not restored_scenario.is_empty() or room_presentation_requires_scenario_finalization():
@@ -259,12 +263,15 @@ func prepare_room_presentation_sources(restored_scenario: Dictionary = {}) -> bo
 	elif app.run_state.room_presentation_revision() == 0 \
 			or bool(app.run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)):
 		app.EnvironmentInteractionControllerScript.compile_room_catalog_at_boundary(app)
-		app.run_state.publish_room_presentation()
+		if not frame_boundary.is_null(): await frame_boundary
+		await RunState.RoomMembership.publish_in_steps(app.run_state, frame_boundary)
+	if not frame_boundary.is_null(): await frame_boundary
 	var cycle_changed := refresh_venue_scenario_cycle_at_boundary()
 	if _scenario_cycle_publication_failed:
 		return false
 	if cycle_changed:
 		app.autosaves.save_run("Venue situation changed.")
+	if not frame_boundary.is_null(): await frame_boundary
 	var room_events := app.run_state.prepare_new_room_event_membership_for_publication(app.library)
 	if not bool(room_events.get("ok", false)):
 		install_room_catalog([])
@@ -275,9 +282,14 @@ func prepare_room_presentation_sources(restored_scenario: Dictionary = {}) -> bo
 
 
 func prepare_room_presentation_game_sources() -> bool:
+	return prepare_games_in_steps.call(Signal())
+
+
+func prepare_games_in_steps(frame_boundary: Signal) -> bool:
 	for game_id in FoundationMain.JsonCoerceScript._raw_string_array(app.run_state.current_environment.get("game_ids", [])):
 		if not _prepare_room_presentation_game_source(str(game_id)):
 			return false
+		if not frame_boundary.is_null(): await frame_boundary
 	return true
 
 
@@ -311,7 +323,9 @@ func publish_room_presentation_catalog() -> void:
 
 
 func publish_catalog_in_steps(frame_boundary: Signal) -> void:
-	var inputs: Dictionary = app.EnvironmentInteractionControllerScript.begin_room_catalog_at_boundary(app)
+	var inputs := {}
+	while not app.EnvironmentInteractionControllerScript.advance_catalog_inputs(app, inputs):
+		if not frame_boundary.is_null(): await frame_boundary
 	if not frame_boundary.is_null(): await frame_boundary
 	var records: Array = app.EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
 		app.EnvironmentInteractionControllerScript.finish_room_catalog_at_boundary(app, inputs)

@@ -201,17 +201,20 @@ func _advance_web_save_step(drain: bool = false) -> void:
 		if not valid:
 			_fail_web_content_validation()
 			return
+		_web_save_job["phase"] = "prepare_install"
+		return
+	if phase == "prepare_install":
+		_web_save_job["text"] = JSON.stringify(_web_save_job["payload"], "\t")
+		_web_save_job.erase("payload")
 		_web_save_job["phase"] = "install"
 		return
 	if phase == "install":
 		io_mutex.lock()
-		async_result_box["error"] = _write_payload_atomic(
-			_web_save_job.get("payload", {}), str(_web_save_job.get("path", "")), "",
-			str(_web_save_job.get("primary_digest", "")), async_result_box,
-			_web_save_job.get("verified_storage", {})
-		)
+		async_result_box["error"] = _install_payload_text(
+			_web_save_job["text"], _web_save_job["path"], _web_save_job["primary_digest"],
+			async_result_box, _web_save_job["verified_storage"])
 		io_mutex.unlock()
-		_web_save_job.erase("payload")
+		_web_save_job.erase("text")
 		_web_save_job["phase"] = "done"
 
 
@@ -310,10 +313,14 @@ func _async_save_worker(projection: Dictionary, slot_id: String, path: String, b
 
 
 func _write_payload_atomic(payload: Dictionary, path: String, _backup_path: String, primary_digest: String = "", result_box: Dictionary = {}, verified_storage: Dictionary = {}) -> Error:
+	return _install_payload_text(JSON.stringify(payload, "\t"), path, primary_digest, result_box, verified_storage)
+
+
+func _install_payload_text(text: String, path: String, primary_digest: String, result_box: Dictionary, verified_storage: Dictionary) -> Error:
 	var validator := Callable(self, "_payload_dictionary_loadable")
 	if not verified_storage.is_empty():
 		validator = Callable(self, "_payload_with_verified_storage_loadable").bind(verified_storage)
-	var result := DurableStoreScript.write_json(path, payload, validator, true, primary_digest)
+	var result := DurableStoreScript.write_json_text(path, text, validator, true, primary_digest)
 	if bool(result.get("ok", false)):
 		result_box["validated_sha256"] = str(result.get("validated_sha256", ""))
 	return int(result.get("error", FAILED))

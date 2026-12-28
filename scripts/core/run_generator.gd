@@ -1238,7 +1238,10 @@ func refresh_venue_in_steps(run_state: RunState, frame_boundary: Signal, persist
 	var situations: Variant = library.environment_scenarios.get(archetype_id, [])
 	if typeof(situations) != TYPE_ARRAY or not situations.any(func(value: Variant) -> bool: return value is Dictionary):
 		return {"ok": true, "changed": false}
-	if bool(_dictionary_or_empty(source.get("local_narrative_flags")).get("environment_test_session", false)):
+	# Practice borrows a venue's scenery. Opening time must not replace
+	# the console's wager limits while a player is at the table.
+	var flags := _dictionary_or_empty(source.get("local_narrative_flags"))
+	if bool(flags.get("environment_test_session", false)) or bool(flags.get("practice_session", false)):
 		return {"ok": true, "changed": false}
 	var archetype := _archetype_by_id(archetype_id)
 	var now := run_state.game_clock_minutes

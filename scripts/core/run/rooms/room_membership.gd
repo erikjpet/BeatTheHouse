@@ -14,7 +14,7 @@ static func publish_in_steps(run: RunState, frame_boundary: Signal = Signal()) -
 	var staged := not frame_boundary.is_null()
 	if run._room_presentation_publication != null and run._room_presentation_publication.can_republish(run.current_environment):
 		return {"ok": true, "errors": []}
-	var proof := RoomPresentationPublicationScript.validate(run.current_environment)
+	var proof := await RoomPresentationPublicationScript.validate_in_steps(run.current_environment, true, frame_boundary)
 	if not bool(proof.get("ok", false)):
 		run._room_presentation_publication = null
 		return proof
@@ -24,7 +24,7 @@ static func publish_in_steps(run: RunState, frame_boundary: Signal = Signal()) -
 	if not base_layout.is_empty():
 		var candidate := run.current_environment.duplicate(false)
 		candidate["layout"] = base_layout
-		var candidate_proof := RoomPresentationPublicationScript.validate(candidate)
+		var candidate_proof := await RoomPresentationPublicationScript.validate_in_steps(candidate, true, frame_boundary)
 		if not bool(candidate_proof.get("ok", false)):
 			run._room_presentation_publication = null
 			return candidate_proof

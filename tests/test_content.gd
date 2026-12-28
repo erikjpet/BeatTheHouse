@@ -20,6 +20,7 @@ func _run() -> void:
 	_check_alternate_item_icons(library, failures)
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
+	_check_practice_wheel_limits(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
 	_check_rourke_stakes(library, failures)
 	_check_cashless_cage_redemption(library, failures)
@@ -616,6 +617,26 @@ func _check_crew_escort(library: ContentLibrary, failures: Array[String]) -> voi
 	if restored.crew_reputation() != run.crew_reputation() \
 			or bool(restored.crew_standing().get("heist_eligibility", {}).get("the_count", false)):
 		failures.append("Entering with an escort granted rank or Count eligibility.")
+
+
+func _check_practice_wheel_limits(library: ContentLibrary, failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.start_new("PRACTICE-ROULETTE")
+	run.current_environment = {
+		"id": "practice_roulette", "archetype_id": "kitty_cat_lounge",
+		"local_narrative_flags": {"practice_session": true},
+		"economic_profile": {"stake_floor": 1, "stake_ceiling": 200},
+		"game_ids": ["roulette"], "turns": 4,
+	}
+	var generator := RunGenerator.new(library)
+	# Check both sides of the lounge's 1 pm opening.
+	for minute in [779, 780]:
+		run.game_clock_minutes = minute
+		var refresh := generator.refresh_current_venue_scenario_cycle(run)
+		if not refresh.get("ok", false) or refresh.get("changed", false) \
+				or run.current_environment.economic_profile.stake_floor != 1:
+			failures.append("Opening the Kitty Cat Lounge changed the $1 practice wheel before its fifth spin.")
+			return
 
 
 func _check_practice_back_room(library: ContentLibrary, failures: Array[String]) -> void:

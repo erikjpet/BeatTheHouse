@@ -4,6 +4,18 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Practice tables keep the stakes you chose when the venue opens. The fifth $1 spin on the practice Roulette wheel no longer gets stuck on Retry.
+
+- Room guides at the edge of the Gas Station now keep the Side Door and Loose ticket basket labels inside their backgrounds.
+
+- Web autosaves encode and compare rooms a few fields at a time, then prepare the compressed save in smaller pieces between Slot spins.
+
+- Web arrivals spread the work of matching room actions to their objects over several frames at the curb.
+
+- Table encounters on Web update the room and restore the table in smaller steps. The same choice finishes if you quit during the update.
+
+- The Web city map draws fewer distant scenery details and limits the inspection outline to the selected building. Venues, moving objects and 4× antialiasing stay in place.
+
 - Win a Daily Challenge to earn the ending prize and take home one item you found or a sealed reward. You still start without gear from Home.
 
 - Web players can reach the first room without loading the inventory, collection, bag opening and end-of-run screens. Each screen loads the first time it opens.
@@ -13,6 +25,7 @@ All notable public release changes for Beat the House are recorded here.
 - Windows software graphics use a smaller render buffer for the Drunk effect at the Blackjack table. The controls stay in place.
 - Craps keeps drawing while a throw settles. Leaving the table during a throw finishes the wager before saving.
 - All three Coin Pushers light up where coins fall over the front. The Coins Paid meter shows the coin count and cash won for each cascade, including Jackpot Ridge multipliers.
+- Slots announce bonuses, big wins and jackpots on the cabinet sign. The reels stay visible while lights chase up the sides and coins spill into the tray.
 - Web travel reuses the city map and reserves less extra memory on repeat trips. If the browser loses graphics, you can reload and choose Continue to return to your last save.
 - On Web, room audio loads in smaller steps to shorten the pause at the curb. Browsers using software graphics draw the 3D city at lower resolution while map labels and controls stay sharp.
 - Windows return trips load more smoothly. Web players can choose the First Night lesson while the game loads.

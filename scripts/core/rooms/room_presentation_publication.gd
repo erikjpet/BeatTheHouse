@@ -438,22 +438,29 @@ static func _has_opaque_reference(value: Variant) -> bool:
 
 
 static func validate(environment: Dictionary, require_renderer_proofs: bool = true) -> Dictionary:
+	return validate_in_steps.call(environment, require_renderer_proofs, Signal())
+
+
+static func validate_in_steps(environment: Dictionary, require_renderer_proofs: bool, frame_boundary: Signal) -> Dictionary:
 	var errors: Array = []
 	var manifest := _dict(environment.get("object_manifest", {}))
 	var manifest_rows := _array(manifest.get("rows", []))
 	if manifest_rows.is_empty():
 		errors.append("Object manifest is missing.")
-	# Share the authored surface for this synchronous validation. Match the
+	# Share the authored surface for this validation. Match the
 	# layout generator's inputs so the binder can reuse its verified result.
 	var surface := EnvironmentPlacementScript.surface_map(environment)
 	var context := {"surface_map": surface, "slot_map_digest": EnvironmentSlotBinderScript.slot_map_digest(surface)}
+	if not frame_boundary.is_null(): await frame_boundary
 	errors.append_array(EnvironmentInstanceScript.object_manifest_errors(environment, context))
+	if not frame_boundary.is_null(): await frame_boundary
 	var layout_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(environment, [], false, context)
 	if not bool(layout_authority.get("ok", false)):
 		errors.append_array(_array(layout_authority.get("errors", [])))
 		if _array(layout_authority.get("errors", [])).is_empty():
 			errors.append("Object slot authority is invalid.")
 		return {"ok": false, "layout_authority": {}, "errors": errors}
+	if not frame_boundary.is_null(): await frame_boundary
 	var scenario_proof_inputs := {}
 	for key in ["scenario_layout_authority", "scenario_layout_authority_digest", "scenario_layout_audit", "scenario_render_snapshot"]:
 		if environment.has(key):
