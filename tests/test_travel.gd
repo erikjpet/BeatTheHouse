@@ -106,6 +106,9 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
+			# Choose the Web viewport policy before the first trip. Subsequent
+			# rides reuse the same city, including after a skipped departure.
+			app.world_map_nodes_layer.share_ride_view = true
 			failure = await _check_roadside_map_scout(app)
 		if failure.is_empty():
 			failure = await _check_map_button_midnight_travel(app, true)
@@ -1710,6 +1713,8 @@ func _travel(app) -> String:
 			if app.environment_canvas.actor_route_time <= covered_room_animation_time:
 				return "The covered room stopped animating during departure."
 			if app.travel_cinematic_overlay.phase == "street_travel":
+				if city.ride_view != city.city_view or not city.ride_camera.current:
+					return "The ride did not take over the existing city viewport."
 				city.advance_ride(city.trip_duration)
 			if app.travel_cinematic_overlay.phase == "arrival_handoff":
 				return "The exterior started moving before the trip settled."
@@ -1738,6 +1743,8 @@ func _travel(app) -> String:
 		elif saw_arrival_handoff:
 			if clip.street_ride_in_motion() or city.trip_elapsed >= 0.0:
 				return "The city ride kept running after the facade took over."
+			if not city.camera.current or city.city_view.render_target_update_mode != SubViewport.UPDATE_WHEN_VISIBLE:
+				return "Returning from the ride left the map without a live camera."
 			break
 		await process_frame
 	if not saw_arrival_handoff:
