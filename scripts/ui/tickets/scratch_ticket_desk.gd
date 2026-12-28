@@ -319,8 +319,9 @@ func refresh() -> void:
 	match screen_mode:
 		"Shop tickets":
 			_line("The counter pays the printed face value for untouched tickets.")
-			for id: String in Trade.owned(run):
-				var ticket: Dictionary = Trade.owned(run)[id]
+			var owned := Trade.owned(run)
+			for id: String in owned:
+				var ticket: Dictionary = owned[id]
 				if Trade.condition(ticket) != "Untouched": continue
 				var definition := _definition(ticket.type_id)
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
