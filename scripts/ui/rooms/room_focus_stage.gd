@@ -15,6 +15,8 @@ var blur_strength := 1.0
 var _distortion_capture := Node2D.new()
 var _focused_distortion := DrunkDistortionOverlay.new()
 var _compositing_distortion := false
+var _cpu_renderer := false
+var _scaled_window: Window
 var table_back := preload("res://scripts/ui/table_click.gd").new()
 var object_id := ""
 var progress := 0.0
@@ -22,6 +24,9 @@ var motion: Tween
 
 
 func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> void:
+	if OS.has_feature("windows") and DisplayServer.get_name() != "headless":
+		_cpu_renderer = RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU \
+			or RenderingServer.get_video_adapter_name().to_lower() in ["microsoft basic render driver", "llvmpipe", "softpipe"]
 	room = room_canvas
 	surface = game_canvas
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -113,6 +118,8 @@ func _update_focused_distortion() -> void:
 		return
 	var use_combined := room.is_visible_in_tree() and surface.is_visible_in_tree() \
 			and room_overlay.is_distortion_requested() and cabinet_overlay.is_distortion_requested()
+	if _cpu_renderer:
+		_update_software_buffer(use_combined and surface.state.get("surface_renderer") == "blackjack")
 	if use_combined != _compositing_distortion:
 		_compositing_distortion = use_combined
 		room_overlay.set_composited_by_stage(use_combined)
@@ -128,6 +135,40 @@ func _update_focused_distortion() -> void:
 	cabinet_overlay.append_protected_rects_in_space(protected, stage_inverse * cabinet_overlay.get_global_transform())
 	room_overlay.append_protected_rects_in_space(protected, stage_inverse * room_overlay.get_global_transform())
 	_focused_distortion.set_ui_protected_rects(protected)
+
+
+# The two screen reads (focus and Drunk) cover most of a 720p window.
+# Scale the raster target only. Keep the Window's layout, hit testing and
+# attach rectangle in display coordinates. Leave custom window modes alone.
+func _update_software_buffer(active: bool) -> void:
+	var window := get_window()
+	var use_small := active and window == get_tree().root and window.size == Vector2i(1280, 720) \
+		and window.get_final_transform() == Transform2D.IDENTITY
+	if use_small == (_scaled_window != null):
+		return
+	if not use_small:
+		_restore_window()
+		return
+	_scaled_window = window
+	window.size_changed.connect(_restore_window)
+	var rid := window.get_viewport_rid()
+	RenderingServer.viewport_set_size(rid, 960, 540)
+	RenderingServer.viewport_set_global_canvas_transform(rid, Transform2D.IDENTITY.scaled(Vector2(0.75, 0.75)))
+
+
+func _restore_window() -> void:
+	if _scaled_window == null:
+		return
+	_scaled_window.size_changed.disconnect(_restore_window)
+	var rid := _scaled_window.get_viewport_rid()
+	var pixels := _scaled_window.get_texture().get_size()
+	RenderingServer.viewport_set_size(rid, int(pixels.x), int(pixels.y))
+	RenderingServer.viewport_set_global_canvas_transform(rid, _scaled_window.get_final_transform())
+	_scaled_window = null
+
+
+func _exit_tree() -> void:
+	_restore_window()
 
 
 func _outside_cabinet_input(event: InputEvent) -> void:
