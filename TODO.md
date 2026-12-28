@@ -38,15 +38,8 @@ Include the in-game steps and what the player sees.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.
   Deal and Stand can feel slow even between room changes.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
-- Resolve a table encounter on Web, then resume play. The first frame after the choice can stall.
 - Open the Web game on a slower phone, then press Play as soon as the title
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
-- Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
-  autosaving between spins can briefly freeze the cabinet.
-- On Web, open Roulette in the practice console with the default seed. Bet $1 on zero five times.
-  The fifth spin shows Retry and Cancel. Retry leaves the bet on the table without spinning.
-- On Web at 1280×720, enter the Gas Station Casino during Tour Bus Stop with room guides on.
-  “Review responses” under Side Door and “Loose ticket basket” extend past their boxes.
 - Start in a Motel Room you don’t own and inspect Storage. It tells you to store
   items there even though Storage is locked.
 - Start in the House on Web at 1280×720 with guides on. When Side-Bet Chart and

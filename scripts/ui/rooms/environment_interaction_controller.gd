@@ -101,19 +101,39 @@ static func prepare_room_catalog_at_boundary(host: Variant) -> Array:
 
 
 static func begin_room_catalog_at_boundary(host: Variant) -> Dictionary:
-	if host.run_state == null or host.library == null:
-		return {"records": []}
-	if host._is_meta_session():
-		return {"records": host._meta_interactable_object_view_list()}
-	var publication: Dictionary = host.run_state.room_presentation_snapshot()
-	if publication.is_empty():
-		return {"records": _fail_closed_room_records([], "Room presentation awaits its state boundary.")}
-	var environment := _dict(publication.get("environment", {}))
-	var proof := _dict(publication.get("proof", {}))
-	var live := _join_object_manifest(_gather_live_records(host), environment, true, proof)
+	var inputs := {}
+	while not advance_catalog_inputs(host, inputs):
+		pass
+	return inputs
+
+
+# Capture the publication, gather the current interactions, then bind them
+# to the manifest. Only the finished list is installed as the live catalog.
+static func advance_catalog_inputs(host: Variant, inputs: Dictionary) -> bool:
+	if inputs.is_empty():
+		if host.run_state == null or host.library == null:
+			inputs["records"] = []
+			return true
+		if host._is_meta_session():
+			inputs["records"] = host._meta_interactable_object_view_list()
+			return true
+		var publication: Dictionary = host.run_state.room_presentation_snapshot()
+		if publication.is_empty():
+			inputs["records"] = _fail_closed_room_records([], "Room presentation awaits its state boundary.")
+			return true
+		inputs["environment"] = _dict(publication.get("environment", {}))
+		inputs["proof"] = _dict(publication.get("proof", {}))
+		inputs["finalized"] = publication.get("finalized", {})
+		return false
+	if not inputs.has("unbound"):
+		inputs["unbound"] = _gather_live_records(host)
+		return false
+	var environment: Dictionary = inputs["environment"]
+	var live := _join_object_manifest(inputs["unbound"], environment, true, inputs["proof"])
+	inputs.erase("unbound")
 	live = _attach_delivery_handoff_to_contact(host, live)
-	live = _attach_action_only_records(live, _dict(EnvironmentPlacementScript.surface_map(environment).get("scenario_instance_action_host_ids", {})))
-	return {"environment": environment, "proof": proof, "live": live, "finalized": publication.get("finalized", {})}
+	inputs["live"] = _attach_action_only_records(live, _dict(EnvironmentPlacementScript.surface_map(environment).get("scenario_instance_action_host_ids", {})))
+	return true
 
 
 static func finish_room_catalog_at_boundary(host: Variant, inputs: Dictionary) -> Array:

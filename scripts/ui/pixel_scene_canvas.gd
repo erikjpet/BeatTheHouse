@@ -2538,7 +2538,10 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 				obstacles.append(room_static_interaction_bounds.get(neighbor, room_marker_bounds[neighbor]))
 			else:
 				obstacles.append(room_marker_bounds[neighbor])
-		var position := _resolve_object_label_overlap(_clamp_board_rect(initial), owner, obstacles)
+		# Slide the entire plate inside the room. Intersecting it with the
+		# board would trim the background but leave the text at full width.
+		var bounds := Rect2(Vector2.ZERO, room_board_size).grow(-OBJECT_LAYOUT_MARGIN)
+		var position := _resolve_object_label_overlap(_clamp_rect_to_visible(initial, bounds), owner, obstacles)
 		# A wide caption below a busy counter can cover the adjacent exit.
 		# Keep it attached to its owner by trying both edges as well as the center.
 		if punchline != null and not route and _rect_overlaps_any(position, obstacles):
@@ -2560,6 +2563,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		var old_hint := ""
 		if room_unlock_time.has(id) and previous.has(id):
 			old_hint = str(previous[id].get("old_hint", "")) if previous[id].actionable else str(previous[id].hint)
+			old_hint = _fit_draw_text(old_hint, font, font_size, position.size.x - 14.0)
 		room_captions[id] = {"name": title, "hint": hint, "full_title": full_title, "full_hint": full_hint,
 			"route": route, "actionable": actionable, "old_hint": old_hint, "rect": position, "compact": compact}
 

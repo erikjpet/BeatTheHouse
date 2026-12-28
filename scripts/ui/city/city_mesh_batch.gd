@@ -39,11 +39,11 @@ func prepare(atlases: Array) -> void:
 		slot += 1
 
 
-func combine(source: ArrayMesh) -> ArrayMesh:
+func combine(source: ArrayMesh, scenery := false) -> ArrayMesh:
 	var parts := _parts(source)
 	if parts.is_empty():
 		return source
-	var result := _join(parts)
+	var result := _join(parts, scenery)
 	result.resource_name = source.resource_name
 	return result
 
@@ -59,7 +59,7 @@ func combine_sector(sources: Array, origin: Vector3) -> ArrayMesh:
 			return null
 		for part: Array in item_parts:
 			parts.append([part[0], part[1], pose, index + 1])
-	return _join(parts)
+	return _join(parts, true)
 
 
 func _parts(source: ArrayMesh) -> Array:
@@ -89,7 +89,7 @@ func _read_parts(source: ArrayMesh) -> Array:
 	return parts
 
 
-func _join(parts: Array) -> ArrayMesh:
+func _join(parts: Array, scenery: bool) -> ArrayMesh:
 	var result := ArrayMesh.new()
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -142,6 +142,53 @@ func _join(parts: Array) -> ArrayMesh:
 	joined[Mesh.ARRAY_TEX_UV] = coords
 	joined[Mesh.ARRAY_TEX_UV2] = tags
 	joined[Mesh.ARRAY_INDEX] = indices
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, joined)
+	var lods := _scenery_lods(vertices, indices) if scenery else {}
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, joined, [], lods)
 	result.surface_set_material(0, paint)
 	return result
+
+
+# Join coincident corners across UV and normal seams at import time. Remove
+# small disconnected details as a whole, never individual faces of a building.
+static func _root(parent: PackedInt32Array, index: int) -> int:
+	while parent[index] != index:
+		parent[index] = parent[parent[index]]
+		index = parent[index]
+	return index
+
+
+static func _scenery_lods(vertices: PackedVector3Array, indices: PackedInt32Array) -> Dictionary:
+	var parent := PackedInt32Array()
+	parent.resize(vertices.size())
+	var corners := {}
+	for i in vertices.size():
+		parent[i] = corners.get_or_add(vertices[i], i)
+	for i in range(0, indices.size(), 3):
+		var root := _root(parent, indices[i])
+		parent[_root(parent, indices[i + 1])] = root
+		parent[_root(parent, indices[i + 2])] = root
+
+	var largest := PackedFloat32Array()
+	largest.resize(vertices.size())
+	for i in range(0, indices.size(), 3):
+		var a := vertices[indices[i]]
+		var b := vertices[indices[i + 1]]
+		var c := vertices[indices[i + 2]]
+		var root := _root(parent, indices[i])
+		largest[root] = maxf(largest[root], (b - a).cross(c - a).length() * 0.5)
+
+	var lods := {}
+	var previous := indices.size()
+	for edge: float in [1.5, 4.0]:
+		var threshold := edge * edge * 0.5
+		var detail := PackedInt32Array()
+		for i in range(0, indices.size(), 3):
+			if largest[_root(parent, indices[i])] < threshold:
+				continue
+			detail.append(indices[i])
+			detail.append(indices[i + 1])
+			detail.append(indices[i + 2])
+		if not detail.is_empty() and detail.size() < previous:
+			lods[edge] = detail
+			previous = detail.size()
+	return lods

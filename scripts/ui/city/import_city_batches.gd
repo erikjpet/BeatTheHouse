@@ -61,9 +61,10 @@ func _post_import(scene: Node) -> Object:
 	for item: MeshInstance3D in models:
 		if not item.mesh:
 			continue
-		if not prepared_meshes.has(item.mesh):
-			prepared_meshes[item.mesh] = batcher.combine(item.mesh) if item.mesh is ArrayMesh else item.mesh
 		var extras: Dictionary = item.get_meta("extras", {})
+		if not prepared_meshes.has(item.mesh):
+			var scenery := extras.has("ward_chunk") or item.has_meta("city_static_batch")
+			prepared_meshes[item.mesh] = batcher.combine(item.mesh, scenery) if item.mesh is ArrayMesh else item.mesh
 		if not extras.has("ward_chunk") and _is_street_scenery(item, animated):
 			var cell := _sector_cell(_model_center(item), STREET_SECTOR)
 			_add_to_group(street_sectors, [item.get_parent(), cell], item)
