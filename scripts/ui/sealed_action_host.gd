@@ -932,8 +932,13 @@ func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictio
 
 
 func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_claim: Dictionary = {}, prepared_claim: Dictionary = {}) -> Dictionary:
+	return resolve_intent_in_steps.call(action_id, stake, delivery_claim, prepared_claim, Signal())
+
+
+func resolve_intent_in_steps(action_id: String, stake: int, delivery_claim: Dictionary, prepared_claim: Dictionary, step: Signal) -> Dictionary:
 	var context := _sealed_action_host_prepare_resolution_context(action_id, stake, delivery_claim, prepared_claim)
 	if not context.get("candidate") is RunState: return context
+	if not step.is_null(): await step
 	var candidate: RunState = context["candidate"]
 	var request_key: String = context["request_key"]
 	var commits_in_place: bool = context["commits_in_place"]
@@ -994,9 +999,11 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 			replay_source = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), false) if lightweight_resolution_candidate else candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		else:
 			replay_source = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), shallow_machine_detach) if uses_compact_authority_evidence else candidate
+		if not step.is_null(): await step
 		var first_bundle := _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, first_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence)
 		if has_runtime_checkpoint and not bool(_foundation.current_game.call(runtime_restore_method, runtime_checkpoint)):
 			return _sealed_action_host_rejection("invalid_proposal", "Game runtime could not be restored for sealed replay.", request_key)
+		if not step.is_null(): await step
 		var replay_bundle := _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, replay_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence, not structural_replay_match)
 		compact_proposal = first_bundle.get("proposal", {})
 		var replay_proposal: Dictionary = replay_bundle.get("proposal", {})
@@ -1024,6 +1031,7 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 		)
 		if not _sealed_action_host_proposal_valid(compact_proposal, compact_proposal_input):
 			return _sealed_action_host_rejection("invalid_proposal", "Blackjack game proposal failed closed validation.", request_key)
+	if not step.is_null(): await step
 	return _sealed_action_host_commit_resolution(context, {"compact_proposal": compact_proposal, "trusted_proposed_candidate": trusted_proposed_candidate, "compact_authority_evidence": compact_authority_evidence, "compact_component_fingerprints": compact_component_fingerprints, "has_runtime_checkpoint": has_runtime_checkpoint, "runtime_restore_method": runtime_restore_method, "runtime_checkpoint": runtime_checkpoint, "accepted_runtime_checkpoint": accepted_runtime_checkpoint})
 
 

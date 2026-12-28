@@ -5,6 +5,9 @@ const STOPS := ["gas_station_casino", "bar", "kitty_cat_lounge", "small_undergro
 const DOOR := "grand_casino"
 const OPENING := 18 * 60
 const DAWN := 28 * 60
+# An uninterrupted first night lasts an hour. Travel and timed choices
+# spend some of those ten game hours just as they do in the full game.
+const MINUTES_PER_SECOND := float(DAWN - OPENING) / 3600.0
 
 
 static func enabled() -> bool:
