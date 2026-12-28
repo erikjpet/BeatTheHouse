@@ -258,7 +258,7 @@ func _draw_scenario_barrier_prop(rect: Rect2, accent: Color) -> void:
 		ink.draw_line(Vector2(x, floor_y), Vector2(x, rect.position.y + rect.size.y * 0.30), VisualStyle.SHADOW, 5)
 		ink.draw_circle(Vector2(x, rect.position.y + rect.size.y * 0.27), 4, accent)
 	ink.draw_line(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.44), rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.58), accent, 4)
-	ink.draw_line(rect.position + Vector2(rect.size.x * 0.16, floor_y), rect.position + Vector2(rect.size.x * 0.84, floor_y), Color(accent.r, accent.g, accent.b, 0.28), 3)
+	ink.draw_line(Vector2(rect.position.x + rect.size.x * 0.16, floor_y), Vector2(rect.position.x + rect.size.x * 0.84, floor_y), Color(accent.r, accent.g, accent.b, 0.28), 3)
 
 
 func _draw_scenario_seating_prop(rect: Rect2, accent: Color) -> void:
