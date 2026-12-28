@@ -1,7 +1,14 @@
 extends Resource
 
 const PrintSet := preload("res://scripts/ui/scratch_packaging_print.gd")
-const STOCK := preload("res://data/scratch_openings/after_hours_art.tres")
+const PackagingArt := preload("res://scripts/ui/scratch_packaging_art.gd")
+
+# Room drawing also imports this script on the title screen.
+static var STOCK: PackagingArt:
+	get:
+		if STOCK == null:
+			STOCK = load("res://data/scratch_openings/after_hours_art.tres")
+		return STOCK
 
 var _custom_face: Texture2D
 @export var artwork: Texture2D:

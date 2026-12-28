@@ -3,6 +3,8 @@ extends Control
 signal touch(kind: String, id: String)
 signal item_placed(id: String)
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
+# Warm the package textures with the run UI, before the first visit to the table.
+const PACKAGE_ART := preload("res://data/scratch_openings/after_hours_art.tres")
 const SIZE := Vector2(1000,600)
 const TOP_MARGIN := 80.0
 const BINDER_CAPACITY := 8

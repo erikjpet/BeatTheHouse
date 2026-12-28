@@ -11,7 +11,8 @@ static var sealed_regions := {}
 const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
 const TICKET_LONG_EDGE := 73.0
 const TABLE_SCALE := 0.64
-const STOCK := Styles.Profile.STOCK
+static var STOCK: Styles.Profile.PackagingArt:
+	get: return Styles.Profile.STOCK
 const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
 
 

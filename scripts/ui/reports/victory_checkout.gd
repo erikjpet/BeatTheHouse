@@ -5,7 +5,7 @@ signal report_requested
 signal retry_requested
 signal payout_sound(cue: String, gain_db: float, profile_id: String)
 
-const PrintArt := preload("res://data/scratch_openings/after_hours_art.tres")
+const Profile := preload("res://scripts/ui/scratch_opening_profile.gd")
 enum Phase { OPEN, CHOOSE, SAVING, SEAL, RECEIPT, TEAR, DONE, PRIZE }
 const OPEN_TIME := 2.85
 const SEAL_TIME := 2.65
@@ -116,7 +116,7 @@ func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, 
 			var texture: Texture2D
 			var product := str(offer.get("product",""))
 			if product in ["booster","bundle","pack"]:
-				var print_set := PrintArt.print_for(offer)
+				var print_set := Profile.STOCK.print_for(offer)
 				match product:
 					"booster": texture = print_set.lid
 					"bundle": texture = print_set.sleeve
