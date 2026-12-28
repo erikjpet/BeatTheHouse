@@ -758,7 +758,7 @@ func _run() -> void:
 			seal_key(mat,KEY_RIGHT)
 			check(mat.seal.fraction>0 and mat.seal.fraction<1 and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"A keyboard step opened the whole sleeve")
 			drag_seal(mat,0.65,false)
-			if mat.seal.sleeve_snap and mat.seal.sleeve_snap.is_running(): await create_timer(0.25).timeout
+			while mat.seal.sleeve_snap and mat.seal.sleeve_snap.is_running(): await process_frame
 			check(mat.visible and mat.opening.product=="bundle" and mat.opening.rewards.size()==3,"Bag Shelf opening omitted its two packs or collectible")
 			if not mat.opening.complete:
 				if not await _wait_for_opening(mat, "bundle"):

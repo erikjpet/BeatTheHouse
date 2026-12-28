@@ -5,6 +5,8 @@ All notable public release changes for Beat the House are recorded here.
 ## Unreleased
 
 - Craps keeps drawing while a throw settles. Leaving the table during a throw finishes the wager before saving.
+- All three Coin Pushers light up where coins fall over the front. The Coins Paid meter shows the coin count and cash won for each cascade, including Jackpot Ridge multipliers.
+- Web travel reuses the city map during the ride to reduce memory use on repeat trips.
 - On Web, room audio loads in smaller steps to shorten the pause at the curb. Browsers using software graphics draw the 3D city at lower resolution while map labels and controls stay sharp.
 - Windows return trips load more smoothly. Web players can choose the First Night lesson while the game loads.
 - Underground Blackjack keeps drawing while the three rooms change scenarios at 2:30 and 4 a.m. Your hand stays at the table.
@@ -12,6 +14,11 @@ All notable public release changes for Beat the House are recorded here.
 - Calls and handwritten notes now identify who’s reaching you from outside the room, even before you open the conversation.
 - Check your loadout and change bags at the front door. Home now explains how to inspect or use an item, place storage, redeem a pawn ticket and file a scratch ticket in your binder.
 - The title room uses less memory by waiting to load most Rush games until you play them.
+- The front door, moving letter, trade-ups and gold history at Home now show all of their text, and the demo’s end card shows your seed. Matching packed items are listed together.
+- When Blackjack closes on you, the table now shows the whole reason, including that it lasts for the rest of the run.
+- The amount in play at Blackjack now follows chips you slip on or off the bet.
+- The talk box now shows who’s calling and a speaker’s full name and title.
+- The verdict on a cheat keeps its color as it fades.
 
 ## 0.7.2
 
