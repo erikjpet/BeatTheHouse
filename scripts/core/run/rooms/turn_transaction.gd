@@ -208,16 +208,32 @@ static func detached_environment_turn_candidate(run: RunState) -> RunState:
 	return candidate
 
 
-static func capture_runtime_rollback(run: RunState) -> Dictionary:
-	var fields := {}
+# Only names are shared. Capture fresh values, including nested state, on
+# every transaction. Subclasses can expose their own set of properties.
+static var _rollback_fields: Array[String] = []
+
+
+static func _rollback_field_names(run: RunState) -> Array[String]:
+	var cacheable: bool = Thread.is_main_thread() and run.get_script() == RunState
+	if cacheable and not _rollback_fields.is_empty():
+		return _rollback_fields
+	var names: Array[String] = []
 	for property: Dictionary in run.get_property_list():
 		if (int(property.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
 		var field := str(property.get("name", ""))
-		if field.is_empty() or field == "script" or field == "baseline_luck":
-			continue
-		if field != "grand_casino_room_states":
-			fields[field] = _copy_runtime_rollback_field(field, run.get(field))
+		if field not in ["", "script", "baseline_luck", "grand_casino_room_states"]:
+			names.append(field)
+	if cacheable:
+		names.make_read_only()
+		_rollback_fields = names
+	return names
+
+
+static func capture_runtime_rollback(run: RunState) -> Dictionary:
+	var fields := {}
+	for field in _rollback_field_names(run):
+		fields[field] = _copy_runtime_rollback_field(field, run.get(field))
 	var rooms := run.grand_casino_room_states.duplicate(false)
 	for room_id in rooms:
 		rooms[room_id] = fields["current_environment"] if is_same(rooms[room_id], run.current_environment) else _copy_runtime_rollback_field("grand_casino_room_states", rooms[room_id])
