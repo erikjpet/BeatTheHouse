@@ -112,14 +112,6 @@ func draw_tile(s, id: String, cell: Rect2, velocity: float, phase := 0.0, full_c
 	var stamp := r.grow(-inset)
 	if not stamp.has_area():
 		return
-	var nameplate: bool = model in [0,3] and id!="BLANK" and velocity<0.05 and r.size.y>=74
-	if nameplate:
-		var height := 21.0
-		stamp.size.y -= height
-		var plate := Rect2(stamp.position+Vector2(0,stamp.size.y),Vector2(stamp.size.x,height))
-		var caption: String = {"DOUBLE_7":"DOUBLE 7","GOLD_TOKEN":"GOLD","SUNSET":"WILD","SUNSET_2X":"WILD x2","SUNSET_3X":"WILD x3"}.get(id,id)
-		s.draw_rect(plate,Color("#661f23" if model==0 else "#120d1b"))
-		s.surface_label_centered_plain(caption,plate,13,PAPER)
 	draw(s,id,stamp,r,1.0-velocity*0.21)
 
 
