@@ -15,7 +15,6 @@ signal view_geometry_changed
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
-const SfxPlayerScript := preload("res://scripts/ui/audio/sfx_player.gd")
 const DrunkDistortionOverlayScript := preload("res://scripts/ui/drunk_distortion_overlay.gd")
 const HeatFeedbackVisualsScript := preload("res://scripts/ui/hud/heat_feedback_visuals.gd")
 
@@ -1642,7 +1641,9 @@ func prepare_travel_audio(game_ids: Array) -> void:
 func _ensure_surface_sfx_player() -> void:
 	if surface_sfx_player != null:
 		return
-	surface_sfx_player = SfxPlayerScript.new()
+	# Stage zero loads the player before building the canvas. A preload here
+	# would pull the table sounds into the title through the canvas type.
+	surface_sfx_player = load("res://scripts/ui/audio/sfx_player.gd").new()
 	if surface_sfx_player.has_method("bind_surface_audio_authority"):
 		surface_sfx_player.call("bind_surface_audio_authority", _surface_audio_authority)
 	if surface_sfx_player.has_signal("music_cue_requested"):
