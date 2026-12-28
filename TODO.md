@@ -26,7 +26,6 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 - Review the 16 remaining room briefs, then send the package to the artist.
 - Make the first Home visit clear from inspection through packing and leaving, so players
   know what they own, where bags go and what they carry next night.
-- Make every Roulette bet either spin or say why it can't, in Web practice and in real runs.
 
 ## Bugs
 
@@ -42,8 +41,6 @@ Include the in-game steps and what the player sees.
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
 - Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
   autosaving between spins can briefly freeze the cabinet.
-- On Web, open Roulette in the practice console with the default seed. Bet $1 on zero five times.
-  The fifth spin shows Retry and Cancel. Retry leaves the bet on the table without spinning.
 - On Web at 1280×720, enter the Gas Station Casino during Tour Bus Stop with room guides on.
   “Review responses” under Side Door and “Loose ticket basket” extend past their boxes.
 
