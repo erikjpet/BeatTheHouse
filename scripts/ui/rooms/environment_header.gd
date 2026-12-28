@@ -35,6 +35,9 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 	var text_title := home or str(config.get("title_mode", "art")) == "text"
 	if current_archetype_id != archetype_id:
 		add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5) if home else VisualStyle.state_box("normal"))
+		blurb_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if home else TextServer.AUTOWRAP_OFF
+		blurb_label.max_lines_visible = 2 if home else 1
+		accessible_title.custom_minimum_size.x = 218 if home else VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x
 		if home:
 			accessible_title.add_theme_font_override("font", Counter.DISPLAY)
 			accessible_title.add_theme_color_override("font_color", Counter.GOLD)
@@ -74,7 +77,7 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 
 func _fit_text_title(display_name: String) -> void:
 	var font_size := VisualStyle.TYPE_TITLE
-	var maximum_width := VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x - float(VisualStyle.SPACE_2 * 2)
+	var maximum_width := accessible_title.custom_minimum_size.x - float(VisualStyle.SPACE_2 * 2)
 	var font := accessible_title.get_theme_font("font")
 	while font_size > MIN_TEXT_TITLE_SIZE \
 			and font.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x > maximum_width:

@@ -72,6 +72,7 @@ func install(app, header: HBoxContainer) -> void:
 	header.add_child(entry)
 	entry.hide()
 	entry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	entry.size_flags_horizontal = Control.SIZE_SHRINK_END
 	entry.tooltip_text = "Inspect tickets"
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color("#161820")
@@ -384,14 +385,22 @@ func refresh() -> void:
 					_button(_actions(), "Redeem all %d winners for %d gold" % [offers.size(), total], _claim_gold.bind(offers))
 		"Sealed stock":
 			var shelf := service.ticket_shelf()
-			_line("Sal’s sealed stock · %d gold" % int(service.presentation_snapshot().gold_balance))
+			rows.add_child(Counter.label("Balance   ·   %d gold" % int(service.presentation_snapshot().gold_balance), 16, Counter.GOLD, true))
 			for series: String in Collection.Series.SETS:
-				_line("%s · %s" % [Collection.Series.name_of(series),Collection.lineup(series)])
+				rows.add_child(Counter.label("%s   ·   %s" % [Collection.Series.name_of(series), Collection.lineup(series)], 16, Counter.CREAM, true))
 				for product: String in Collection.PRODUCTS:
 					var spec: Dictionary = Collection.PRODUCTS[product]
 					var remaining := int(shelf.sal.get(series + "/" + product,0))
-					_line("%s · %s · %d left" % [spec.name,spec.contents,remaining])
-					_button(_actions(),"Buy · %d gold" % Collection.product_price(product, series),_buy.bind(product,series),remaining <= 0)
+					var slip := Counter.panel(Counter.PAPER, 8)
+					rows.add_child(slip)
+					var line := HBoxContainer.new()
+					slip.add_child(line)
+					var copy := VBoxContainer.new()
+					copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					line.add_child(copy)
+					copy.add_child(Counter.label("%s   ·   %d left" % [spec.name, remaining], 16, Counter.Ticket.WINE, true))
+					copy.add_child(Counter.label(spec.contents, 14, Counter.INK))
+					_button(line, "Buy  ·  %d gold" % Collection.product_price(product, series), _buy.bind(product, series), remaining <= 0)
 			for bag: Dictionary in service.unopened_bags():
 				if bag.has("product"):
 					var quote := service.sale_quote("bag", int(bag.instance_id))

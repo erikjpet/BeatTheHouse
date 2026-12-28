@@ -376,7 +376,7 @@ func last_night() -> void:
 
 func _ledger() -> void:
 	app.popup_choices.hide_event_choice_popup()
-	open_career_stats_screen()
+	app.inventory_ui.open_home_ledger()
 
 
 func front_door() -> void:

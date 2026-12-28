@@ -71,6 +71,8 @@ func use_counter_style() -> void:
 	_container_label.add_theme_color_override("font_color", Counter.CREAM)
 	for button in [_previous_button, _next_button]:
 		Counter.dress(button)
+		button.size_flags_horizontal = SIZE_SHRINK_CENTER
+		button.custom_minimum_size.x = 60
 	_stage.custom_minimum_size.y = 160
 
 

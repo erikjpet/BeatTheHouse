@@ -18,6 +18,7 @@ var release_grid: GridContainer
 var challenge_stack: VBoxContainer
 var history_stack: VBoxContainer
 var notes_stack: VBoxContainer
+var close_button: Button
 var empty_panel: PanelContainer
 var _built := false
 
@@ -83,7 +84,7 @@ func _ensure_built() -> void:
 	counter.add_child(stack)
 	var title := Counter.label("Career ledger", 23, Counter.INK, true)
 	var subtitle := Counter.label("Routes, streaks and money from every finished night.", 14, Counter.INK)
-	var close_button := Counter.tab("Back", _on_close_pressed, 1)
+	close_button = Counter.tab("Back", _on_close_pressed, 1)
 	close_button.custom_minimum_size.x = 106
 	close_button.size_flags_horizontal = SIZE_SHRINK_END
 	close_button.size_flags_vertical = SIZE_SHRINK_CENTER

@@ -882,6 +882,7 @@ func _layout_details() -> void:
 	var available := get_viewport_rect().size
 	details_overlay.global_position = Vector2.ZERO
 	details_overlay.size = available
+	details_panel.custom_minimum_size = Vector2.ZERO
 	var panel_size := Vector2(minf(600.0, maxf(1.0, available.x - 32.0)), minf(370.0 if meta_bar.visible else 520.0, maxf(1.0, available.y - 32.0)))
 	details_panel.position = (available - panel_size) * 0.5
 	details_panel.size = panel_size

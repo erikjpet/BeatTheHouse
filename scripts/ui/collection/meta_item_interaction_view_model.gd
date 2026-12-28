@@ -367,7 +367,7 @@ static func _summary(mode: String, item_count: int, trade_selected_ids: Array, g
 		MODE_SALE:
 			if item_count <= 0:
 				return "Nothing to sell yet. Sal's counter wakes up after your first haul."
-			return "%d sale option%s. Sal pays in gold; you have %d." % [item_count, "" if item_count == 1 else "s", gold_balance]
+			return "%d sale option%s. Sal pays in gold. You have %d." % [item_count, "" if item_count == 1 else "s", gold_balance]
 		MODE_TRADE:
 			if item_count <= 0:
 				return "Trade-up needs five matching collection items. Win bags first."

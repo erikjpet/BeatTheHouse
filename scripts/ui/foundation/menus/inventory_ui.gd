@@ -7,6 +7,7 @@ const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
 var app: FoundationMain
 var _inventory_inspection_room_stamp := PackedInt64Array()
+var home_ledger: CareerStatsScreen
 var run_journal_header: Control
 var run_journal_close_button: Button
 var run_journal_summary_label: Label
@@ -766,6 +767,26 @@ func hide_run_inventory_popup() -> void:
 	app.selected_run_inventory_item_source = ""
 
 
+# Last night belongs to the room. Use the journal's existing modal input,
+# cancel and focus handling, leaving the lobby ledger on the title screen.
+func open_home_ledger() -> void:
+	if app.run_journal_overlay == null or app.run_journal_overlay.visible:
+		return
+	home_ledger = CareerStatsScreen.new()
+	home_ledger.close_requested.connect(app.close_run_journal)
+	app.run_journal_overlay.add_child(home_ledger)
+	home_ledger.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 30)
+	home_ledger.set_small_screen_mode(app.ui_style.is_small_screen())
+	home_ledger.set_reduce_motion(app._reduce_motion_enabled())
+	home_ledger.set_profile(app.profile_inventory)
+	app.run_journal_panel.hide()
+	app.run_journal_overlay.show()
+	app.run_journal_overlay.move_to_front()
+	app.coach_guidance.sync_coach_focus_visibility()
+	if app.modal_focus_scope != null:
+		app.modal_focus_scope.call("push_scope", app.run_journal_overlay, home_ledger.close_button)
+
+
 func _open_run_journal_popup() -> void:
 	if app.run_journal_overlay == null or app.run_journal_list == null:
 		return
@@ -791,7 +812,7 @@ func render_run_journal_contents() -> void:
 	if run_journal_summary_label != null:
 		run_journal_summary_label.text = _run_journal_summary_text(entries)
 	if entries.is_empty():
-		app.run_journal_list.add_child(app._muted_label("No journal entries yet.", 13))
+		app.run_journal_list.add_child(Counter.label("No journal entries yet.", 15, Counter.GOLD, true))
 		return
 	for entry_value in entries:
 		if typeof(entry_value) == TYPE_DICTIONARY:
@@ -854,6 +875,11 @@ func hide_run_journal_popup() -> void:
 		if app.run_journal_overlay.visible and app.modal_focus_scope != null:
 			app.modal_focus_scope.call("pop_scope", app.run_journal_overlay)
 		app.run_journal_overlay.visible = false
+	if home_ledger != null:
+		home_ledger.hide()
+		home_ledger.queue_free()
+		home_ledger = null
+		app.run_journal_panel.show()
 	app.coach_guidance.sync_coach_focus_visibility()
 	if app.run_journal_list != null:
 		app._clear(app.run_journal_list)
