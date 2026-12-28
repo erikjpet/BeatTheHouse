@@ -41,25 +41,36 @@ const GAME_LABELS := {
 }
 
 
+static func _scenario_summary(environment: Dictionary) -> Dictionary:
+	var summary := {}
+	for key in ["scenario_id", "scenario_display_name"]:
+		if environment.has(key): summary[key] = environment[key]
+	if environment.get("scenario_state") is Dictionary:
+		var scenario := {}
+		for key in ["id", "display_name"]:
+			if environment.scenario_state.has(key): scenario[key] = environment.scenario_state[key]
+		summary["scenario_state"] = scenario
+	return summary
+
+
 static func snapshot_run(run: RunState) -> Dictionary:
-	var snapshot := run.to_action_snapshot_without_world()
+	# The ledger and replay need visit details, never the room's machines or layout.
+	var snapshot := run.to_action_snapshot_without_world(true)
+	var current := _scenario_summary(run.current_environment)
+	for key in ["id", "archetype_id", "world_node_id", "display_name"]:
+		if run.current_environment.has(key): current[key] = run.current_environment[key]
+	# An empty room lets replay end at the last recorded departure.
+	if not run.current_environment.is_empty():
+		current["entered_game_clock_minutes"] = run.current_environment.get("entered_game_clock_minutes", -1)
+	snapshot["current_environment"] = current
 	var map := run.world_map.duplicate(false)
 	var nodes: Array = []
 	for value in map.get("nodes", []):
 		if typeof(value) != TYPE_DICTIONARY:
 			continue
 		var node: Dictionary = value.duplicate(false)
-		if typeof(node.get("environment")) == TYPE_DICTIONARY:
-			var environment: Dictionary = node.environment
-			var report_environment: Dictionary = {}
-			for key in ["scenario_id", "scenario_display_name"]:
-				if environment.has(key): report_environment[key] = environment[key]
-			if typeof(environment.get("scenario_state")) == TYPE_DICTIONARY:
-				var scenario: Dictionary = {}
-				for key in ["id", "display_name"]:
-					if environment.scenario_state.has(key): scenario[key] = environment.scenario_state[key]
-				report_environment["scenario_state"] = scenario
-			node["environment"] = report_environment
+		if node.get("environment") is Dictionary:
+			node["environment"] = _scenario_summary(node.environment)
 		nodes.append(node)
 	map["nodes"] = nodes
 	snapshot["world_map"] = WorldMap.normalize(map)
