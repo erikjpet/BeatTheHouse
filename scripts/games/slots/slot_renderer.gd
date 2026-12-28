@@ -38,6 +38,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 	if cab.edition==0:
 		reels = reels.grow_individual(0,-44,0,-44)
 	s.surface_still("shell",func() -> void: cab.shell(s,pin),pin)
+	var can_pull := false
 	if state.get("slot_bonus_recovery_required",false):
 		s.surface_label_centered("SAVED BONUS",Rect2(135,168,690,48),24,GOLD)
 		s.surface_label_centered(str(state.get("slot_bonus_recovery_message","")),Rect2(135,226,690,84),16,WHITE)
@@ -65,6 +66,10 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		# The reels and the nudge bell move. Everything around them waits.
 		var feature: int = s.surface_state_stamp("slot_active_bonus")
 		var ready: bool = sig.result_reveal_ready
+		sig["free"] = not active.is_empty() or int(state.get("slot_free_spins", 0)) > 0
+		sig["can_spin"] = ready and not state.get("slot_bonus_trigger_reveal_pending", false) \
+			and not state.get("slot_autoplay_active", false) and (sig.free or int(state.bankroll) >= int(state.slot_selected_bet))
+		can_pull = sig.can_spin and active.is_empty() and plug.is_empty() and not _handpay_acknowledgement_available(state)
 		var hit: Dictionary = sig.get("nudge_result",{})
 		if wheel:
 			s.surface_still("trophies",func() -> void: _trophies(s,active),feature)
@@ -74,7 +79,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 			[feature,ready,state.get("slot_autoplay_active",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),sig.visible_payout,
 			sig.buffalo_main_board_payload.get("visible_lock_count",0),s.surface_state_stamp("slot_bonus_total"),sig.plug,sig.tray.is_empty(),sig.get("encore",false)])
 		s.surface_still("console",func() -> void: _console(s,state,active,sig),
-			[feature,ready,state.get("slot_autoplay_active",false),state.get("slot_bonus_trigger_reveal_pending",false),
+			[feature,ready,sig.free,sig.can_spin,state.get("slot_autoplay_active",false),state.get("slot_bonus_trigger_reveal_pending",false),
 		sig.get("nudge_live",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),
 			sig.strike_sec if not hit.is_empty() else 0.0,sig.plug,sig.band,sig.tray.is_empty(),state.get("slot_plug_ready",false)])
 		if ready or sig.tray.has("plug"):
@@ -96,6 +101,10 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 					Sight.stamp(s, done.verdict, Vector2(515, 403), now - int(done.at), 19)
 				else:
 					Sight.stamp(s,done.verdict,Vector2(reels.get_center().x,reels.position.y+44),now-int(done.at),30)
+	# The side lever stays on the cabinet when the console switches to nudge or bonus controls.
+	if cab.edition == 0:
+		var distance := float(state.get("slot_handle_distance", 0.0)) if can_pull else 0.0
+		s.surface_still("handle", func() -> void: cab.handle(s, distance, can_pull), [can_pull, distance])
 	return true
 
 
@@ -301,17 +310,13 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 			var item: Dictionary = options[i]
 			var selected: bool = item.id==state.get("slot_selected_bet_id","")
 			cab.key(s,Rect2(79+i*span,456,span-4,60),_amount(int(item.total_credits)),"BET" if selected else "","slot_bet",i,cab.second if selected else cab.rim,ready and not auto,selected)
-	var free := bonus or int(state.get("slot_free_spins",0))>0
-	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
-	var label := "RESPIN" if active.get("mode","")=="hold_and_spin" else "FREE SPIN" if free else "SPIN"
+	var label := "RESPIN" if active.get("mode","")=="hold_and_spin" else "FREE SPIN" if sig.free else "SPIN"
 	var action := "slot_bonus_launch" if bonus else "slot_spin"
 	# Between rolls Auto owns the next wager. Leave the cap lit without a hit.
 	if ready and auto:
 		action = ""
 		label = "AUTO " + label
-	cab.key(s,key,label if ready else "FAST STOP","",action if ready else "slot_fast_stop",0,cab.second if bonus else GOLD,auto or can_spin or not ready,true)
-	if cab.edition==0 and not bonus:
-		cab.handle(s,float(state.get("slot_handle_distance",0)),can_spin)
+	cab.key(s,key,label if ready else "FAST STOP","",action if ready else "slot_fast_stop",0,cab.second if bonus else GOLD,auto or sig.can_spin or not ready,true)
 
 
 func _trophies(s, active: Dictionary) -> void:

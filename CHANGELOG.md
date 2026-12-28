@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- The pull handle stays visible on both classic slot machines during nudges, bonuses and payouts.
+
 - Slot bonus pinballs and gold coins light up and land with a thud. A short windup warns you to get ready for the nudge bell.
 
 - Web arrivals prepare travel choices separately and measure inspection cards over several frames so the room can appear sooner.
