@@ -120,8 +120,8 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 	snapshot["has_recent_outcome"] = not result.is_empty()
 	_add_action_outcome(snapshot, host, result, deltas, result_message, result_bankroll_delta, host.current_accessibility_snapshot())
 	snapshot["summary_source"] = str(result.get("summary_source", "active_game" if host.current_game != null else ""))
-	for key in module_surface_state.keys():
-		snapshot[key] = module_surface_state[key] if game_id in ["slot", "coin_pusher"] else host._snapshot_copy_value(module_surface_state[key])
+	# The surface above is already detached or shared read-only by the cabinet.
+	snapshot.merge(module_surface_state, true)
 	# The host owns the realtime clock.
 	for time_key in ["surface_time_msec", "surface_presentation_time_msec", "drunk_scaled_surface_time_msec"]:
 		if surface_ui_state.has(time_key):
