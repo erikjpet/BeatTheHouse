@@ -706,7 +706,12 @@ func open_run_inventory_popup(mode: String = "inspect", container_id: String = "
 		return
 	_inventory_inspection_room_stamp = PackedInt64Array()
 	if app.run_inventory_screen == null:
-		return
+		if not app.run_ui_built or not app.script_loader.ensure_scripts(["RunInventoryScreenScript"]):
+			return
+		build_run_inventory_overlay()
+		app.move_child(app.run_inventory_screen, app.run_journal_overlay.get_index())
+		app.run_inventory_screen.set_reduced_motion(app._reduce_motion_enabled())
+		app.run_inventory_screen.set_small_screen_mode(app.ui_style.is_small_screen())
 	if mode != app.run_inventory_popup_mode or container_id != app.run_inventory_context_container_id:
 		app.selected_run_inventory_item_id = ""
 		app.selected_run_inventory_item_source = ""

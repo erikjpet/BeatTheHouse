@@ -39,7 +39,10 @@ Include the in-game steps and what the player sees.
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
 - Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
   autosaving between spins can briefly freeze the cabinet.
-- Confirm the first Roulette spin on Web. The wheel can pause before it starts.
+- On Web, open Roulette in the practice console with the default seed. Bet $1 on zero five times.
+  The fifth spin shows Retry and Cancel. Retry leaves the bet on the table without spinning.
+- On Web at 1280×720, enter the Gas Station Casino during Tour Bus Stop with room guides on.
+  “Review responses” under Side Door and “Loose ticket basket” extend past their boxes.
 
 ## Decide (Erik)
 

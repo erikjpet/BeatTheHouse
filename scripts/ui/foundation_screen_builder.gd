@@ -443,9 +443,11 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 		5:
 			host.scene_overlays.build_conclusion_animation_overlay()
 		6:
-			host.inventory_ui.build_run_inventory_overlay()
+			if host.RunInventoryScreenScript != null:
+				host.inventory_ui.build_run_inventory_overlay()
 		7:
-			host.meta_items.build_meta_item_interaction_overlay()
+			if host.MetaItemInteractionScreenScript != null:
+				host.meta_items.build_meta_item_interaction_overlay()
 		8:
 			host.inventory_ui.build_run_journal_overlay()
 		9:
@@ -607,7 +609,7 @@ static func build_run_screen(host: Variant) -> void:
 		"active": false, "scroll": portrait_hud_scroll, "hud_margin": hud_margin,
 		"margin_h_flags": hud_margin.size_flags_horizontal, "margin_v_flags": hud_margin.size_flags_vertical}
 	visual_stack.add_child(host.summary_label)
-	_build_run_report_screen(host, visual_stack)
+	_build_run_ending(host, visual_stack)
 	host.environment_canvas = PixelSceneCanvasScript.new()
 	host.environment_canvas.clip_contents = true
 	host.environment_canvas.custom_minimum_size = host.ENVIRONMENT_CANVAS_MIN_SIZE
@@ -640,7 +642,8 @@ static func build_run_screen(host: Variant) -> void:
 	host.ticket_desk = host.TicketDeskScript.new()
 	host.ticket_desk.install(host, compact_environment_row)
 	host.environment_canvas.ticket_desk_requested.connect(host.ticket_desk.open_from_fixture)
-	host.run_report_screen.ticket_shelf_requested.connect(host.ticket_desk.open)
+	if host.run_report_screen != null:
+		host.run_report_screen.ticket_shelf_requested.connect(host.ticket_desk.open)
 	host.game_surface_canvas = host.GameSurfaceCanvasScript.new()
 	if host.game_surface_canvas.has_method("bind_surface_audio_authority"):
 		host.game_surface_canvas.call("bind_surface_audio_authority", host._game_surface_audio_authority)
@@ -733,7 +736,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.run_screen.add_child(host.heat_gain_feedback_overlay)
 
 
-static func _build_run_report_screen(host: Variant, parent: BoxContainer) -> void:
+static func build_run_report_screen(host: Variant, parent: BoxContainer) -> void:
 	host.run_report_screen = host.RunReportScreenScript.new()
 	host.run_report_screen.visible = false
 	host.run_report_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -745,6 +748,11 @@ static func _build_run_report_screen(host: Variant, parent: BoxContainer) -> voi
 	host.run_report_screen.bag_claim_requested.connect(host.claim_victory_collection_bag)
 	host.run_report_screen.take_home_item_claim_requested.connect(host.claim_victory_container_item)
 	parent.add_child(host.run_report_screen)
+
+
+static func _build_run_ending(host: Variant, parent: BoxContainer) -> void:
+	if host.RunReportScreenScript != null:
+		build_run_report_screen(host, parent)
 	host.loss_closeout = host.LossCloseoutScript.new()
 	host.run_screen.add_child(host.loss_closeout)
 	host.loss_closeout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

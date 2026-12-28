@@ -276,6 +276,10 @@ func handle_module_surface_action(action: String, index: int, confirm_requested:
 				return true
 	var command: Dictionary
 	if app._current_game_uses_action_authority():
+		if OS.has_feature("web") and OS.has_feature("nothreads") and app.is_inside_tree() \
+				and (action == "roulette_spin" or (action == "slot_spin" and not app.game_surface_canvas.surface_animation_active("slot_spin"))):
+			_start_spin(action, index, confirm_requested, ui_state, input_route_guarded)
+			return true
 		command = app._sealed_action_host_surface_intent(action, index, confirm_requested, app._current_game_surface_input_time_msec())
 	else:
 		command = app.current_game.surface_action_command(action, index, confirm_requested, ui_state, app.run_state, app.run_state.current_environment)
@@ -290,6 +294,19 @@ func handle_module_surface_action(action: String, index: int, confirm_requested:
 		debug_host_timing["outer_apply_command"] = Time.get_ticks_usec() - debug_outer_stage_started_usec
 		debug_host_timing["outer_total"] = Time.get_ticks_usec() - debug_outer_started_usec
 	return handled
+
+
+# Sample the press once. Keep a second press on already moving reels
+# synchronous so fast stop still uses the displayed animation.
+func _start_spin(action: String, index: int, confirm_requested: bool, ui_state: Dictionary, guarded: bool) -> void:
+	var pressed_at := app._current_game_surface_input_time_msec()
+	spin_pending = true
+	await spin_step
+	var command: Dictionary = await app._sealed_action_host.surface_intent_in_steps(action, index, confirm_requested, pressed_at, spin_step)
+	await spin_step
+	spin_pending = false
+	command["_resolved_surface_ui_state"] = ui_state
+	apply_surface_command(command, index, confirm_requested, true, guarded)
 
 
 func apply_surface_command(command: Dictionary, index: int = -1, confirm_requested: bool = false, notify_coach: bool = true, input_route_guarded: bool = false) -> bool:
@@ -651,6 +668,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 			await spin_step
 			settlement.result = await app._sealed_action_host.resolve_intent_in_steps(
 				action_id, wager.stake, authority_delivery, authority_prepared, spin_step)
+			await spin_step
 			spin_pending = false
 		else:
 			settlement.result = app._sealed_action_host_resolve_intent(action_id, wager.stake, authority_delivery, authority_prepared)
