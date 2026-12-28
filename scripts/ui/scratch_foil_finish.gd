@@ -94,12 +94,11 @@ static func _wrapper_mask(art: Texture2D) -> Texture2D:
 		var mask := art.get_image()
 		if mask.is_compressed(): mask.decompress()
 		mask.convert(Image.FORMAT_RGBA8)
-		var rgba := mask.get_data()
-		for i in range(0, rgba.size(), 4):
-			rgba[i] = 255
-			rgba[i+1] = 255
-			rgba[i+2] = 255
-		mask.set_data(mask.get_width(), mask.get_height(), mask.has_mipmaps(), Image.FORMAT_RGBA8, rgba)
+		# RGBA8 has alpha in the high byte on Windows and Web.
+		var pixels := mask.get_data().to_int32_array()
+		for i in pixels.size():
+			pixels[i] |= 0x00ffffff
+		mask.set_data(mask.get_width(), mask.get_height(), mask.has_mipmaps(), Image.FORMAT_RGBA8, pixels.to_byte_array())
 		wrapper_masks[art] = ImageTexture.create_from_image(mask)
 	return wrapper_masks[art]
 
