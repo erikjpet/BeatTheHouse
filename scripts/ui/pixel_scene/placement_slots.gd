@@ -836,16 +836,17 @@ func slot_overlap_summary() -> Dictionary:
 		return _slot_overlap_summary_cache
 	slot_overlap_audit_count += 1
 	var slots := list_slots(true)
+	var rects := slots.map(slot_visual_rect)
 	var active_pairs: Array[String] = []
 	var alternative_pairs: Array[String] = []
 	for left_index in range(slots.size()):
 		var left := slots[left_index] as Dictionary
 		var left_id := str(left.get("id", ""))
-		var left_rect := slot_visual_rect(left)
+		var left_rect: Rect2 = rects[left_index]
 		for right_index in range(left_index + 1, slots.size()):
-			var right := slots[right_index] as Dictionary
-			if not left_rect.intersects(slot_visual_rect(right)):
+			if not left_rect.intersects(rects[right_index]):
 				continue
+			var right := slots[right_index] as Dictionary
 			var right_id := str(right.get("id", ""))
 			var pair_label := "%s / %s" % [left_id, right_id]
 			if slot_is_context_active(left) and slot_is_context_active(right):
