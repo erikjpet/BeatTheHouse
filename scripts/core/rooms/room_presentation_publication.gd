@@ -416,8 +416,12 @@ static func validate(environment: Dictionary, require_renderer_proofs: bool = tr
 	var manifest_rows := _array(manifest.get("rows", []))
 	if manifest_rows.is_empty():
 		errors.append("Object manifest is missing.")
-	errors.append_array(EnvironmentInstanceScript.object_manifest_errors(environment))
-	var layout_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(environment)
+	# Share the authored surface for this synchronous validation. Match the
+	# layout generator's inputs so the binder can reuse its verified result.
+	var surface := EnvironmentPlacementScript.surface_map(environment)
+	var context := {"surface_map": surface, "slot_map_digest": EnvironmentSlotBinderScript.slot_map_digest(surface)}
+	errors.append_array(EnvironmentInstanceScript.object_manifest_errors(environment, context))
+	var layout_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(environment, [], false, context)
 	if not bool(layout_authority.get("ok", false)):
 		errors.append_array(_array(layout_authority.get("errors", [])))
 		if _array(layout_authority.get("errors", [])).is_empty():
