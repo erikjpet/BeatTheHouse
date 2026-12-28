@@ -381,11 +381,14 @@ func _ledger() -> void:
 func front_door() -> void:
 	if guide != null: guide.advance("leave")
 	var service := app.meta_collection_service
-	var names := []
+	var counts := {}
 	for item in service.normal_run_start_modifiers().meta_collection_loadout:
-		names.append(ItemText.describe(item).name)
+		var name := str(ItemText.describe(item).name)
+		counts[name] = int(counts.get(name, 0)) + 1
+	var names := []
+	for name in counts: names.append(name if counts[name] == 1 else "%d × %s" % [counts[name], name])
 	var tickets: int = service.ticket_shelf().packed.size()
-	if tickets: names.append("%d tickets" % tickets)
+	if tickets: names.append("%d ticket%s" % [tickets, "" if tickets == 1 else "s"])
 	var wrappers: int = service.ticket_shelf().container_packed.size()
 	if wrappers: names.append("%d sealed" % wrappers)
 	var containers := service.containers()
