@@ -764,7 +764,7 @@ func _draw_grand_casino_cage() -> void:
 
 func draw_ambient_effects() -> void:
 	if canvas.environment_id == "grand_casino_back_room":
-		_draw_rourke_tables()
+		ink.still("rourke_tables", null, _draw_rourke_tables)
 		return
 	_draw_floor_sheen()
 	match canvas.environment_id:
