@@ -1,6 +1,8 @@
 class_name RunInventoryScreen
 extends Control
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const Counter := preload("res://scripts/ui/home/counter.gd")
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
@@ -255,7 +257,7 @@ func _build() -> void:
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(_body)
 
-	_inventory_panel = Counter.panel(Counter.FELT, 8)
+	_inventory_panel = Counter.panel(Marquee.NIGHT, 8)
 	_inventory_panel.custom_minimum_size = Vector2(420, 360)
 	_inventory_panel.clip_contents = true
 	_inventory_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -326,7 +328,7 @@ func _build() -> void:
 	_items_scroll.size_flags_stretch_ratio = 1.45
 	inventory_stack.add_child(_items_scroll)
 
-	_detail_panel = Counter.panel(Counter.FELT.darkened(0.16), 10)
+	_detail_panel = Counter.panel(Marquee.NIGHT, 14)
 	_detail_panel.custom_minimum_size = Vector2(590, 260)
 	_detail_panel.clip_contents = true
 	_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -365,6 +367,7 @@ func _render() -> void:
 	if _summary_label != null:
 		_summary_label.text = str(_model.get("summary", ""))
 	var all_items := _item_array(_model.get("items", []))
+	_browse_toolbar.visible = mode != "inspect" or all_items.size() > 5 or not _search_query.is_empty() or _filter_mode != "all"
 	_display_model = _filtered_display_model()
 	var items := _item_array(_display_model.get("items", []))
 	_container_surface.update_model(_display_model)
@@ -408,7 +411,8 @@ func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 		_inventory_hint_label.text = ""
 	if _filter_status_label != null:
 		var filtered := not _search_query.is_empty() or _filter_mode != "all"
-		_filter_status_label.text = "Showing %d of %d items%s" % [occupied, total_count, " · sorted by %s" % _sort_mode.capitalize() if total_count > 1 else ""] if filtered or total_count > 1 else "All items shown"
+		_filter_status_label.text = "%d of %d items" % [occupied, total_count]
+		_filter_status_label.visible = filtered
 
 
 func _filtered_display_model() -> Dictionary:
@@ -589,7 +593,6 @@ func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 		_add_open_container_preview(item)
 	_add_section_header("Effect")
 	_add_item_effect_copy(item)
-	_add_section_header("How to Use")
 	var use_copy := str(item.get("use_instructions", item.get("behavior_summary", ""))).strip_edges()
 	var use_label := FoundationWidgets.label(use_copy if not use_copy.is_empty() else _action_summary_for_item(item), 13)
 	use_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -665,7 +668,6 @@ func _add_item_reference_details(item: Dictionary) -> void:
 			_detail_box.add_child(synergy)
 	var description := str(item.get("description", "")).strip_edges()
 	if not description.is_empty():
-		_add_section_header("About")
 		var flavor := Counter.label(description, 13, Counter.CREAM)
 		flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_box.add_child(flavor)
@@ -717,6 +719,7 @@ func _add_selected_item_header(item: Dictionary) -> void:
 	header.add_child(icon_frame)
 	var icon := TextureRect.new()
 	icon.texture = _texture_for_item(item)
+	icon_frame.visible = icon.texture != null
 	icon.custom_minimum_size = Vector2(62, 62)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -829,7 +832,6 @@ func _render_run_sale_breakdown(item: Dictionary) -> void:
 
 
 func _render_inventory_actions(item: Dictionary) -> void:
-	_add_section_header("Actions")
 	if RunState.ItemGrants.CarryRules.size_of(item) > 0:
 		_action_tab("Use this one", func(): swap_container_requested.emit(str(item.id)))
 	if str(item.get("id", "")) == "crystal_ball" and str(item.get("storage_source", "carried")) == "carried":
@@ -838,14 +840,10 @@ func _render_inventory_actions(item: Dictionary) -> void:
 	if bool(item.get("active_item", false)):
 		var selected := bool(item.get("active_selected", false))
 		_action_tab("Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)
-	else:
-		_detail_row("Active item", "Passive, stored, or not usable as an active item.", true)
 	if bool(item.get("repairable", false)):
 		_detail_row("Repair", "Visit a shopkeeper.", true)
 	if bool(item.get("sellable", false)):
 		_detail_row("Sale", "Visit a merchant.", true)
-	elif not bool(item.get("repairable", false)):
-		_detail_row("Sale", "Cannot sell.", true)
 
 
 func _render_home_storage_actions(item: Dictionary) -> void:
@@ -896,6 +894,8 @@ func _position_popup() -> void:
 		return
 	var layout: Dictionary = _model.get("layout", {}) if typeof(_model.get("layout", {})) == TYPE_DICTIONARY else {}
 	var preferred_size := RUN_INVENTORY_POPUP_SIZE
+	if _mode() == "inspect" and not _browse_toolbar.visible and overlay_rect.size.x >= 1024:
+		preferred_size = Vector2(1056, 494)
 	var popup_size_value: Variant = layout.get("popup_size", preferred_size)
 	if typeof(popup_size_value) == TYPE_VECTOR2:
 		preferred_size = popup_size_value

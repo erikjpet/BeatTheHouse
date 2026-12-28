@@ -268,7 +268,8 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", bag.get("collection_id", ""))))
 		var quote: Dictionary = meta_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_BAG, instance_id) if mode == MODE_SALE and meta_service != null and meta_service.has_method("sale_quote") else {}
 		var actions: Array = []
-		var instructions := "Open to store the item at Home. Choose Take to pack it for your next night."
+		var instructions := "Choose Take after opening to pack it for next night."
+		var contents := str(bag.get("contents", "One random item goes into Home storage."))
 		if bag.get("product", "") == "pack":
 			instructions = "Open to move the prints to the Ticket Shelf."
 		elif bag.has("product"):
@@ -284,8 +285,8 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 			"selection_key": "meta:bag:%d" % instance_id,
 			"display_name": str(bag.get("display_name", definition.get("display_name", "Collection Bag"))),
 			"description": str(bag.get("contents", definition.get("flavor", "An unopened collection bag."))),
-			"effect_summary": str(bag.get("contents", "Contains a random collection item from this bag's named collection and tier.")),
-			"effect_lines": [bag.get("contents", "Contains one random collection item from this collection and tier")],
+			"effect_summary": contents,
+			"effect_lines": [contents],
 			"use_instructions": instructions,
 			"collection_display_name": str(collection.get("display_name", "Collection")),
 			"collection_id": str(definition.get("collection_id", bag.get("collection_id", ""))),

@@ -324,7 +324,10 @@ func _layout_centered_panel(panel: Control, overlay: Control, maximum_size: Vect
 
 
 func layout_run_menu_panel() -> void:
-	_layout_centered_panel(run_menu_panel, app.run_menu_overlay, Vector2(610, 536))
+	var height := 512
+	if app._is_meta_session():
+		height = 410 if app.run_menu_load_button != null and app.run_menu_load_button.visible else 352
+	_layout_centered_panel(run_menu_panel, app.run_menu_overlay, Vector2(572, height))
 
 
 func clamp_run_menu_action_visibility(action: Control) -> void:
@@ -441,7 +444,8 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	stack.add_child(run_menu_panel.heading(title, app.run_menu_status_label))
 	app.run_menu_overlay.visibility_changed.connect(func():
 		if app.run_menu_overlay.visible:
-			title.text = "Menu" if app._is_meta_session() else "Run menu"
+			title.text = "Home" if app._is_meta_session() else "Run menu"
+			layout_run_menu_panel()
 			run_menu_panel.deal("home_door" if app._is_meta_session() else "last_night", app._reduce_motion_enabled()))
 
 	app.run_menu_scroll = ScrollContainer.new()
@@ -456,11 +460,6 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	scroll_stack.add_theme_constant_override("separation", 10)
 	scroll_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.run_menu_scroll.add_child(scroll_stack)
-
-	var slot_note := app._label("You have one Resume Slot. Save overwrites it. Load replaces your current run.", 13)
-	app._set_control_font_color(slot_note, Counter.CREAM)
-	slot_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	slot_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	var button_grid := GridContainer.new()
 	button_grid.columns = 2
@@ -479,7 +478,6 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	app.run_menu_main_menu_button = _add_run_menu_button(button_grid, "Main Menu", app.return_to_main_menu)
 	app.run_menu_skip_tutorial_button = _add_run_menu_button(button_grid, "Skip Lessons", app.request_skip_tutorial)
 	app.run_menu_family_repay_button = _add_run_menu_button(button_grid, "Repay Family Loan", app.repay_family_loan_from_menu)
-	scroll_stack.add_child(slot_note)
 	scroll_stack.add_child(_attribute_glyph_legend_panel())
 
 	app.tutorial_skip_dialog = ConfirmationDialog.new()
@@ -518,15 +516,10 @@ func _attribute_glyph_legend_panel() -> Control:
 	margin.add_child(stack)
 	var title := Counter.label("Glyph legend", 14, Counter.GOLD, true)
 	stack.add_child(title)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 36)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_child(scroll)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	scroll.add_child(row)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 4)
+	stack.add_child(row)
 	for entry_value in FoundationMain.AttributeBadgesScript.legend_entries():
 		if typeof(entry_value) != TYPE_DICTIONARY:
 			continue

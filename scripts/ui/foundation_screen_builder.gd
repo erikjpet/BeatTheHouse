@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const Counter := preload("res://scripts/ui/home/counter.gd")
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
 const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
@@ -342,6 +344,27 @@ static func apply_portrait_start_layout(host: Variant, enabled: bool, canvas_wid
 	_set_mobile_minimum_width(host, host.main_menu_logo, minf(logo_width, maxf(132.0, canvas_width - 48.0)) if enabled else logo_width)
 
 
+# Between nights the HUD already names the room. Fold the remaining controls
+# into it on wide screens, retaining the same buttons and input connections.
+static func place_room_strip(host: Variant, width: float) -> void:
+	var layout: Dictionary = host.portrait_run_layout
+	if layout.is_empty(): return
+	var band := layout.header.landscape as HBoxContainer
+	var inline: bool = host._is_meta_session() and width >= 1160 and not layout.active
+	var parent: Container = layout.hud_row if inline else layout.room_stack
+	if band.get_parent() != parent:
+		var focus := band.get_viewport().gui_get_focus_owner()
+		var restore := focus != null and band.is_ancestor_of(focus)
+		band.reparent(parent, false)
+		parent.move_child(band, 1)
+		if restore and focus.is_visible_in_tree(): focus.grab_focus()
+	band.size_flags_horizontal = Control.SIZE_SHRINK_END if inline else Control.SIZE_EXPAND_FILL
+	# Reserve the feedback slot so Names and the shelf stay put between messages.
+	host.environment_result_panel.get_parent().custom_minimum_size.x = 248 if inline else 0
+	host.environment_result_panel.custom_minimum_size.x = 248 if inline else minf(host.RESULT_FEEDBACK_WIDTH, width * 0.34)
+	host.environment_header.visible = not inline and not host._is_failure_screen() and not host._is_victory_screen()
+
+
 static func apply_portrait_run_layout(host: Variant, enabled: bool, canvas_width: float) -> void:
 	var layout: Dictionary = host.portrait_run_layout
 	if layout.is_empty():
@@ -359,7 +382,6 @@ static func apply_portrait_run_layout(host: Variant, enabled: bool, canvas_width
 		else:
 			margin.size_flags_horizontal = int(layout["margin_h_flags"])
 			margin.size_flags_vertical = int(layout["margin_v_flags"])
-			margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		scroll.visible = enabled
 		layout["active"] = enabled
 	var available_width := maxf(1.0, canvas_width - float(VisualStyle.SPACE_4 * 2))
@@ -367,6 +389,7 @@ static func apply_portrait_run_layout(host: Variant, enabled: bool, canvas_width
 		available_width = maxf(1.0, available_width - ceil(scroll.get_v_scroll_bar().get_combined_minimum_size().x))
 	else:
 		host.portrait_hud_pointer_cancelled = false
+		margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if host.structured_hud != null:
 		host.structured_hud.set_portrait_layout(enabled, available_width)
 		configure_portrait_hud_button(host.structured_hud.time_button, enabled)
@@ -471,15 +494,17 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 
 
 static func build_run_screen(host: Variant) -> void:
-	host.run_hud_panel = host._panel(Counter.FELT, Counter.EDGE)
+	host.run_hud_panel = host._panel(Marquee.NIGHT, Marquee.NIGHT)
+	host.run_hud_panel.add_theme_stylebox_override("panel", Marquee.strip(Marquee.NIGHT, Marquee.ROSE))
+	host.run_hud_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	host.run_hud_panel.clip_contents = true
 	host.run_hud_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.run_hud_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	host.run_screen.add_child(host.run_hud_panel)
 	var hud_margin := MarginContainer.new()
 	hud_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hud_margin.add_theme_constant_override("margin_left", VisualStyle.SPACE_4)
-	hud_margin.add_theme_constant_override("margin_right", VisualStyle.SPACE_4)
+	hud_margin.add_theme_constant_override("margin_left", 12)
+	hud_margin.add_theme_constant_override("margin_right", 12)
 	hud_margin.add_theme_constant_override("margin_top", VisualStyle.SPACE_1)
 	hud_margin.add_theme_constant_override("margin_bottom", VisualStyle.SPACE_1)
 	host.run_hud_panel.add_child(hud_margin)
@@ -499,7 +524,7 @@ static func build_run_screen(host: Variant) -> void:
 	hud_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud_margin.add_child(hud_stack)
 	var hud_row := HBoxContainer.new()
-	hud_row.add_theme_constant_override("separation", VisualStyle.SPACE_4)
+	hud_row.add_theme_constant_override("separation", 6)
 	hud_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud_stack.add_child(hud_row)
@@ -517,7 +542,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.top_inventory_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 2.0 + VisualStyle.SPACE_7, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	host.top_inventory_button.tooltip_text = "Inspect current run items."
 	hud_row.add_child(host.top_inventory_button)
-	host.active_item_button = host._hud_nav_button("Use Item: Empty", Callable(host, "use_active_item_slot"))
+	host.active_item_button = host._hud_nav_button("Equip item", Callable(host, "use_active_item_slot"))
 	host.active_item_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 5.0 + VisualStyle.SPACE_6, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	host.active_item_button.clip_text = true
 	host.active_item_button.expand_icon = true
@@ -541,9 +566,13 @@ static func build_run_screen(host: Variant) -> void:
 	host.delivery_action_button.custom_minimum_size.x = 84
 	host.delivery_action_button.visible = false
 	hud_row.add_child(host.delivery_action_button)
-	for button: Button in [host.top_menu_button, host.top_settings_button, host.top_inventory_button, host.active_item_button, host.delivery_action_button]:
-		Counter.dress(button, 13)
-		button.add_theme_font_override("font", Counter.DISPLAY)
+	Marquee.tab(host.top_menu_button, Marquee.MINT)
+	Marquee.tab(host.top_settings_button, Marquee.ICE)
+	Marquee.tab(host.top_inventory_button, Marquee.GOLD)
+	Marquee.tab(host.active_item_button, Marquee.ROSE)
+	Marquee.tab(host.delivery_action_button, Marquee.GOLD)
+	hud_row.move_child(host.top_menu_button, -1)
+	hud_row.move_child(host.top_settings_button, -1)
 
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", VisualStyle.SPACE_4)
@@ -555,26 +584,20 @@ static func build_run_screen(host: Variant) -> void:
 	host.title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(host.title_label)
-	host.environment_result_panel = Counter.panel(Counter.FELT, 5)
+	host.environment_result_panel = PanelContainer.new()
 	host.environment_result_panel.custom_minimum_size = Vector2(host.RESULT_FEEDBACK_WIDTH, host.RESULT_FEEDBACK_HEIGHT)
-	host.environment_result_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	host.environment_result_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.environment_result_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.environment_result_panel.visible = false
 	title_row.add_child(host.environment_result_panel)
-	var result_feedback_stack := VBoxContainer.new()
-	result_feedback_stack.add_theme_constant_override("separation", VisualStyle.BORDER_HAIRLINE)
-	result_feedback_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.environment_result_panel.add_child(result_feedback_stack)
-	host.environment_result_title_label = host._label("Result", VisualStyle.TYPE_MICRO)
-	host.environment_result_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	host.environment_result_title_label.clip_text = true
-	result_feedback_stack.add_child(host.environment_result_title_label)
 	host.environment_result_body_label = host._label("", VisualStyle.TYPE_SMALL)
 	host.environment_result_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	host.environment_result_body_label.max_lines_visible = 3
-	host.environment_result_body_label.clip_text = false
+	host.environment_result_body_label.clip_text = true
+	host.environment_result_body_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	host.environment_result_body_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	host.environment_result_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	result_feedback_stack.add_child(host.environment_result_body_label)
+	host.environment_result_panel.add_child(host.environment_result_body_label)
 
 	host.objective_label = host._label("", VisualStyle.TYPE_BODY)
 	host.objective_label.visible = false
@@ -604,12 +627,14 @@ static func build_run_screen(host: Variant) -> void:
 	host.environment_header = host.EnvironmentHeaderScript.new()
 	host.environment_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var compact_environment_row := HBoxContainer.new()
+	compact_environment_row.add_theme_constant_override("separation", 6)
 	compact_environment_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	compact_environment_row.add_child(host.environment_header)
 	title_row.size_flags_horizontal = Control.SIZE_SHRINK_END
 	compact_environment_row.add_child(title_row)
 	visual_stack.add_child(compact_environment_row)
 	host.portrait_run_layout = {"header": _mobile_row_pair(compact_environment_row, true),
+		"hud_row": hud_row, "room_stack": visual_stack,
 		"active": false, "scroll": portrait_hud_scroll, "hud_margin": hud_margin,
 		"margin_h_flags": hud_margin.size_flags_horizontal, "margin_v_flags": hud_margin.size_flags_vertical}
 	visual_stack.add_child(host.summary_label)
@@ -643,7 +668,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.room_focus_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	visual_stack.add_child(host.room_focus_stage)
 	host.environment_canvas.attach_room_header_buttons(compact_environment_row)
-	Counter.dress(host.environment_canvas.room_names_button, 14)
+	Marquee.tab(host.environment_canvas.room_names_button, Marquee.ICE)
 	Counter.slider(host.environment_canvas.bar_pan_control)
 	host.ticket_desk = host.TicketDeskScript.new()
 	host.ticket_desk.install(host, compact_environment_row)

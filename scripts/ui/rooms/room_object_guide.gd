@@ -1,8 +1,10 @@
 extends RefCounted
 
-const JADE := Color("#82cbb8")
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
+const JADE := Marquee.MINT
 const SILVER := Color("#b0bac2")
-const INK := Color("#18232c")
+const INK := Marquee.NIGHT
 const INFO_PADDING := 6.0
 const INFO_TYPE_GAP := 8.0
 const INFO_STATUS_SIZE := 12.0
@@ -17,16 +19,25 @@ static func tint(actionable: bool, emphasized: bool, high_contrast: bool) -> Col
 
 
 static func draw_plate(canvas, rect: Rect2, accent: Color, emphasis: float, opacity: float = 1.0) -> void:
+	var light := lerpf(0.55, 0.95, emphasis) * opacity
+	canvas.draw_rect(rect.grow(1.0), Color(accent, light * 0.13))
 	canvas.draw_rect(rect, Color(INK, opacity))
-	canvas.draw_rect(rect.grow(-0.5), Color(accent, lerpf(0.42, 0.90, emphasis) * opacity), false, 1.0)
+	canvas.draw_rect(Rect2(rect.position, Vector2(1.5, rect.size.y)), Color(accent, light))
+	canvas.draw_rect(Rect2(Vector2(rect.position.x, rect.end.y - 0.6), Vector2(rect.size.x, 0.6)), Color(accent, light * 0.65))
 
 
 static func draw_info_header(canvas, rect: Rect2, title: String, type_name: String,
 		type_width: float, actionable: bool, opacity: float = 1.0, fit_text := Callable()) -> Color:
 	var accent := tint(actionable, true, VisualStyle.high_contrast_enabled)
+	if actionable and not VisualStyle.high_contrast_enabled:
+		if type_name == "Travel": accent = Marquee.ROSE
+		elif type_name in ["Game", "Practice"]: accent = Marquee.GOLD
 	var font: Font = canvas.get_theme_default_font()
+	canvas.draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color(Color.BLACK, 0.55 * opacity))
 	draw_plate(canvas, rect, accent, 1.0, opacity)
-	canvas.draw_line(rect.position + Vector2(0.0, 18.0), Vector2(rect.end.x, rect.position.y + 18.0), Color(accent, 0.34 * opacity), 1.0)
+	var band := Rect2(rect.position + Vector2(1.5, 0), Vector2(rect.size.x - 1.5, 19))
+	canvas.draw_rect(band, Color(Marquee.FACE, opacity))
+	canvas.draw_line(band.position, Vector2(band.end.x, band.position.y), Color(accent, opacity), 0.9)
 	var status := Rect2(Vector2(rect.end.x - INFO_PADDING - type_width - INFO_TYPE_GAP - INFO_STATUS_SIZE, rect.position.y + 3.0),
 		Vector2.ONE * INFO_STATUS_SIZE)
 	var title_width := maxf(20.0, status.position.x - rect.position.x - INFO_PADDING - INFO_STATUS_GAP)
@@ -37,20 +48,22 @@ static func draw_info_header(canvas, rect: Rect2, title: String, type_name: Stri
 	canvas.draw_string(font, rect.position + Vector2(INFO_PADDING, 13.0), heading, HORIZONTAL_ALIGNMENT_LEFT, title_width, 11, Color(Color.WHITE, opacity))
 	draw(canvas, status, actionable, true, VisualStyle.high_contrast_enabled, opacity)
 	canvas.draw_string(font, Vector2(rect.end.x - INFO_PADDING - type_width, rect.position.y + 13.0), type_name,
-		HORIZONTAL_ALIGNMENT_RIGHT, type_width, 8, Color(VisualStyle.SOFT, 0.82 * opacity))
+		HORIZONTAL_ALIGNMENT_RIGHT, type_width, 8, Color(accent, opacity))
 	return accent
 
 
 static func draw_info_action(canvas, rect: Rect2, label: String, accent: Color,
 		hovered: bool, selected: bool, is_inline: bool = false, opacity: float = 1.0) -> void:
-	var fill := 0.40 if hovered else (0.30 if selected else 0.22)
-	var border := VisualStyle.WHITE if hovered else accent
-	canvas.draw_rect(rect, Color(accent, fill * opacity))
-	canvas.draw_rect(rect, Color(border, border.a * opacity), false, 1.0)
-	var baseline := 13.0 if is_inline else 12.0
-	var font_size := 11 if is_inline else 9
-	canvas.draw_string(canvas.get_theme_default_font(), rect.position + Vector2(0.0, baseline), label,
-		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, Color(VisualStyle.WHITE, VisualStyle.WHITE.a * opacity))
+	var hot := hovered or selected
+	var fill := accent if hot else Marquee.FACE.lerp(accent, 0.075)
+	var ink := INK if hot else accent
+	canvas.draw_rect(rect, Color(fill, opacity))
+	canvas.draw_rect(rect.grow(-0.5), Color(accent, opacity * (1.0 if hot else 0.62)), false, 1.0)
+	var font_size := 11 if is_inline else 10
+	var font: Font = canvas.get_theme_default_font()
+	var baseline := roundf(rect.get_center().y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5)
+	canvas.draw_string(font, Vector2(rect.position.x, baseline), label, HORIZONTAL_ALIGNMENT_CENTER,
+		rect.size.x, font_size, Color(ink, opacity))
 
 
 static func draw(canvas, rect: Rect2, actionable: bool, emphasized: bool, high_contrast: bool, opacity: float = 1.0, readiness: float = -1.0) -> void:

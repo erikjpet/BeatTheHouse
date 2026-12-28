@@ -320,22 +320,23 @@ func refresh_run_menu() -> void:
 				app._presented_bankroll(),
 				app.run_state.suspicion_level(),
 			]
-		var save_note := "Resume Slot ready." if has_save else "Resume Slot empty."
+		var save_note := "Save overwrites your slot. Load replaces this run." if has_save else "Save to resume this run later."
 		if meta_context:
-			var location_label := "Home" if app.meta_session_location_id == FoundationMain.META_LOCATION_HOME else "Town"
-			var resume_note := "Your run's Resume Slot is unchanged." if has_save else "No run in the Resume Slot."
-			app.run_menu_status_label.text = "%s | %s\nProgress here saves automatically. %s" % [location_label, venue, resume_note]
+			var resume_note := "Load resumes your saved run." if has_save else "Start a night at the door."
+			app.run_menu_status_label.text = "Progress saves automatically. " + resume_note
 		else:
-			app.run_menu_status_label.text = "%s\n%s Save overwrites this slot; Load replaces this run." % [status, save_note]
+			app.run_menu_status_label.text = "%s\n%s" % [status, save_note]
 		if not app._manual_save_error.is_empty():
 			app.run_menu_status_label.text += "\n" + app._manual_save_error
 	if app.run_menu_resume_button != null:
 		app.run_menu_resume_button.disabled = false
 	if app.run_menu_save_button != null:
+		app.run_menu_save_button.visible = not meta_context
 		app.run_menu_save_button.text = "Save"
 		app.run_menu_save_button.disabled = not can_save or app._web_manual_save_reconciling
 		app.run_menu_save_button.tooltip_text = "Wait for the earlier Save to settle before retrying." if app._web_manual_save_reconciling else ("Progress here saves automatically." if meta_context else ("Overwrite the Resume Slot with this run." if can_save else "No active savable run."))
 	if app.run_menu_load_button != null:
+		app.run_menu_load_button.visible = not meta_context or has_save
 		app.run_menu_load_button.disabled = not has_save or app._crt_practice_active()
 		app.run_menu_load_button.tooltip_text = "Load the Resume Slot and replace this run." if has_save else "No saved run in the Resume Slot."
 	if app.run_menu_journal_button != null:
@@ -344,6 +345,7 @@ func refresh_run_menu() -> void:
 	if app.run_menu_settings_button != null:
 		app.run_menu_settings_button.disabled = false
 	if app.run_menu_abandon_button != null:
+		app.run_menu_abandon_button.visible = not meta_context
 		app.run_menu_abandon_button.disabled = not can_abandon
 		app.run_menu_abandon_button.tooltip_text = "Home and town visits are separate from your saved run." if meta_context else ("End this run immediately." if can_abandon else "This run is already over.")
 	if app.run_menu_main_menu_button != null:

@@ -2522,10 +2522,10 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 			hint = "Bring a container"
 		if hint.is_empty():
 			if data.get("interaction_type") == "home_storage" and _scene_object("item:bag").get("guide_action", "") == "Pick up":
-				hint = "Look only · bring the bag"
+				hint = "Bring the bag"
 			else:
 				var reason := str(data.get("disabled_reason", "")).strip_edges()
-				hint = "Look only" if reason.is_empty() else "Look only · %s" % reason
+				hint = "Look only" if reason.is_empty() else reason
 		var font_size := 12 if small_screen_mode else 11
 		var limit := 174.0
 		var full_title := title
@@ -2534,8 +2534,6 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		hint = _fit_draw_text(hint, font, font_size, limit)
 		var title_width := ceilf(_draw_text_width(title, font, font_size)) + 14.0
 		var extent := Vector2(maxf(title_width, ceilf(_draw_text_width(hint, font, font_size)) + 14.0), font_size * 2 + 9)
-		if data.get("interaction_type") == "home_storage":
-			extent.x = maxf(extent.x, _draw_text_width("Look only · bring the bag", font, font_size) + 14.0)
 		var owner: Rect2 = room_marker_bounds[id]
 		var initial := Rect2(Vector2(owner.get_center().x - extent.x * 0.5, owner.position.y - extent.y - 2), extent)
 		if initial.position.y < OBJECT_LAYOUT_MARGIN:

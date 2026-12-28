@@ -926,14 +926,12 @@ func _public_rendered_event_popup() -> Dictionary:
 
 func _public_rendered_feedback() -> Dictionary:
 	var panel := app.get("environment_result_panel") as Control
-	var title_label := app.get("environment_result_title_label") as Label
 	var body_label := app.get("environment_result_body_label") as Label
-	if not _control_is_fully_rendered(panel) or not _label_text_is_fully_rendered(title_label) \
-			or not _label_text_is_fully_rendered(body_label):
+	if not _control_is_fully_rendered(panel) or not _label_text_is_fully_rendered(body_label):
 		return {"visible": false}
 	return {
 		"visible": true,
-		"title": title_label.text.strip_edges(),
+		"title": "",
 		"text": body_label.text.strip_edges(),
 	}
 

@@ -1,6 +1,7 @@
 extends RefCounted
 
-const Counter := preload("res://scripts/ui/home/counter.gd")
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 
 var app: FoundationMain
 
@@ -153,17 +154,13 @@ func refresh_environment_result_feedback() -> void:
 	var suspicion_delta := int(view.get("suspicion_delta", 0))
 	var result: Dictionary = view.get("result", {})
 	var accent := _environment_result_feedback_accent(result, bankroll_delta, suspicion_delta)
-	var home := app._is_meta_session() or app.run_state.is_current_home_environment()
-	if home or accent == VisualStyle.CYAN_2:
-		accent = Counter.GOLD
-	app.environment_result_panel.add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE if accent == Counter.GOLD else accent, 5))
-	if app.environment_result_title_label != null:
-		app.environment_result_title_label.text = str(view.get("title", "Result")).left(28)
-		app._set_control_font_color(app.environment_result_title_label, accent)
+	if accent == VisualStyle.CYAN_2: accent = Marquee.MINT
+	app.environment_result_panel.add_theme_stylebox_override("panel", Marquee.notice(accent))
+	app.environment_result_panel.tooltip_text = str(view.get("text", ""))
 	if app.environment_result_body_label != null:
 		app.environment_result_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		app.environment_result_body_label.text = str(view.get("text", ""))
-		app._set_control_font_color(app.environment_result_body_label, Counter.CREAM)
+		app._set_control_font_color(app.environment_result_body_label, Marquee.TEXT)
 
 
 func environment_result_feedback_view() -> Dictionary:

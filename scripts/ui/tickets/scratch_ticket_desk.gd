@@ -1,5 +1,7 @@
 extends AcceptDialog
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const Counter := preload("res://scripts/ui/home/counter.gd")
 const Mount := preload("res://scripts/ui/tickets/scratch_print_mount.gd")
 const MasterBinder := preload("res://scripts/ui/tickets/scratch_master_binder.gd")
@@ -38,7 +40,7 @@ var reviewing_pile := false
 var page := 0
 var away := false
 var host
-var entry := Counter.Tab.new("", 0)
+var entry := Button.new()
 var rows := VBoxContainer.new()
 var notice := Label.new()
 var resolver := CollectionItemResolver.new()
@@ -90,8 +92,8 @@ func install(app, header: HBoxContainer) -> void:
 	notice.add_theme_color_override("font_color", Counter.CREAM)
 	add_theme_stylebox_override("embedded_border", panel)
 	add_theme_color_override("title_color", Color("#ffdb87"))
-	entry.custom_minimum_size = Vector2(142, 42)
-	entry.add_theme_font_size_override("font_size", 14)
+	entry.custom_minimum_size = Vector2(118, 44)
+	Marquee.tab(entry, Marquee.GOLD)
 	entry.pressed.connect(open)
 	get_ok_button().text = "Close"
 	var body := VBoxContainer.new()

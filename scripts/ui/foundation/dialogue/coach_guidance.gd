@@ -833,6 +833,9 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 	_coach_store_structured_hud_rect(hud, "chips")
 	_coach_store_control_rect(hud, "objective", app.objective_label)
 	_coach_store_control_rect(hud, "inventory", app.top_inventory_button)
+	_coach_store_control_rect(hud, "menu_strip", app.run_hud_panel)
+	_coach_store_control_rect(hud, "room_header", app.environment_header)
+	_coach_store_control_rect(hud, "feedback", app.environment_result_panel)
 	_coach_store_control_rect(hud, "map", app.world_map_title_label if app.input_policy.world_map_overlay_is_visible() else app.title_label)
 	if app.input_policy.world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
 		for node_id_value in app.world_map_overlay_controller.button_ids:

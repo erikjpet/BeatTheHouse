@@ -1,11 +1,13 @@
 extends PanelContainer
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 # The larger browsers keep their own focus scopes, but use the same counter,
 # seals and action tabs as the short decisions.
 const Decision := preload("res://scripts/ui/event_decision_panel.gd")
 const Ticket := Decision.Ticket
 const Tab := Decision.Tab
-const FELT := Color("#152e29")
+const FELT := Color("#112925")
 const EDGE := Color("#90784f")
 const GOLD := Tab.GOLD
 const CREAM := Tab.CREAM
@@ -33,7 +35,7 @@ func heading(title: Label, summary: Label = null, action: Control = null) -> Pan
 	row.add_theme_constant_override("separation", 12)
 	strip.add_child(row)
 	seal = Ticket.Seal.new()
-	seal.custom_minimum_size = Vector2(66, 66)
+	seal.custom_minimum_size = Vector2(50, 50)
 	seal.size_flags_vertical = SIZE_SHRINK_CENTER
 	row.add_child(seal)
 	var captions := VBoxContainer.new()
@@ -114,10 +116,10 @@ static func dress(control: Button, points := 14) -> void:
 	control.add_theme_font_size_override("font_size", points)
 	control.add_theme_constant_override("outline_size", 0)
 	control.add_theme_constant_override("h_separation", 8)
-	var colors := {"normal": FELT, "hover": Ticket.GREEN, "pressed": Ticket.BLUE, "hover_pressed": Ticket.BLUE.lightened(0.08)}
+	var colors := {"normal": Marquee.DECK, "hover": Marquee.FACE.lightened(0.08), "pressed": Ticket.BLUE, "hover_pressed": Ticket.BLUE.lightened(0.08)}
 	for state: String in colors:
-		var box := plate(colors[state], EDGE if state == "normal" else GOLD, 7)
-		box.border_width_bottom = 3
+		var box := plate(colors[state], Marquee.LINE if state == "normal" else Marquee.MINT, 8)
+		box.border_width_left = 4 if state.contains("pressed") else 1
 		control.add_theme_stylebox_override(state, box)
 		control.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", CREAM)
 	var focus := plate(Color.TRANSPARENT, GOLD)
@@ -128,8 +130,8 @@ static func dress(control: Button, points := 14) -> void:
 
 static func field(control: LineEdit) -> void:
 	control.add_theme_font_size_override("font_size", 15)
-	control.add_theme_stylebox_override("normal", plate(FELT, EDGE))
-	control.add_theme_stylebox_override("focus", plate(Ticket.GREEN, CREAM))
+	control.add_theme_stylebox_override("normal", plate(Marquee.NIGHT, Marquee.LINE))
+	control.add_theme_stylebox_override("focus", plate(Marquee.DECK, Marquee.MINT))
 	control.add_theme_color_override("font_color", CREAM)
 	control.add_theme_color_override("font_placeholder_color", Color("#d6c9ab"))
 	control.add_theme_color_override("caret_color", GOLD)

@@ -132,7 +132,7 @@ const CONTEXT_MODE_SCENARIO := "scenario"
 const CONTEXT_MODE_SCENARIO_SEQUENCE := "scenario_sequence"
 const META_LOCATION_HOME := "home"
 const META_LOCATION_START_RUN := "start_run"
-const RUN_INFO_MIN_HEIGHT := 72.0
+const RUN_INFO_MIN_HEIGHT := 64.0
 const ENVIRONMENT_CANVAS_MIN_SIZE := Vector2.ZERO
 const GAME_SURFACE_FOCUSED_MIN_SIZE := Vector2.ZERO
 const GAME_SURFACE_PREVIEW_MIN_SIZE := Vector2.ZERO
@@ -144,7 +144,7 @@ const WALK_CLOCK_MINUTES_PER_BLOCK := 10
 const CLOSING_TIME_TALK_EVENT_ID := "dialogue:venue_closing_notice"
 const TUTORIAL_META_HOME_CARD_LESSON_ID := "tutorial_meta_home_card"
 const RESULT_FEEDBACK_WIDTH := 340.0
-const RESULT_FEEDBACK_HEIGHT := 72.0
+const RESULT_FEEDBACK_HEIGHT := 48.0
 const ACCESSIBILITY_BASE_FONT_META := "accessibility_base_font_size"
 const ACCESSIBILITY_BASE_MIN_SIZE_META := "accessibility_base_min_size"
 const DEFAULT_CONTROL_FONT_SIZE := 13
@@ -634,7 +634,6 @@ var visual_panel_container: PanelContainer
 var title_label: Label
 var summary_label: Label
 var environment_result_panel: PanelContainer
-var environment_result_title_label: Label
 var environment_result_body_label: Label
 var run_report_screen
 const VictoryCheckoutScript := preload("res://scripts/ui/reports/victory_checkout.gd")
@@ -3016,7 +3015,7 @@ func _apply_focus_layout() -> void:
 	var victory_mode := _is_victory_screen()
 	var terminal_report := failure_mode or victory_mode
 	if environment_header != null:
-		environment_header.visible = not terminal_report
+		FoundationScreenBuilderScript.place_room_strip(self, run_screen.size.x)
 	var room_focus := game_mode and current_game.uses_room_focus() and not terminal_report
 	if room_focus_stage != null:
 		room_focus_stage.visible = not terminal_report
@@ -3060,14 +3059,13 @@ func _apply_run_screen_layout() -> void:
 		return
 	var portrait := MobileViewportPolicyScript.portrait_layout(screen_size)
 	FoundationScreenBuilderScript.apply_portrait_run_layout(self, portrait, screen_size.x)
+	FoundationScreenBuilderScript.place_room_strip(self, screen_size.x)
 	var terminal_report := _is_failure_screen() or _is_victory_screen()
 	run_hud_panel.visible = not terminal_report
 	var info_height := 0.0 if terminal_report else RUN_INFO_MIN_HEIGHT
-	run_hud_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	run_hud_panel.offset_left = 0.0
-	run_hud_panel.offset_top = 0.0
-	run_hud_panel.offset_right = 0.0
-	run_hud_panel.offset_bottom = -(screen_size.y - info_height)
+	# The HUD stays at the top when the game window changes height. A negative
+	# bottom offset based on the previous viewport can collapse it mid-resize.
+	run_hud_panel.offset_bottom = info_height
 	run_hud_panel.custom_minimum_size = Vector2.ZERO
 	run_hud_panel.size_flags_vertical = Control.SIZE_FILL
 	visual_panel_container.set_anchors_preset(Control.PRESET_FULL_RECT)

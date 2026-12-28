@@ -1,6 +1,8 @@
 class_name CareerStatsScreen
 extends VBoxContainer
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 signal close_requested
 
 const Counter := preload("res://scripts/ui/home/counter.gd")
@@ -40,7 +42,7 @@ func set_model(next_model: Dictionary) -> void:
 func set_small_screen_mode(enabled: bool) -> void:
 	small_screen_mode = enabled
 	if headline_grid != null:
-		headline_grid.columns = 1 if small_screen_mode else 2
+		headline_grid.columns = 2 if small_screen_mode else 4
 	if route_grid != null:
 		route_grid.columns = 1 if small_screen_mode else 3
 	if release_grid != null:
@@ -111,10 +113,10 @@ func _ensure_built() -> void:
 	empty_panel.add_child(empty_stack)
 	var empty_title := Counter.label("No runs recorded yet", 18, Counter.GOLD, true)
 	empty_stack.add_child(empty_title)
-	empty_stack.add_child(_note("Start a run. Win or lose, the ledger will record the route, money, and what came home.", VisualStyle.TYPE_BODY))
+	empty_stack.add_child(_note("Finish a night to record your route, earnings and items.", VisualStyle.TYPE_BODY))
 
 	headline_grid = GridContainer.new()
-	headline_grid.columns = 1 if small_screen_mode else 2
+	headline_grid.columns = 2 if small_screen_mode else 4
 	headline_grid.add_theme_constant_override("h_separation", VisualStyle.SPACE_4)
 	headline_grid.add_theme_constant_override("v_separation", VisualStyle.SPACE_4)
 	headline_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -167,6 +169,7 @@ func _ensure_built() -> void:
 func _render() -> void:
 	if empty_panel != null:
 		empty_panel.visible = bool(model.get("empty", true))
+	headline_grid.visible = not empty_panel.visible
 	_render_headlines()
 	_render_routes()
 	_render_money()
@@ -300,9 +303,10 @@ func _section_heading(text: String) -> Label:
 
 func _panel(border: Color) -> PanelContainer:
 	var panel := Counter.panel(Counter.FELT, 12)
-	var line := Counter.plate(Counter.FELT, Counter.EDGE, 12)
+	var line := Counter.plate(Marquee.DECK, Marquee.LINE, 10)
+	line.set_border_width_all(0)
 	line.border_width_left = 3
-	line.border_color = border.lerp(Counter.GOLD, 0.78)
+	line.border_color = border.lerp(Marquee.MINT, 0.3)
 	panel.add_theme_stylebox_override("panel", line)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return panel

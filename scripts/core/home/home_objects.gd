@@ -57,7 +57,10 @@ static func list_for(home: Dictionary) -> Array:
 		entries.append(entry)
 	if home.tutorial:
 		return entries
-	entries.append(_entry("meta_bags:all", "Coffee table" if row.get("bed", false) else "Sealed bags", "%d sealed bags, packs and boxes." % home.bags.size(), "open_meta_bag", "Open", "paper_bag", lock if not lock.is_empty() or between else "Bags open at Home, after the night.", {"count": home.bags.size()}))
+	var sealed := "Nothing sealed here."
+	if home.bags.size() == 1: sealed = "1 sealed reward."
+	elif home.bags.size() > 1: sealed = "%d sealed rewards." % home.bags.size()
+	entries.append(_entry("meta_bags:all", "Coffee table" if row.get("bed", false) else "Sealed bags", sealed, "open_meta_bag", "Open", "paper_bag", lock if not lock.is_empty() or between else "Open at Home after the night.", {"count": home.bags.size()}))
 	if row.get("trade_up", false):
 		entries.append(_entry("meta_trade_up:station", "Trade-up bench", "Trade five matching items for one from the next tier.", "open_trade_up", "Trade", "workbench", lock if not lock.is_empty() or between else "Trade after the night."))
 	if row.get("coffee", false):

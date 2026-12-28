@@ -1,5 +1,7 @@
 extends PanelContainer
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 # A felt counter like the end-of-run report. The whole ticket and its tabs
 # scroll together only when the player's text settings outgrow the window.
 const MAT := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
@@ -246,9 +248,14 @@ static func draw_mat(canvas: CanvasItem, face: Rect2) -> void:
 	for i in range(6, 0, -1):
 		canvas.draw_rect(Rect2(face.position + Vector2(0, 4), extent).grow(i), Color(0.04, 0.03, 0.045, 0.11))
 	canvas.draw_texture_rect(MAT, face, false, Color("#c2d4c6"))
+	canvas.draw_rect(face, Color(Marquee.NIGHT, 0.64))
 	canvas.draw_rect(face.grow(-1), Color("#171d1a"), false, 2)
 	canvas.draw_rect(face.grow(-6), Color("#bba06c"), false, 1)
-	canvas.draw_rect(face.grow(-10), Color("#758470"), false, 1)
+	for side in [0, 1]:
+		var x: float = 19.0 if side == 0 else extent.x - 75
+		var tint := Marquee.MINT if side == 0 else Marquee.ROSE
+		canvas.draw_rect(Rect2(x, 4, 56, 5), Color(tint, 0.24))
+		canvas.draw_rect(Rect2(x, 5, 56, 2), tint)
 	for x in [11.0, extent.x - 11]:
 		for y in [11.0, extent.y - 11]:
 			var stud := face.position + Vector2(x, y)

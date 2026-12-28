@@ -1,5 +1,7 @@
 extends Button
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 # Cloth tabs from the run report, with native Button text, focus and press
 # semantics for the game's input, accessibility and replay readers.
 const DISPLAY := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
@@ -73,12 +75,11 @@ func _draw() -> void:
 	draw_rect(Rect2(p + Vector2(2, 3), r.size), Color("#201d1c"))
 	draw_colored_polygon(PackedVector2Array([p + Vector2(5, 0), Vector2(e.x - 5, p.y),
 		Vector2(e.x, p.y + 5), e, Vector2(p.x, e.y), p + Vector2(0, 5)]), color)
-	draw_rect(r.grow(-3), Color(GOLD, 0.72), false, 1)
-	for x in [p.x + 10, e.x - 10]:
-		var stud := Vector2(x, r.get_center().y)
-		draw_circle(stud + Vector2(0, 1), 3, color.darkened(0.44), true, -1, true)
-		draw_circle(stud, 2.4, GOLD, true, -1, true)
-		draw_circle(stud - Vector2(0.6, 0.6), 1, CREAM)
+	var tube := Marquee.MINT if dye == DYES[0] else (Marquee.ROSE if dye == DYES[2] else Marquee.ICE)
+	if disabled: tube = tube.darkened(0.52)
+	if has_focus() or hot:
+		draw_rect(r.grow(-1), Color(tube, 0.84), false, 1)
+	draw_rect(Rect2(p.x + 4, p.y + 6, 3, r.size.y - 12), tube)
 	var points := get_theme_font_size("font_size")
 	var width := size.x - 2 * INSET
 	var top := roundf(r.get_center().y - caption_size(width).y * 0.5)

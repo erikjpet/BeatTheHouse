@@ -1,6 +1,8 @@
 class_name BagOpenReel
 extends Control
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const Counter := preload("res://scripts/ui/home/counter.gd")
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
@@ -9,7 +11,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 signal close_requested
 
-const PANEL_SIZE := Vector2(1040, 620)
+const PANEL_SIZE := Vector2(932, 550)
 const PANEL_MARGIN := 12.0
 const REEL_HEIGHT := 132.0
 
@@ -135,11 +137,11 @@ func _draw() -> void:
 func _draw_header() -> void:
 	var title := str(_model.get("bag_display_name", "Collection bag"))
 	draw_string(Counter.DISPLAY, _panel_rect.position + Vector2(26, 50), title, HORIZONTAL_ALIGNMENT_LEFT, _panel_rect.size.x - 196, 25, Counter.CREAM)
-	_draw_label("Saved to your collection", _panel_rect.position + Vector2(27, 71), 14, Counter.GOLD)
+	if _spin_complete: _draw_label("Added to your collection", _panel_rect.position + Vector2(27, 70), 14, Marquee.MINT)
 
 
 func _draw_reel() -> void:
-	draw_rect(_reel_rect, Color("#10231f"))
+	draw_rect(_reel_rect, Marquee.NIGHT)
 	draw_rect(_reel_rect.grow(-3), Counter.EDGE, false, 1)
 	var progress := _spin_progress()
 	var ease := 1.0 - pow(1.0 - progress, 3.0)
@@ -178,17 +180,16 @@ func _draw_result() -> void:
 	if detail.is_empty():
 		detail = "%s  ·  %s" % [str(_model.get("won_rarity", "")).capitalize(), str(_model.get("won_condition", "")).capitalize()]
 	var width := area.size.x - 170
-	draw_string(Counter.DISPLAY, area.position + Vector2(154, 34), title, HORIZONTAL_ALIGNMENT_LEFT, width, 22, Counter.INK)
+	draw_string(Counter.DISPLAY, area.position + Vector2(154, 34), title, HORIZONTAL_ALIGNMENT_LEFT, width, 21, Counter.INK)
 	draw_string(get_theme_default_font(), area.position + Vector2(155, 56), detail if _spin_complete else "Skip to see what’s inside.", HORIZONTAL_ALIGNMENT_LEFT, width, 14, Counter.INK)
 
 
 func _draw_showcase() -> void:
 	_draw_label(str(_model.get("contents_label", "Full possible contents")), _showcase_rect.position + Vector2(0, -12), 15, Counter.CREAM)
-	draw_rect(_showcase_rect, Counter.FELT, true)
-	draw_rect(_showcase_rect, Counter.EDGE, false, 1.0)
+	draw_rect(_showcase_rect, Marquee.NIGHT, true)
 	if _contents.is_empty():
 		return
-	var available := _showcase_rect.grow(-12)
+	var available := _showcase_rect.grow(-6)
 	var columns := mini(_contents.size(), maxi(1, floori(available.size.x / 118)))
 	var rows := ceili(float(_contents.size()) / columns)
 	if available.size.y / rows < 90:
@@ -203,7 +204,7 @@ func _draw_showcase() -> void:
 
 func _draw_item_card(card: Dictionary, rect: Rect2, selected: bool, name_font_size: int = 9) -> void:
 	var outline: Color = card.get("outline_color", VisualStyle.color("soft", VisualStyle.SOFT))
-	var fill := Color("#1b302d")
+	var fill := Marquee.DECK
 	if selected:
 		fill = Counter.Ticket.BLUE.lerp(outline, 0.2)
 	draw_rect(rect, fill, true)
