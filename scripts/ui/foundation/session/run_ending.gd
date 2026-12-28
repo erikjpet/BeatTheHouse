@@ -39,9 +39,13 @@ func render_run_report() -> void:
 	if _rourke_owns_surface() and app.run_state != null and app.run_state.is_terminal():
 		app._rourke_resolution["terminal_presentation_pending"] = true
 		return
-	if app.run_report_screen == null:
-		return
 	var terminal := app._is_failure_screen() or app._is_victory_screen()
+	if app.run_report_screen == null:
+		if not terminal or app.victory_checkout == null or not app.script_loader.ensure_scripts(["RunReportScreenScript"]):
+			return
+		FoundationMain.FoundationScreenBuilderScript.build_run_report_screen(app, app.victory_checkout.get_parent())
+		app.run_report_screen.ticket_shelf_requested.connect(app.ticket_desk.open)
+		app.ticket_desk.sync_entry()
 	var checkout := terminal and victory_checkout_active()
 	var loss_pending := terminal and loss_closeout_pending()
 	app.run_report_screen.visible = terminal and not checkout and not loss_pending
