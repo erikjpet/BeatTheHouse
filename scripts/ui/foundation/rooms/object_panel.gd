@@ -9,7 +9,8 @@ func _init(scene: FoundationMain) -> void:
 
 func rebuild_actions(focused_object_override: Dictionary = {}) -> void:
 	app._clear(app.actions_list)
-	_render_focused_context_panel(focused_object_override)
+	if app.action_panel_container != null and app.action_panel_container.visible:
+		_render_focused_context_panel(focused_object_override)
 
 
 func _render_focused_context_panel(focused_object_override: Dictionary = {}) -> void:
