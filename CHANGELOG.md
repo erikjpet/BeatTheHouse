@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Win a Daily Challenge to earn the ending prize and take home one item you found or a sealed reward. You still start without gear from Home.
+
 - Web players can reach the first room without loading the inventory, collection, bag opening and end-of-run screens. Each screen loads the first time it opens.
 
 - Web Roulette starts the wheel without blocking on a full physics calculation. Slot presses and table encounter returns also spread work across frames.
