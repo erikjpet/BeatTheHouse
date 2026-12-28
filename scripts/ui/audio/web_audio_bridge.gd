@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 20;
+	var BRIDGE_VERSION = 21;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -628,6 +628,9 @@ const WEB_AUDIO_SCRIPT := """
 					power: packed ? bufferPower(decoded) : undefined
 				}
 			};
+		},
+		hasPcm: function (key) {
+			return !!this.pcmBuffers[key];
 		},
 		registerPcm: function (payload, protectedKeys) {
 			payload = parsePayload(payload, {});
@@ -1388,7 +1391,12 @@ static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: f
 		safe_stream_id = "pcm"
 	var codec := "pcm_s16le" if is_pcm16 else "bth_ima_adpcm4"
 	var stream_key := "%s|%s|sr%d|ch%d|bytes%d|loop%d:%d" % [safe_stream_id, codec, sample_rate, channels, data.size(), loop_begin, loop_end]
+	# Registering another sound or decoding a music bar can evict this key
+	# between budget updates. Only omit the data while the browser has it.
 	var registered := bool(_registered_pcm_keys.get(stream_key, false))
+	if registered and _bridge_interface != null and not _bridge_interface.hasPcm(stream_key):
+		_registered_pcm_keys.erase(stream_key)
+		registered = false
 	var payload := {
 		"key": stream_key,
 		"sample_rate": sample_rate,
