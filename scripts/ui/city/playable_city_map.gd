@@ -500,8 +500,20 @@ func _prepare_inspection_render() -> bool:
 	snapshot["selected_node_id"] = ""
 	_on_city_resize()
 	snapshot = player_snapshot
-	_render_next_inspection()
+	# Warm the panorama before the cutaways. Panning can expose buildings
+	# beyond the initial route crop that use another material variant.
+	_inspection_warmup_pending = true
+	var overview_size := camera.size
+	camera.size = maxf(overview_size, _span_limit(camera.global_basis))
+	city_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	RenderingServer.frame_post_draw.connect(_restore_overview_size.bind(overview_size), CONNECT_ONE_SHOT)
 	return true
+
+
+func _restore_overview_size(overview_size: float) -> void:
+	camera.size = overview_size
+	if is_inside_tree():
+		get_tree().process_frame.connect(_render_next_inspection, CONNECT_ONE_SHOT)
 
 
 func _render_next_inspection() -> void:
