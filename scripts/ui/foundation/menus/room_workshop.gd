@@ -1,6 +1,7 @@
 extends RefCounted
 
 var app: FoundationMain
+var _station_scene: PackedScene
 var environment_test_refresh_counter := 0
 var environment_test_scenarios_by_venue: Dictionary = {}
 var environment_test_scenarios_by_id: Dictionary = {}
@@ -14,6 +15,12 @@ var environment_test_next_missing_button: Button
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+	app.ready.connect(_prepare_station, CONNECT_ONE_SHOT)
+
+
+func _prepare_station() -> void:
+	if app.environment_library_button != null:
+		_station_scene = load("res://scenes/night_bus_station.tscn")
 
 
 func _build_environment_test_menu() -> void:
@@ -23,7 +30,7 @@ func _build_environment_test_menu() -> void:
 			for entry in pool:
 				if entry is Dictionary:
 					environment_test_scenarios_by_id[str(entry.get("id", ""))] = entry
-	app.environment_test_menu = preload("res://scenes/night_bus_station.tscn").instantiate() as FoundationMain.NightBusSelector
+	app.environment_test_menu = _station_scene.instantiate() as FoundationMain.NightBusSelector
 	app.environment_test_menu.hide()
 	app.add_child(app.environment_test_menu)
 	app.environment_test_menu.terminal_cue.connect(app._play_environment_audio_cue)
