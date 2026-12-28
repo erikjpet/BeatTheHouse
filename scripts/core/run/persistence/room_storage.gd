@@ -91,15 +91,17 @@ static func _remove_inactive_runtime_projection(environment: Dictionary, placeme
 
 static func strip_scenario_semantic_ephemera(environment: Dictionary) -> void:
 	_strip_scenario_room_ephemera(environment)
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	if not layer_states.is_empty():
-		for layer_id_value in layer_states.keys():
-			var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-			layer_body.erase("layer_states")
-			_strip_scenario_room_ephemera(layer_body)
-			layer_body["layer_states"] = {}
-			layer_states[layer_id_value] = layer_body
-	environment["layer_states"] = layer_states
+	# Context snapshots and normalized rooms already own their detached layers.
+	var raw_layers: Variant = environment.get("layer_states")
+	var layers: Dictionary = raw_layers if raw_layers is Dictionary else {}
+	for layer_id in layers:
+		var value: Variant = layers[layer_id]
+		var layer: Dictionary = value if value is Dictionary else {}
+		layer.erase("layer_states")
+		_strip_scenario_room_ephemera(layer)
+		layer["layer_states"] = {}
+		layers[layer_id] = layer
+	environment["layer_states"] = layers
 
 
 static func _strip_scenario_room_ephemera(environment: Dictionary) -> void:
