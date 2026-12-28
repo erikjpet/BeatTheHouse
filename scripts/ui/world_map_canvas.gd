@@ -72,6 +72,8 @@ func _process(delta: float) -> void:
 		return
 	_ensure_layout_cache()
 	if _map_bounds_equal(map_view_bounds_cache, target_map_view_bounds_cache):
+		if ink.clock_was_read:
+			queue_redraw()
 		return
 	var previous_bounds := map_view_bounds_cache
 	var weight := _bounds_lerp_weight(delta)
@@ -642,7 +644,10 @@ func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selecte
 
 func _draw_current_node_ring(pos: Vector2, radius: float) -> void:
 	ink.live(func() -> void:
-		var pulse := 0.0 if snapshot.get("reduce_motion", false) else sin(float(Time.get_ticks_msec()) * 0.006) * 0.5 + 0.5
+		var pulse := 0.0
+		if not snapshot.get("reduce_motion", false):
+			ink.note_clock()
+			pulse = sin(float(Time.get_ticks_msec()) * 0.006) * 0.5 + 0.5
 		ink.draw_circle(pos, radius + 9.0 + pulse * 3.0, Color(CURRENT_MARKER_RING, 0.18 + pulse * 0.12), false, 3.0))
 	ink.draw_circle(pos, radius + 5.0, Color(CURRENT_MARKER_CORE, 0.72), false, 2.0)
 	ink.draw_circle(pos, radius + 1.5, Color("#ffffff", 0.80), false, 1.5)

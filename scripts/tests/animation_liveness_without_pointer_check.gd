@@ -113,5 +113,25 @@ func _run() -> void:
 		quit(1)
 		return
 
+	# On builds without 3D, the current stop still pulses after the map settles.
+	var map := WorldMapCanvas.new()
+	map.size = Vector2(600, 400)
+	root.add_child(map)
+	map.set_map_snapshot({
+		"current_node_id": "back_alley",
+		"nodes": [{"id": "back_alley", "position": {"x": 0.5, "y": 0.5}}],
+	})
+	await process_frame
+	await process_frame
+	var map_draws := [0]
+	map.draw.connect(func(): map_draws[0] += 1)
+	for _frame_index in range(SAMPLE_FRAMES):
+		await process_frame
+	map.queue_free()
+	if map_draws[0] < MINIMUM_REDRAWS:
+		push_error("The location marker froze when the map settled.")
+		quit(1)
+		return
+
 	print("Animation liveness without pointer input: PASS")
 	quit(0)
