@@ -16,17 +16,15 @@ float readable_rect_mask(vec4 rect, vec2 uv) {
 		return 0.0;
 	}
 	vec2 feather = vec2(0.008, 0.012);
-	float left = smoothstep(rect.x, rect.x + feather.x, uv.x);
-	float right = 1.0 - smoothstep(rect.z - feather.x, rect.z, uv.x);
-	float top = smoothstep(rect.y, rect.y + feather.y, uv.y);
-	float bottom = 1.0 - smoothstep(rect.w - feather.y, rect.w, uv.y);
-	return clamp(left * right * top * bottom, 0.0, 1.0);
+	vec4 edge = vec4(uv - rect.xy, rect.zw - uv);
+	vec4 weight = smoothstep(vec4(0.0), feather.xyxy, edge);
+	return weight.x * weight.y * weight.z * weight.w;
 }
 
 float readable_ui_mask(vec2 uv) {
 	float mask = 0.0;
 	for (int i = 0; i < 32; i++) {
-		if (i >= ui_protected_rect_count) {
+		if (i >= ui_protected_rect_count || mask >= 1.0) {
 			break;
 		}
 		mask = max(mask, readable_rect_mask(ui_rects[i], uv));

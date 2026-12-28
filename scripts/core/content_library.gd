@@ -190,6 +190,8 @@ func _finish_content_load(run_validation: bool) -> void:
 	else:
 		validation_errors = _load_errors.duplicate(true)
 		validation_warnings = []
+	# Web validates each selected overlay through _canonical_runtime_scenario_definition.
+	if not run_validation and not OS.has_feature("web"):
 		var overlays: Dictionary = scenario_sequence_catalog.get("overlays", {})
 		for pool in environment_scenarios.values():
 			if not pool is Array:

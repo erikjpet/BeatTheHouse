@@ -5150,15 +5150,38 @@ func capture_autosave_projection() -> Dictionary:
 	return {"snapshot": snapshot, "rooms": rooms, "room_index": 0}
 
 
+# A Web frame may end between two layers of the same detached room.
+# The exit drain drives the same coroutine to completion without another frame.
+class SaveRoomStep:
+	signal resume_projection
+	var finished := false
+
+	func project(room: Dictionary) -> void:
+		var owner: Dictionary = room["owner"]
+		var key: Variant = room["key"]
+		owner[key] = await RoomStorage.project_in_steps(owner[key], false, room["active"], room["authority"], resume_projection, true)
+		finished = true
+
+
 static func advance_autosave_projection(job: Dictionary, budget_usec: int = 0) -> bool:
 	var started := Time.get_ticks_usec()
 	var rooms: Array[Dictionary] = job["rooms"]
 	while int(job["room_index"]) < rooms.size():
 		var room := rooms[int(job["room_index"])]
-		var owner: Dictionary = room["owner"]
-		var key: Variant = room["key"]
-		owner[key] = _environment_for_persistent_storage(owner[key], false, room["active"], room["authority"])
-		job["room_index"] += 1
+		var step: SaveRoomStep = job.get("projection_step")
+		if step != null:
+			step.resume_projection.emit()
+		elif budget_usec > 0:
+			step = SaveRoomStep.new()
+			job["projection_step"] = step
+			step.project(room)
+		else:
+			var owner: Dictionary = room["owner"]
+			var key: Variant = room["key"]
+			owner[key] = RoomStorage.project_in_steps.call(owner[key], false, room["active"], room["authority"], Signal(), true)
+		if step == null or step.finished:
+			job.erase("projection_step")
+			job["room_index"] += 1
 		if budget_usec > 0 and Time.get_ticks_usec() - started >= budget_usec:
 			break
 	return int(job["room_index"]) >= rooms.size()

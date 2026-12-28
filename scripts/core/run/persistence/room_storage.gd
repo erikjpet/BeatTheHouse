@@ -7,7 +7,7 @@ const SaveNormalization := preload("res://scripts/core/run/persistence/save_norm
 const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
 
 
-static func project_in_steps(environment: Dictionary, deep_copy: bool, preserve_runtime_projection: bool, authority: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
+static func project_in_steps(environment: Dictionary, deep_copy: bool, preserve_runtime_projection: bool, authority: Dictionary, frame_boundary: Signal = Signal(), detached_layers := false) -> Dictionary:
 	if environment.is_empty():
 		return {}
 	var stored: Dictionary = {}
@@ -18,7 +18,7 @@ static func project_in_steps(environment: Dictionary, deep_copy: bool, preserve_
 		stored[key] = RunState._persistent_copy_value(environment.get(key_value)) if deep_copy else environment.get(key_value)
 	var states_value: Variant = environment.get("game_states", {})
 	if typeof(states_value) != TYPE_DICTIONARY:
-		await _finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority, frame_boundary)
+		await _finalize_environment_storage_projection(stored, deep_copy or detached_layers, preserve_runtime_projection, authority, frame_boundary)
 		return stored
 	var stored_states: Dictionary = {}
 	for game_key_value in (states_value as Dictionary).keys():
@@ -37,7 +37,7 @@ static func project_in_steps(environment: Dictionary, deep_copy: bool, preserve_
 		else:
 			stored_states[game_key] = RunState._persistent_copy_value(state_value) if deep_copy else state_value
 	stored["game_states"] = stored_states
-	await _finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority, frame_boundary)
+	await _finalize_environment_storage_projection(stored, deep_copy or detached_layers, preserve_runtime_projection, authority, frame_boundary)
 	return stored
 
 

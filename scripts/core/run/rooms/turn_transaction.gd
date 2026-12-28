@@ -216,11 +216,12 @@ static func capture_runtime_rollback(run: RunState) -> Dictionary:
 		var field := str(property.get("name", ""))
 		if field.is_empty() or field == "script" or field == "baseline_luck":
 			continue
-		fields[field] = _copy_runtime_rollback_field(field, run.get(field))
-	var rooms: Dictionary = fields["grand_casino_room_states"]
-	for room_id in run.grand_casino_room_states:
-		if is_same(run.grand_casino_room_states[room_id], run.current_environment):
-			rooms[room_id] = fields["current_environment"]
+		if field != "grand_casino_room_states":
+			fields[field] = _copy_runtime_rollback_field(field, run.get(field))
+	var rooms := run.grand_casino_room_states.duplicate(false)
+	for room_id in rooms:
+		rooms[room_id] = fields["current_environment"] if is_same(rooms[room_id], run.current_environment) else _copy_runtime_rollback_field("grand_casino_room_states", rooms[room_id])
+	fields["grand_casino_room_states"] = rooms
 	return {
 		"fields": fields,
 		"numbers": run.numbers_state.snapshot() if run.numbers_state != null else {},
@@ -343,7 +344,7 @@ static func environment_turn_snapshot(run: RunState) -> Dictionary:
 			transaction_environment[environment_key] = run.current_environment[environment_key]
 	var transaction_rooms := run.grand_casino_room_states.duplicate(false)
 	for room_id_value in active_room_alias_ids:
-		transaction_rooms[room_id_value] = transaction_environment
+		transaction_rooms[room_id_value] = {} # Rebind the active alias after detaching once.
 	var collection_graph: Dictionary = {}
 	var detached_shallow_caches: Dictionary = {}
 	var detached_history_lists: Dictionary = {}

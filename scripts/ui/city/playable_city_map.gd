@@ -181,6 +181,7 @@ var last_selected_node_id := ""
 var selection_points := PackedVector3Array()
 var selection_anchor := Vector3.ZERO
 var roof_geometry := {}
+var roof_anchors := {}
 var selection_rect_dirty := true
 var selection_screen_rect := Rect2()
 var screen_from_world := Transform3D.IDENTITY
@@ -708,10 +709,12 @@ func _apply_snapshot(warming := false) -> void:
 	var legs := []
 	var previews := []
 	var from := _archetype(origin)
-	route_legs.clear()
+	if stops_changed:
+		route_legs.clear()
 	for id: String in available:
-		var trip := survey.route(from,_archetype(id),available[id])
-		route_legs[id] = trip
+		if stops_changed:
+			route_legs[id] = survey.route(from, _archetype(id), available[id])
+		var trip: Array = route_legs[id]
 		if stops_changed:
 			for leg: Array in trip:
 				for p: Array in leg[2]:
@@ -769,6 +772,20 @@ func _stop_points(archetype: String) -> PackedVector3Array:
 
 
 func _roof_anchor(axes: Basis) -> Vector3:
+	# A card resize, pan or return visit changes the framing but not the
+	# roof intersection. Include moving parts and relocated lots in the key.
+	var transforms: Array[Transform3D] = []
+	for part: MeshInstance3D in buildings.venue_meshes.get(survey.venue(last_selection), []):
+		transforms.append(part.global_transform)
+	var cached: Dictionary = roof_anchors.get(last_selection, {})
+	if cached.get("axes") == axes and cached.transforms == transforms and cached.points == selection_points:
+		return cached.anchor
+	var anchor := _project_roof(axes)
+	roof_anchors[last_selection] = {"axes": axes, "transforms": transforms, "points": selection_points, "anchor": anchor}
+	return anchor
+
+
+func _project_roof(axes: Basis) -> Vector3:
 	var to_camera := axes.inverse()
 	var bounds := AABB(to_camera * selection_points[0], Vector3.ZERO)
 	for p in selection_points:
@@ -779,11 +796,10 @@ func _roof_anchor(axes: Basis) -> Vector3:
 	for part: MeshInstance3D in buildings.venue_meshes.get(survey.venue(last_selection), []):
 		_cache_roof_geometry(part.mesh)
 		var geometry: Array = roof_geometry[part.mesh]
-		var projected: PackedVector3Array = geometry[0].duplicate()
+		var vertices: PackedVector3Array = geometry[0]
 		var indices: PackedInt32Array = geometry[1]
 		var to_view := Transform3D(to_camera, Vector3.ZERO) * part.global_transform
-		for index in projected.size():
-			projected[index] = to_view * projected[index]
+		var projected := to_view * vertices
 		for i in range(0, indices.size(), 3):
 			var a := projected[indices[i + 2]]
 			for j in 3:

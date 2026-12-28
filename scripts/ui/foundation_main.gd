@@ -965,8 +965,8 @@ func _character_offer_visible_cache_stamp() -> int:
 	return CharacterOfferModelScript.visible_cache_stamp(run_state, library, eligibility)
 
 
-func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionary = {}) -> bool:
-	var result := run_state.advance_environment_turns(amount, not debug_timing.is_empty())
+func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionary = {}, rollback_owned := false) -> bool:
+	var result := run_state.advance_environment_turns_with_external_rollback(amount) if rollback_owned else run_state.advance_environment_turns(amount, not debug_timing.is_empty())
 	if not debug_timing.is_empty() and typeof(result.get("debug_turn_transaction_usec", {})) == TYPE_DICTIONARY:
 		debug_timing["host_turn_transaction_usec"] = (result.get("debug_turn_transaction_usec", {}) as Dictionary).duplicate(true)
 	if bool(result.get("ok", false)):
@@ -3859,7 +3859,7 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		run_state.narrative_flags["grand_casino_duel_terms"] = RunState.GrandCasinoShowdownModelScript.build_duel_terms({}, {}, [], [], config)
 		RunState.CasinoShowdown.begin_practice_duel(run_state)
 		return
-	if game_id == "craps" and CrapsGame.is_table_practice(environment):
+	if game_id == "craps" and (load("res://scripts/games/craps.gd") as Script).is_table_practice(environment):
 		for die in ["pocket_die_4", "pocket_die_5", "pocket_die_6"]:
 			RunState.ItemGrants.grant(run_state, die, "story")
 		return

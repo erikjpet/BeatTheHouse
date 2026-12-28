@@ -5,6 +5,7 @@ All notable public release changes for Beat the House are recorded here.
 ## Unreleased
 
 - The title room uses less memory by waiting to load most Rush games until you play them.
+- Check your loadout and change bags at the front door. Home now explains how to inspect or use an item, place storage, redeem a pawn ticket and file a scratch ticket in your binder.
 
 ## 0.7.2
 
