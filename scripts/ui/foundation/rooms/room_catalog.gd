@@ -307,10 +307,17 @@ func accept_room_game_source_preparation(prepared: Dictionary) -> bool:
 
 
 func publish_room_presentation_catalog() -> void:
+	publish_catalog_in_steps.call(Signal())
+
+
+func publish_catalog_in_steps(frame_boundary: Signal) -> void:
+	var inputs: Dictionary = app.EnvironmentInteractionControllerScript.begin_room_catalog_at_boundary(app)
+	if not frame_boundary.is_null(): await frame_boundary
 	var records: Array = app.EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
-		app.EnvironmentInteractionControllerScript.prepare_room_catalog_at_boundary(app)
+		app.EnvironmentInteractionControllerScript.finish_room_catalog_at_boundary(app, inputs)
 	)
 	install_room_catalog(records)
+	if not frame_boundary.is_null(): await frame_boundary
 	app.EnvironmentInteractionControllerScript.prepare_character_offers_at_boundary(app, records)
 
 

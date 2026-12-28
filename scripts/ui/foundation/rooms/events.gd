@@ -688,6 +688,43 @@ func _finish_owned_response(transaction: Dictionary, module: EventModule, staged
 	transaction["step"] = 3
 
 
+func _drain_response_step(transaction: Dictionary, schedule_next: bool) -> void:
+	var current: int = transaction["step"]
+	var started := Time.get_ticks_usec()
+	while transaction["step"] == current and not membership_step.get_connections().is_empty():
+		membership_step.emit()
+		if schedule_next and Time.get_ticks_usec() - started >= 5000:
+			break
+
+
+func _redraw_table_in_steps(transaction: Dictionary) -> void:
+	transaction["drawing"] = true
+	var keep := app.room_catalog.room_view_is_current()
+	if not keep:
+		await membership_step
+		if app.room_catalog.prepare_room_presentation_sources():
+			await membership_step
+			if app.room_catalog.prepare_room_presentation_game_sources():
+				await membership_step
+				await app.room_catalog.publish_catalog_in_steps(membership_step)
+	await membership_step
+	app._render_prepared_environment_header()
+	await membership_step
+	app._render_prepared_environment_details()
+	var snapshot := {}
+	if not keep and app.current_game.uses_room_focus():
+		await membership_step
+		snapshot = app._with_presentation_reads(app._environment_view_snapshot)
+	await membership_step
+	var table := app._game_view_snapshot(true)
+	await membership_step
+	app.room_catalog.render_foundation_snapshots(snapshot, table, keep)
+	await membership_step
+	app._render_prepared_environment_overlays()
+	app._finish_run_refresh_controls()
+	transaction["step"] = 5
+
+
 func advance_event_response_transaction(schedule_next: bool = true, expected_generation: int = -1) -> void:
 	if app._event_response_transaction.is_empty():
 		return
@@ -738,11 +775,7 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 			else:
 				# Quitting mid-response drains the same application rather than
 				# applying the choice again or saving a partially updated room.
-				var started := Time.get_ticks_usec()
-				while transaction["step"] == 2 and not membership_step.get_connections().is_empty():
-					membership_step.emit()
-					if schedule_next and Time.get_ticks_usec() - started >= 5000:
-						break
+				_drain_response_step(transaction, schedule_next)
 		3:
 			var result := _complete_event_choice_resolution(transaction["prepared"], transaction["result"])
 			if not bool(result.get("ok", false)):
@@ -753,16 +786,23 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 			transaction["completed_result"] = result
 			transaction["step"] = 4
 		4:
-			if bool(transaction.get("refresh_requested", false)) and app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
+			if transaction.has("drawing"):
+				_drain_response_step(transaction, schedule_next)
+			elif schedule_next and transaction.get("triggered_table", false) and transaction.get("refresh_requested", false) \
+					and app.current_screen == FoundationMain.SCREEN_GAME and app._is_game_focus_mode() \
+					and app.run_state != null and not app.run_state.is_terminal():
+				_redraw_table_in_steps(transaction)
+			elif bool(transaction.get("refresh_requested", false)) and app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
 				var reuse := bool(transaction.get("triggered_table", false)) and app.current_screen == FoundationMain.SCREEN_GAME \
 					and app._is_game_focus_mode() and app.room_catalog.room_view_is_current()
 				if not reuse:
 					app._prepare_room_presentation_at_boundary()
 				transaction["room_prepared"] = true
 				transaction["keep_room_view"] = reuse
-			transaction["step"] = 5
+			if not transaction.has("drawing"):
+				transaction["step"] = 5
 		5:
-			if bool(transaction.get("refresh_requested", false)):
+			if not transaction.has("drawing") and bool(transaction.get("refresh_requested", false)):
 				app._finish_foundation_refresh(bool(transaction.get("room_prepared", false)), bool(transaction.get("keep_room_view", false)))
 			_finish_event_choice_action(transaction["rollback"], transaction["completed_result"])
 			transaction["step"] = 6
