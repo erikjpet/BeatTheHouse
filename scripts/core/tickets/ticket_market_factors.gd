@@ -47,6 +47,22 @@ static func _demand(run: RunState, key: String, age: int, span: int) -> float:
 static func level(run: RunState, key: String, minute: int) -> float:
 	var opening := start(run)
 	if opening < 0 or minute <= opening: return 1.0
+	# Formats, editions and title histories reuse the same demand curves.
+	# Keep at most a day's worth of quotes per curve, excluding unique items.
+	if key.begins_with("copy/") or key.begins_with("lot/"):
+		return _level_at(run, key, minute, opening)
+	var clock := Vector4i(minute, opening, int(run.narrative_flags.get(Exchange.SLOW_START, -1)),
+		int(run.narrative_flags.get(Exchange.INTRADAY_START, -1)))
+	var curves: Dictionary = run.ticket_exchange_cache.get_or_add("premium_levels", {})
+	var quotes: Dictionary = curves.get_or_add(key, {})
+	if not quotes.has(clock):
+		if quotes.size() >= EnvironmentHours.MINUTES_PER_DAY / Exchange.INDICATION:
+			quotes.clear()
+		quotes[clock] = _level_at(run, key, minute, opening)
+	return quotes[clock]
+
+
+static func _level_at(run: RunState, key: String, minute: int, opening: int) -> float:
 	var age := (minute - opening) / Exchange.INDICATION * Exchange.INDICATION
 	var profile: Vector2 = PROFILES[key.get_slice("/",0)]
 	if Exchange.slow_at(run, minute):
