@@ -1820,15 +1820,6 @@ func _max_bet_command(session: Dictionary, run_state: RunState, table: Dictionar
 	return GameModule.surface_command({"handled": true, "ui_state": session, "message": "%s selected." % PlayerTextScript.format_currency_amount(GameModule.presentation_currency_for_game(run_state, get_id()), allowed)})
 
 
-func _edge_sort_card_cue(card: Dictionary) -> String:
-	var rank := int(card.get("rank", 2))
-	if rank == 14 or rank >= 10:
-		return "high"
-	if rank <= 6:
-		return "low"
-	return "neutral"
-
-
 func _shoe_state_id(deck_count: int, shoe_value: Variant, burn_value: Variant) -> String:
 	var shoe := CardShoeScript.card_array(shoe_value)
 	var burns := _card_array(burn_value)

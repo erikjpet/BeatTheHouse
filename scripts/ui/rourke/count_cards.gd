@@ -46,7 +46,7 @@ func start(reduced: bool) -> void:
 	for extra in difficulty:
 		wanted.append(_rng.pick([1, -1, 0]))
 	for card: Dictionary in CardShoe.build_shoe(1, _rng):
-		var value := int(CardShoe.remaining_composition([card]).hi_lo_remaining_bias)
+		var value := CardShoe.hi_lo_value(card.rank)
 		if value not in wanted:
 			continue
 		wanted.erase(value)

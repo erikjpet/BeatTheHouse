@@ -33,9 +33,9 @@ func configure_seed(value: int) -> void:
 func start(reduced: bool) -> void:
 	cards.clear()
 	marks.clear()
-	var table := BaccaratGame.new()
 	for card: Dictionary in CardShoe.build_shoe(1, _rng):
-		var lane := LANES.find(table._edge_sort_card_cue(card))
+		# The lanes run from high (-1) to low (+1).
+		var lane := 1 + CardShoe.hi_lo_value(card.rank)
 		# Even a short hand should ask for at least two different marks.
 		if cards.size() == difficulty + 1 and marks.count(lane) == cards.size():
 			continue
