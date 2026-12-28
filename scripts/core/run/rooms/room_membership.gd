@@ -181,7 +181,8 @@ static func publish_scenario_candidate_in_steps(run: RunState, candidate: Dictio
 		run._room_presentation_publication = null
 		run._owned_turn_publication_pending = true
 	else:
-		run.publish_room_presentation()
+		if not frame_boundary.is_null(): await frame_boundary
+		await publish_in_steps(run, frame_boundary)
 	return result
 
 

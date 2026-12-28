@@ -69,7 +69,9 @@ func finish_owned_resolution(frame_boundary: Signal) -> Dictionary:
 		result["errors"] = ["The run changed while its event response was completing."]
 		result["message"] = str(result["errors"][0])
 		return result
-	await _finish_event_result_application(run_state, result, owner["application"], frame_boundary)
+	var application := await _begin_event_result_application(run_state, result, true, false, frame_boundary)
+	if not frame_boundary.is_null(): await frame_boundary
+	await _finish_event_result_application(run_state, result, application, frame_boundary)
 	if get_id() == "crew_favor_delivery":
 		run_state.resolve_crew_favor_delivery_job(str(owner["choice_key"]), {"success": owner["consequences"]})
 	return result
@@ -656,7 +658,6 @@ func _resolve_event_choice(
 		var owner: Dictionary = application_owner
 		owner["run_state"] = run_state
 		owner["result"] = result
-		owner["application"] = _begin_event_result_application(run_state, result, true, false)
 		owner["choice_key"] = choice_key
 		owner["consequences"] = consequences
 		owner["state_bytes"] = _owned_application_state_bytes(run_state)
@@ -696,11 +697,11 @@ func _schedule_choice_world_sequence(run_state: RunState, selected_choice: Dicti
 
 
 func apply_event_result(run_state: RunState, result: Dictionary, external_rollback_owner: bool = false, profile_stages: bool = false) -> void:
-	var application := _begin_event_result_application(run_state, result, external_rollback_owner, profile_stages)
+	var application: Dictionary = _begin_event_result_application.call(run_state, result, external_rollback_owner, profile_stages, Signal())
 	_finish_event_result_application.call(run_state, result, application, Signal())
 
 
-func _begin_event_result_application(run_state: RunState, result: Dictionary, external_rollback_owner: bool = false, profile_stages: bool = false) -> Dictionary:
+func _begin_event_result_application(run_state: RunState, result: Dictionary, external_rollback_owner: bool, profile_stages: bool, frame_boundary: Signal) -> Dictionary:
 	if run_state == null or not bool(result.get("ok", false)):
 		return {}
 	var interruption: bool = get_interaction_mode() == "triggered" and definition.get("presentation", "modal") == "modal"
@@ -780,7 +781,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 						result["errors"] = JsonCoerceScript._copy_array(rebuilt.get("errors", []))
 						result["message"] = str((result["errors"] as Array)[0]) if not (result["errors"] as Array).is_empty() else "The heist room could not be finalized safely."
 						return {}
-	var advance_result := run_state.advance_environment_turns_with_external_rollback(1) \
+	var advance_result := await run_state.advance_owned_turn_in_steps(1, frame_boundary) \
 		if external_rollback_owner else run_state.advance_environment_turns(1)
 	# Waiting is one decision. Move the clock through any deadlines inside
 	# the same rollback boundary, without simulating extra player actions.
@@ -863,7 +864,9 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 		profile_stage_started_usec = Time.get_ticks_usec()
 	run_state.scenario_publish_event_result(result)
 	# Consume the correlated scenario fact with the accepted choice.
-	run_state.scenario_flush_facts()
+	if not frame_boundary.is_null(): await frame_boundary
+	await RunState.ScenarioSession.flush_facts_in_steps(run_state, -1, frame_boundary)
+	if not frame_boundary.is_null(): await frame_boundary
 	run_state._rebind_blackjack_checkpoint_after_external_event(str(context.get("blackjack_checkpoint_before", "")), context["interruption"])
 	if profile_stages:
 		profile_timing["scenario_publish"] = Time.get_ticks_usec() - profile_stage_started_usec

@@ -39,7 +39,6 @@ Include the in-game steps and what the player sees.
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
 - Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
   autosaving between spins can briefly freeze the cabinet.
-- Confirm the first Roulette spin on Web. The wheel can pause before it starts.
 
 ## Decide (Erik)
 

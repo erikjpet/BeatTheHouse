@@ -120,7 +120,6 @@ var playback := WheelPlayback.new()
 # A captured press is transient. Only a completed strike belongs in a save.
 var charge_spin_id := ""
 var charge_age := -1
-var _armed_solve: Dictionary = {}
 
 
 func sealed_action_authority_script() -> Script:
@@ -894,15 +893,20 @@ func _table_game_wager_cost_proposal(action_id: String, stake: int, run_snapshot
 
 
 func _table_game_resolve_candidate(action_id: String, stake: int, candidate: RunState, proposal_rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
+	return _table_game_resolve_candidate_in_steps.call(action_id, stake, candidate, proposal_rng, ui_state, Signal())
+
+
+func _table_game_resolve_candidate_in_steps(action_id: String, stake: int, candidate: RunState, proposal_rng: RngStream, ui_state: Dictionary, frame_boundary: Signal) -> Dictionary:
 	if candidate == null or proposal_rng == null:
 		return _empty_result(action_id, stake, {}, "Roulette resolution requires an isolated run and RNG candidate.")
-	return _resolve_roulette_proposal_core(
+	return await _resolve_roulette_in_steps(
 		action_id,
 		stake,
 		candidate,
 		candidate.current_environment,
 		proposal_rng,
-		ui_state.duplicate(true)
+		ui_state.duplicate(true),
+		frame_boundary
 	)
 
 
@@ -923,6 +927,10 @@ func _table_game_authority_evidence(candidate: RunState, action_id: String, stak
 
 
 func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
+	return _resolve_roulette_in_steps.call(action_id, stake, run_state, environment, rng, ui_state, Signal())
+
+
+func _resolve_roulette_in_steps(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary, frame_boundary: Signal) -> Dictionary:
 	var last := _last_result_source(_peek_table_state(environment))
 	if _in_flight(last):
 		return _finish_flight(action_id, run_state, environment, rng, ui_state)
@@ -945,7 +953,7 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 			return _empty_result(action_id, stake, environment, str(validation.get("message", "Those roulette bets cannot be placed.")))
 	var modifiers := _physics_modifiers(run_state, environment, table)
 	var effective_profile := _effective_physics_profile(table, modifiers)
-	var spin := _simulate_spin(table, effective_profile, rng)
+	var spin := await _simulate_spin_in_steps(table, effective_profile, rng, frame_boundary)
 	if not spin.physics.capture.seated:
 		return _empty_result(action_id, stake, environment, "The ball did not settle. The croupier calls a no spin.")
 	spin = _apply_table_wheel_bias(spin, table, rng, modifiers)
@@ -1684,21 +1692,14 @@ func _spin_launch(profile: Dictionary, rng: RngStream) -> Dictionary:
 	return launch
 
 
-func _warm_armed_spin(profile: Dictionary, count: int, rng: RngStream) -> void:
-	# Use a private RNG. A different seed, modifier or wheel invalidates the preview.
-	var launch := _spin_launch(profile, rng)
-	_armed_solve = {"profile": profile, "count": count, "launch": launch,
-		"physics": Dynamics.new().solve(launch, profile, count)}
-
-
 func _simulate_spin(table: Dictionary, profile: Dictionary, rng: RngStream) -> Dictionary:
+	return _simulate_spin_in_steps.call(table, profile, rng, Signal())
+
+
+func _simulate_spin_in_steps(table: Dictionary, profile: Dictionary, rng: RngStream, frame_boundary: Signal) -> Dictionary:
 	var sequence := _wheel_sequence(table)
 	var launch := _spin_launch(profile, rng)
-	# Consume at most once. The independent sealed replay always solves again.
-	var preview := _armed_solve
-	_armed_solve = {}
-	var matches: bool = preview.get("launch") == launch and preview.profile == profile and preview.count == sequence.size()
-	var physics: Dictionary = preview.physics if matches else Dynamics.new().solve(launch, profile, sequence.size())
+	var physics := await Dynamics.new().solve_in_steps(launch, profile, sequence.size(), frame_boundary)
 	var trajectory: Array = physics.trajectory
 	physics.erase("trajectory")
 	physics["profile"] = profile.duplicate(true)
@@ -2450,9 +2451,6 @@ func _spin_command(state: Dictionary, table: Dictionary, run_state: RunState, en
 	state["roulette_sit_out"] = sit_out
 	var resolving := confirm_requested or bool(state.get("roulette_spin_armed", false))
 	state["roulette_spin_armed"] = not resolving
-	if not resolving and OS.has_feature("web"):
-		var profile := _effective_physics_profile(table, _physics_modifiers(run_state, environment, table))
-		_warm_armed_spin.call_deferred(profile, _wheel_sequence(table).size(), run_state.create_rng())
 	return GameModule.surface_command({
 		"handled": true,
 		"ui_state": state,

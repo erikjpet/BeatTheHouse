@@ -76,6 +76,10 @@ static func race_height(dims: Vector4) -> float:
 
 
 func solve(launch: Dictionary, profile: Dictionary, count: int, impulse_msec: int = -1, strength: float = 1.0) -> Dictionary:
+	return solve_in_steps.call(launch, profile, count, Signal(), impulse_msec, strength)
+
+
+func solve_in_steps(launch: Dictionary, profile: Dictionary, count: int, frame_boundary: Signal, impulse_msec: int = -1, strength: float = 1.0) -> Dictionary:
 	var dims := geometry(profile)
 	wheel = dims.x
 	rim = dims.y
@@ -130,7 +134,14 @@ func solve(launch: Dictionary, profile: Dictionary, count: int, impulse_msec: in
 	cone_slope = clampf(0.60 + float(launch.scatter) * 0.8, 0.24, 0.94)
 	var impact_step := ceili((impulse_msec - DROP_MSEC) * 0.001 / STEP) if impulse_msec >= DROP_MSEC else -1
 	var quiet_steps := 0
+	# Wall time only chooses when to yield. Every proposal and its independent
+	# replay still use every fixed physics step in the same order.
+	var staged := not frame_boundary.is_null()
+	var started := Time.get_ticks_usec() if staged else 0
 	for step in range(480 * 8):
+		if staged and step % 32 == 0 and Time.get_ticks_usec() - started >= 4500:
+			await frame_boundary
+			started = Time.get_ticks_usec()
 		if step == impact_step:
 			if step % SAMPLE_STEPS != 0:
 				trajectory.append(_frame((drop_time + elapsed) / SPIN_SECONDS, "nudge"))
