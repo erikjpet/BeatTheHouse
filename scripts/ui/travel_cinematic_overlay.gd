@@ -7,6 +7,7 @@ const ArrivalTimelineScript := preload("res://scripts/ui/travel_arrival_timeline
 const DURATION_SECONDS := ArrivalTimelineScript.DURATION_SECONDS
 const AvatarViewScript := preload("res://scripts/ui/character_avatar_view.gd")
 const VehicleViewScript := preload("res://scripts/ui/travel_vehicle_view.gd")
+const ArrivalDecoder := preload("res://scripts/ui/web_arrival_art.gd")
 const CatalogScript := preload("res://scripts/ui/travel_presentation_catalog.gd")
 const EntranceViewScript := preload("res://scripts/ui/travel_entrance_view.gd")
 const CutoutShader := preload("res://scripts/ui/travel_scene_cutout.gdshader")
@@ -77,6 +78,7 @@ var _wanted_departure_art: Array[String] = []
 var _departure_art: Dictionary = {}
 var _departure_art_staged := false
 var _departure_art_loaded_frame := -1
+var _decoder: ArrivalDecoder
 const ART_CACHE_LIMIT := 8
 var _art_cache: Dictionary = {}
 
@@ -224,12 +226,23 @@ func poll_departure_art(wait: bool = false) -> bool:
 	if missing.is_empty():
 		return true
 	if _departure_art_staged and not wait:
-		# Decode one texture per frame on Web.
+		# Keep both the host and the overlay on the same decode step.
 		if _departure_art_loaded_frame == Engine.get_process_frames():
 			return false
 		_departure_art_loaded_frame = Engine.get_process_frames()
 		var path := missing[0]
-		var texture := ResourceLoader.load(path, "Texture2D") as Texture2D if ResourceLoader.exists(path, "Texture2D") else null
+		var texture: Texture2D
+		if OS.has_feature("web"):
+			if _decoder == null or (not _decoder.path.is_empty() and _decoder.path != path):
+				_decoder = ArrivalDecoder.new()
+			if _decoder.path == path:
+				if _decoder.waiting():
+					return false
+				texture = _decoder.take()
+			elif _decoder.begin(path):
+				return false
+		if texture == null and ResourceLoader.exists(path, "Texture2D"):
+			texture = ResourceLoader.load(path, "Texture2D") as Texture2D
 		_departure_art[path] = texture
 		_remember_art(path, texture)
 		return false
@@ -601,6 +614,7 @@ func release_prepared_arrival() -> void:
 
 
 func cancel() -> void:
+	_decoder = null
 	_end_street_travel()
 	# Cancel stale completions even for identical receipts.
 	_presentation_generation += 1
