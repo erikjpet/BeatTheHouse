@@ -73,6 +73,7 @@ var mouse_ready := false
 var exit_open := 0.0
 var motion_strength := 1.0
 
+const WATER_LEVEL := -43.0
 var water_wave: float = 0.0
 var water_velocity: float = 0.0
 var water_inside: bool = false
@@ -359,7 +360,7 @@ func _draw_moving_art(ink: PaintLayers) -> void:
 	register_drawer()
 	if _numbered_falls == null:
 		_draw_falling_bottles()
-	paint.still("water station", null, water_station)
+	paint.still("water station", _water_is_flat(), water_station)
 	for i in neon_paths.size():
 		trace_letter(neon_paths[i], neon_colors[i], neon_phases[i])
 	draw_dart(Vector2(1280,220))
@@ -1008,19 +1009,30 @@ func _draw_register_change() -> void:
 	paint.draw_rect(Rect2(tray.position + Vector2(49, 21), Vector2(76 * progress, 2)), Color("#e5b977"))
 
 
+func _water_is_flat() -> bool:
+	# The spring can keep settling long after both extremes round to the
+	# same vertex. Keep simulating it and check the full range every draw.
+	var heights := Vector2(WATER_LEVEL - water_wave, WATER_LEVEL + water_wave)
+	return heights.x == heights.y
+
+
 func water_dispenser(p: Vector2) -> void:
 	rect(p.x-24,p.y-15,48,15,"343c42")
 	poly([p+Vector2(-22,-15),p+Vector2(-25,-52),p+Vector2(-18,-64),p+Vector2(18,-64),p+Vector2(25,-52),p+Vector2(22,-15)],"304c5b")
-	paint.live(func() -> void:
+	var draw_surface := func() -> void:
 		var surface: Array = []
 		for j in range(21):
 			var x: float = -20.0+float(j)*2.0
 			var wave: float = water_wave*sin(x*0.105+clock*5.0)
-			surface.append(p+Vector2(x,-43.0+wave))
+			surface.append(p+Vector2(x,WATER_LEVEL+wave))
 		for j in range(surface.size()-1):
 			poly([surface[j],surface[j+1],Vector2(surface[j+1].x,p.y-18),Vector2(surface[j].x,p.y-18)],"385d6b")
 		for j in range(surface.size()-1):
-			line(surface[j],surface[j+1],"64858b",1.5))
+			line(surface[j],surface[j+1],"64858b",1.5)
+	if _water_is_flat():
+		draw_surface.call()
+	else:
+		paint.live(draw_surface)
 	rect(p.x-17,p.y-53,4,32,"68858b")
 
 	rect(p.x+25,p.y+5,15,39,"293640")
