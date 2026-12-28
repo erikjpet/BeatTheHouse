@@ -591,9 +591,8 @@ func resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	app.talk_queue.refresh_talk_dock()
-	if bool(result.get("ok", false)) and app._apply_post_action_environment_interrupt("dialogue"):
-		app._refresh()
-		return
+	if bool(result.get("ok", false)):
+		app._apply_post_action_environment_interrupt("dialogue")
 	app._refresh()
 
 
@@ -657,9 +656,7 @@ func _resolve_scratch_scalper_gift(entry: Dictionary) -> void:
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	app.talk_queue.refresh_talk_dock()
-	if app._apply_post_action_environment_interrupt("dialogue"):
-		app._refresh()
-		return
+	app._apply_post_action_environment_interrupt("dialogue")
 	app._refresh()
 
 

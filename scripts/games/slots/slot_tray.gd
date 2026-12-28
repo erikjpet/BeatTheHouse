@@ -1,7 +1,7 @@
 extends RefCounted
 
 # The coin return. A large win drops the tray open under the glass and pours
-# the money into it, while the reels keep their own celebration.
+# the money into it, while the marquee shows the full award.
 const Flood := preload("res://scripts/games/cheats/coin_flood.gd")
 const Cabinet := preload("res://scripts/games/slots/slot_cabinet.gd")
 const BOX := Rect2(70, 424, 534, 112)

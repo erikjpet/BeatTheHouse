@@ -45,7 +45,8 @@ static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_ms
 			rest = Vector2(tray.position.x + rng.randf_range(-0.05, 1.05) * tray.size.x, tray.end.y + rng.randf_range(120, 210))
 		else:
 			heap[column] += STEP
-		var hop := rng.randf_range(14, 88)
+		# Keep the arc and the top of the spinning coin below the reel glass.
+		var hop := rng.randf_range(14, 46)
 		var rise := sqrt(2.0 * GRAVITY * hop)
 		var fall := sqrt(2.0 * maxf(4.0, rest.y - mouth.y + hop) / GRAVITY)
 		coins.append({

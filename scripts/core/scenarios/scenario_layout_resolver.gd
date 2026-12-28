@@ -316,6 +316,10 @@ static func _live_layout_records(records: Array, projection: Dictionary, environ
 
 
 static func resolve(base_records: Array, projection: Dictionary, environment: Dictionary = {}) -> Dictionary:
+	return resolve_in_steps.call(base_records, projection, environment, Signal())
+
+
+static func resolve_in_steps(base_records: Array, projection: Dictionary, environment: Dictionary, frame_boundary: Signal) -> Dictionary:
 	var resolved_projection := projection.duplicate(true)
 	base_records = _live_layout_records(base_records, resolved_projection, environment)
 	var semantic_state := _dict(resolved_projection.get("semantic_state", {}))
@@ -359,6 +363,7 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 	var context_base_occupied_count := _context_base_occupied_count(context, base_records, errors)
 	var base_by_identity := _base_records_by_identity(base_records)
 	# TalkDock may overlay immutable room geometry.
+	if not frame_boundary.is_null(): await frame_boundary
 	var authority := _base_layout_authority(base_records, errors, environment)
 	var visual_count := 0
 	var resolved_scenes: Dictionary = {}
@@ -415,6 +420,7 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 		var right_area := _semantic_visual_area(_dict(right.get("semantic", {})), bool(right.get("actor", false)))
 		return str(left.get("identity", "")) < str(right.get("identity", "")) if is_equal_approx(left_area, right_area) else left_area > right_area
 	)
+	if not frame_boundary.is_null(): await frame_boundary
 	var placement_result := _resolve_visual_queue(placement_queue, environment, base_by_identity, slot_occupancy)
 	resolved_scenes = _dict(placement_result.get("scenes", {}))
 	resolved_actors = _dict(placement_result.get("actors", {}))
@@ -427,14 +433,17 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 	_validate_visual_identity_uniqueness(resolved_scenes, resolved_actors, errors)
 	_assign_z_order(resolved_scenes, resolved_actors)
 	var obstacles := _scenario_obstacles(resolved_scenes)
+	if not frame_boundary.is_null(): await frame_boundary
 	_validate_visual_access(resolved_scenes, resolved_actors, obstacles, errors)
 	_validate_actor_routes(resolved_actors, obstacles, errors)
 	_validate_visual_interaction_consistency(_dict(semantic_state.get("interactions", {})), resolved_scenes, resolved_actors, errors)
 	_add_visual_authority(authority, resolved_scenes, "scene_object")
 	_add_visual_authority(authority, resolved_actors, "actor")
 	_seal_projection_coverage(authority, semantic_state, errors)
+	if not frame_boundary.is_null(): await frame_boundary
 	var interaction_audit := _validate_interactions(_dict(semantic_state.get("interactions", {})), authority, obstacles, base_records, environment, errors, warnings)
 	_validate_authority(authority, errors)
+	if not frame_boundary.is_null(): await frame_boundary
 	var authority_digest := EnvironmentSlotBinderScript.layout_records_digest(authority)
 	semantic_state["layout_authority_digest"] = authority_digest
 	resolved_projection["semantic_state"] = semantic_state

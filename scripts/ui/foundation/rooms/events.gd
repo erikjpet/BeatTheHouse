@@ -112,7 +112,7 @@ func stage_table_choice(event_id: String, choice_id: String) -> void:
 	app.event_choice_resolution_pending = true
 	_event_response_generation += 1
 	app._event_response_transaction = {
-		"step": 0, "generation": _event_response_generation, "event_id": event_id,
+		"step": -1, "generation": _event_response_generation, "event_id": event_id,
 		"choice_id": choice_id, "triggered_table": true,
 	}
 	app.get_tree().process_frame.connect(Callable(app, "_advance_event_response_transaction").bind(true, _event_response_generation), CONNECT_ONE_SHOT)
@@ -682,9 +682,11 @@ func _can_stage_room_event_response(event_id: String) -> bool:
 		and app.selected_object_id == "event:%s" % event_id
 
 
-func _finish_owned_response(transaction: Dictionary, module: EventModule, staged: bool) -> void:
+func _resolve_table_response(transaction: Dictionary, module: EventModule, prepared: Dictionary) -> void:
+	transaction["step"] = 2
 	transaction["finishing"] = true
-	transaction["result"] = await module.finish_owned_resolution(membership_step if staged else Signal())
+	transaction["result"] = await module.resolve_table_response_in_steps(
+		app.run_state, prepared["environment"], str(prepared["choice_id"]), membership_step)
 	transaction["step"] = 3
 
 
@@ -702,9 +704,9 @@ func _redraw_table_in_steps(transaction: Dictionary) -> void:
 	var keep := app.room_catalog.room_view_is_current()
 	if not keep:
 		await membership_step
-		if app.room_catalog.prepare_room_presentation_sources():
+		if await app.room_catalog.prepare_sources_in_steps({}, membership_step):
 			await membership_step
-			if app.room_catalog.prepare_room_presentation_game_sources():
+			if await app.room_catalog.prepare_games_in_steps(membership_step):
 				await membership_step
 				await app.room_catalog.publish_catalog_in_steps(membership_step)
 	await membership_step
@@ -739,8 +741,12 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 	transaction["last_step_frame"] = Engine.get_process_frames()
 	app._event_response_dispatch_active = true
 	match int(transaction["step"]):
+		-1:
+			# Capture the table and room together before evaluating the choice.
+			transaction["rollback"] = app.ui_recovery.capture()
+			transaction["step"] = 0
 		0:
-			var rollback := app.ui_recovery.capture() if transaction.get("triggered_table", false) else _begin_event_choice_action(str(transaction["event_id"]), str(transaction["choice_id"]), transaction.get("caller_rollback", {}))
+			var rollback: Dictionary = transaction["rollback"] if transaction.get("triggered_table", false) else _begin_event_choice_action(str(transaction["event_id"]), str(transaction["choice_id"]), transaction.get("caller_rollback", {}))
 			if rollback.is_empty():
 				_end_event_response_transaction()
 				return
@@ -762,6 +768,8 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				transaction["result"] = module.resolve(app.run_state, prepared["environment"], str(prepared["choice_id"]), true)
 				transaction["atomic_model"] = true
 				transaction["step"] = 3
+			elif schedule_next and transaction.get("triggered_table", false):
+				_resolve_table_response(transaction, module, prepared)
 			else:
 				var resolution: Dictionary = module.begin_owned_resolution(app.run_state, prepared["environment"], str(prepared["choice_id"]))
 				if bool(resolution["complete"]):
@@ -771,7 +779,9 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 					transaction["step"] = 2
 		2:
 			if not transaction.has("finishing"):
-				_finish_owned_response(transaction, transaction["prepared"]["module"], schedule_next and bool(transaction.get("triggered_table", false)))
+				var module: EventModule = transaction["prepared"]["module"]
+				transaction["result"] = module.finish_owned_resolution.call(Signal())
+				transaction["step"] = 3
 			else:
 				# Quitting mid-response drains the same application rather than
 				# applying the choice again or saving a partially updated room.
@@ -823,7 +833,7 @@ func _end_event_response_transaction() -> void:
 
 
 func drain_event_response_before_exit() -> void:
-	for _step in range(7):
+	for _step in range(8):
 		if app._event_response_transaction.is_empty():
 			return
 		advance_event_response_transaction(false)

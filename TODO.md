@@ -31,18 +31,25 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 Include the in-game steps and what the player sees.
 
+- Start a run after visiting Sal and quit while the city loads. The game crashed once
+  during automated shutdown. A player crash is unconfirmed.
+- On Web with 2 GiB for Chromium, follow the Motel parking lot tip and take a taxi
+  to the Punchline. Near arrival the tab can crash or ask you to reload.
 - On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
   The original crashes have no faulting stack, and the same route has since completed.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.
   Deal and Stand can feel slow even between room changes.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
-- Resolve a table encounter on Web, then resume play. The first frame after the choice can stall.
 - Open the Web game on a slower phone, then press Play as soon as the title
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
-- Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
-  autosaving between spins can briefly freeze the cabinet.
-- On Web at 1280×720, enter the Gas Station Casino during Tour Bus Stop with room guides on.
-  “Review responses” under Side Door and “Loose ticket basket” extend past their boxes.
+- Start in a Motel Room you don’t own and inspect Storage. It tells you to store
+  items there even though Storage is locked.
+- Start in the House on Web at 1280×720 with guides on. When Side-Bet Chart and
+  Counter’s Notes appear together, one pickup label covers part of the other.
+- Inspect Slot at the Gas Station Casino on Web at 1280×720. The risk advice
+  stops at “keep your roll without” and leaves out “Heat”.
+- Inspect the closed side door beside Ox at the Punchline. The title and
+  description both say “Environment Layer”.
 
 ## Decide (Erik)
 

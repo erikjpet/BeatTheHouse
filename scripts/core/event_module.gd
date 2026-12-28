@@ -52,6 +52,7 @@ func begin_owned_resolution(run_state: RunState, environment: Dictionary, choice
 	var owner: Dictionary = {}
 	var result := _resolve_event_choice(run_state, environment, choice_id, true, false, owner)
 	if owner.is_empty(): return {"complete": true, "result": result}
+	owner["state_bytes"] = _owned_application_state_bytes(run_state)
 	_owned_resolution = owner
 	return {"complete": false}
 
@@ -69,6 +70,22 @@ func finish_owned_resolution(frame_boundary: Signal) -> Dictionary:
 		result["errors"] = ["The run changed while its event response was completing."]
 		result["message"] = str(result["errors"][0])
 		return result
+	return await _apply_owned_response(owner, frame_boundary)
+
+
+# A triggered table choice can enter application on the same stack. No
+# suspended decision or round trip through a serialized run is needed here.
+func resolve_table_response_in_steps(run_state: RunState, environment: Dictionary, choice_id: String, frame_boundary: Signal) -> Dictionary:
+	var owner := {}
+	var result := _resolve_event_choice(run_state, environment, choice_id, true, false, owner)
+	if owner.is_empty():
+		return result
+	return await _apply_owned_response(owner, frame_boundary)
+
+
+func _apply_owned_response(owner: Dictionary, frame_boundary: Signal) -> Dictionary:
+	var run_state: RunState = owner["run_state"]
+	var result: Dictionary = owner["result"]
 	var application := await _begin_event_result_application(run_state, result, true, false, frame_boundary)
 	if not frame_boundary.is_null(): await frame_boundary
 	await _finish_event_result_application(run_state, result, application, frame_boundary)
@@ -660,7 +677,6 @@ func _resolve_event_choice(
 		owner["result"] = result
 		owner["choice_key"] = choice_key
 		owner["consequences"] = consequences
-		owner["state_bytes"] = _owned_application_state_bytes(run_state)
 		return result
 	var apply_started_usec := Time.get_ticks_usec() if profile_stages else 0
 	apply_event_result(run_state, result, external_rollback_owner, profile_stages)
@@ -781,6 +797,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 						result["errors"] = JsonCoerceScript._copy_array(rebuilt.get("errors", []))
 						result["message"] = str((result["errors"] as Array)[0]) if not (result["errors"] as Array).is_empty() else "The heist room could not be finalized safely."
 						return {}
+	if not frame_boundary.is_null(): await frame_boundary
 	var advance_result := await run_state.advance_owned_turn_in_steps(1, frame_boundary) \
 		if external_rollback_owner else run_state.advance_environment_turns(1)
 	# Waiting is one decision. Move the clock through any deadlines inside

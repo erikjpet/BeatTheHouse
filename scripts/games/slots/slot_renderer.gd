@@ -46,9 +46,9 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		playfield.draw(s,cab,pinball)
 		if SlotPresentation.bonus_event(pinball) == "pinball":
 			var balls := int(pinball.get("balls_remaining", 0))
-			_banner(s,"PINBALL BONUS   •   %d %s" % [balls,"BALL" if balls == 1 else "BALLS"])
+			_marquee(s, "PINBALL BONUS", "%d %s" % [balls, "BALL" if balls == 1 else "BALLS"])
 		elif pinball.get("visual_replay",false):
-			_banner(s,"BONUS PAID   " + _amount(int(state.slot_payout)))
+			_marquee(s, _win_title(state, "BONUS PAID"), _amount(int(state.slot_payout)))
 	else:
 		var plan: Dictionary = state.get("slot_animation_plan", {})
 		Nudge.apply(sig,state,plan,ms)
@@ -77,14 +77,11 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 			[feature,ready,state.get("slot_autoplay_active",false),state.get("slot_bonus_trigger_reveal_pending",false),
 		sig.get("nudge_live",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),
 			sig.strike_sec if not hit.is_empty() else 0.0,sig.plug,sig.band,sig.tray.is_empty(),state.get("slot_plug_ready",false)])
-		_celebrate(s,ms,state,sig)
-		if ready:
-			_bonus_notice(s,state,active,ms)
+		if ready or sig.tray.has("plug"):
+			_celebrate(s, ms, state, active, sig)
 		if not sig.tray.is_empty():
 			var tray: Dictionary = sig.tray
 			Tray.draw(s,cab,tray.id,tray.tier,tray.age,tray.length,_amount(roundi(int(tray.pay)*Flood.landed(tray.age,Tray.POURS[tray.tier][1]))),s.reduce_motion)
-			if tray.has("plug"):
-				_plate(s,"JACKPOT",int(tray.pay),tray.age*0.001)
 		if active.is_empty():
 			var eyes: Array = state.get("slot_eyes",[])
 			var busy: bool = sig.get("nudge_live",false) or sig.get("listen",false) or not plug.is_empty()
@@ -95,7 +92,10 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 			Nudge.impact(s,sig,eyes,now)
 			Sight.draw(s,eyes,now,1.0 if busy else 0.26)
 			if done.has("verdict") and int(done.band) in [0,1,2]:
-				Sight.stamp(s,done.verdict,Vector2(reels.get_center().x,reels.position.y+44),now-int(done.at),30)
+				if int(done.get("pay", 0)) > 0:
+					Sight.stamp(s, done.verdict, Vector2(515, 403), now - int(done.at), 19)
+				else:
+					Sight.stamp(s,done.verdict,Vector2(reels.get_center().x,reels.position.y+44),now-int(done.at),30)
 	return true
 
 
@@ -179,8 +179,15 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 	cab.meter(s,Rect2(690,378,164,48),"WON" if active.is_empty() else "BONUS",_amount(int(sig.visible_payout) if active.is_empty() else int(state.get("slot_bonus_total",0))),GOLD)
 	var msg := "Pull or spin" if classic else "Choose a bet and spin"
 	var color := WHITE
+	if sig.tray.has("plug"):
+		return
 	if not active.is_empty():
 		msg = "Pick a trophy" if active.mode=="wheel" else "Auto   •   No bet needed" if state.get("slot_autoplay_active",false) else "No bet needed"
+		match SlotPresentation.bonus_event(active):
+			"hold_and_spin":
+				msg = "Lock a coin to reset to 3 respins"
+			"free_games":
+				msg = "Collect %d gold to add %d spins" % [int(active.get("retrigger_threshold",3)), int(active.get("retrigger_grant",8))]
 		color = GOLD
 	elif sig.get("listen",false):
 		if sig.cue:
@@ -445,79 +452,96 @@ func _classic_trims(s) -> void:
 				cab.lamp(s,center+Vector2((i-10)*26,112*side),4.0,GOLD if cab.buffalo or i%2 else cab.main,0.59+0.4*sin(cab.clock*5+side*i*0.81)))
 
 
-func _celebrate(s, ms: int, state: Dictionary, sig: Dictionary) -> void:
-	var count := int(sig.particle_count)
-	if count<=0 or not bool(sig.result_reveal_ready) or state.get("slot_active_bonus_active",false):
+func _win_title(state: Dictionary, fallback: String) -> String:
+	match state.get("slot_celebration_tier", ""):
+		"jackpot", "grand": return "JACKPOT"
+		"mega": return "MEGA WIN"
+		"big": return "BIG WIN"
+	return fallback
+
+
+# The sign shows the full award immediately. Only the coin return counts up.
+func _celebrate(s, ms: int, state: Dictionary, active: Dictionary, sig: Dictionary) -> void:
+	var tray: Dictionary = sig.tray
+	if not tray.is_empty():
+		var title := "JACKPOT" if tray.has("plug") else _win_title(state, "BIG WIN")
+		_marquee(s, title, _amount(int(tray.pay)))
+		_rails(s, true)
 		return
-	var t := float(ms-int(state.slot_animation_plan.get("celebration_start_msec",0)))*0.001
-	for i in mini(48,count):
-		var p := fposmod(t*0.78+float(i)*0.147,1.0)
-		var x := reels.position.x+16+posmod(i*73,518)+sin(i+7*p)*8
-		var y := reels.position.y+14+p*p*(reels.size.y-28)
-		var size := Vector2(4+14*absf(sin(i+t*8)),18)
-		if count>=28:
-			cab.art.draw(s,"GOLD_TOKEN",Rect2(Vector2(x,y)-size*0.5,size),reels,0.91)
-		else:
-			cab.lamp(s,Vector2(x,y),2,GOLD,1.0-p)
-
-	if count>=42 and int(state.get("slot_payout",0))>0:
-		_plate(s,"JACKPOT" if count>=96 else "MEGA WIN" if count>=64 else "BIG WIN",int(state.slot_payout),t)
-
-
-# Keep the top lights readable without covering the board or the controls.
-func _banner(s, text: String) -> void:
-	var box := Rect2(198,15,534,51)
-	s.draw_rect(box.grow(3),DARK)
-	cab.panel(s,box,GOLD,GOLD.darkened(0.38))
-	s.draw_rect(box.grow(-4),DARK)
-	for side in [-1,1]:
-		for i in 3:
-			var glow := 0.85 if s.reduce_motion else 0.65+0.35*sin(cab.clock*7-i)
-			cab.lamp(s,box.get_center()+Vector2(side*(225+i*13),0),4,GOLD,glow)
-	s.surface_label_centered_plain(text,box.grow_individual(-46,0,-46,0),22,GOLD)
-
-
-func _bonus_notice(s, state: Dictionary, active: Dictionary, ms: int) -> void:
-	var event := SlotPresentation.bonus_event(active)
-	var left := int(active.get("remaining_steps",0))
-	match event:
-		"free_games", "hold_and_spin":
-			var link := event == "hold_and_spin"
-			var title := "COIN LINK BONUS" if link else "BUFFALO BONUS"
-			var count := "%d RESPINS" % left if link else "%d FREE SPINS" % left
-			var instruction := "Lock a coin to reset to 3 respins" if link else "Collect %d gold to add %d spins" % [int(active.get("retrigger_threshold",3)),int(active.get("retrigger_grant",8))]
-			var plate := Rect2(reels.get_center()-Vector2(207,70),Vector2(414,140))
-			s.draw_rect(plate.grow(6),Color(DARK,0.8))
-			cab.panel(s,plate,GOLD,GOLD.darkened(0.4))
-			s.draw_rect(plate.grow(-5),DARK)
-			s.surface_label_centered_plain(title,Rect2(plate.position+Vector2(0,10),Vector2(414,29)),19,cab.second)
-			s.surface_label_centered_plain(count,Rect2(plate.position+Vector2(0,40),Vector2(414,53)),34,GOLD)
-			s.surface_label_centered_plain(instruction,Rect2(plate.position+Vector2(0,94),Vector2(414,32)),16,WHITE)
-			for side in [-1,1]:
-				for i in 8:
-					var glow := 0.9 if s.reduce_motion else 0.6+0.4*sin(cab.clock*8-i)
-					cab.lamp(s,plate.get_center()+Vector2(side*193,14*i-49),3,GOLD,glow)
+	var left := int(active.get("remaining_steps", 0))
+	match SlotPresentation.bonus_event(active):
+		"free_games":
+			_marquee(s, "BUFFALO BONUS", "%d FREE SPINS" % left)
+		"hold_and_spin":
+			_marquee(s, "COIN LINK BONUS", "%d RESPINS" % left)
 		"wheel":
-			_banner(s,"TROPHY BONUS   •   PICK ONE")
+			_marquee(s, "TROPHY BONUS", "PICK ONE")
 		"retrigger":
-			_banner(s,"+%d FREE SPINS   •   %d LEFT" % [int(active.last_retrigger_grant),left])
+			_marquee(s, "+%d FREE SPINS" % int(active.last_retrigger_grant), "%d LEFT" % left)
 		"reset":
-			if ms >= int(active.last_lock_events.back().get("reveal_start_msec",0)):
-				_banner(s,"COIN LOCKED   •   %d RESPINS" % left)
+			if ms < int(active.last_lock_events.back().get("reveal_start_msec", 0)):
+				return
+			_marquee(s, "COIN LOCKED", "%d RESPINS" % left)
 		_:
-			if str(state.get("slot_animation_id","")).begins_with("bonus:") and ms >= int(state.slot_animation_plan.get("celebration_start_msec",0)):
-				_banner(s,"BONUS PAID   " + _amount(int(state.slot_payout)))
+			var plan: Dictionary = state.get("slot_animation_plan", {})
+			var age := ms - int(plan.get("celebration_start_msec", 0))
+			if age < 0:
+				return
+			if not active.is_empty() and not active.get("visual_replay", false):
+				return
+			var large := Tray.pours(str(plan.get("celebration_tier", "")))
+			# Reduced motion goes straight to the end of the spin, past the live tray.
+			if str(state.get("slot_animation_id", "")).begins_with("bonus:") or (s.reduce_motion and large and int(sig.visible_payout) > 0):
+				_marquee(s, _win_title(state, "BONUS PAID"), _amount(int(state.slot_payout)))
+			if int(sig.visible_payout) > 0 and age < int(plan.get("celebration_duration_msec", 0)):
+				_rails(s, large)
+			return
+	_rails(s, true)
 
 
-func _plate(s, title: String, pay: int, t: float) -> void:
-	var center := reels.get_center()
-	var plate := Rect2(center-Vector2(150,61),Vector2(300,122))
-	cab.inset(s,plate)
-	for side in [-1,1]:
-		for i in 11:
-			cab.lamp(s,center+Vector2((i-5)*26,side*52),3.2,GOLD,0.6+0.4*sin(t*10+i))
-	s.surface_label_centered_plain(title,Rect2(center-Vector2(144,44),Vector2(288,36)),23,cab.second)
-	s.surface_label_centered_plain(_amount(pay),Rect2(center-Vector2(144,7),Vector2(288,46)),32,GOLD)
+# Replace the lettering inside the crown, leaving the glass and Leave key clear.
+func _marquee(s, title: String, award: String) -> void:
+	var box := Rect2(180, 12, 570, 58)
+	var clock := 0.0 if s.reduce_motion else cab.clock
+	s.draw_rect(box.grow(3), DARK)
+	cab.panel(s, box, Color("#fff3bc"), Color("#b27123"))
+	cab.panel(s, box.grow(-3), cab.tint.lightened(0.14), DARK)
+	var plaque := Rect2(213, 20, 238, 42)
+	cab.panel(s, plaque, Color("#fff4ab"), GOLD.darkened(0.14))
+	s.draw_rect(plaque.grow(-2), GOLD, false, 1)
+	s.surface_label_centered_plain(title, plaque, 23, DARK)
+	var amount := Rect2(455, 18, 259, 46)
+	var size := 32 if award.length() <= 10 else 26
+	s.surface_label_centered_plain(award, Rect2(amount.position + Vector2(0, 2), amount.size), size, cab.main.darkened(0.58))
+	s.surface_label_centered_plain(award, amount, size, WHITE)
+	for side in [-1, 1]:
+		var anchor := box.get_center() + Vector2(side * 267, 0)
+		for i in 3:
+			var p := anchor + Vector2(0, (i - 1) * 15)
+			var light := 1.0 if s.reduce_motion else 0.65 + 0.35 * sin(clock * 10 - i * 1.8 * side)
+			cab.lamp(s, p, 5, GOLD if i == 1 else cab.second, light)
+		var shine := fposmod(clock * 0.8, 1.0)
+		var x: float = 465 + side * (shine * 498 - 249)
+		s.draw_line(Vector2(x - 18, 41 + side * 28), Vector2(x + 18, 41 + side * 28), WHITE, 2)
+
+
+# Two chases climb the outside rails. The spray falls down the rails, never across a symbol.
+func _rails(s, coins: bool) -> void:
+	var clock := 0.0 if s.reduce_motion else cab.clock
+	for side in [-1, 1]:
+		var x: float = 480.0 + side * 406.0
+		for i in 16:
+			var wave := fposmod(i - clock * 17, 8.0)
+			var power := 1.0 if s.reduce_motion else 0.22 + 0.78 * pow(1.0 - wave / 8.0, 2)
+			cab.lamp(s, Vector2(x, 407 - i * 21), 5, GOLD if i % 2 else cab.second, power)
+		if not coins or s.reduce_motion:
+			continue
+		var rail := Rect2(x - 18, 76, 36, 358)
+		for i in 9:
+			var t := fposmod(clock * 1.15 + i * 0.113 + side * 0.07, 1.0)
+			var p := Vector2(x + sin(t * 7 + i * 5) * 6, 68 + 388 * t * t)
+			var size := Vector2.ONE * (17 + 6 * absf(sin(t * 10 + i)))
+			cab.art.draw(s, "GOLD_TOKEN", Rect2(p - size * 0.5, size), rail)
 
 
 # Integrate a ramp, cruise, and coast to zero. Each section has matching
@@ -567,11 +591,9 @@ func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 
 func _draw_signature(surface_state: Dictionary, time_msec: int) -> Dictionary:
 	var active_bonus: Dictionary = _read_dict(surface_state.get("slot_active_bonus", {}))
-	var plan: Dictionary = _read_dict(surface_state.get("slot_animation_plan", {}))
 	var reel_motion: Array = []
 	for entry_value in _read_array(surface_state.get("slot_reel_timeline", [])):
 		reel_motion.append(_reel_motion(_read_dict(entry_value), time_msec))
-	var tier := str(surface_state.get("slot_celebration_tier", plan.get("celebration_tier", "none")))
 	var reveal_ready := _result_reveal_ready(surface_state, time_msec)
 	var buffalo_board_payload: Dictionary = {}
 	if str(active_bonus.get("family", surface_state.get("slot_type_id", ""))) == "buffalo" \
@@ -582,7 +604,6 @@ func _draw_signature(surface_state: Dictionary, time_msec: int) -> Dictionary:
 		"reel_motion": reel_motion,
 		"result_reveal_ready": reveal_ready,
 		"buffalo_main_board_payload": buffalo_board_payload,
-		"particle_count": _particle_count_for_tier(tier, time_msec, plan),
 		"visible_payout": int(surface_state.get("slot_payout" if reveal_ready else "slot_previous_payout",0)),
 	}
 
@@ -720,28 +741,6 @@ func _buffalo_main_board_payload(state: Dictionary, time_msec: int) -> Dictionar
 			coin["recent"] = bool(recent_lookup.get(key, false))
 			coins.append(coin)
 	return {"coins": coins, "visible_lock_count": coins.size()}
-
-
-func _particle_count_for_tier(tier: String, time_msec: int, plan: Dictionary) -> int:
-	if tier == "none" or tier == "tease":
-		return 0
-	var start_msec := int(plan.get("celebration_start_msec", 0))
-	var duration_msec := maxi(1, int(plan.get("celebration_duration_msec", 0)))
-	if time_msec < start_msec or time_msec > start_msec + duration_msec:
-		return 0
-	match tier:
-		"jackpot":
-			return 96
-		"mega":
-			return 64
-		"big":
-			return 42
-		"feature":
-			return 28
-		"line":
-			return 18
-		_:
-			return 0
 
 
 func _cell_key(reel_index: int, row_index: int) -> Vector2i:

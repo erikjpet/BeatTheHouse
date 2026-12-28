@@ -82,9 +82,7 @@ func wait_out_police_sweep() -> bool:
 		app._refresh()
 		return false
 	app.autosaves.save_run("Autosaved.")
-	if app._apply_post_action_environment_interrupt("sweep_wait"):
-		app._refresh()
-		return true
+	app._apply_post_action_environment_interrupt("sweep_wait")
 	app._refresh()
 	return true
 

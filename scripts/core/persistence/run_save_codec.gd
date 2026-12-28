@@ -25,6 +25,8 @@ const STORAGE_SIZE_KEY := "uncompressed_bytes"
 const STORAGE_FORMAT := "json-zstd-z85-v1"
 const MAX_STORAGE_BYTES := 32 * 1024 * 1024
 const WEB_SAVE_ENCODE_BUDGET_USEC := 5000
+# Z85 words contain four bytes. Only the last part may be padded.
+const WEB_Z85_PART_BYTES := 4096
 const WEB_SAVE_SIGNED_ZERO_SCAN_BATCH := 2048
 const NATIVE_EQUALITY_MAX_RECURSION := 100
 const PACK_ERROR_EMPTY := "empty_input"
@@ -123,6 +125,14 @@ static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> D
 		var cursor := int(frame["cursor"])
 		if cursor == int(frame["count"]):
 			pending.pop_back()
+			if frame.has("room_ref"):
+				# Register in traversal order, after all the fields are owned.
+				var room: Dictionary = frame["target"]
+				_compact_slot_game_states(room)
+				var reference: Dictionary = frame["room_ref"]
+				reference.merge(_register_encoded_environment_reference(room, registry, fingerprints, str(frame["source"].get("id", "environment"))))
+				if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
+					return {}
 			continue
 		var source: Variant = frame["source"]
 		var key: Variant = frame["keys"][cursor] if source is Dictionary else cursor
@@ -130,12 +140,20 @@ static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> D
 		var encoded: Variant
 		var split: bool = bool(frame["split"]) or (pending.size() == 1 and key in ["world_map", "town_state", "grand_casino_room_states"])
 		var seeded: bool = source is Dictionary and key == SEEDED_SCENARIO_DEFINITIONS_KEY and value is Dictionary
-		if bool(frame["seeded"]):
+		if frame.has("room_ref"):
+			encoded = _encode_dictionary_child(source, key, registry, fingerprints, true)
+		elif bool(frame["seeded"]):
 			encoded = _encode_seeded_scenario_definition(value)
 		elif seeded and split:
 			encoded = {}
 			pending.append(_encoding_container(value, encoded, true, true))
-		elif split and value is Dictionary and not _looks_like_environment(value) and not _uses_exact_integer_encoding(source, key):
+		elif not seeded and value is Dictionary and not _uses_exact_integer_encoding(source, key) and _looks_like_environment(value):
+			# The parent keeps this placeholder private until encoding finishes.
+			encoded = {}
+			var room_frame := _encoding_container(value, {})
+			room_frame["room_ref"] = encoded
+			pending.append(room_frame)
+		elif split and value is Dictionary and not _uses_exact_integer_encoding(source, key):
 			encoded = {}
 			pending.append(_encoding_container(value, encoded, true))
 		elif split and value is Array and not _uses_exact_integer_encoding(source, key):
@@ -161,7 +179,12 @@ static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> D
 	var refs: Array = job["registry_refs"]
 	var registry_cursor := int(job["registry_cursor"])
 	while registry_cursor < refs.size():
-		_compact_environment_registry_entry(registry, refs[registry_cursor], job["registry_bases"])
+		var deadline := 0 if drain else started + WEB_SAVE_ENCODE_BUDGET_USEC
+		var progress: Dictionary = job.get_or_add("registry_patch", {})
+		if not _compact_environment_registry_entry(registry, refs[registry_cursor], job["registry_bases"], progress, deadline):
+			job["registry_cursor"] = registry_cursor
+			return {}
+		job.erase("registry_patch")
 		registry_cursor += 1
 		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
 			job["registry_cursor"] = registry_cursor
@@ -237,27 +260,32 @@ static func _compact_environment_registry_deltas(registry: Dictionary) -> void:
 		_compact_environment_registry_entry(registry, ref_value, previous_by_identity)
 
 
-static func _compact_environment_registry_entry(registry: Dictionary, ref_value: Variant, previous_by_identity: Dictionary) -> void:
+static func _compact_environment_registry_entry(registry: Dictionary, ref_value: Variant, previous_by_identity: Dictionary, progress: Dictionary = {}, deadline: int = 0) -> bool:
 	var ref := str(ref_value)
 	var environment_value: Variant = registry.get(ref_value)
 	if typeof(environment_value) != TYPE_DICTIONARY:
-		return
+		return true
 	var environment: Dictionary = environment_value
 	var identity := str(environment.get("id", "")).strip_edges()
 	if identity.is_empty() or not previous_by_identity.has(identity):
 		previous_by_identity[identity] = ref
-		return
+		return true
 	var base_ref := str(previous_by_identity.get(identity, ""))
 	var base_value: Variant = registry.get(base_ref)
 	if typeof(base_value) != TYPE_DICTIONARY:
-		return
-	var patch: Variant = _dictionary_patch(environment, base_value)
+		return true
+	# Comparing a second copy of the current room walks its whole graph,
+	# including unchanged fields that may carry exact integers or signed zero.
+	if not _advance_patch_fields(environment, base_value, progress, deadline):
+		return false
+	var patch: Variant = _finish_dictionary_patch(environment, base_value, progress["changed"])
 	if patch == null:
 		registry[ref_value] = {ENVIRONMENT_BASE_REF_KEY: base_ref}
-		return
+		return true
 	var delta := {ENVIRONMENT_BASE_REF_KEY: base_ref, SCENARIO_DEFINITION_PATCH_KEY: patch}
 	if JSON.stringify(delta).length() < JSON.stringify(environment).length():
 		registry[ref_value] = delta
+	return true
 
 
 static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionary:
@@ -288,12 +316,39 @@ static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
 	return {"encoded": encoded_state, "limit": _storage_write_limit(), "phase": "serialize"}
 
 
+# Keep the native serializer for every value. The root has string keys,
+# so sorting once and joining its members preserves the canonical bytes.
+static func _serialize_snapshot(job: Dictionary, drain: bool) -> String:
+	var encoded: Dictionary = job["encoded"]
+	if not job.has("keys"):
+		var sorted_keys := encoded.keys()
+		for key in sorted_keys:
+			if key is not String:
+				return JSON.stringify(encoded, "", true, true)
+		sorted_keys.sort()
+		job["keys"] = sorted_keys
+		job["members"] = PackedStringArray()
+	var keys: Array = job["keys"]
+	var members: PackedStringArray = job["members"]
+	var started := Time.get_ticks_usec()
+	while members.size() < keys.size():
+		var key: String = keys[members.size()]
+		members.append(JSON.stringify(key) + ":" + JSON.stringify(encoded[key], "", true, true))
+		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
+			return ""
+	job.erase("keys")
+	job.erase("members")
+	return "{" + ",".join(members) + "}"
+
+
 # Signed-zero recovery shares the codec deadline.
 static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictionary:
 	while true:
 		match str(job["phase"]):
 			"serialize":
-				var json := JSON.stringify(job["encoded"], "", true, true)
+				var json := _serialize_snapshot(job, drain)
+				if json.is_empty():
+					return {}
 				var source := json.to_utf8_buffer()
 				job["source"] = source
 				job["remaining"] = json.length() + 1
@@ -323,9 +378,21 @@ static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictio
 				if not compressed.get("ok", false):
 					return compressed
 				job["compressed"] = compressed["data"]
+				job["parts"] = PackedStringArray()
 				job["phase"] = "encode"
 			"encode":
-				job["data"] = _z85_encode(job["compressed"])
+				var source: PackedByteArray = job["compressed"]
+				var parts: PackedStringArray = job["parts"]
+				var started := Time.get_ticks_usec()
+				var offset := parts.size() * WEB_Z85_PART_BYTES
+				while offset < source.size():
+					var end := source.size() if drain else mini(offset + WEB_Z85_PART_BYTES, source.size())
+					parts.append(_z85_encode(source.slice(offset, end)))
+					offset = end
+					if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
+						return {}
+				job["data"] = "".join(parts)
+				job.erase("parts")
 				job["phase"] = "hash"
 			"hash":
 				return _storage_pack_result(job["source"], job["compressed"], job["data"])
@@ -839,14 +906,34 @@ static func _dictionary_patch(source: Variant, base: Variant) -> Variant:
 		return null
 	if typeof(source) != TYPE_DICTIONARY or typeof(base) != TYPE_DICTIONARY:
 		return {PATCH_VALUE_KEY: source}
-	var source_dict: Dictionary = source
-	var base_dict: Dictionary = base
-	var changed: Dictionary = {}
+	var changed := {}
+	for key in source:
+		_patch_field(source, base, key, changed)
+	return _finish_dictionary_patch(source, base, changed)
+
+
+static func _advance_patch_fields(source: Dictionary, base: Dictionary, progress: Dictionary, deadline: int) -> bool:
+	if progress.is_empty():
+		progress["keys"] = source.keys()
+		progress["cursor"] = 0
+		progress["changed"] = {}
+	var keys: Array = progress["keys"]
+	for index in range(int(progress["cursor"]), keys.size()):
+		_patch_field(source, base, keys[index], progress["changed"])
+		if deadline > 0 and Time.get_ticks_usec() >= deadline:
+			progress["cursor"] = index + 1
+			return false
+	return true
+
+
+static func _patch_field(source: Dictionary, base: Dictionary, key: Variant, changed: Dictionary) -> void:
+	var patch: Variant = _dictionary_patch(source[key], base[key]) if base.has(key) else {PATCH_VALUE_KEY: source[key]}
+	if patch != null:
+		changed[key] = patch
+
+
+static func _finish_dictionary_patch(source_dict: Dictionary, base_dict: Dictionary, changed: Dictionary) -> Variant:
 	var erased: Array = []
-	for key_value in source_dict.keys():
-		var child_patch: Variant = _dictionary_patch(source_dict.get(key_value), base_dict.get(key_value)) if base_dict.has(key_value) else {PATCH_VALUE_KEY: source_dict.get(key_value)}
-		if child_patch != null:
-			changed[key_value] = child_patch
 	for key_value in base_dict.keys():
 		if not source_dict.has(key_value):
 			erased.append(key_value)
