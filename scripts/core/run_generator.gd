@@ -1226,6 +1226,10 @@ func _environment_situation_cycle_id(run_state: RunState, archetype_id: String) 
 
 # One owner transaction for clock, action, Continue and lazy destination entry.
 func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_room: bool = true, rollback_source_environment: Dictionary = {}) -> Dictionary:
+	return refresh_venue_in_steps.call(run_state, Signal(), persist_world_room, rollback_source_environment)
+
+
+func refresh_venue_in_steps(run_state: RunState, frame_boundary: Signal, persist_world_room: bool = true, rollback_source_environment: Dictionary = {}) -> Dictionary:
 	if run_state == null or library == null or run_state.current_environment.is_empty() or run_state.is_terminal():
 		return {"ok": true, "changed": false}
 	var source := run_state.current_environment
@@ -1271,15 +1275,31 @@ func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_roo
 		return {"ok": true, "changed": true, "adopted_legacy": true}
 	# Restore the prior room if lazy installation fails.
 	if not rollback_source_environment.is_empty(): run_state.current_environment = rollback_source_environment
-	var rollback := _travel_rollback_snapshot(run_state)
+	# While frames continue to draw, the cabinet must see the last complete
+	# floor (including a paid hand), never one of the other layers in progress.
+	var staged := not frame_boundary.is_null()
+	var rollback := {} if staged else _travel_rollback_snapshot(run_state)
 	run_state.current_environment = source
-	var result := _refresh_venue_scenario_cycle_candidate(run_state, archetype, cycle, old_cycle, record)
+	var working := run_state.detached_world_travel_candidate() if staged else run_state
+	if staged:
+		record = record.duplicate(true)
+		await frame_boundary
+	var result := await _refresh_venue_scenario_cycle_candidate(working, archetype, cycle, old_cycle, record, frame_boundary)
 	if not bool(result.get("ok", false)):
-		_restore_travel_snapshot(run_state, rollback)
+		if not staged:
+			_restore_travel_snapshot(run_state, rollback)
 		return result
-	var candidate := run_state.current_environment
-	source.clear(); source.merge(candidate, true); run_state.current_environment = source
-	if persist_world_room:
+	if staged:
+		if persist_world_room:
+			var membership := await working.prepare_current_environment_membership_in_steps(false, frame_boundary)
+			if not membership.get("ok", false):
+				return membership
+		await frame_boundary
+		RunState.TurnTransaction.publish_environment_turn_candidate(run_state, working)
+	else:
+		var candidate := run_state.current_environment
+		source.clear(); source.merge(candidate, true); run_state.current_environment = source
+	if persist_world_room and not staged:
 		run_state.store_current_world_node_environment()
 		run_state.store_grand_casino_room_environment(source)
 	return {"ok": true, "changed": true, "phase": phase, "cycle_id": cycle.cycle_id, "scenario_id": source.get("scenario_id", "")}
@@ -1305,7 +1325,7 @@ static func _dictionary_or_empty(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
 
 
-func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dictionary, cycle: Dictionary, old_cycle: Dictionary, record: Dictionary) -> Dictionary:
+func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dictionary, cycle: Dictionary, old_cycle: Dictionary, record: Dictionary, frame_boundary: Signal) -> Dictionary:
 	var source := run_state.current_environment
 	var archetype_id := str(source.get("archetype_id", ""))
 	var node_id := str(source.get("world_node_id", archetype_id))
@@ -1332,7 +1352,7 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 			# Authenticate retirement against the saved catalog definition.
 			if definition.is_empty() or not run_state.cache_runtime_scenario_definition(definition):
 				return {"ok": false, "errors": ["Retiring scenario %s has no validated catalog definition." % definition_id]}
-			var before := run_state.scenario_finalize_installed_environment(library)
+			var before := await run_state.finalize_installed_scenario_in_steps(library, {}, frame_boundary)
 			if not bool(before.get("ok", false)): return before
 			room = run_state.current_environment
 			var retired := ScenarioVenueCycleScript.retirement_record(room, definition, old_cycle, run_state.game_clock_minutes)
@@ -1350,6 +1370,7 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 		profiles[layer] = ScenarioVenueCycleScript.base_profiles(base)
 		base[ENVIRONMENT_SITUATION_CYCLE_KEY] = cycle.cycle_id
 		base_rooms[layer] = base
+		if not frame_boundary.is_null(): await frame_boundary
 	record.merge({"history": history, "base_profiles": profiles}, true)
 	if str(record.get("cycle_id", "")) != str(cycle.cycle_id):
 		record.erase("scenario_closes_at")
@@ -1379,10 +1400,12 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 			_apply_world_travel_targets(room, run_state, run_state.world_map, node_id)
 		_apply_scenario_sequence_travel_targets(room, selected)
 		run_state.current_environment = room
-		RunState.RoomMembership.reconcile_manifest_in_steps.call(run_state, true, Signal(), true)
+		if not frame_boundary.is_null(): await frame_boundary
+		await RunState.RoomMembership.reconcile_manifest_in_steps(run_state, true, frame_boundary, true)
+		if not frame_boundary.is_null(): await frame_boundary
 		var membership_errors := EnvironmentInstance.object_manifest_errors(run_state.current_environment)
 		if not membership_errors.is_empty(): return {"ok": false, "errors": membership_errors}
-		var finalized := run_state.scenario_finalize_installed_environment(library)
+		var finalized := await run_state.finalize_installed_scenario_in_steps(library, {}, frame_boundary)
 		if not bool(finalized.get("ok", false)): return finalized
 		finished[layer] = run_state.current_environment
 	var final := JsonCoerceScript._copy_dict(finished[current_layer])

@@ -79,7 +79,7 @@ static func reconcile_manifest_in_steps(run: RunState, refresh_layout: bool, fra
 	var showdown_changed := run._sync_grand_casino_showdown_event(run.current_environment)
 	sync_all_manifest_entries(run, run.current_environment)
 	if refresh_layout or showdown_changed:
-		run.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(run.current_environment)
+		run.current_environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(run.current_environment, null, {}, frame_boundary)
 	else:
 		EnvironmentInstance.reconcile_object_manifest(run.current_environment)
 	if finalizing:

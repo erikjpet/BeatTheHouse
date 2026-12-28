@@ -288,6 +288,7 @@ func _save_before_leaving(status_text: String) -> bool:
 	if app._player_map_travel_staged:
 		return false
 	app.travel_arrival.finish_player_map_travel(true)
+	app.room_catalog.advance_venue_refresh(true)
 	app.table_commands.drain_rourke_resolution()
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return false

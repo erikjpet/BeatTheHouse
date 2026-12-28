@@ -765,6 +765,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if room_catalog.venue_refresh_active:
+		room_catalog.advance_venue_refresh()
+		return
 	if _player_continue_staged:
 		return
 	if _player_start_room_thread != null:
@@ -815,6 +818,8 @@ func _process(delta: float) -> void:
 		_timed("layout", _apply_run_screen_layout_callable)
 	_process_frame_delta = delta
 	_timed("environment_runtime", _advance_run_game_clock_callable)
+	if room_catalog.venue_refresh_active:
+		return
 	if current_screen == SCREEN_GAME:
 		_timed("snapshot_builds", _advance_game_surface_frame_callable)
 		if not _rourke_resolution.is_empty():
@@ -849,10 +854,14 @@ func _timed(name: String, operation: Callable) -> void:
 
 
 func _advance_run_game_clock_for_frame() -> void:
-	_advance_run_game_clock(_process_frame_delta)
+	_advance_clock_in_steps(_process_frame_delta, room_catalog.venue_step if current_screen == SCREEN_GAME else Signal())
 
 
 func _advance_run_game_clock(delta: float) -> void:
+	_advance_clock_in_steps(delta, Signal())
+
+
+func _advance_clock_in_steps(delta: float, frame_boundary: Signal) -> void:
 	if not continuous_environment_clock_enabled:
 		return
 	if run_state == null or run_state.is_terminal() or meta_session_active:
@@ -904,7 +913,7 @@ func _advance_run_game_clock(delta: float) -> void:
 		environment_canvas.update_ticket_monitors(run_state)
 	elif environment_canvas != null and environment_canvas.interior != null:
 		environment_canvas.update_interior_clock(run_state.game_clock_minutes)
-	var scenario_cycle_changed := room_catalog.refresh_venue_scenario_cycle_at_boundary()
+	var scenario_cycle_changed := await room_catalog.refresh_venue_in_steps(frame_boundary)
 	if scenario_cycle_changed:
 		autosaves.save_run("Venue situation changed.")
 		_refresh_run_boundary()
@@ -1044,7 +1053,7 @@ func _input(event: InputEvent) -> void:
 		return
 	settings.cancel_portrait_start_pointer(event)
 	settings.cancel_portrait_hud_pointer(event)
-	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		get_viewport().set_input_as_handled()
 		return
 	if game_audio.is_web_audio_unlock_gesture(event):
@@ -1137,7 +1146,7 @@ func _flush_pending_autosave_for_lifecycle() -> bool:
 		return false
 	if not pending_autosave and not save_service.async_save_in_flight() and not _web_manual_save_writing:
 		return false
-	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return false
 	_lifecycle_save_flush_active = true
 	var saved := autosaves.write_foundation_run_save("Saving to Resume Slot...", true) if _web_manual_save_writing \
