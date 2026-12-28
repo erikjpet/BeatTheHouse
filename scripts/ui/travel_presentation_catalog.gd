@@ -26,6 +26,10 @@ const CAPTIONS := {
 		"walk": "Approaching {destination}"},
 }
 
+# Only the five bundled JSON files are shared. The validators detach each
+# selected vehicle and exterior before it reaches a scene.
+static var _contracts: Dictionary = {}
+
 
 static func profile(receipt: Dictionary) -> Dictionary:
 	var mode := str(receipt.get("travel_method_kind", ""))
@@ -136,9 +140,14 @@ static func _vehicle_contract(mode: String) -> Dictionary:
 
 
 static func _read_dictionary(path: String) -> Dictionary:
+	if _contracts.has(path):
+		return _contracts[path]
 	if not FileAccess.file_exists(path): return {}
 	var decoded: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return decoded if decoded is Dictionary else {}
+	if decoded is not Dictionary:
+		return {}
+	_contracts[path] = decoded
+	return decoded
 
 
 static func _label(value: Variant, fallback: String) -> String:
