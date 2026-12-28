@@ -613,14 +613,20 @@ static func _z85_decode_gdscript(encoded_text: String, expected_size: int) -> Pa
 	var decoded := PackedByteArray()
 	decoded.resize((encoded.size() / 5) * 4)
 	for group in range(encoded.size() / 5):
-		var value := 0
-		for digit_index in range(5):
-			var digit := int(digit_by_byte[encoded[group * 5 + digit_index]])
-			if digit == 255:
-				return PackedByteArray()
-			value = value * 85 + digit
-		for offset in range(4):
-			decoded[group * 4 + offset] = (value >> ((3 - offset) * 8)) & 0xff
+		var start := group * 5
+		var a := digit_by_byte[encoded[start]]
+		var b := digit_by_byte[encoded[start + 1]]
+		var c := digit_by_byte[encoded[start + 2]]
+		var d := digit_by_byte[encoded[start + 3]]
+		var e := digit_by_byte[encoded[start + 4]]
+		if a == 255 or b == 255 or c == 255 or d == 255 or e == 255:
+			return PackedByteArray()
+		var value := (((a * 85 + b) * 85 + c) * 85 + d) * 85 + e
+		var out := group * 4
+		decoded[out] = (value >> 24) & 0xff
+		decoded[out + 1] = (value >> 16) & 0xff
+		decoded[out + 2] = (value >> 8) & 0xff
+		decoded[out + 3] = value & 0xff
 	if expected_size > decoded.size():
 		return PackedByteArray()
 	decoded.resize(expected_size)

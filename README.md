@@ -138,6 +138,50 @@ checkout. Display placement and rendered gameplay still need a visual check.
 
 </details>
 
+### Watch a seeded solution on 0.7.2
+
+After importing the project, use Python 3.10 or newer and Godot 4.6. Set
+`GODOT_BIN` or pass `--godot` if the engine is not on your PATH. Use the
+console executable on Windows. From the root of the checkout, run
+
+```sh
+python tests/ending_solvers/seeded/watch.py
+```
+
+Open [the local player](http://127.0.0.1:3000/), enter the exact seed text,
+choose Linda, Rourke or Crew and select **Solve & play**. Use Space to pause,
+the arrow keys to step, or the action log to jump to a decision. The player
+animates the recorded choices and shows the state after each step. It skips
+menu navigation, presentation delays and idle time. Close the server with
+Ctrl+C. Keep it local.
+
+The [batch runner](tests/ending_solvers/seeded/solver.py) starts one isolated
+Godot worker per ending. Each receives the same literal seeds `1` through
+`100` in order. For a single solution, specify a seed and one of `gold`,
+`rourke` or `crew`. Choose a new directory outside this checkout for each run.
+
+```powershell
+python tests/ending_solvers/seeded/solver.py --output D:\CodexQA\BTH\all-endings
+python tests/ending_solvers/seeded/solver.py --seed 25 --ending rourke --watch --output D:\CodexQA\BTH\duel-25
+```
+
+On Linux or macOS, use a path such as `../all-endings`. Open `replay.html`
+offline, compare routes and wagers in `runs.csv`, or read the full actions and
+state in `runs.jsonl`. To reuse results in the local player, pass that JSONL
+file to `watch.py --runs`. To rebuild the files from the original worker logs,
+repeat the batch command with `--from-logs OLD_DIRECTORY` and a new output path.
+
+The solver starts a fresh standard run and uses the release's game rules,
+settlements and terminal report. It can look ahead at copies of the seeded
+dice stream and blackjack hands. It tries up to three openings and eight
+showdown routes per opening. Rourke's solver prefers a clean cash-out and
+keeps the first survival as a fallback. The grade distinguishes these two
+wins. A win requires the requested ending, a winning report and the original
+seed. A missed route returns a nonzero exit status.
+An unsuccessful search doesn't prove a seed is unwinnable. A successful
+search doesn't establish the shortest or most profitable route. Use the
+UI checks above to test actual input and presentation.
+
 ## Export
 
 <details>

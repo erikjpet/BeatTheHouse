@@ -10,6 +10,17 @@ func _boot() -> void:
 		push_error("The shared runner must confirm an arrival receipt over the destination room.")
 		quit(1)
 		return
+	var inside := {
+		"spatial": {"selected_object_id": "event:side_door"},
+		"clickable": {"canvas_objects": [
+			{"semantic_id": "event:side_door", "enabled": true, "rendered": true},
+			{"semantic_id": "environment_layer:back_room", "enabled": true, "rendered": true},
+		]},
+	}
+	if brain._plan_command(inside, "small_underground_casino") != "click_object environment_layer:back_room":
+		push_error("The solver should take the open Crew door after using the password.")
+		quit(1)
+		return
 	started_seeded_run = true
 	if _decide({"screen": {"screen": "RESULT"}, "talk": {
 			"visible": true, "render_valid": true, "body_complete": true, "event_id": "dave_bus_warning",

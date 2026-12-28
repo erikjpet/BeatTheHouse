@@ -33,8 +33,13 @@ static func definition(play_id: String) -> Dictionary:
 	return _definition_ref(play_id).duplicate(true)
 
 
+static func _plays_ref() -> Array:
+	var plays: Variant = _config_ref().get("plays")
+	return plays if plays is Array else []
+
+
 static func _definition_ref(play_id: String) -> Dictionary:
-	for value in _array(_config_ref().get("plays", [])):
+	for value in _plays_ref():
 		if typeof(value) == TYPE_DICTIONARY and str((value as Dictionary).get("id", "")) == play_id:
 			return value as Dictionary
 	return {}
@@ -119,7 +124,7 @@ static func available_actions(run_state: RunState, environment: Dictionary, game
 	if run_state == null or environment.is_empty() or game_id.is_empty():
 		return []
 	var result: Array = []
-	for value in _array(_config_ref().get("plays", [])):
+	for value in _plays_ref():
 		if typeof(value) != TYPE_DICTIONARY:
 			continue
 		var play: Dictionary = value
