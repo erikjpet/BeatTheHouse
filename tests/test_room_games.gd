@@ -198,6 +198,9 @@ func _check_pusher(app: FoundationMain) -> String:
 	if ridge.pucks.size() != 8 or ridge.schedule_cursor != 2:
 		return "A scheduled puck was lost after a held drop."
 	for variant_id in ["quarter_falls", "jackpot_ridge", "vault_drop"]:
+		var failure := _check_coin_win(game, variant_id, rng)
+		if not failure.is_empty():
+			return variant_id + ": " + failure
 		var board: Dictionary = game._machine_definition(variant_id).apparatus
 		for target: Dictionary in board.targets:
 			var rows_above := {}
@@ -230,6 +233,41 @@ func _check_pusher(app: FoundationMain) -> String:
 	vault.meter_value = 120
 	if vault.vault_cells[1].paid_jackpot != 165:
 		return "The meter reset changed the value of a previously opened door."
+	return ""
+
+
+func _check_coin_win(game: CoinPusherGame, variant_id: String, rng: RngStream) -> String:
+	var run := RunState.new()
+	var before := run.bankroll
+	var sim := CoinPusherSolverApi.create_machine(rng, game._machine_definition(variant_id))
+	var machine := {"simulation": sim, "variation_id": variant_id, "live_session": {"open": true},
+		"variation_state": {"armed_multipliers": [{"remaining": 1, "multiplier": 3}]}}
+	var view := {}
+	# Two separate landings, a side loss and a prize that still needs Collect.
+	for x in [31000, 68000]:
+		CoinPusherSolverApi.add_feature(sim, "coin", "cash", x, 2000, {"value": 2})
+		if x == 31000:
+			CoinPusherSolverApi.add_feature(sim, "coin", "lost", 0, 2000, {"value": 9})
+			CoinPusherSolverApi.add_feature(sim, "prize", "pending", 50000, 2000, {"value": 8})
+		var crossing := CoinPusherSolverApi.step_ticks(sim, {"motor_enabled": false}, 1)
+		game._consume_live_physics_events(run, {}, machine, crossing.events)
+		game._cabinet_feedback(view, machine, machine.live_session, sim)
+		if view.coin_pusher_front_falls.is_empty() or view.coin_pusher_front_falls.back().x != x:
+			return "A paying coin did not mark its own crossing."
+		if x == 31000 and (not view.coin_pusher_win.is_empty() or run.bankroll != before):
+			return "The cabinet paid before the coin reached the tray."
+		var landing := CoinPusherSolverApi.step_ticks(sim, {"motor_enabled": false}, 30)
+		game._consume_live_physics_events(run, {}, machine, landing.events)
+	game._consume_live_physics_events(run, {}, machine, [])
+	game._cabinet_feedback(view, machine, machine.live_session, sim)
+	var expected := 8 if variant_id == "jackpot_ridge" else 4
+	if run.bankroll - before != expected or view.coin_pusher_win.get("cash") != expected \
+			or view.coin_pusher_win.get("count") != 2 or sim.tray_ledger.size() != 1:
+		return "The displayed cascade must match the coins credited exactly once."
+	sim.tick += 600
+	game._cabinet_feedback(view, machine, machine.live_session, sim)
+	if not view.coin_pusher_win.is_empty() or view.coin_pusher_coins_paid != expected:
+		return "The meter should return to the session total after a cascade."
 	return ""
 
 

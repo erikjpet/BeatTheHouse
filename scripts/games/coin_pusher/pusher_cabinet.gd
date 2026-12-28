@@ -79,7 +79,10 @@ func shell(s, _colors: Dictionary) -> void:
 			var d := Vector2.from_angle(i * TAU / 8)
 			s.draw_line(p + d * 3, p + d * 8, main, 2)
 		s.draw_circle(p, 4, second)
-	# Flared control shelf and rolled leading edge.
+
+
+# The win chute runs behind the controls, even while a coin is still falling.
+func control_shelf(s) -> void:
 	s.draw_polygon(PackedVector2Array([Vector2(30, 345), Vector2(870, 345), Vector2(889, 423), Vector2(11, 423)]),
 		PackedColorArray([tint, tint, rim.darkened(0.45), rim.darkened(0.45)]))
 	for side: int in [-1, 1]:
@@ -501,13 +504,22 @@ func goal(s, data: Dictionary, colors: Dictionary) -> void:
 		s.draw_circle(p, 4, MINT if on else rim)
 
 
-func tray(s, state: Dictionary, hover: bool) -> void:
+func tray(s, state: Dictionary, hover: bool, token: Texture2D) -> void:
 	# Dropped coins pay automatically. Prizes wait for the collect button.
 	var meter := Rect2(381, 354, 90, 37)
-	panel(s, meter, STEEL, CHROME)
-	panel(s, meter.grow(-2), DARK, INK)
-	s.surface_label_centered_plain("COINS PAID", Rect2(382, 355, 88, 15), 10, CHROME)
-	s.surface_label_centered_plain("$%d" % int(state.get("coin_pusher_coins_paid", 0)), Rect2(382, 368, 88, 21), 16, MINT)
+	var win: Dictionary = state.get("coin_pusher_win", {})
+	if win.is_empty():
+		panel(s, meter, STEEL, CHROME)
+		panel(s, meter.grow(-2), DARK, INK)
+		s.surface_label_centered_plain("COINS PAID", Rect2(382, 355, 88, 15), 10, CHROME)
+		s.surface_label_centered_plain("$%d" % int(state.get("coin_pusher_coins_paid", 0)), Rect2(382, 368, 88, 21), 16, MINT)
+	else:
+		panel(s, meter, GOLD, GOLD)
+		panel(s, meter.grow(-2), MINT.darkened(0.86), DARK)
+		s.draw_texture_rect(token, Rect2(386, 357, 16, 13), false, GOLD)
+		var count := "%d COIN%s" % [win.count, "" if win.count == 1 else "S"]
+		s.surface_label_centered_plain(count, Rect2(402, 356, 63, 14), 11, GOLD)
+		s.surface_label_centered_plain("+$%d" % win.cash, Rect2(384, 368, 84, 21), 20, MINT)
 	var n := int(state.get("coin_pusher_tray_count", 0))
 	var well := Rect2(481, 356, 100, 35)
 	panel(s, well.grow(2), INK, CHROME)
@@ -620,16 +632,50 @@ func hardware_feedback(s, state: Dictionary, layout: Dictionary) -> void:
 			break
 
 
+func front_drop(s, lip: Vector2, age: int, reduced: bool) -> void:
+	var t := float(age) / CoinPusherGame.EDGE_GLOW_TICKS
+	var fade := 1.0 if reduced else 1.0 - smoothstep(0.45, 1.0, t)
+	var center := Vector2(lip.x, minf(lip.y, 323))
+	var width := 18.0 if reduced else 12.0 + 23.0 * sqrt(t)
+	for side in [-1, 1]:
+		var end := center + Vector2(side * width, 0)
+		s.draw_line(center, end, Color(MINT, 0.32 * fade), 10)
+		s.draw_line(center, end, Color(MINT, fade), 4)
+		s.draw_line(center, center.lerp(end, 0.55), Color(WHITE, fade), 2)
+	# The arrow follows the coin down behind the lip. Sparks stay above the readout.
+	var tip := center + Vector2(0, 6 if reduced else lerpf(-13, 6, minf(1, t * 3)))
+	for side in [-1, 1]:
+		var end := tip + Vector2(side * 11, -8)
+		s.draw_line(tip, end, Color(DARK, fade), 8)
+		s.draw_line(tip, end, Color(GOLD, fade), 4)
+	if reduced:
+		return
+	for i in 7:
+		var v := Vector2((i - 3) * 15, -72 - (i * 23) % 46)
+		var p := center + v * t + Vector2(0, 72 * t * t)
+		var tail := (v + Vector2(0, 144 * t)).normalized() * 6 * (1 - t)
+		s.draw_line(p - tail, p, Color(GOLD if i % 2 else MINT, fade), 3)
+		s.draw_rect(Rect2(p.round(), Vector2(3, 3)), Color(WHITE, fade))
+
+
 func lights(s, state: Dictionary, colors: Dictionary) -> void:
 	var ticks := int(state.get("coin_pusher_tick",0))
 	var hit: Dictionary = state.get("coin_pusher_impact",{})
 	var age := ticks-int(hit.get("tick",-999))
 	var struck := age>=0 and age<38
 	var locked := bool(state.get("coin_pusher_locked",false))
-	for side in [-1,1]:
+	var win: Dictionary = state.get("coin_pusher_win", {})
+	var chase := not win.is_empty() and not locked and not struck and not bool(state.get("reduce_motion", false))
+	var wave := (ticks - int(win.get("tick", 0))) * 0.7
+	for side in [-1, 1]:
 		for i in 20:
-			var pulse := 0.52+0.48*cos(i*0.89-ticks*0.10)
-			lamp(s,Vector2(MID + side * 412, 48 + i * 15.3),4.4,RED if locked else GOLD if struck else main,1.0 if struck else pulse)
+			var pulse := 0.52 + 0.48 * cos(i * 0.89 - ticks * 0.10)
+			var bulb := RED if locked else GOLD if struck else main
+			var trail := wave - (19 - i)
+			if chase and trail >= 0 and trail < 7:
+				bulb = GOLD if trail < 2 else MINT
+				pulse = 1.0 - trail * 0.07
+			lamp(s, Vector2(MID + side * 412, 48 + i * 15.3), 4.4, bulb, 1.0 if struck else pulse)
 	if struck:
 		var d := Vector2(hit.x,hit.y)
 		var t := clampf(age/28.0,0,1)
