@@ -487,6 +487,8 @@ func _refresh_loaded_content() -> void:
 func _load_player_start_content() -> ContentLibrary:
 	var prepared := ContentLibrary.new()
 	prepared.load(false)
+	# Keep an independent save catalog while the title builds the run UI.
+	ScenarioSequenceCatalog.retain_default_content(prepared.environment_scenarios, prepared.scenario_sequence_catalog)
 	return prepared
 
 
