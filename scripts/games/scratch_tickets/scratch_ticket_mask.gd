@@ -98,7 +98,7 @@ static func ensure(ticket: Dictionary) -> void:
 		if progress <= 0.0:
 			continue
 		if progress >= 0.995:
-			_clear_region(mask, region)
+			_rasterize_region(mask, region, 0)
 			region["coverage"] = 1.0
 			region["revealed"] = true
 			region["mask_remaining_units"] = 0
@@ -192,7 +192,7 @@ static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect:
 		var coverage := 1.0 - float(region.get("mask_remaining_units", total_units)) / float(total_units)
 		region["coverage"] = clampf(coverage, 0.0, 1.0)
 		if coverage >= threshold:
-			_clear_region(mask, region)
+			_rasterize_region(mask, region, 0)
 			region["revealed"] = true
 			region["coverage"] = 1.0
 			region["mask_remaining_units"] = 0
@@ -321,20 +321,11 @@ static func _rasterize_region(mask: Array, region: Dictionary, alpha: int) -> in
 			if ellipse and not (ellipse_x_squared[column - left] + dy_squared <= 1.0):
 				continue
 			var index := offset + column
-			if int(mask[index]) == alpha:
+			if is_same(mask[index], alpha):
 				continue
 			mask[index] = alpha
 			changed += 1
 	return changed
-
-
-static func _clear_region(mask: Array, region: Dictionary) -> void:
-	var ranges := _region_ranges(region)
-	for row in range(int(ranges[2]), int(ranges[3])):
-		var offset := row * MASK_COLUMNS
-		for column in range(int(ranges[0]), int(ranges[1])):
-			if _sample_inside_region(region, column, row):
-				mask[offset + column] = 0
 
 
 static func _apply_linear_progress(mask: Array, region: Dictionary, progress: float) -> void:
