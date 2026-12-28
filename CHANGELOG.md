@@ -25,6 +25,7 @@ All notable public release changes for Beat the House are recorded here.
 - Windows software graphics use a smaller render buffer for the Drunk effect at the Blackjack table. The controls stay in place.
 - Craps keeps drawing while a throw settles. Leaving the table during a throw finishes the wager before saving.
 - All three Coin Pushers light up where coins fall over the front. The Coins Paid meter shows the coin count and cash won for each cascade, including Jackpot Ridge multipliers.
+- Slots announce bonuses, big wins and jackpots on the cabinet sign. The reels stay visible while lights chase up the sides and coins spill into the tray.
 - Web travel reuses the city map and reserves less extra memory on repeat trips. If the browser loses graphics, you can reload and choose Continue to return to your last save.
 - On Web, room audio loads in smaller steps to shorten the pause at the curb. Browsers using software graphics draw the 3D city at lower resolution while map labels and controls stay sharp.
 - Windows return trips load more smoothly. Web players can choose the First Night lesson while the game loads.
