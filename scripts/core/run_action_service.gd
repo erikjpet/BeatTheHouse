@@ -12,7 +12,6 @@ const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 const CharacterRosterScript := preload("res://scripts/core/characters/character_roster.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew/crew_state_model.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
-const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
 
 const JAZZ_CLUB_ARCHETYPE_ID := "jazz_club"
 const JAZZ_SAX_ROUND_SERVICE_ID := "jazz_sax_round"
@@ -82,9 +81,8 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 		item_context["price"] = price
 		item_context["pickup"] = pickup
 		var game_affinity := AttributeBadgesScript.item_game_affinity_id(item_context)
-		var addition_count := _effect_addition_count(item_definition.get("effect", {}))
 		var eligibility := runtime_item_purchase_eligibility(item_id)
-		var words := ItemText.describe(item_context, {"name": display_name, "summary": _item_purpose_summary(item_definition)})
+		var words := ItemText.describe(item_context, {"name": display_name})
 		offers.append({
 			"id": item_id,
 			"display_name": words.name,
@@ -92,18 +90,20 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 			"currency": "cash",
 			"pickup": pickup,
 			"action_label": "Pick Up" if pickup else "Buy",
-			"description": str(item_definition.get("description", "")),
+			"description": words.summary,
 			"purpose_summary": words.summary,
 			"effect": item_definition.get("effect", {}),
 			"asset_path": str(item_definition.get("asset_path", "")),
 			"icon_key": str(item_definition.get("icon_key", item_id)),
 			"environment_prop": str(item_definition.get("environment_prop", "")),
 			"surface": str(item_definition.get("surface", "counter")),
-			"effect_summary": "",
-			"addition_count": addition_count,
+			"effect_summary": words.summary,
+			"effect_lines": words.lines,
+			"games": words.games,
+			"addition_count": maxi(0, words.lines.size() - 1),
 			"attribute_badges": words.badges,
 			"game_affinity": game_affinity,
-			"game_affinity_label": AttributeBadgesScript.item_game_affinity_label(item_context),
+			"game_affinity_label": words.affinity,
 			"affordable": run_state.bankroll >= price,
 			"already_carried": not bool(eligibility.get("enabled", false)),
 			"enabled": bool(eligibility.get("enabled", false)) and run_state.bankroll >= price,
@@ -123,22 +123,6 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 	return offers
 
 
-func _effect_addition_count(effect_value: Variant) -> int:
-	if typeof(effect_value) != TYPE_DICTIONARY:
-		return 0
-	var count := 0
-	for key_value in (effect_value as Dictionary).keys():
-		var key := str(key_value)
-		if ["synergies", "active_item", "active_mode", "active_target", "asset_path"].has(key):
-			continue
-		var value: Variant = (effect_value as Dictionary).get(key_value)
-		if typeof(value) == TYPE_DICTIONARY:
-			count += _effect_addition_count(value)
-		elif typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_BOOL:
-			count += 1
-	return count
-
-
 func item_offer(item_id: String, selected_item_id: String = "") -> Dictionary:
 	if item_id.is_empty():
 		return {}
@@ -146,56 +130,6 @@ func item_offer(item_id: String, selected_item_id: String = "") -> Dictionary:
 		if typeof(offer) == TYPE_DICTIONARY and str((offer as Dictionary).get("id", "")) == item_id:
 			return (offer as Dictionary).duplicate(true)
 	return {}
-
-
-func _item_purpose_summary(item_definition: Dictionary) -> String:
-	var authored_summary := str(item_definition.get("purpose_summary", "")).strip_edges()
-	if not authored_summary.is_empty():
-		return authored_summary
-	var effect := JsonCoerceScript._copy_dict(item_definition.get("effect", {}))
-	var item_class := str(item_definition.get("class", item_definition.get("item_class", ""))).strip_edges().to_lower()
-	var domain := str(item_definition.get("domain", "")).strip_edges().to_lower()
-	if int(effect.get("container_capacity", item_definition.get("container_capacity", 0))) > 0 or item_class == "container":
-		return "Keeps the extra weight off your back."
-	if bool(effect.get("active_item", false)) or not str(effect.get("active_mode", "")).strip_edges().is_empty():
-		var target := str(effect.get("active_target", domain)).strip_edges()
-		return "Active item for %s." % _purpose_domain_label(target)
-	var families := JsonCoerceScript._copy_dict(effect.get("families", {}))
-	if not families.is_empty():
-		return "Helps %s." % _purpose_family_list(families.keys())
-	if int(effect.get("travel_option_bonus", 0)) > 0:
-		return "Adds another choice whenever you travel."
-	if int(effect.get("travel_scouting_level", 0)) > 0:
-		return "Reveals better route intel."
-	if effect.has("debt_grace_turns") or effect.has("debt_default_heat_delta"):
-		return "Helps manage debt pressure."
-	if int(effect.get("cheat_suspicion_delta", 0)) < 0:
-		return "Makes risky moves quieter."
-	if int(effect.get("cheat_suspicion_delta", 0)) > 0:
-		return "Stronger edge, more heat."
-	if effect.has("win_chance") or effect.has("legal_win_chance") or effect.has("win_bonus") or effect.has("loss_reduction"):
-		return "Helps honest hands look a little luckier."
-	if domain == "games":
-		return "Helps gambling decisions."
-	if domain == "travel":
-		return "Helps route choices."
-	return "Puts another small edge in your pocket."
-
-
-func _purpose_family_list(family_ids: Array) -> String:
-	var labels: Array[String] = []
-	for family_value in family_ids:
-		var label := _purpose_domain_label(str(family_value))
-		if label.is_empty() or labels.has(label):
-			continue
-		labels.append(label)
-	if labels.is_empty():
-		return "gambling"
-	if labels.size() == 1:
-		return labels[0]
-	if labels.size() == 2:
-		return "%s and %s" % [labels[0], labels[1]]
-	return "%s, %s, and more" % [labels[0], labels[1]]
 
 
 func _purpose_domain_label(value: String) -> String:
@@ -265,25 +199,27 @@ func cage_gift_shop_offer_view_list() -> Array:
 		var item_context := definition.duplicate(true)
 		item_context["price"] = price
 		var eligibility := runtime_item_purchase_eligibility(item_id)
-		var words := ItemText.describe(item_context, {"summary": _item_purpose_summary(definition)})
+		var words := ItemText.describe(item_context)
 		result.append({
 			"id": item_id,
 			"item_id": item_id,
 			"object_id": "cage_gift_item:%d" % stock_index,
 			"layout_index": stock_index,
 			"display_name": words.name,
-			"description": str(definition.get("description", "")),
+			"description": words.summary,
 			"purpose_summary": words.summary,
 			"effect": definition.get("effect", {}),
 			"icon_key": str(definition.get("icon_key", item_id)),
 			"asset_path": str(definition.get("asset_path", "")),
 			"environment_prop": str(definition.get("environment_prop", "")),
 			"surface": "shelf",
-			"effect_summary": "",
-			"addition_count": _effect_addition_count(definition.get("effect", {})),
+			"effect_summary": words.summary,
+			"effect_lines": words.lines,
+			"games": words.games,
+			"addition_count": maxi(0, words.lines.size() - 1),
 			"attribute_badges": words.badges,
 			"game_affinity": AttributeBadgesScript.item_game_affinity_id(item_context),
-			"game_affinity_label": AttributeBadgesScript.item_game_affinity_label(item_context),
+			"game_affinity_label": words.affinity,
 			"price": price,
 			"currency": "chips",
 			"pickup": false,
@@ -561,22 +497,7 @@ func _inventory_item_detail(item_id: String, selected_id_override: String, runti
 	var item_context := definition.duplicate(false)
 	item_context["item_class"] = item_class
 	item_context["sale_price"] = sale_price
-	var inventory_effect_lines := JsonCoerceScript._string_array(definition.get("effect_lines", []))
-	if inventory_effect_lines.is_empty():
-		inventory_effect_lines = _inventory_effect_lines(effect)
-	var inventory_effect_summary := str(definition.get("effect_description", "")).strip_edges()
-	var use_instructions := str(definition.get("use_instructions", "")).strip_edges()
-	if use_instructions.is_empty():
-		use_instructions = _inventory_use_instructions(item_class, effect)
-	var meta: Dictionary = definition.get("meta_collection", {}) if typeof(definition.get("meta_collection", {})) == TYPE_DICTIONARY else {}
-	if str(meta.get("item_class", "")) == CollectionItemResolverScript.ITEM_CLASS_PLAYERS_CARD:
-		var card_help := CollectionItemResolverScript.new().players_card_help()
-		inventory_effect_lines = card_help.get("effect_lines", [])
-		inventory_effect_summary = ". ".join(inventory_effect_lines)
-		use_instructions = str(card_help.get("use_instructions", ""))
-	if inventory_effect_summary.is_empty():
-		inventory_effect_summary = ". ".join(inventory_effect_lines)
-	var words := ItemText.describe(item_context, {"lines": inventory_effect_lines, "summary": inventory_effect_summary})
+	var words := ItemText.describe(item_context)
 	var detail := {
 		"id": item_id,
 		"display_name": words.name,
@@ -584,16 +505,17 @@ func _inventory_item_detail(item_id: String, selected_id_override: String, runti
 		"item_type": item_class,
 		"item_class": item_class,
 		"domain": str(definition.get("domain", "global")),
-		"game_affinity_label": str(definition.get("game_affinity_label", "")),
+		"game_affinity_label": words.affinity,
 		"sellable": sellable,
 		"sale_price": sale_price,
 		"sale_breakdown": sale_breakdown,
 		"effect_summary": words.summary,
 		"effect_lines": words.lines,
-		"use_instructions": use_instructions,
-		"synergy_lines": _inventory_synergy_lines(effect),
+		"use_instructions": words.use,
+		"synergy_lines": words.synergies,
+		"games": words.games,
 		"effect": effect.duplicate(true),
-		"behavior_summary": _inventory_behavior_summary(item_class, is_active, item_id == selected_id),
+		"behavior_summary": words.use,
 		"attribute_badges": words.badges,
 		"asset_path": str(definition.get("asset_path", "")),
 		"icon_key": str(definition.get("icon_key", item_id)),
@@ -624,7 +546,6 @@ func _inventory_item_detail(item_id: String, selected_id_override: String, runti
 		detail["active_target"] = ""
 		detail["active_selected"] = false
 		detail["repairable"] = false
-		detail["effect_summary"] = ""
 		detail["ticket_pile_item"] = true
 		detail["ticket_count"] = ticket_count
 		detail["ticket_origin_count"] = origin_count
@@ -634,87 +555,6 @@ func _inventory_item_detail(item_id: String, selected_id_override: String, runti
 		detail["ticket_face_value"] = face_value
 		detail["sal_cash_value"] = maxi(0, int(summary.get("sal_cash_value", 0)))
 	return detail
-
-
-func _inventory_effect_lines(effect: Dictionary) -> Array:
-	var lines: Array = []
-	for key_value in effect.keys():
-		var key := str(key_value)
-		if key in ["active_item", "active_mode", "active_target", "asset_path", "inventory_add", "inventory_remove", "messages", "repair_cost", "repair_to_item", "synergies"]:
-			continue
-		var value: Variant = effect.get(key)
-		if key == "families" and typeof(value) == TYPE_DICTIONARY:
-			for family_value in (value as Dictionary).keys():
-				var family_effect: Variant = (value as Dictionary).get(family_value)
-				if typeof(family_effect) != TYPE_DICTIONARY:
-					continue
-				var family_text := effect_summary(family_effect as Dictionary)
-				if not family_text.is_empty():
-					lines.append("%s games: %s" % [label_from_id(str(family_value)), family_text])
-			continue
-		if typeof(value) == TYPE_DICTIONARY:
-			var nested := effect_summary(value as Dictionary)
-			if not nested.is_empty():
-				lines.append("%s: %s" % [effect_summary_label(key).capitalize(), nested])
-			continue
-		lines.append("%s %s" % [effect_summary_label(key).capitalize(), effect_summary_value(value)])
-	return lines
-
-
-func _inventory_use_instructions(item_class: String, effect: Dictionary) -> String:
-	var active := bool(effect.get("active_item", false)) or not str(effect.get("active_mode", "")).strip_edges().is_empty()
-	var active_mode := str(effect.get("active_mode", "")).strip_edges().to_lower()
-	var clean_class := item_class.strip_edges().to_lower()
-	if clean_class == "container":
-		return "Carry it home, open Home Storage, and choose Place at Home. It then becomes storage space instead of a carried effect."
-	if active:
-		if active_mode == "consumable" or clean_class == "consumable":
-			var replacement_names: Array[String] = []
-			for replacement_value in JsonCoerceScript._string_array(effect.get("inventory_add", [])):
-				var replacement_id := str(replacement_value)
-				var replacement := library.item(replacement_id) if library != null else {}
-				replacement_names.append(str(replacement.get("display_name", label_from_id(replacement_id))))
-			var result := "Choose Set Active, then press Use Item in the top bar. The effect happens immediately and this item is consumed."
-			if not replacement_names.is_empty():
-				result += " It becomes %s afterward." % ", ".join(replacement_names)
-			return result
-		return "Choose Set Active to equip it in the single active-item slot. Its effect applies while equipped; use the top-bar item control when prompted."
-	if clean_class == "ticket pile":
-		return "Return to the machine where the tickets were bought to keep revealing them. Take revealed winners to Sal's Pawn Shop to cash them."
-	return "No activation is needed. Its effect applies automatically while the item is in carried inventory; storing or pawning it turns the effect off."
-
-
-func _inventory_synergy_lines(effect: Dictionary) -> Array:
-	var lines: Array = []
-	for synergy_value in JsonCoerceScript._dictionary_array(effect.get("synergies", [])):
-		var synergy: Dictionary = synergy_value
-		var required_ids := JsonCoerceScript._string_array(synergy.get("requires_all", synergy.get("requires_any", [])))
-		var required_names: Array[String] = []
-		for required_id_value in required_ids:
-			var required_id := str(required_id_value)
-			var definition := library.item(required_id) if library != null else {}
-			required_names.append(str(definition.get("display_name", label_from_id(required_id))))
-		var synergy_effect: Dictionary = synergy.get("effects", {}) if typeof(synergy.get("effects", {})) == TYPE_DICTIONARY else {}
-		var synergy_summary := effect_summary(synergy_effect)
-		if required_names.is_empty() or synergy_summary.is_empty():
-			continue
-		var requirement := " + ".join(required_names) if synergy.has("requires_all") else " or ".join(required_names)
-		lines.append("With %s: %s" % [requirement, synergy_summary])
-	return lines
-
-
-func _inventory_behavior_summary(item_class: String, is_active: bool, selected: bool) -> String:
-	if not is_active:
-		match item_class.strip_edges().to_lower():
-			"permanent":
-				return "Permanent passive - works while carried and does not use the active-item slot."
-			"container":
-				return "Storage - place it at home to add inventory spaces."
-			_:
-				return "Passive - works while carried and does not use the active-item slot."
-	if item_class.strip_edges().to_lower() == "consumable":
-		return "Active consumable - its effect is spent when used."
-	return "Active item - equipped in the one active-item slot." if selected else "Active item - select Equip to place it in the one active-item slot."
 
 
 func portable_ticket_cash_options(lender_id: String = SALS_PAWN_COUNTER_ID) -> Array:
@@ -1555,122 +1395,6 @@ func delta_summary(deltas: Dictionary) -> String:
 	if not pending_bags.is_empty():
 		parts.append("bags +%d" % pending_bags.size())
 	return "; ".join(parts) if not parts.is_empty() else "story changes"
-
-
-func effect_summary(effect: Dictionary) -> String:
-	var parts: Array = []
-	for key in effect.keys():
-		var key_text := str(key)
-		if ["asset_path", "synergies", "active_item", "active_mode", "active_target", "repair_to_item", "repair_cost"].has(key_text):
-			continue
-		var value: Variant = effect[key]
-		if key_text == "families" and typeof(value) == TYPE_DICTIONARY:
-			for family_key in (value as Dictionary).keys():
-				var family_effect: Variant = (value as Dictionary)[family_key]
-				if typeof(family_effect) != TYPE_DICTIONARY:
-					continue
-				var family_summary := effect_summary(family_effect)
-				if not family_summary.is_empty():
-					parts.append("%s games: %s" % [label_from_id(str(family_key)), family_summary])
-		elif typeof(value) == TYPE_DICTIONARY:
-			var nested_summary := effect_summary(value)
-			if not nested_summary.is_empty():
-				parts.append("%s: %s" % [effect_summary_label(key_text), nested_summary])
-		else:
-			parts.append("%s %s" % [effect_summary_label(key_text), effect_summary_value(value)])
-	return "; ".join(parts)
-
-
-func effect_summary_label(key: String) -> String:
-	match key:
-		"win_chance":
-			return "better odds"
-		"legal_win_chance":
-			return "clean-play odds"
-		"cheat_suspicion_delta":
-			return "risky-play heat"
-		"suspicion_delta":
-			return "heat"
-		"alcohol_intake":
-			return "drink"
-		"drunk_delta":
-			return "drunk"
-		"pending_drunk_absorption_delta":
-			return "pending drink"
-		"drunk_distortion_suppression_turns":
-			return "steady vision"
-		"alcoholic_delta":
-			return "need"
-		"baseline_luck_delta":
-			return "baseline luck"
-		"loss_reduction":
-			return "loss cushion"
-		"win_bonus":
-			return "win payout"
-		"bankroll_delta":
-			return "cash"
-		"debt_changes":
-			return "debt pressure"
-		"debt_grace_turns":
-			return "debt grace"
-		"debt_default_heat_delta":
-			return "default heat"
-		"inventory_add":
-			return "adds"
-		"inventory_remove":
-			return "removes"
-		"flags_set":
-			return "story shift"
-		"travel_hooks_add":
-			return "new routes"
-		"travel_changes":
-			return "travel shift"
-		"travel_option_bonus":
-			return "travel options"
-		"travel_scouting_level":
-			return "route scouting"
-		"item_hooks":
-			return "item effect"
-		"event_hooks":
-			return "event effect"
-		_:
-			return _fallback_effect_summary_label(key)
-
-
-func _fallback_effect_summary_label(key: String) -> String:
-	var clean_key := key.strip_edges()
-	if clean_key.ends_with("_delta"):
-		clean_key = clean_key.trim_suffix("_delta")
-	if clean_key.ends_with("_msec"):
-		clean_key = clean_key.trim_suffix("_msec")
-	clean_key = clean_key.replace("suspicion", "heat")
-	clean_key = clean_key.replace("skill_cheat", "skill check")
-	clean_key = clean_key.replace("window_offset", "window margin")
-	clean_key = clean_key.replace("memory_offset", "memory margin")
-	clean_key = clean_key.replace("base_heat", "base heat")
-	clean_key = clean_key.replace("catch_chance", "catch chance")
-	clean_key = clean_key.replace("cue_count", "cue count")
-	clean_key = clean_key.replace("memory_tolerance", "memory tolerance")
-	clean_key = clean_key.replace("loss_reduction", "loss cushion")
-	clean_key = clean_key.replace("win_chance", "better odds")
-	return label_from_id(clean_key)
-
-
-func effect_summary_value(value: Variant) -> String:
-	if typeof(value) == TYPE_DICTIONARY:
-		var parts: Array = []
-		for key in (value as Dictionary).keys():
-			parts.append("%s %s" % [label_from_id(str(key)), effect_summary_value((value as Dictionary)[key])])
-		return "; ".join(parts)
-	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
-		var amount := float(value)
-		var value_text := str(value)
-		if is_equal_approx(amount, float(int(amount))):
-			value_text = str(int(amount))
-		if amount > 0.0:
-			return "+%s" % value_text
-		return value_text
-	return str(value)
 
 
 func label_from_id(id: String) -> String:

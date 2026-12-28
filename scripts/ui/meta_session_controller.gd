@@ -147,7 +147,11 @@ func sal_shelf_rows() -> Array:
 		var definition: Dictionary = resolver.item_definition(int(item.get("itemdef_id", -1)))
 		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", "")))
 		var quote := JsonCoerceScript._copy_dict(slot.get("quote_basis", {}))
-		slot["display_name"] = str(definition.get("display_name", "Empty Shelf")) if bool(slot.get("occupied", false)) else "Empty Shelf"
+		var words := ItemText.describe(definition, {"home": true, "effect": resolver.resolved_effect(definition, item)})
+		slot["display_name"] = words.name if bool(slot.get("occupied", false)) else "Empty Shelf"
+		slot["effect_summary"] = words.summary
+		slot["effect_lines"] = words.lines
+		slot["condition_band"] = str(resolver.condition_band(definition, item).get("display_name", "")) if not definition.is_empty() else ""
 		slot["collection_display_name"] = str(collection.get("display_name", "Collection"))
 		slot["tier"] = str(definition.get("tier", ""))
 		slot["icon_key"] = str(definition.get("icon_key", "pawn_receipt_sleeve"))
@@ -166,18 +170,9 @@ func collection_reveal_text(result: Dictionary) -> String:
 	var bag := JsonCoerceScript._copy_dict(reveal.get(MetaCollectionServiceScript.REVEAL_BAG_KEY, {}))
 	var tier := str(definition.get("tier", "")).capitalize()
 	var condition := str(reveal.get("condition_band", "unknown")).capitalize()
-	var floats := "P %d%% / C %d%% / R %d%% / U %d%%" % [
-		int(round(clampf(float(item.get("potency", 0.0)), 0.0, 1.0) * 100.0)),
-		int(round(clampf(float(item.get("condition", 0.0)), 0.0, 1.0) * 100.0)),
-		int(round(clampf(float(item.get("resonance", 0.0)), 0.0, 1.0) * 100.0)),
-		int(round(clampf(float(item.get("usage", 0.0)), 0.0, 1.0) * 100.0)),
-	]
-	return "Opened %s: %s, %s, %s. %s" % [
-		str(bag.get("display_name", "Collection Bag")),
-		ItemText.describe(definition).name,
-		tier,
-		condition,
-		floats,
+	var words := ItemText.describe(definition, {"home": true, "effect": _collection_resolver().resolved_effect(definition, item)})
+	return "Opened %s and found %s (%s, %s). %s" % [
+		str(bag.get("display_name", "Collection Bag")), words.name, tier, condition, words.summary,
 	]
 
 
@@ -488,8 +483,6 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 		var slot := JsonCoerceScript._copy_dict(slot_value)
 		var index := int(slot.get("slot_index", objects.size()))
 		var occupied := bool(slot.get("occupied", false))
-		var item := JsonCoerceScript._copy_dict(slot.get("item", {}))
-		var quote := JsonCoerceScript._copy_dict(slot.get("quote_basis", {}))
 		var mode := str(slot.get("listing_mode", ""))
 		objects.append(_make_interactable_object({
 			"object_id": "meta_sal_shelf:%d" % index,
@@ -499,16 +492,16 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"placement_class": "shop_item",
 			"source_id": str(index),
 			"label": str(slot.get("display_name", "Empty Shelf")),
-			"short_description": "%s, %s." % [str(slot.get("collection_display_name", "Collection")), str(slot.get("tier", "")).capitalize()] if occupied else "An empty spot behind Sal's locked glass.",
-			"identity_summary": "On sale" if occupied else "Empty",
+			"short_description": str(slot.get("effect_summary", "")) if occupied else "An empty spot behind Sal's locked glass.",
+			"identity_summary": str(slot.get("condition_band", "")) if occupied else "Slot %d" % (index + 1),
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": occupied,
 			"disabled_reason": "This shelf spot is empty.",
 			"action_summary": "See the price and condition." if occupied else "Nothing is listed here.",
 			"status_summary": "%s listing" % mode.replace("_", " ").capitalize() if occupied else "Empty",
-			"effect_summary": "Sal pays %d gold." % int(quote.get("pawn_quote", 0)) if occupied else "A later victory may restock it.",
-			"cost_summary": "%d gold · You have %d" % [int(slot.get("asking_price", 0)), int(slot.get("gold_balance", 0))] if occupied else "",
+			"effect_summary": "Sal pays %d gold." % int(slot.get("quote_basis", {}).get("pawn_quote", 0)) if occupied else "A later victory may restock it.",
+			"cost_summary": "%d gold Â· You have %d" % [int(slot.get("asking_price", 0)), int(slot.get("gold_balance", 0))] if occupied else "",
 			"runtime_state": {"slot": slot},
 			"visual_state": {"occupied": occupied, "listing_mode": mode, "tier": str(slot.get("tier", ""))},
 			"state_badge": str(slot.get("tier", "")).capitalize() if occupied else "EMPTY",

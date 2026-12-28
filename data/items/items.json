@@ -15,7 +15,7 @@
     "icon_key": "champ_trophy",
     "environment_prop": "token",
     "surface": "counter",
-    "description": "A brass eight-ball cup from Pool Night. Carry it for +10 percentage points to ticket-machine restock chance.",
+    "description": "A brass eight-ball cup from Pool Night.",
     "effect": {
       "restock_chance": 10
     }
@@ -60,6 +60,7 @@
     "environment_prop": "paper_stack",
     "surface": "counter",
     "description": "Your tabs, bundled and off the books.",
+    "abilities": ["carry_tabs"],
     "effect": {}
   },
   {
@@ -79,6 +80,7 @@
     "environment_prop": "paper_stack",
     "surface": "counter",
     "description": "Your scratchers. Answers already printed.",
+    "abilities": ["carry_scratch"],
     "effect": {}
   },
   {
@@ -377,6 +379,7 @@
     "environment_prop": "sunglasses",
     "surface": "counter_case",
     "description": "Plastic shade. Eyes stop telling.",
+    "abilities": ["show_grip"],
     "effect": {
       "cheat_suspicion_delta": -2
     }
@@ -478,7 +481,6 @@
     "environment_prop": "poker_hat",
     "surface": "counter_case",
     "description": "Fred did the math. The pit noticed.",
-    "effect_description": "Shows the recommended video-poker holds; winning hands gain 1 Heat.",
     "effect": {
       "video_poker_strategy_hint": 1,
       "video_poker_win_heat": 1
@@ -754,7 +756,6 @@
     "environment_prop": "keychain",
     "surface": "counter_case",
     "description": "Cheap brass. Honest to the minute.",
-    "effect_description": "Shows the exact minute on the HUD clock.",
     "effect": {
       "exact_clock_minutes": 1
     }
@@ -967,7 +968,8 @@
     "icon_key": "lucky_reel_grease",
     "environment_prop": "token",
     "surface": "counter_case",
-    "description": "For ten paid spins, more reel teases appear and you have longer to nudge after the bell. A miss draws more heat.",
+    "description": "A slick shine on the reel teeth.",
+    "abilities": ["grease_reels"],
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1120,7 +1122,7 @@
     "icon_key": "split_reel_note",
     "environment_prop": "notepad",
     "surface": "counter_case",
-    "description": "Gives you longer to nudge after the reel bell.",
+    "description": "A tiny crease marks the beat.",
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1149,7 +1151,7 @@
     "environment_prop": "token",
     "surface": "counter_case",
     "description": "Fits the service port on any slot. Tells it you won.",
-    "effect_description": "Plug it into a slot, then trip it while the charge is in a paying band. One use.",
+    "abilities": ["trip_plug"],
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1200,6 +1202,7 @@
     "environment_prop": "sandwich",
     "surface": "counter_case",
     "description": "A terrible lunch. A fine omen.",
+    "abilities": ["force_bonus"],
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1510,6 +1513,7 @@
     "environment_prop": "weighted_keyring",
     "surface": "folding_table",
     "description": "Keys heavy enough to lie with.",
+    "abilities": ["strong_push"],
     "effect": {
       "families": {
         "dice": {
@@ -1643,6 +1647,7 @@
     "environment_prop": "weighted_keyring",
     "surface": "folding_table",
     "description": "A cup with a false floor.",
+    "abilities": ["hide_die"],
     "effect": {
       "families": {
         "dice": {
@@ -1806,7 +1811,7 @@
     "environment_prop": "glasses",
     "surface": "counter_case",
     "description": "Sees through the gray. Permanently.",
-    "effect_description": "On Pull Tabs, gold marks show the prize and the cost to reach it in up to two columns. On scratch tickets, reveal up to 3 symbols for +6 Heat.",
+    "abilities": ["read_columns", "vault_peek", "show_grip"],
     "effect": {
       "scratch_peek_cells": 3,
       "scratch_peek_heat": 6
@@ -1829,7 +1834,7 @@
     "environment_prop": "scanner",
     "surface": "counter_case",
     "description": "Finds the paper with a pulse.",
-    "effect_description": "Switch on at The Master to track the closest winning ticket. Scanning is free. Buying a winner while scanning adds Heat.",
+    "abilities": ["track_winner"],
     "effect": {
       "active_item": true,
       "active_mode": "toggle",
@@ -1854,6 +1859,7 @@
     "environment_prop": "loose_card",
     "surface": "felt_table",
     "description": "A fortune, laminated and smug.",
+    "abilities": ["burn_ticket"],
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1908,6 +1914,7 @@
     "environment_prop": "coin",
     "surface": "counter_case",
     "description": "A bright note, struck in coin.",
+    "abilities": ["house_drink"],
     "effect": {
       "win_chance": 10,
       "win_bonus": 3,
@@ -1932,6 +1939,7 @@
     "environment_prop": "coin",
     "surface": "counter_case",
     "description": "Low strings, steadier luck.",
+    "abilities": ["house_drink"],
     "effect": {
       "win_chance": 10,
       "win_bonus": 3,
@@ -1956,6 +1964,7 @@
     "environment_prop": "coin",
     "surface": "counter_case",
     "description": "Luck, kept on the beat.",
+    "abilities": ["house_drink"],
     "effect": {
       "win_chance": 10,
       "win_bonus": 3,
@@ -1980,6 +1989,7 @@
     "environment_prop": "glasses",
     "surface": "counter_case",
     "description": "Famous shades. Quiet room.",
+    "abilities": ["show_grip", "house_drink"],
     "effect": {
       "win_chance": 3,
       "cheat_suspicion_delta": -4,
@@ -2062,6 +2072,7 @@
     "surface": "counter",
     "description": "Carbon slips carrying tonight's three-digit bets.",
     "risk_flags": ["contraband", "sweep_sensitive"],
+    "abilities": ["numbers_bets"],
     "effect": {}
   },
   {
@@ -2139,7 +2150,7 @@
     "id": "mags_shim_kit", "display_name": "Mags' Gutter Kit", "class": "contraband", "domain": "coin_pusher", "content_groups": ["crew_gear"], "sellable": true, "sale_price": 32, "price_min": 0, "price_max": 0, "asset_path": "res://assets/art/items/content06/mags_shim_kit.svg", "icon_key": "mags_shim_kit", "environment_prop": "coin", "surface": "folding_table", "description": "Filed teeth. One more gutter gives it back.", "effect": {"families": {"coin_pusher": {"coin_pusher_gutter_recovery_uses": 4}}, "cheat_suspicion_delta": 1}
   },
   {
-    "id": "crew_package", "display_name": "The Package", "class": "contraband", "domain": "travel", "content_groups": ["crew_gear"], "sellable": false, "sale_price": 0, "price_min": 0, "price_max": 0, "asset_path": "res://assets/art/items/content06/crew_package.svg", "icon_key": "crew_package", "environment_prop": "crate", "surface": "floor", "risk_flags": ["contraband", "sweep_sensitive"], "description": "Crew-sealed contraband for the named contact.", "effect": {}
+    "id": "crew_package", "display_name": "The Package", "class": "contraband", "domain": "travel", "content_groups": ["crew_gear"], "sellable": false, "sale_price": 0, "price_min": 0, "price_max": 0, "asset_path": "res://assets/art/items/content06/crew_package.svg", "icon_key": "crew_package", "environment_prop": "crate", "surface": "floor", "risk_flags": ["contraband", "sweep_sensitive"], "description": "Crew-sealed contraband for the named contact.", "abilities": ["sealed_package"], "effect": {}
   },
   {
     "id": "crystal_ball",
@@ -2157,9 +2168,6 @@
     "environment_prop": "token",
     "surface": "counter_case",
     "description": "It knows the next move. It won't say why.",
-    "effect_description": "Shows your next move in the top bar. Tap it for the list.",
-    "effect_lines": ["Shows your next move while carried."],
-    "use_instructions": "Tap the ball in the top bar, or Gaze from Inventory.",
     "effect": {
       "crystal_ball_hud": 1
     }
@@ -2182,8 +2190,6 @@
     "environment_prop": "token",
     "surface": "counter",
     "description": "Stale cookie. Fresh advice.",
-    "effect_description": "Crack it for a hint about your next move.",
-    "effect_lines": ["Crack it for advice about your next move."],
     "effect": {
       "active_item": true,
       "active_mode": "consumable",

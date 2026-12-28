@@ -364,10 +364,10 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 
 func last_night() -> void:
 	var history := app.profile_inventory.recent_run_history(1)
-	var text := "You haven’t had a night out yet."
+	var text := "You havenâ€™t had a night out yet."
 	if not history.is_empty():
 		var last: Dictionary = history[0]
-		text = "%s  ·  Day %d  ·  $%d left" % ["You won" if last.outcome == "victory" else "The house won", last.day_count, last.final_bankroll]
+		text = "%s  Â·  Day %d  Â·  $%d left" % ["You won" if last.outcome == "victory" else "The house won", last.day_count, last.final_bankroll]
 	app.popup_choices.show_meta_popup("Last night", text, "last_night")
 	app.popup_choices.add_meta_action_card("Career Ledger", "Look back over every night.", _ledger, "Open ledger", true)
 	app.popup_choices.add_meta_close_card()
@@ -388,10 +388,10 @@ func front_door() -> void:
 	if tickets: names.append("%d tickets" % tickets)
 	var wrappers: int = service.ticket_shelf().container_packed.size()
 	if wrappers: names.append("%d sealed" % wrappers)
-	var text := "%s   ·   Carrying %d of %d\n%s" % [str(service.containers()[0].item_id).capitalize(), service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
+	var text := "%s   Â·   Carrying %d of %d\n%s" % [str(service.containers()[0].item_id).capitalize(), service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
 	app.popup_choices.show_meta_popup("Front door", text, "home_door")
-	app.popup_choices.add_meta_action_card("A new night", "Leave with what you’ve packed.", _new_night, "Start a night", true)
-	app.popup_choices.add_meta_action_card("Sal’s Pawn Shop", "Buy, repair or sell for gold.", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Visit Sal", false)
+	app.popup_choices.add_meta_action_card("A new night", "Leave with what youâ€™ve packed.", _new_night, "Start a night", true)
+	app.popup_choices.add_meta_action_card("Salâ€™s Pawn Shop", "Buy, repair or sell for gold.", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Visit Sal", false)
 	app.popup_choices.add_meta_close_card()
 
 
@@ -475,16 +475,16 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	var words := ItemText.describe(row)
 	var price := int(row.asking_price)
 	var wear := roundi((1.0 - float(item.get("usage", 1.0))) * 100)
-	var summary := "%d gold   ·   You have %d\n%s   ·   %s   ·   %d%% worn" % [price, row.gold_balance, row.collection_display_name, str(row.tier).capitalize(), wear]
+	var summary := "%d gold   Â·   You have %d\n%s   Â·   %s   Â·   %d%% worn" % [price, row.gold_balance, row.collection_display_name, str(row.tier).capitalize(), wear]
 	app.popup_choices.show_meta_popup(str(words.name), summary, "meta_sal_shelf")
-	app.popup_choices.add_meta_action_card("Take home", words.summary, show_meta_sal_purchase_confirm.bind(slot_index), "Buy for %d gold" % price, true)
+	app.popup_choices.add_meta_action_card("Take home", "\n".join(words.lines), show_meta_sal_purchase_confirm.bind(slot_index), "Buy for %d gold" % price, true)
 	app.popup_choices.add_meta_close_card()
 
 
 func containers_for_sale() -> void:
 	if not app._is_meta_session(): return
 	var service := app.meta_collection_service
-	app.popup_choices.show_meta_popup("Sal’s luggage", "You have %d gold. Loans are available during a night." % service.snapshot().gold_balance, "containers")
+	app.popup_choices.show_meta_popup("Salâ€™s luggage", "You have %d gold. Loans are available during a night." % service.snapshot().gold_balance, "containers")
 	for id in MetaCollectionService.Carry.config().container_prices:
 		var price := int(MetaCollectionService.Carry.config().container_prices[id])
 		var count := MetaCollectionService.Carry.size_of(id)
@@ -499,7 +499,7 @@ func containers_for_sale() -> void:
 func _buy_container(id: String) -> void:
 	if not app._is_meta_session(): return
 	var result := app.meta_collection_service.buy_container(id)
-	if _finish_counter_transaction(result, "Sal’s luggage", "containers", "Purchase"):
+	if _finish_counter_transaction(result, "Salâ€™s luggage", "containers", "Purchase"):
 		containers_for_sale()
 		app._refresh()
 
@@ -509,7 +509,7 @@ func gold_history(page := 0) -> void:
 	var history: Array = snapshot.gold_history
 	var lines := []
 	for entry in history.slice(page, page + 6):
-		lines.append("%+d    %s    ·    %d left" % [entry.amount, entry.reason, entry.balance])
+		lines.append("%+d    %s    Â·    %d left" % [entry.amount, entry.reason, entry.balance])
 	app.popup_choices.show_meta_popup("%d gold" % snapshot.gold_balance, "\n".join(lines) if not lines.is_empty() else "No gold has changed hands yet.", "gold_history")
 	if page > 0: app.popup_choices.add_meta_action_card("More recent", "", gold_history.bind(page - 6), "Newer", false)
 	if page + 6 < history.size(): app.popup_choices.add_meta_action_card("Earlier", "", gold_history.bind(page + 6), "Older", false)
@@ -664,7 +664,7 @@ func _storage_action(action: String, args: Dictionary) -> void:
 			_: return
 		if result.ok:
 			if not app.store_saves.save_collection_or_reload():
-				result.message = "Couldn’t save. Your things stayed where they were."
+				result.message = "Couldnâ€™t save. Your things stayed where they were."
 			apply_meta_environment(FoundationMain.META_LOCATION_HOME)
 	else:
 		match action:

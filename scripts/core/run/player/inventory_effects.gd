@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ItemAbilities := preload("res://scripts/core/items/item_abilities.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -140,7 +141,7 @@ static func definition_index(run: RunState) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(RunState.ITEM_DEFINITIONS_PATH))
 	if typeof(parsed) != TYPE_ARRAY:
 		return run._item_definitions_by_id
-	for item_value in parsed as Array:
+	for item_value in ItemAbilities.accepted(parsed):
 		if typeof(item_value) != TYPE_DICTIONARY:
 			continue
 		var item: Dictionary = item_value

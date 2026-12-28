@@ -198,16 +198,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			actions.append({"id": "repair", "label": "Repair for %d gold" % quote.repair, "payload": {"instance_id": instance_id}})
 		var band: Dictionary = resolver.condition_band(definition, instance)
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
-		var exact_effect_lines := _meta_effect_lines(exact_effect)
-		var use_instructions := _meta_use_instructions(packable, exact_effect_lines.is_empty())
-		if item_class == CollectionItemResolverScript.ITEM_CLASS_PLAYERS_CARD:
-			var card_help: Dictionary = resolver.players_card_help()
-			exact_effect_lines = card_help.get("effect_lines", [])
-			use_instructions = str(card_help.get("use_instructions", ""))
 		var words := ItemText.describe(presentation_definition, {
-			"lines": exact_effect_lines,
-			"summary": ". ".join(exact_effect_lines),
-			"badges": _cached_attribute_badges(presentation_definition, mode, int(instance.get("itemdef_id", -1)), item_class, int(quote.get("price", 0))),
+			"home": true, "effect": exact_effect, "sale_price": int(quote.get("price", 0)),
 		})
 		var away: bool = meta_service.item_leases.has(instance_id)
 		var item_disabled_reason := trade_reason
@@ -226,7 +218,10 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"description": presentation_description,
 			"effect_summary": words.summary,
 			"effect_lines": words.lines,
-			"use_instructions": use_instructions,
+			"use_instructions": words.use,
+			"game_affinity_label": words.affinity,
+			"games": words.games,
+			"synergy_lines": words.synergies,
 			"effect": exact_effect.duplicate(true),
 			"collection_display_name": str(collection.get("display_name", "Grand Casino Rewards" if item_class != CollectionItemResolverScript.ITEM_CLASS_COLLECTION else "Collection")),
 			"collection_id": str(definition.get("collection_id", "")),
@@ -262,54 +257,6 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"state_marker": str(trade_position_by_id.get(instance_id, "")),
 		})
 	return result
-
-
-static func _meta_effect_lines(effect: Dictionary) -> Array:
-	var lines: Array = []
-	for key_value in effect.keys():
-		var key := str(key_value)
-		var value: Variant = effect.get(key)
-		if typeof(value) == TYPE_DICTIONARY:
-			var nested_parts: Array[String] = []
-			for nested_key_value in (value as Dictionary).keys():
-				var nested_key := str(nested_key_value)
-				nested_parts.append("%s %s" % [_meta_effect_label(nested_key), _meta_effect_value((value as Dictionary).get(nested_key))])
-			if not nested_parts.is_empty():
-				lines.append("%s: %s" % [_meta_effect_label(key), "; ".join(nested_parts)])
-			continue
-		lines.append("%s %s" % [_meta_effect_label(key), _meta_effect_value(value)])
-	return lines
-
-
-static func _meta_effect_label(key: String) -> String:
-	match key:
-		"win_chance": return "Better odds"
-		"legal_win_chance": return "Clean-play odds"
-		"loss_reduction": return "Loss cushion"
-		"win_bonus": return "Win payout"
-		"baseline_luck_delta": return "Baseline luck"
-		"travel_scouting_level": return "Route scouting"
-		"debt_grace_turns": return "Debt grace"
-		"debt_default_heat_delta": return "Default heat"
-		_:
-			var clean := key.trim_suffix("_delta").replace("_", " ")
-			return clean.capitalize()
-
-
-static func _meta_effect_value(value: Variant) -> String:
-	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
-		var amount := float(value)
-		var value_text := str(int(amount)) if is_equal_approx(amount, float(int(amount))) else str(amount)
-		return "+%s" % value_text if amount > 0.0 else value_text
-	return str(value)
-
-
-static func _meta_use_instructions(packable: bool, no_run_effect: bool) -> String:
-	if not packable:
-		return "This stays in home storage as a collection item and cannot be equipped for a run."
-	if no_run_effect:
-		return "Pack it into your carried collection from this screen. It has no direct run modifier, but remains available for its collection and trade actions."
-	return "Choose Pack to add it to your carried collection. Its listed effect then applies automatically during a run; condition and remaining usage determine the exact strength shown here."
 
 
 static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, mode: String) -> Array:
