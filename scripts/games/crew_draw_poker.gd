@@ -2371,10 +2371,14 @@ func _showdown(state: Dictionary, run_state: RunState) -> Dictionary:
 	state["verified_observation_receipts"] = _string_array(state.get("verified_observation_receipts", []))
 	if not queue.is_empty() and not bool(state.get("player_folded_hidden", false)):
 		authority_gaps.append("host_tell_observation_authority_unavailable")
-	var player_cards := _card_array(state.get("player_cards", []))
-	player_cards.append_array(board)
-	var player_score := CrewPokerModelScript.evaluate_best_hand(player_cards) if bool(state.get("player_active", true)) else {}
+	var player_score := {}
 	if bool(state.get("player_active", true)):
+		player_score = settlement.get("player_score", {})
+		if player_score.is_empty():
+			# Legacy draw pots compare five cards directly.
+			var player_cards := _card_array(state.get("player_cards", []))
+			player_cards.append_array(board)
+			player_score = CrewPokerModelScript.evaluate_best_hand(player_cards)
 		var reads: Dictionary = state.get("player_reads", {}) if typeof(state.get("player_reads", {})) == TYPE_DICTIONARY else _neutral_player_reads()
 		reads["showdowns"] = mini(200, int(reads.get("showdowns", 0)) + 1)
 		var player_aggressed := false
@@ -2415,7 +2419,7 @@ func _settle_holdem_pots(state: Dictionary, contenders: Array) -> Dictionary:
 	var eligible := {}
 	for contender_value in contenders:
 		var contender: Dictionary = contender_value
-		eligible[str(contender.get("id", ""))] = _card_array(contender.get("cards", []))
+		eligible[str(contender.get("id", ""))] = CrewPokerModelScript.evaluate_best_hand(contender.get("cards", []))
 	var contributions := {}
 	if int(state.get("player_contribution", 0)) > 0:
 		contributions[PLAYER_ID] = int(state.get("player_contribution", 0))
@@ -2445,20 +2449,21 @@ func _settle_holdem_pots(state: Dictionary, contenders: Array) -> Dictionary:
 		if layer_pot <= 0 or layer_eligible.is_empty():
 			continue
 		var layer_winners: Array = []
-		var best_cards: Array = []
+		var best_signature: Array = []
 		for actor in layer_eligible:
-			var cards := _card_array(eligible.get(actor, []))
-			if layer_winners.is_empty() or CrewPokerModelScript.compare_holdem(cards, best_cards) > 0:
+			var signature: Array = eligible[actor].signature
+			var comparison := 1 if layer_winners.is_empty() else CrewPokerModelScript.compare_signatures(signature, best_signature)
+			if comparison > 0:
 				layer_winners = [actor]
-				best_cards = cards
-			elif CrewPokerModelScript.compare_holdem(cards, best_cards) == 0:
+				best_signature = signature
+			elif comparison == 0:
 				layer_winners.append(actor)
 		var shares := CrewPokerModelScript.split_pot(layer_pot, layer_winners)
 		for actor in shares.keys():
 			awards[actor] = int(awards.get(actor, 0)) + int(shares.get(actor, 0))
 			if not all_winners.has(str(actor)):
 				all_winners.append(str(actor))
-	return {"awards": awards, "winners": all_winners}
+	return {"awards": awards, "winners": all_winners, "player_score": eligible.get(PLAYER_ID, {})}
 
 
 func _update_player_tell_reputation(state: Dictionary, category: int, player_won: bool) -> void:
