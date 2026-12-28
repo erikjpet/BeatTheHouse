@@ -31,8 +31,7 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 	var reel_count := int(geometry.get("reel_count", 3))
 	var row_count := int(geometry.get("row_count", 1))
 	var strips: Array = StateScript.configured_strips(definition, family_id, format_id, reel_count)
-	var stops: Array = MathScript.pick_reel_stops(strips, rng)
-	var grid: Array = MathScript.project_grid(strips, stops, reel_count, row_count)
+	var reels := MathScript.spin_reels(strips, reel_count, row_count, rng)
 	var bonus_state: Dictionary = StateScript.seeded_buffalo_bonus_state(rng) if family_id == "buffalo" else {}
 	var machine := {
 		"schema_version": StateScript.SCHEMA_VERSION,
@@ -48,8 +47,8 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 		"pay_model": str(geometry.get("pay_model", "single_line")),
 		"reel_strips": strips,
 		"bonus_reel_strips": strips.duplicate(true),
-		"reel_stops": stops,
-		"last_grid": grid,
+		"reel_stops": reels.stops,
+		"last_grid": reels.grid,
 		"last_previous_grid": [],
 		"last_reels": [],
 		"last_payout": 0,

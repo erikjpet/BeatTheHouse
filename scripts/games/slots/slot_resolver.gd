@@ -80,13 +80,9 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	else:
 		var reel_strips_value: Variant = machine.get("reel_strips", [])
 		var reel_strips: Array = reel_strips_value as Array if typeof(reel_strips_value) == TYPE_ARRAY else []
-		stops = MathScript.pick_reel_stops(reel_strips, rng)
-		grid = MathScript.project_grid(
-			reel_strips,
-			stops,
-			int(machine.get("reel_count", 3)),
-			int(machine.get("row_count", 1))
-		)
+		var reels := MathScript.spin_reels(reel_strips, int(machine.get("reel_count", 3)), int(machine.get("row_count", 1)), rng)
+		stops = reels.stops
+		grid = reels.grid
 	grid = family.force_outcome_symbols(machine, grid, entry, rng, definition)
 	var classification := str(entry.get("classification", "zero_loss"))
 	var side_effects: Dictionary = _derive_grid_side_effects(machine, grid, family_id, stake, entry, definition)
