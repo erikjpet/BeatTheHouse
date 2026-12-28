@@ -138,6 +138,7 @@ var ride_surface: CanvasTexture
 var silhouette_view := SubViewport.new()
 var silhouette_camera := Camera3D.new()
 var silhouette := TextureRect.new()
+var silhouette_crop := AtlasTexture.new()
 var silhouette_material := StandardMaterial3D.new()
 var silhouette_parts := {}
 var silhouette_sources: Array = []
@@ -279,6 +280,7 @@ func _ready() -> void:
 	city_view.world_3d = World3D.new()
 	city_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	city_view.msaa_3d = Viewport.MSAA_4X
+	city_view.mesh_lod_threshold = 12.0 if _software_city else (4.5 if OS.has_feature("web") else 0.0)
 	city_view.handle_input_locally = false
 	add_child(city_view)
 	city_surface.diffuse_texture = city_view.get_texture()
@@ -307,8 +309,9 @@ func _ready() -> void:
 	silhouette_camera.near = camera.near
 	silhouette_view.add_child(silhouette_camera)
 	silhouette_camera.current = true
-	silhouette.texture = silhouette_view.get_texture()
-	buildings.cutaway_texture = silhouette.texture
+	silhouette_crop.atlas = silhouette_view.get_texture()
+	silhouette.texture = silhouette_crop
+	buildings.cutaway_texture = silhouette_crop.atlas
 	silhouette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	silhouette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var stroke := ShaderMaterial.new()
@@ -337,7 +340,7 @@ func _prepare_compatibility_shaders() -> void:
 		paint, street.neon, street.occluded, locator]
 	_compatibility_warmup = CompatibilityWarmup.new()
 	_compatibility_warmup.prepare(city_view.world_3d.environment, city_view.msaa_3d, variants,
-		silhouette.material as ShaderMaterial, silhouette.texture, get_theme_font("font", "Label"))
+		silhouette.material as ShaderMaterial, silhouette_crop.atlas, get_theme_font("font", "Label"))
 	add_child(_compatibility_warmup)
 
 
@@ -1300,8 +1303,10 @@ func _sync_silhouette() -> void:
 		silhouette_camera.far = silhouette_far
 		silhouette_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var ui_scale := size / view
-	silhouette.position = region.position * ui_scale
-	silhouette.size = region.size * ui_scale
+	# Keep the backing mask stable but shade only the visible outline.
+	silhouette_crop.region = Rect2(start - region.position, covered)
+	silhouette.position = start * ui_scale
+	silhouette.size = covered * ui_scale
 	silhouette.show()
 
 
@@ -1596,6 +1601,7 @@ func prepare_ride_view(display_size: Vector2) -> void:
 			ride_view = SubViewport.new()
 			ride_view.world_3d = city_view.world_3d
 			ride_view.msaa_3d = city_view.msaa_3d
+			ride_view.mesh_lod_threshold = city_view.mesh_lod_threshold
 			ride_view.handle_input_locally = false
 			ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			add_child(ride_view)

@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- The Web city map draws fewer distant scenery details and limits the inspection outline to the selected building. Venues, moving objects and 4× antialiasing stay in place.
+
 - Web players can reach the first room without loading the inventory, collection, bag opening and end-of-run screens. Each screen loads the first time it opens.
 
 - Web Roulette starts the wheel without blocking on a full physics calculation. Slot presses and table encounter returns also spread work across frames.
