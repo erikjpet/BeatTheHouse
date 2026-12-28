@@ -208,7 +208,7 @@ static func build_start_screen(host: Variant) -> void:
 static func _build_room_actions(host: Variant) -> void:
 	var room = host.main_menu_background
 	host.new_run_button = room.add_action("play", "Play", "Begin a new run", "Start Run",
-		host._portrait_menu_callback(host.run_start.queue_player_start.bind(Callable(host, "start_or_continue_primary").bind(true))))
+		host._portrait_menu_callback(host.run_start.queue_title_play))
 	host.continue_button = host.new_run_button
 	host.daily_run_button = room.add_action("daily", "Daily Challenge", "Today's hidden-seed run", "Start Challenge",
 		host._portrait_menu_callback(host.run_start.queue_player_start.bind(Callable(host, "start_daily_challenge_run").bind(true))))

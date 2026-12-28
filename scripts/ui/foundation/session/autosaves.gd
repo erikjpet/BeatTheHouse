@@ -20,6 +20,7 @@ var _failure_generation := 0
 var _failure_count := 0
 var _last_error: Error = OK
 var _web_blackjack_autosave_waited_frames := 0
+var _web_motion_deadline := 0
 var autosave_warning_active := false
 var autosave_blocked_notice_shown := false
 
@@ -257,6 +258,25 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 	return false
 
 
+# A Web save already in progress uses the same thread as the cabinet
+# and map. Keep the next chunk out of a short gesture or reel transition.
+# Long gestures still make progress. Explicit saves drain independently.
+func _defer_web_background_write() -> bool:
+	if not OS.has_feature("web") or not OS.has_feature("nothreads"):
+		return false
+	var moving := _game_surface_autosave_blocked()
+	if app.current_screen == FoundationMain.SCREEN_TRAVEL and is_instance_valid(app.world_map_nodes_layer):
+		var map := app.world_map_nodes_layer
+		moving = map.has_method("navigation_drag_in_progress") and map.call("navigation_drag_in_progress")
+	if not moving:
+		_web_motion_deadline = 0
+		return false
+	var now := Time.get_ticks_msec()
+	if _web_motion_deadline == 0:
+		_web_motion_deadline = now + AUTOSAVE_MAX_DEFER_MSEC
+	return now < _web_motion_deadline
+
+
 func flush_if_ready() -> void:
 	if app._crt_practice_active():
 		return
@@ -265,7 +285,7 @@ func flush_if_ready() -> void:
 		return
 	if app._web_manual_save_pending or app._web_manual_save_reconciling:
 		return
-	if defer_web_blackjack_autosave_for_presentation(Engine.get_process_frames()):
+	if defer_web_blackjack_autosave_for_presentation(Engine.get_process_frames()) or _defer_web_background_write():
 		return
 	poll_async_foundation_save()
 	if not app.pending_autosave:

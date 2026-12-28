@@ -641,7 +641,7 @@ func _sealed_action_host_prepare_delivery(action_id: String, stake: int, deliver
 	var context := _sealed_action_host_trusted_context(candidate, stake, action_id)
 	var pending: Dictionary = ledger.get("pending_delivery", {}) if typeof(ledger.get("pending_delivery", {})) == TYPE_DICTIONARY else {}
 	if not pending.is_empty():
-		if not delivery_claim.is_empty() and GameRitualRuntimeScript.canonical_json(delivery_claim) != GameRitualRuntimeScript.canonical_json(pending):
+		if not delivery_claim.is_empty() and GameRitualRuntimeScript.canonical_json_native_uncached(delivery_claim) != GameRitualRuntimeScript.canonical_json_native_uncached(pending):
 			return _sealed_action_host_rejection("stale_boundary", "Blackjack delivery belongs to a different action boundary.", requested_key)
 		var pending_key := str(pending.get("request_key", ""))
 		var matched: Dictionary = _foundation.ActionAuthorityScript.delivery_matches(ledger, pending_key, action_id, context, stake)
@@ -672,7 +672,7 @@ func _sealed_action_host_prepare_delivery(action_id: String, stake: int, deliver
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack delivery could not isolate its transaction histories.")
 	ledger = _sealed_action_host_ledger(candidate, false)
-	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(issued.get("delivery", {})):
+	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json_native_uncached(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(issued.get("delivery", {})):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack delivery isolation lost its pending authority.")
 	return {
 		"ok": true,
@@ -1095,8 +1095,8 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 		if prepared_candidate == null \
 				or str(prepared_delivery.get("action_id", "")) != action_id \
 				or int(prepared_delivery.get("stake", -1)) != stake \
-				or GameRitualRuntimeScript.canonical_json(prepared_delivery) != GameRitualRuntimeScript.canonical_json(delivery_claim) \
-				or GameRitualRuntimeScript.canonical_json(prepared_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(prepared_delivery):
+				or GameRitualRuntimeScript.canonical_json_native_uncached(prepared_delivery) != GameRitualRuntimeScript.canonical_json_native_uncached(delivery_claim) \
+				or GameRitualRuntimeScript.canonical_json_native_uncached(prepared_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(prepared_delivery):
 			return _sealed_action_host_rejection("stale_boundary", "Blackjack prepared delivery no longer matched its synchronous action boundary.", delivery_key)
 		prepared = {
 			"ok": true,
@@ -1121,7 +1121,7 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 	var commits_in_place = candidate == _foundation.run_state and _sealed_action_host_can_commit_in_place(action_id)
 	var prepared_ledger_value: Variant = prepared.get("_sealed_ledger", {})
 	var ledger: Dictionary = (prepared_ledger_value as Dictionary).duplicate(false) if typeof(prepared_ledger_value) == TYPE_DICTIONARY else {}
-	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(delivery):
+	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json_native_uncached(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(delivery):
 		return _sealed_action_host_rejection("stale_boundary", "Blackjack delivery was not present on the canonical candidate.", request_key)
 	var session: Dictionary = ledger.get("session", {}) if typeof(ledger.get("session", {})) == TYPE_DICTIONARY else {}
 	var provider_contract: Dictionary = _foundation.action_authority_contract
@@ -1281,7 +1281,7 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 	if not publishes_owned_table:
 		_foundation.current_game.call("_update_environment_table", proposed_candidate.current_environment, proposed_table)
 	var proposed_ledger := expanded_ledger.duplicate(false)
-	if proposed_ledger.is_empty() or GameRitualRuntimeScript.canonical_json(proposed_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(delivery):
+	if proposed_ledger.is_empty() or GameRitualRuntimeScript.canonical_json_native_uncached(proposed_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(delivery):
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack proposal changed its delivery authority.", request_key)
 	var proposed_rng := RngStream.new()
 	proposed_rng.restore(proposal.get("rng_snapshot", {}))
