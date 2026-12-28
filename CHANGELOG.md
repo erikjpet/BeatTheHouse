@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Web autosaves encode and compare rooms a few fields at a time, then prepare the compressed save in smaller pieces between Slot spins.
+
 - Web arrivals spread the work of matching room actions to their objects over several frames at the curb.
 
 - Table encounters on Web update the room and restore the table in smaller steps. The same choice finishes if you quit during the update.
