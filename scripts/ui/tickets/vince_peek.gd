@@ -24,6 +24,7 @@ const GLOW := Color("#ffe08a")
 var ticket := {}
 var frame := Rect2()
 var regions: Array = []
+var _boxes: Array[Rect2] = []
 var eyes: Array = []
 var verdict := {}
 var still := false
@@ -53,6 +54,8 @@ func start(paper: Dictionary, bounds: Rect2, tries: int, reduced_motion: bool) -
 	done = false
 	clock = 0.0
 	frame = Rect2()
+	_boxes.clear()
+	_boxes.resize(regions.size())
 	place(bounds, tries)
 	show()
 	set_process(true)
@@ -64,6 +67,8 @@ func place(bounds: Rect2, tries: int) -> void:
 	if bounds.is_equal_approx(frame):
 		return
 	frame = bounds
+	for i in regions.size():
+		_boxes[i] = Regions.rect_for(regions[i], frame)
 	var eye := Sight.dealer("Vince", Vector2(frame.get_center().x + frame.size.x * 0.12, 6), Vector2(frame.position.x - 90, frame.end.x + 90), frame.end.y - 8, str(ticket.get("id", "")), mini(8, tries * 2))
 	eye.half = maxf(float(eye.half), frame.size.x * 0.17)
 	eyes = [eye]
@@ -91,19 +96,19 @@ func patch(index: int) -> Array:
 	var out := []
 	if index < 0 or index >= regions.size():
 		return out
-	var center := Regions.rect_for(regions[index], frame).get_center()
+	var center := _boxes[index].get_center()
 	var reach := PATCH * frame.size.x
 	for i in regions.size():
-		var gap := (Regions.rect_for(regions[i], frame).get_center() - center).abs()
+		var gap := (_boxes[i].get_center() - center).abs()
 		if i == index or gap.x <= reach and gap.y <= reach:
 			out.append(i)
 	return out
 
 
 func _bounds(spots: Array) -> Rect2:
-	var out := Regions.rect_for(regions[spots[0]], frame)
+	var out := _boxes[spots[0]]
 	for i: int in spots:
-		out = out.merge(Regions.rect_for(regions[i], frame))
+		out = out.merge(_boxes[i])
 	return out
 
 
@@ -163,7 +168,7 @@ func spot_at(at: Vector2) -> int:
 	var best := -1
 	var nearest := 14.0
 	for i in regions.size():
-		var box := Regions.rect_for(regions[i], frame)
+		var box := _boxes[i]
 		var gap := at.distance_to(at.clamp(box.position, box.end))
 		if gap < nearest:
 			best = i
@@ -214,7 +219,7 @@ func _draw() -> void:
 	if lift > 0.0:
 		reveal(self, ticket, frame, spots, regions)
 		for i: int in spots:
-			_flap(Regions.rect_for(regions[i], frame), smoothstep(0.0, 1.0, lift), _round(regions[i]))
+			_flap(_boxes[i], smoothstep(0.0, 1.0, lift), _round(regions[i]))
 		if lift > 0.35:
 			magnify(self, ticket, frame, spots, regions)
 	elif verdict.is_empty():
