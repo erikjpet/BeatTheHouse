@@ -954,27 +954,20 @@ func _deal_hand_ordered(run_state: RunState, state: Dictionary, rng: RngStream) 
 		if remembered_stack < int(tuning.get("big_blind", 2)):
 			remembered_stack = cap
 		seats.append({"member_id": member_id, "cards": [], "active": true, "all_in": false, "revealed": false, "contribution": 0, "round_contribution": 0, "stack": remembered_stack, "starting_stack": remembered_stack, "draw_count": -1, "last_action": "waiting", "decision_intent": "", "tell_emotion": "", "tell_cue": "", "tell_street": "", "thinking": false})
-	# Deal twice around the table in button order.
+	# The shuffled deck belongs to this hand. Deal in the same player-first
+	# order on both passes, independent of the button used for animation.
 	state["seats"] = seats
 	state["player_cards"] = []
+	var actors := _all_actor_ids(state)
 	for _round in range(2):
-		for actor in _all_actor_ids(state):
-			var draw := CardShoeScript.draw_cards(deck, 1)
-			deck = _card_array(draw.get("shoe", []))
-			var dealt := _card_array(draw.get("cards", []))
+		for actor in actors:
+			if deck.is_empty():
+				break
+			var card: Dictionary = deck.pop_front()
 			if actor == PLAYER_ID:
-				var player_cards := _card_array(state.get("player_cards", []))
-				player_cards.append_array(dealt)
-				state["player_cards"] = player_cards
+				state.player_cards.append(card)
 			else:
-				var seat_index := _seat_index(state, str(actor))
-				var live_seats: Array = state.get("seats", [])
-				var seat: Dictionary = live_seats[seat_index]
-				var hole := _card_array(seat.get("cards", []))
-				hole.append_array(dealt)
-				seat["cards"] = hole
-				live_seats[seat_index] = seat
-				state["seats"] = live_seats
+				seats[_seat_index(state, str(actor))].cards.append(card)
 	state["shoe"] = deck
 	state["community_cards"] = []
 	state["burn_cards"] = []
@@ -993,7 +986,6 @@ func _deal_hand_ordered(run_state: RunState, state: Dictionary, rng: RngStream) 
 	state["table_talk_members_this_hand"] = []
 	state["x"] = []
 	state["beat"] = {}
-	var actors := _all_actor_ids(state)
 	var button := int(state.get("button_index", 0)) % maxi(1, actors.size())
 	state["dealer_actor"] = str(actors[button])
 	state["small_blind_actor"] = str(actors[(button + 1) % actors.size()])
