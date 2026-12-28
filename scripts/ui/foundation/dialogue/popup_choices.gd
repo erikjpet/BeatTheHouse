@@ -41,6 +41,8 @@ func begin(title: String, summary: String, snapshot: Dictionary, initial_focus: 
 	if app.event_choice_popup_title_label != null:
 		app.event_choice_popup_title_label.text = title
 	if app.event_choice_popup_summary_label != null:
+		var full: bool = snapshot.get("popup_type", "") in ["home_door", "meta_upgrade", "meta_trade_up", "gold_history", "home_trophies", "meta_pawn_counter"]
+		app.event_choice_popup_summary_label.max_lines_visible = -1 if full else FoundationMain.EVENT_CHOICE_SUMMARY_MAX_LINES
 		app.event_choice_popup_summary_label.text = summary
 	clear_event_choice_popup_choices()
 

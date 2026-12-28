@@ -1,6 +1,8 @@
 class_name MetaItemInteractionViewModel
 extends RefCounted
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
@@ -70,10 +72,13 @@ static func build(meta_service: Variant, mode: String, selected_key: String = ""
 			break
 	var resolved_key := selected_key if selection_found else str((visible_items[0] as Dictionary).get("selection_key", "")) if not visible_items.is_empty() else ""
 	var global_actions: Array = []
+	if mode == MODE_SALE:
+		global_actions.append({"id": "luggage", "label": "Buy or sell containers"})
+		global_actions.append({"id": "history", "label": "Gold history"})
 	if mode == MODE_TRADE and valid_trade_selected_ids.size() == 5:
 		global_actions.append({
 			"id": "arm_trade",
-			"label": "Arm Trade-Up",
+			"label": "Review trade",
 			"payload": {"instance_ids": JsonCoerceScript._int_array(valid_trade_selected_ids)},
 			"permanent": true,
 		})
@@ -163,6 +168,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 		var packed := carried_lookup.has(instance_id)
 		var packable := bool(definition.get("loadout_eligible", true))
 		var trade_visible := item_class == CollectionItemResolverScript.ITEM_CLASS_COLLECTION
+		if mode == MODE_TRADE and (meta_service.item_leases.has(instance_id) or meta_service.presentation_snapshot().shown.values().has(instance_id)):
+			trade_visible = false
 		var trade_compatible := trade_visible
 		var trade_reason := ""
 		if mode == MODE_TRADE and trade_visible and not first_trade_definition.is_empty():
@@ -187,6 +194,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				"enabled": trade_selected or (trade_compatible and trade_selected_ids.size() < 5),
 				"disabled_reason": trade_reason if not trade_compatible else "Five items are already selected." if trade_selected_ids.size() >= 5 and not trade_selected else "",
 			})
+		if mode == MODE_SALE and int(quote.get("repair", 0)) > 0:
+			actions.append({"id": "repair", "label": "Repair for %d gold" % quote.repair, "payload": {"instance_id": instance_id}})
 		var band: Dictionary = resolver.condition_band(definition, instance)
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
 		var exact_effect_lines := _meta_effect_lines(exact_effect)
@@ -195,18 +204,28 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			var card_help: Dictionary = resolver.players_card_help()
 			exact_effect_lines = card_help.get("effect_lines", [])
 			use_instructions = str(card_help.get("use_instructions", ""))
+		var words := ItemText.describe(presentation_definition, {
+			"lines": exact_effect_lines,
+			"summary": ". ".join(exact_effect_lines),
+			"badges": _cached_attribute_badges(presentation_definition, mode, int(instance.get("itemdef_id", -1)), item_class, int(quote.get("price", 0))),
+		})
+		var away: bool = meta_service.item_leases.has(instance_id)
 		var item_disabled_reason := trade_reason
 		if mode == MODE_CONTAINER and not packable:
-			item_disabled_reason = "This meta-only item stays in home storage."
+			item_disabled_reason = "This item stays at Home."
+		if away:
+			actions.clear()
+			trade_compatible = false
+			item_disabled_reason = MetaCollectionServiceScript.AWAY_MESSAGE
 		result.append({
 			"id": str(definition.get("id", "meta_item")),
 			"instance_id": instance_id,
 			"itemdef_id": int(instance.get("itemdef_id", -1)),
 			"selection_key": selection_key,
-			"display_name": str(definition.get("display_name", "Collection Item")),
+			"display_name": words.name,
 			"description": presentation_description,
-			"effect_summary": ". ".join(exact_effect_lines),
-			"effect_lines": exact_effect_lines,
+			"effect_summary": words.summary,
+			"effect_lines": words.lines,
 			"use_instructions": use_instructions,
 			"effect": exact_effect.duplicate(true),
 			"collection_display_name": str(collection.get("display_name", "Grand Casino Rewards" if item_class != CollectionItemResolverScript.ITEM_CLASS_COLLECTION else "Collection")),
@@ -222,7 +241,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"domain": "meta",
 			"icon_key": str(definition.get("icon_key", "")),
 			"asset_path": str(definition.asset_path) if definition.has("asset_path") else _asset_path_for_icon(str(definition.get("icon_key", ""))),
-			"storage_source": "carried" if packed else "stored",
+			"storage_source": MetaCollectionServiceScript.AWAY_MESSAGE if away else ("carried" if packed else "stored"),
 			"packed": packed,
 			"packable": packable,
 			"condition_band": str(band.get("display_name", band.get("id", "Unknown"))),
@@ -232,7 +251,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				"resonance": clampf(float(instance.get("resonance", 0.0)), 0.0, 1.0),
 				"usage": clampf(float(instance.get("usage", 0.0)), 0.0, 1.0),
 			},
-			"attribute_badges": _cached_attribute_badges(presentation_definition, mode, int(instance.get("itemdef_id", -1)), item_class, int(quote.get("price", 0))),
+			"attribute_badges": words.badges,
 			"sale_eligible": bool(quote.get("ok", false)),
 			"sale_price": int(quote.get("price", 0)),
 			"sale_breakdown": quote.duplicate(true),

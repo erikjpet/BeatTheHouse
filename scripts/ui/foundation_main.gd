@@ -896,8 +896,8 @@ func _advance_run_game_clock(delta: float) -> void:
 		talk_queue.refresh_talk_dock()
 	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
 		environment_canvas.update_ticket_monitors(run_state)
-	elif environment_canvas != null and environment_canvas.environment_id == "apartment":
-		environment_canvas.update_apartment_clock(run_state.game_clock_minutes)
+	elif environment_canvas != null and environment_canvas.interior != null:
+		environment_canvas.update_interior_clock(run_state.game_clock_minutes)
 	var scenario_cycle_changed := room_catalog.refresh_venue_scenario_cycle_at_boundary()
 	if scenario_cycle_changed:
 		autosaves.save_run("Venue situation changed.")
@@ -3730,7 +3730,8 @@ func _meta_interactable_object_view_list() -> Array:
 
 
 func open_meta_container(container_id: String = "") -> void:
-	coach_guidance.notify_player_action("open_meta_container")
+	coach_guidance.notify_player_action("open_home_container")
+	if meta_items.guide != null: meta_items.guide.advance("container")
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key, container_id)
 
 
@@ -3848,7 +3849,7 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		return
 	if game_id == "slot":
 		const SANDWICH := "cumquat_sandwich"
-		run_state.add_item(SANDWICH)
+		RunState.ItemGrants.grant(run_state, SANDWICH, "story")
 		run_state.set_active_item(SANDWICH)
 		return
 	if game_id == "blackjack" and run_state.narrative_flags.get("practice_duel", false):
@@ -3859,8 +3860,8 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		RunState.CasinoShowdown.begin_practice_duel(run_state)
 		return
 	if game_id == "craps" and CrapsGame.is_table_practice(environment):
-		run_state.inventory.append_array(["pocket_die_4", "pocket_die_5", "pocket_die_6"])
-		run_state.invalidate_inventory_effect_cache()
+		for die in ["pocket_die_4", "pocket_die_5", "pocket_die_6"]:
+			RunState.ItemGrants.grant(run_state, die, "story")
 		return
 	var states := JsonCoerceScript._copy_dict(environment.get("game_states", {}))
 	var table := JsonCoerceScript._copy_dict(states.get(game_id, {}))

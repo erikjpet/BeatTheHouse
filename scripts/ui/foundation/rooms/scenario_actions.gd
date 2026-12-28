@@ -346,7 +346,7 @@ func _consume_scenario_event_requests() -> String:
 			var item_id := str(request.get("item_id", "")).strip_edges()
 			if app.library != null and not app.library.item(item_id).is_empty():
 				var luck_delta := app.run_state.scene_item_acquisition_luck(item_id)
-				app.run_state.add_item(item_id)
+				RunState.ItemGrants.grant(app.run_state, item_id, "gift")
 				app.run_state.change_baseline_luck(luck_delta)
 				if not message.is_empty(): messages.append(message)
 			continue

@@ -18,11 +18,26 @@
         "house"
       ],
       "starter_container_id": "bag",
+      "starting_cash": 100,
+      "pockets": 4,
+      "set_reward": 9004,
+      "carry_exempt": ["pile_of_pull_tabs", "pile_of_scratch_tickets", "numbers_slips", "crew_package", "crystal_ball"],
+      "container_prices": {"bag": 10, "backpack": 25, "suitcase": 60, "trunk": 120},
+      "coffee": {"minutes": 10, "drunk": 10},
+      "repair_multiplier": 1.1,
+      "souvenir_price": {"rate": 0.1, "min": 2, "max": 20},
+      "wear_per_loss": [0.02, 0.075],
       "housing": {
         "back_alley": {
           "display_name": "Back Alley",
           "archetype_id": "back_alley",
-          "storage_slots": 0,
+          "storage_slots": 4,
+          "display_slots": 0,
+          "waiting_items": 0,
+          "bed": false,
+          "tv": false,
+          "coffee": false,
+          "trophy_wall": false,
           "upgrade_price": 0,
           "trade_up": false
         },
@@ -30,6 +45,12 @@
           "display_name": "Motel Room",
           "archetype_id": "motel_room",
           "storage_slots": 8,
+          "display_slots": 1,
+          "waiting_items": 1,
+          "bed": true,
+          "tv": true,
+          "coffee": true,
+          "trophy_wall": false,
           "upgrade_price": 60,
           "trade_up": false
         },
@@ -37,6 +58,12 @@
           "display_name": "Apartment",
           "archetype_id": "apartment",
           "storage_slots": 16,
+          "display_slots": 3,
+          "waiting_items": 2,
+          "bed": true,
+          "tv": true,
+          "coffee": true,
+          "trophy_wall": false,
           "upgrade_price": 250,
           "trade_up": true
         },
@@ -44,6 +71,12 @@
           "display_name": "House",
           "archetype_id": "house",
           "storage_slots": 32,
+          "display_slots": 6,
+          "waiting_items": 3,
+          "bed": true,
+          "tv": true,
+          "coffee": true,
+          "trophy_wall": true,
           "upgrade_price": 600,
           "trade_up": true
         }
@@ -57,11 +90,11 @@
           "gold": 96
         },
         "items": {
-          "blue": 10,
-          "purple": 22,
-          "pink": 48,
-          "red": 100,
-          "gold": 220
+          "blue": 36,
+          "purple": 52,
+          "pink": 95,
+          "red": 160,
+          "gold": 320
         }
       },
       "map_nodes": [

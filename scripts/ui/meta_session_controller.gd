@@ -1,6 +1,10 @@
 class_name MetaSessionController
 extends RefCounted
 
+const HomeObjects := preload("res://scripts/core/home/home_objects.gd")
+
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -13,7 +17,6 @@ const SalPrints := preload("res://scripts/core/tickets/sal_ticket_stock.gd")
 const CONTEXT_MODE_META_PAWN_COUNTER := "meta_pawn_counter"
 const CONTEXT_MODE_META_SAL_SHELF := "meta_sal_shelf"
 const CONTEXT_MODE_META_SAL_TALK := "meta_sal_talk"
-const MAX_VISIBLE_HOME_BAG_OBJECTS := 3
 const META_LOCATION_HOME := "home"
 const META_LOCATION_START_RUN := "start_run"
 
@@ -65,11 +68,8 @@ func home_summary_view() -> Dictionary:
 	var snapshot: Dictionary = meta_collection_service.snapshot()
 	var housing_tier := str(snapshot.get("housing_tier", MetaCollectionServiceScript.HOUSING_BACK_ALLEY))
 	var definition: Dictionary = meta_collection_service.housing_definition(housing_tier)
-	var owned_instances := JsonCoerceScript._copy_array(snapshot.get("owned_instances", []))
-	var loadout := JsonCoerceScript._copy_array(snapshot.get("loadout", []))
-	var carried_ids: Array = _snapshot_carried_instance_ids(owned_instances, loadout, housing_tier)
-	var carry_capacity := _snapshot_container_capacity(JsonCoerceScript._copy_array(snapshot.get("owned_containers", [])))
-	var storage_slots := maxi(0, int(definition.get("storage_slots", 0)))
+	var carry_capacity := meta_collection_service.carry_capacity()
+	var storage_slots := meta_collection_service.storage_slots()
 	return {
 		"housing_tier": housing_tier,
 		"display_name": str(definition.get("display_name", housing_tier.capitalize())),
@@ -78,7 +78,7 @@ func home_summary_view() -> Dictionary:
 		"carry_capacity": carry_capacity,
 		"total_capacity": storage_slots + carry_capacity,
 		"trade_up_unlocked": meta_collection_service.trade_up_unlocked(),
-		"carried_count": carried_ids.size(),
+		"carried_count": meta_collection_service.carried_count(),
 		"upgrade": meta_collection_service.next_housing_upgrade(),
 	}
 
@@ -88,7 +88,7 @@ func interactable_object_view_list(location_id: String, run_state: RunState, hov
 	if cache_key == interactable_object_view_cache_key and not interactable_object_view_cache.is_empty():
 		return JsonCoerceScript._copy_array(interactable_object_view_cache)
 	var objects := _pawn_interactable_objects(run_state, hover_target_id, focus_target_id, selected_object_id) if location_id == pawn_location_id() else _home_interactable_objects(run_state, hover_target_id, focus_target_id, selected_object_id)
-	if run_state != null:
+	if run_state != null and location_id == pawn_location_id():
 		var environment := JsonCoerceScript._copy_dict(run_state.current_environment)
 		var layout := _current_environment_layout(run_state)
 		environment["layout"] = layout
@@ -174,7 +174,7 @@ func collection_reveal_text(result: Dictionary) -> String:
 	]
 	return "Opened %s: %s, %s, %s. %s" % [
 		str(bag.get("display_name", "Collection Bag")),
-		str(definition.get("display_name", "Collection Item")),
+		ItemText.describe(definition).name,
 		tier,
 		condition,
 		floats,
@@ -295,7 +295,7 @@ func world_map_detail_view(location_id: String, selected_node_id: String) -> Dic
 	var description := "Your room, storage, and loadout."
 	if selected_node_id == pawn_location_id():
 		label = "Sal's Pawn Shop"
-		description = "Sal buys, repairs, and lends."
+		description = "Sal buys, sells and repairs for gold. Borrow cash during a night."
 	elif selected_node_id == META_LOCATION_START_RUN:
 		label = "Start Run"
 		description = "Begin a new run through the city."
@@ -383,6 +383,7 @@ func _build_pawn_environment(run_state: RunState) -> Dictionary:
 func _home_state_for_environment(environment: Dictionary, run_state: RunState) -> Dictionary:
 	return {
 		"active": true,
+		"owned": true,
 		"lost": false,
 		"act_index": maxi(1, run_state.act_marker()),
 		"home_archetype_id": str(environment.get("archetype_id", MetaCollectionServiceScript.HOUSING_BACK_ALLEY)),
@@ -399,7 +400,7 @@ func _container_rows() -> Array:
 	var rows: Array = []
 	if meta_collection_service == null:
 		return rows
-	for container_value in meta_collection_service.carried_container_rows():
+	for container_value in meta_collection_service.carried_container_rows().slice(0, 1):
 		if typeof(container_value) != TYPE_DICTIONARY:
 			continue
 		var container: Dictionary = JsonCoerceScript._copy_dict(container_value)
@@ -438,161 +439,26 @@ func _home_interactable_objects(run_state: RunState, hover_target_id: String, fo
 	var objects: Array = []
 	if run_state == null:
 		return objects
-	if EnvironmentPlacementScript.HomePracticeConsoleScript.eligible(run_state.current_environment):
-		objects.append(_make_interactable_object(EnvironmentPlacementScript.HomePracticeConsoleScript.interactable_record(
-			_interaction_rect_for_object(run_state, "home_console:tv", "home_console", 0)), hover_target_id, focus_target_id, selected_object_id))
-	var home := home_summary_view()
-	var gold := int(home.get("gold_balance", 0))
-	var containers := run_state.current_home_containers()
-	for index in range(containers.size()):
-		if typeof(containers[index]) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = containers[index]
-		var container_id := str(container.get("id", ""))
-		objects.append(_make_interactable_object({
-			"object_id": "meta_container:%s" % container_id,
-			"object_type": CONTEXT_MODE_HOME_CONTAINER,
-			"visual_type": CONTEXT_MODE_HOME_CONTAINER,
-			"slot_binding_source_id": "home_container:%s" % container_id,
-			"placement_class": "floor_fixture",
-			"source_id": container_id,
-			"label": str(container.get("display_name", "Container")),
-			"short_description": "Storage you own. Click to inspect packed and stored collection items.",
-			"presence": "fixture",
-			"interactive": true,
-			"enabled": true,
-			"action_summary": "Open contents.",
-			"status_summary": "%d carried / %d capacity" % [int(home.get("carried_count", 0)), int(home.get("carry_capacity", 0))],
-			"effect_summary": "Gold: %d" % gold,
-			"visual_key": "home_container",
-			"prop": "satchel",
-			"icon_key": str(container.get("item_id", "b" + "ag")),
-			"available_actions": [{"id": "open_meta_container", "label": "Open"}],
-			"confirm_action_id": "open_meta_container",
-			"focus_rect": _interaction_rect_for_object(run_state, "meta_container:%s" % container_id, CONTEXT_MODE_HOME_CONTAINER, index),
-		}, hover_target_id, focus_target_id, selected_object_id))
-	var bag_count := meta_collection_service.unopened_bag_count() if meta_collection_service != null else 0
-	var trade_unlocked := bool(home.get("trade_up_unlocked", false))
-	var trade_station_visible := trade_unlocked or str(home.get("housing_tier", "")) != MetaCollectionServiceScript.HOUSING_BACK_ALLEY
-	var surface_map := EnvironmentPlacementScript.surface_map(run_state.current_environment)
-	var bag_slots := 0
-	for slot_value in JsonCoerceScript._copy_array(surface_map.get("fixed_slots", [])):
-		if typeof(slot_value) == TYPE_DICTIONARY and str((slot_value as Dictionary).get("footprint_class", "")) == "surface_item":
-			bag_slots += 1
-	var visible_bag_limit := clampi(bag_slots - (1 if trade_station_visible else 0), 0, MAX_VISIBLE_HOME_BAG_OBJECTS)
-	var direct_bag_limit := visible_bag_limit if bag_count <= visible_bag_limit else maxi(0, visible_bag_limit - 1)
-	var bags := unopened_bag_rows(direct_bag_limit)
-	for index in range(bags.size()):
-		var bag := JsonCoerceScript._copy_dict(bags[index])
-		var bag_id := int(bag.get("instance_id", 0))
-		objects.append(_make_interactable_object({
-			"object_id": "meta_bag:%d" % bag_id,
-			"object_type": CONTEXT_MODE_META_BAG,
-			"visual_type": CONTEXT_MODE_META_BAG,
-			"placement_class": "surface_item",
-			"layout_spot_field": "home_bag_spots",
-			"layout_index": index,
-			"source_id": str(bag_id),
-			"label": str(bag.get("display_name", "Collection Bag")),
-			"short_description": str(bag.get("contents", bag.get("collection_display_name", "Unopened collection bag"))),
-			"presence": "fixture",
-			"interactive": true,
-			"enabled": true,
-			"action_summary": "Open this bag.",
-			"status_summary": str(bag.get("tier_label", "")),
-			"attribute_badges": JsonCoerceScript._copy_array(bag.get("tier_badges", [])),
-			"visual_key": "meta_bag",
-			"prop": "paper_bag",
-			"icon_key": str(bag.get("icon_key", "cashout" + "_envelope")),
-			"available_actions": [{"id": "open_meta_bag", "label": "Open"}],
-			"confirm_action_id": "open_meta_bag",
-			"focus_rect": _interaction_rect_for_object(run_state, "meta_bag:%d" % bag_id, CONTEXT_MODE_META_BAG, index),
-		}, hover_target_id, focus_target_id, selected_object_id))
-	if bag_count > bags.size():
-		objects.append(_make_interactable_object({
-			"object_id": "meta_bags:all",
-			"object_type": CONTEXT_MODE_META_BAG,
-			"visual_type": CONTEXT_MODE_META_BAG,
-			"placement_class": "surface_item",
-			"layout_spot_field": "home_bag_spots",
-			"layout_index": bags.size(),
-			"source_id": "0",
-			"label": "Bag Shelf",
-			"short_description": "%d sealed bags, packs and boxes are stored here." % bag_count,
-			"presence": "fixture",
-			"interactive": true,
-			"enabled": true,
-			"action_summary": "Browse sealed containers.",
-			"status_summary": "%d sealed" % bag_count,
-			"visual_key": "meta_bag",
-			"prop": "paper_bag",
-			"icon_key": "cashout_envelope",
-			"available_actions": [{"id": "open_meta_bag", "label": "Browse"}],
-			"confirm_action_id": "open_meta_bag",
-			"focus_rect": _interaction_rect_for_object(run_state, "meta_bags:all", CONTEXT_MODE_META_BAG, bags.size()),
-		}, hover_target_id, focus_target_id, selected_object_id))
-	var upgrade := JsonCoerceScript._copy_dict(home.get("upgrade", {}))
-	var upgrade_enabled := not upgrade.is_empty() and bool(upgrade.get("affordable", false))
-	objects.append(_make_interactable_object({
-		"object_id": "meta_upgrade:home",
-		"object_type": CONTEXT_MODE_META_UPGRADE,
-		"visual_type": CONTEXT_MODE_META_UPGRADE,
-		"placement_class": "wall_mounted",
-		"source_id": "home",
-		"label": "Upgrade Sign",
-		"short_description": "Buy the next housing tier with pawn-shop gold.",
-		"presence": "fixture",
-		"interactive": not upgrade.is_empty(),
-		"enabled": upgrade_enabled,
-		"disabled_reason": "No further upgrade." if upgrade.is_empty() else "Needs %d gold." % int(upgrade.get("price", 0)),
-		"action_summary": "Buy %s." % str(upgrade.get("display_name", "next home")) if upgrade_enabled else "Inspect the next housing price.",
-		"cost_summary": "Gold: %d / %d" % [gold, int(upgrade.get("price", 0))] if not upgrade.is_empty() else "",
-		"visual_key": "meta_upgrade",
-		"prop": "sign",
-		"icon_key": "roadside" + "_map",
-		"available_actions": [{"id": "buy_home_upgrade", "label": "Buy"}] if upgrade_enabled else [],
-		"confirm_action_id": "buy_home_upgrade" if upgrade_enabled else "",
-		"focus_rect": _interaction_rect_for_object(run_state, "meta_upgrade:home", CONTEXT_MODE_META_UPGRADE, 0),
-	}, hover_target_id, focus_target_id, selected_object_id))
-	if trade_station_visible:
-		objects.append(_make_interactable_object({
-			"object_id": "meta_trade_up:station",
-			"object_type": CONTEXT_MODE_META_TRADE_UP,
-			"visual_type": CONTEXT_MODE_META_TRADE_UP,
-			"placement_class": "surface_item",
-			"source_id": "station",
-			"label": "Trade-Up Station",
-			"short_description": "Trade five matching collection items for one next-tier item.",
-			"presence": "fixture",
-			"interactive": true,
-			"enabled": trade_unlocked,
-			"disabled_reason": "" if trade_unlocked else "Trade-ups unlock with an apartment or house.",
-			"action_summary": "Review eligible trades." if trade_unlocked else "Housing tier is too low.",
-			"visual_key": "meta_trade_up",
-			"prop": "workbench",
-			"icon_key": "ledger" + "_pencil",
-			"available_actions": [{"id": "open_trade_up", "label": "Trade"}] if trade_unlocked else [],
-			"confirm_action_id": "open_trade_up" if trade_unlocked else "",
-			"focus_rect": _interaction_rect_for_object(run_state, "meta_trade_up:station", CONTEXT_MODE_META_TRADE_UP, 0),
-		}, hover_target_id, focus_target_id, selected_object_id))
-	objects.append(_make_interactable_object({
-		"object_id": "travel:leave",
-		"object_type": CONTEXT_MODE_TRAVEL,
-		"placement_class": "doorway",
-		"source_id": "leave",
-		"label": "Map Door",
-		"short_description": "Open the meta travel map.",
-		"enabled": true,
-		"action_summary": "Travel to Sal's Pawn Shop.",
-		"cost_summary": "Free",
-		"visual_key": "travel",
-		"prop": "door",
-		"icon_key": "travel",
-		"available_actions": [{"id": "open_meta_map", "label": "Open Map"}],
-		"confirm_action_id": "open_meta_map",
-		"focus_rect": _interaction_rect_for_object(run_state, "travel:leave", CONTEXT_MODE_TRAVEL, 0),
-	}, hover_target_id, focus_target_id, selected_object_id))
+	var home := HomeObjects.State.build(run_state, meta_collection_service, true)
+	for source: Dictionary in HomeObjects.list_for(home):
+		var rect := _generated_object_interaction_rect(run_state, source.object_id)
+		if rect.has_area(): source.focus_rect = rect
+		objects.append(_make_interactable_object(source, hover_target_id, focus_target_id, selected_object_id))
 	return objects
+
+
+func closed_pawn_fixtures(run: RunState) -> Array:
+	var rows := []
+	for id: String in SalPrints.LABELS:
+		var why := "Sal deals in cash tonight. Come back between runs for tickets."
+		var rect := _generated_object_interaction_rect(run, id)
+		if not rect.has_area():
+			var area := Rect2(180, 279, 145, 79) if id == SalPrints.TABLE else Rect2(651, 224, 82, 113)
+			rect = Rect2(area.position / Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE), area.size / Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE))
+		rows.append(_make_interactable_object({"object_id": id, "object_type": id, "source_id": id, "label": SalPrints.LABELS[id],
+			"visual_key": id, "prop": id, "surface": "floor", "placement_class": "floor_fixture",
+			"enabled": false, "interactive": true, "disabled_reason": why, "action_summary": why, "short_description": why, "focus_rect": rect}, "", "", ""))
+	return rows
 
 
 func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, focus_target_id: String, selected_object_id: String) -> Array:
@@ -634,14 +500,14 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"source_id": str(index),
 			"label": str(slot.get("display_name", "Empty Shelf")),
 			"short_description": "%s, %s." % [str(slot.get("collection_display_name", "Collection")), str(slot.get("tier", "")).capitalize()] if occupied else "An empty spot behind Sal's locked glass.",
-			"identity_summary": "Instance %d" % int(item.get("instance_id", 0)) if occupied else "Slot %d" % (index + 1),
+			"identity_summary": "On sale" if occupied else "Empty",
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": occupied,
 			"disabled_reason": "This shelf spot is empty.",
-			"action_summary": "Inspect and buy this exact item." if occupied else "Nothing is listed here.",
+			"action_summary": "See the price and condition." if occupied else "Nothing is listed here.",
 			"status_summary": "%s listing" % mode.replace("_", " ").capitalize() if occupied else "Empty",
-			"effect_summary": "Rarity %.3fx · Sal pays %d" % [float(quote.get("rarity_multiplier", 1.0)), int(quote.get("pawn_quote", 0))] if occupied else "A later victory may restock it.",
+			"effect_summary": "Sal pays %d gold." % int(quote.get("pawn_quote", 0)) if occupied else "A later victory may restock it.",
 			"cost_summary": "%d gold · You have %d" % [int(slot.get("asking_price", 0)), int(slot.get("gold_balance", 0))] if occupied else "",
 			"runtime_state": {"slot": slot},
 			"visual_state": {"occupied": occupied, "listing_mode": mode, "tier": str(slot.get("tier", ""))},
@@ -666,7 +532,7 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": true,
-			"action_summary": "Talk to Sal or sell an item.",
+			"action_summary": "Buy, sell or repair with gold. Come back during a night for a loan.",
 			"effect_summary": "Sal handles the pawn shop's sales and cashouts from this counter.",
 			"visual_key": "meta_sal",
 			"prop": "pawn_broker",
@@ -677,7 +543,9 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			],
 			"inline_actions": [
 				{"label": "Talk", "emit_object_id": "meta_sal:talk"},
-				{"label": "Sell", "emit_object_id": "meta_sal:sell"},
+				{"label": "Sell or repair", "emit_object_id": "meta_sal:sell"},
+				{"label": "Containers", "emit_object_id": "meta_sal:containers"},
+				{"label": "Gold history", "emit_object_id": "meta_sal:history"},
 			],
 			"confirm_action_id": "talk_sal",
 			"focus_rect": _interaction_rect_for_object(run_state, "staff:pawn_counter_sal", CONTEXT_MODE_META_SAL_TALK, 0),
@@ -759,35 +627,6 @@ func _world_map_node(node_id: String, position: Vector2, selected_id: String, lo
 		"open_status_text": "Always open",
 		"flavor": flavor,
 	}
-
-
-func _snapshot_carried_instance_ids(owned_instances: Array, loadout: Array, housing_tier: String) -> Array:
-	var owned_ids: Array = []
-	var owned_lookup := {}
-	for instance_value in owned_instances:
-		var instance: Dictionary = instance_value if typeof(instance_value) == TYPE_DICTIONARY else {}
-		var instance_id := int(instance.get("instance_id", 0))
-		if instance_id > 0 and not owned_lookup.has(instance_id):
-			owned_ids.append(instance_id)
-			owned_lookup[instance_id] = true
-	if housing_tier == MetaCollectionServiceScript.HOUSING_BACK_ALLEY:
-		return owned_ids
-	var carried: Array = []
-	var carried_lookup := {}
-	for id_value in loadout:
-		var instance_id := int(id_value)
-		if instance_id > 0 and owned_lookup.has(instance_id) and not carried_lookup.has(instance_id):
-			carried.append(instance_id)
-			carried_lookup[instance_id] = true
-	return carried
-
-
-func _snapshot_container_capacity(containers: Array) -> int:
-	var total := 0
-	for container_value in containers:
-		var container: Dictionary = container_value if typeof(container_value) == TYPE_DICTIONARY else {}
-		total += maxi(0, int(container.get("capacity", 0)))
-	return total
 
 
 func _environment_archetype(archetype_id: String) -> Dictionary:

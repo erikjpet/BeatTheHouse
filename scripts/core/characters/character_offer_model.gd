@@ -396,7 +396,7 @@ static func resolve(run_state: RunState, library: ContentLibrary, offer_id: Stri
 	if not granted_item_id.is_empty():
 		if candidate.carries_item(granted_item_id):
 			return _error("That item is already carried. Review the current offer again.")
-		candidate.add_item(granted_item_id)
+		RunState.ItemGrants.grant(candidate, granted_item_id, "gift")
 	for flag in _dict(current.get("flags_set", {})):
 		candidate.narrative_flags[str(flag)] = current["flags_set"][flag]
 	candidate.recover_alcohol(int(current.get("drunk_reduction", 0)), int(current.get("pending_reduction", 0)))

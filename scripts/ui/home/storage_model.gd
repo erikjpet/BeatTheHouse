@@ -1,0 +1,95 @@
+extends RefCounted
+
+const Carry := preload("res://scripts/core/run/player/carry_rules.gd")
+const Text := preload("res://scripts/core/items/item_text.gd")
+const Model := preload("res://scripts/ui/collection/meta_item_interaction_view_model.gd")
+
+
+static func build(app: FoundationMain, selected: String, display: int, notice: String) -> Dictionary:
+	var service := app.meta_collection_service
+	var saved := service.presentation_snapshot()
+	var run := app.run_state
+	var between := app._is_meta_session()
+	var active: Array = service.carried_instance_ids() if between else run.challenge_modifiers().get("meta_collection_carried_instance_ids", [])
+	var rows := []
+	var resolver := CollectionItemResolver.new()
+	var shown: Dictionary = saved.shown
+	for item in saved.owned_instances:
+		var id := int(item.instance_id)
+		var packed := active.has(id)
+		if not between and packed: continue
+		var definition := resolver.item_definition(item.itemdef_id)
+		var resolved := resolver.resolve_run_item(item)
+		var quote := service.sale_quote("item", id)
+		var row := _row(resolved, definition, "meta:item:%d" % id, id, packed)
+		var slot := str(shown.find_key(id))
+		var away := between and service.item_leases.has(id)
+		row.place = "Out on tonight’s run" if away else ("At Home tonight" if not between else row.place)
+		if slot != "<null>": row.place += " · On show"
+		row.worn = float(item.usage) < 1.0
+		row.wear = "%d%% worn" % roundi((1.0 - float(item.usage)) * 100) if row.worn else "Like new"
+		if quote.get("ok", false): row.price = "Sal offers %d gold" % quote.price
+		if between and not away:
+			if resolver.is_loadout_eligible(item): _action(row, "move", "Store" if packed else "Take", {"id": id, "taking": not packed})
+			if slot != "<null>": _action(row, "display", "Put away", {"id": 0, "slot": int(slot)})
+			if display >= 0:
+				_action(row, "display", "Show here", {"id": id, "slot": display})
+			else:
+				var names := ["Dresser", "TV", "Counter"]
+				for i in int(service.housing_definition().display_slots):
+					if not shown.has(str(i)): _action(row, "display", "Show on " + (names[i] if i < names.size() else "shelf %d" % (i + 1)), {"id": id, "slot": i})
+		rows.append(row)
+	if not between:
+		for taking in [false, true]:
+			var source: Array = run.home_state.get("storage", []) if taking else run.inventory
+			for i in source.size():
+				var item: Variant = source[i]
+				var id := RunState._inventory_item_id(item)
+				var base := app.library.item(id)
+				var row := _row(item if item is Dictionary else base, base, "night:%s:%d" % [taking, i], i, not taking)
+				if Carry.space(item) == 0:
+					row.place = "Takes no space"
+				else:
+					_action(row, "night", "Take" if taking else "Store", {"index": i, "taking": taking})
+				if not taking and Carry.size_of(item) > 0:
+					_action(row, "swap", "Use this one", {"index": i})
+				rows.append(row)
+		for container in run.current_home_containers():
+			if container.get("meta_loadout", false): continue
+			for id in container.items:
+				var base := app.library.item(id)
+				var row := _row(base, base, "old:%s:%s" % [container.id, id], 0, false)
+				_action(row, "legacy", "Take", {"container": container.id, "id": id})
+				rows.append(row)
+	var bags := []
+	if between:
+		for row in service.containers():
+			bags.append({"name": "%s   +%d" % [str(row.item_id).capitalize(), row.capacity], "id": row.instance_id})
+	var used := service.carried_count() if between else Carry.count(run.inventory)
+	var limit := service.carry_capacity() if between else Carry.capacity(run)
+	var stored := service.stored_count() if between else RunState.HomeManagement.stored_space(run, service)
+	var title := "Choose an item to put on show" if display >= 0 else "Storage"
+	if not between:
+		var chosen := RunState._inventory_item_id(Carry.chosen(run))
+		title = "Tonight   ·   " + (chosen.capitalize() if not chosen.is_empty() else "Pockets")
+	return {"storage": true, "rows": rows, "title": title, "selected_key": selected, "bags": bags,
+		"left": "Carrying %d of %d" % [used, limit], "right": "At Home %d of %d" % [stored, service.storage_slots()],
+		"summary": notice if not notice.is_empty() else "Pick something to look closer. Tap it again to move it."}
+
+
+static func _action(row: Dictionary, action: String, label: String, payload: Dictionary) -> void:
+	row.actions.append({"id": action, "label": label, "payload": payload})
+
+
+static func _row(item: Dictionary, base: Dictionary, key: String, id: int, carried: bool) -> Dictionary:
+	var text := Text.describe(item)
+	var game := str(Text.Badges.item_game_affinity_id(item))
+	var games: Array = text.get("games", [game])
+	var collection := str(base.get("collection_id", ""))
+	var icon := str(item.get("icon_key", base.get("icon_key", "")))
+	var art := str(base.get("asset_path", Model._asset_path_for_icon(icon)))
+	return {"key": key, "name": text.name, "newest": id, "tier": str(base.get("tier", "")).capitalize(),
+		"games": games, "type": str(base.get("item_class", base.get("class", ""))).capitalize(),
+		"collection": collection.capitalize(), "packed": carried, "place": "Carrying" if carried else "At Home",
+		"summary": text.summary if not str(text.summary).is_empty() else item.get("description", base.get("flavor", "")),
+		"wear": "", "worn": false, "price": "", "art": art, "actions": []}

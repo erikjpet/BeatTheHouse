@@ -14,7 +14,10 @@ static func initialize_from_profile(run: RunState, home_archetype: Dictionary, n
 	var tenure_profile := JsonCoerceScript._copy_dict(profile.get("tenure", {}))
 	var tenure_type := str(tenure_profile.get("type", "")).strip_edges().to_lower()
 	var tenure: Dictionary = {}
-	if tenure_type == RunState.HOME_TENURE_STAY:
+	var owned := bool(run.challenge_modifiers().get("owned", false)) and home_id == run.selected_home_archetype_id()
+	if owned or tenure_type == "free":
+		tenure = {}
+	elif tenure_type == RunState.HOME_TENURE_STAY:
 		tenure = {
 			"type": RunState.HOME_TENURE_STAY,
 			"days_remaining": maxi(0, int(tenure_profile.get("prepaid_days", tenure_profile.get("days_remaining", 3)))),
@@ -46,6 +49,7 @@ static func initialize_from_profile(run: RunState, home_archetype: Dictionary, n
 		home_display_name = str(name_nouns[0]) if not name_nouns.is_empty() else home_id.replace("_", " ").capitalize()
 	run.home_state = normalize_state({
 		"active": true,
+		"owned": owned,
 		"lost": false,
 		"act_index": maxi(1, run.act_index),
 		"home_archetype_id": home_id,
@@ -59,11 +63,27 @@ static func initialize_from_profile(run: RunState, home_archetype: Dictionary, n
 	})
 
 
+static func coffee(run: RunState) -> Dictionary:
+	if not run.is_current_home_environment() or run.is_terminal():
+		return {"ok": false, "message": "Come home for coffee."}
+	if int(run.home_state.get("coffee_day", 0)) == run.game_day():
+		return {"ok": false, "message": "One cup a day. Come back tomorrow."}
+	var settings: Dictionary = RunState.ItemGrants.CarryRules.config().coffee
+	var day := run.game_day()
+	var result := run.advance_game_clock_minutes(int(settings.minutes))
+	if not result.ok: return {"ok": false, "message": "No time for coffee."}
+	run.home_state.coffee_day = day
+	run.change_drunk(-mini(run.drunk_level, int(settings.drunk)))
+	return {"ok": true, "message": "A cup of coffee. Ten minutes to clear your head."}
+
+
 static func sleep(run: RunState) -> Dictionary:
 	if run.is_terminal():
 		return {"ok": false, "message": "This run is already over."}
 	if not run.is_current_home_environment():
 		return {"ok": false, "message": "You need to be home to sleep."}
+	if run.current_environment.get("kind") != "home":
+		return {"ok": false, "message": "There’s no bed here."}
 	var rollback_run := run.to_dict()
 	var rollback_environment := run.current_environment.duplicate(true)
 	var rollback_world_map := run.world_map.duplicate(true)
@@ -146,7 +166,7 @@ static func status_summary(run: RunState) -> String:
 				return "%s: %s $%d overdue, %d grace day(s) left." % [name, payment_label, rent_amount, int(status.get("grace_remaining", 0))]
 			return "%s: %s $%d due today." % [name, payment_label, rent_amount]
 		return "%s: %s $%d due day %d." % [name, payment_label, rent_amount, int(status.get("due_day", run.game_day()))]
-	return "%s: tenure active." % name
+	return name
 
 
 static func tenure_status(run: RunState) -> Dictionary:
@@ -156,6 +176,8 @@ static func tenure_status(run: RunState) -> Dictionary:
 	var tenure := JsonCoerceScript._copy_dict(state.get("tenure", {}))
 	var tenure_type := str(tenure.get("type", "")).strip_edges()
 	var current_day := run.game_day()
+	if tenure.is_empty() and state.active:
+		return {"active": true, "type": "free", "due": false, "summary": state.display_name}
 	if bool(state.get("lost", false)) or not bool(state.get("active", false)):
 		return {
 			"active": false,
@@ -324,6 +346,44 @@ static func place_container(run: RunState, item_id: String, display_name: String
 	return {"ok": true, "message": message, "container_id": container_id}
 
 
+# The run owns the resolved items. Keep their complete record, including
+# rolled effects and identity, separate from the persistent collection.
+static func transfer(run: RunState, service: MetaCollectionService, index: int, taking: bool) -> Dictionary:
+	if not run.is_current_home_environment() or not run.home_state.get("owned", false):
+		return {"ok": false, "message": "This isn’t your place."}
+	var stored: Array = run.home_state.get("storage", [])
+	var source := stored if taking else run.inventory
+	if index < 0 or index >= source.size():
+		return {"ok": false, "message": "Choose an item."}
+	var item: Variant = source[index]
+	var id := RunState._inventory_item_id(item)
+	if taking:
+		if run.inventory.has(item): return {"ok": false, "message": "Already carrying one."}
+		var grant := RunState.ItemGrants.grant(run, item, "pickup")
+		if not grant.ok: return grant
+		stored.remove_at(index)
+	else:
+		var used := stored_space(run, service)
+		if used + RunState.ItemGrants.CarryRules.space(item) > service.storage_slots():
+			return {"ok": false, "message": "No room at Home."}
+		if RunState.ItemGrants.CarryRules.space(item) == 0:
+			return {"ok": false, "message": "This stays with you and takes no space."}
+		stored.append(item)
+		run.inventory.remove_at(index)
+		if run.active_item_id == id: run.active_item_id = ""
+	run.home_state.storage = stored
+	run.invalidate_inventory_effect_cache()
+	return {"ok": true, "message": "Taken." if taking else "Stored."}
+
+
+static func stored_space(run: RunState, service: MetaCollectionService) -> int:
+	var used := RunState.ItemGrants.CarryRules.count(run.home_state.get("storage", []))
+	var packed: Array = run.challenge_modifiers().get("meta_collection_carried_instance_ids", [])
+	for item in service.presentation_snapshot().owned_instances:
+		if not packed.has(int(item.instance_id)): used += service._space(item)
+	return used
+
+
 static func store_item(run: RunState, container_id: String, item_id: String) -> Dictionary:
 	var clean_container_id := container_id.strip_edges()
 	var clean_item_id := item_id.strip_edges()
@@ -372,10 +432,11 @@ static func retrieve_item(run: RunState, container_id: String, item_id: String) 
 	var stored_items := JsonCoerceScript._copy_array(container.get("items", []))
 	if not stored_items.has(clean_item_id):
 		return {"ok": false, "message": "That item is not stored here."}
+	var grant := RunState.ItemGrants.grant(run, clean_item_id, "pickup")
+	if not grant.ok: return grant
 	stored_items.erase(clean_item_id)
 	container["items"] = stored_items
 	containers[index] = container
-	run.add_item(clean_item_id)
 	_set_current_home_containers(run, containers)
 	var message := "Took %s from %s." % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
 	return {"ok": true, "message": message, "container_id": clean_container_id, "item_id": clean_item_id}
@@ -431,6 +492,8 @@ static func move_item(run: RunState, from_container_id: String, to_container_id:
 
 
 static func lose_home(run: RunState, reason: String = "lost") -> Dictionary:
+	if run.home_state.get("owned", false):
+		return {"ok": false, "message": "This home is yours."}
 	if run.home_state.is_empty() or bool(run.home_state.get("lost", false)):
 		return {"ok": false, "message": "Home access is already gone."}
 	var clean_reason := reason.strip_edges()
@@ -579,6 +642,9 @@ static func normalize_state(data: Dictionary) -> Dictionary:
 	normalized["started_day"] = maxi(1, int(normalized.get("started_day", 1)))
 	normalized["lost_day"] = maxi(0, int(normalized.get("lost_day", 0)))
 	normalized["lost_reason"] = str(normalized.get("lost_reason", ""))
+	if normalized.get("owned", false):
+		normalized.tenure = {}
+		return normalized
 	var tenure := JsonCoerceScript._copy_dict(normalized.get("tenure", {}))
 	var tenure_type := str(tenure.get("type", "")).strip_edges().to_lower()
 	if tenure_type == RunState.HOME_TENURE_STAY:

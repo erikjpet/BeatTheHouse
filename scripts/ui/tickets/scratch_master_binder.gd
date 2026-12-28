@@ -50,7 +50,8 @@ func _render() -> void:
 	tabs = HFlowContainer.new()
 	add_child(tabs)
 	for set_id: String in Paper.Series.SETS:
-		var tab := Style.button(tabs, Paper.Series.name_of(set_id), _choose_set.bind(set_id), "tab", set_id == series)
+		var progress := Paper.progress(shelf, set_id)
+		var tab := Style.button(tabs, "%s  %d/%d" % [Paper.Series.name_of(set_id), progress.x, progress.y], _choose_set.bind(set_id), "tab", set_id == series)
 		tab.disabled = not desk.filed_hand_copy.is_empty()
 	finishes = HBoxContainer.new()
 	add_child(finishes)

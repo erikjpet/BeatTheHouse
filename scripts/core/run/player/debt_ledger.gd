@@ -419,7 +419,7 @@ static func _settle_paid_debt(run: RunState, index: int, debt_data: Dictionary, 
 		var collateral_item_id := str(debt_data.get("collateral_item_id", ""))
 		var collateral_item_name := str(debt_data.get("collateral_item_name", collateral_item_id))
 		if not collateral_item_id.is_empty():
-			run.add_item(collateral_item_id)
+			RunState.ItemGrants.grant(run, collateral_item_id, "returned")
 		message = "Redeemed %s from Sal's pawn envelope." % collateral_item_name
 	elif lender_id == "brother_in_law" and int(debt_data.get("turns_remaining", 0)) > 0:
 		var goodwill_flag := str(debt_data.get("early_repay_flag", "brother_in_law_goodwill"))

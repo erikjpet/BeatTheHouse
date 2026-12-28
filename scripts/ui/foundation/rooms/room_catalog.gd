@@ -210,6 +210,7 @@ func current_room_catalog_owner() -> String:
 
 
 func install_room_catalog(records: Array) -> void:
+	records = app.EnvironmentInteractionControllerScript.with_home_fixtures(app, records)
 	app._room_catalog_publication = records
 	app._room_catalog_owner = current_room_catalog_owner()
 	app.interactable_object_catalog_cache = records

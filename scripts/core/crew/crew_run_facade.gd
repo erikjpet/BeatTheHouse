@@ -576,9 +576,8 @@ func crew_knuckles_retrieve_stash_entry(stash_index: int, expected_item_id: Stri
 	if not crew_rank_perks("crew_knuckles").has("contraband_stash") or stash_index < 0 or stash_index >= crew_contraband_stash.size() \
 		or _run._inventory_item_id(crew_contraband_stash[stash_index]) != clean_id:
 		return {"ok": false, "item_id": clean_id}
-	_run.inventory.append(_run._persistent_copy_value(crew_contraband_stash[stash_index]))
+	RunState.ItemGrants.grant(_run, crew_contraband_stash[stash_index], "returned")
 	crew_contraband_stash.remove_at(stash_index)
-	_run.invalidate_inventory_effect_cache()
 	return {"ok": true, "item_id": clean_id, "status": crew_knuckles_stash_status()}
 
 

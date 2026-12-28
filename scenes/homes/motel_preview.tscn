@@ -1,0 +1,178 @@
+[gd_scene format=3]
+
+[node name="Room" type="Node2D"]
+metadata/canvas_width = 1600
+
+[node name="Wall" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(0, 0, 1600, 0, 1600, 720, 0, 720)
+color = Color(0.28, 0.28, 0.28, 1)
+
+[node name="Floor" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(0, 485, 1600, 485, 1600, 720, 0, 720)
+color = Color(0.18, 0.18, 0.18, 1)
+
+[node name="RoomCenter" type="Marker2D" parent="."]
+position = Vector2(537, 320)
+
+[node name="BathroomCenter" type="Marker2D" parent="."]
+position = Vector2(1370, 320)
+
+[node name="BlockBathroomDoor" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(1081, 193, 1209, 193, 1209, 517, 1081, 517)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="BathroomDoor" type="Marker2D" parent="."]
+position = Vector2(1145, 355)
+metadata/area = Vector2(128, 324)
+
+[node name="BlockFrontDoor" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(20, 201, 140, 201, 140, 509, 20, 509)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="FrontDoor" type="Marker2D" parent="."]
+position = Vector2(80, 355)
+metadata/area = Vector2(120, 308)
+
+[node name="BlockStorage" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(316, 350, 468, 350, 468, 476, 316, 476)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Storage" type="Marker2D" parent="."]
+position = Vector2(392, 413)
+metadata/area = Vector2(152, 126)
+
+[node name="BlockLetter" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(354, 295, 437, 295, 437, 350, 354, 350)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Letter" type="Marker2D" parent="."]
+position = Vector2(395, 322)
+metadata/area = Vector2(83, 55)
+
+[node name="BlockTickets" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(455, 110, 643, 110, 643, 231, 455, 231)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Tickets" type="Marker2D" parent="."]
+position = Vector2(549, 170)
+metadata/area = Vector2(188, 121)
+
+[node name="BlockTable" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(701, 458, 902, 458, 902, 562, 701, 562)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Table" type="Marker2D" parent="."]
+position = Vector2(801, 510)
+metadata/area = Vector2(201, 104)
+
+[node name="BlockLamp" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(592, 287, 652, 287, 652, 376, 592, 376)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Lamp" type="Marker2D" parent="."]
+position = Vector2(622, 331)
+metadata/area = Vector2(60, 89)
+
+[node name="BlockBed" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(705, 286, 1018, 286, 1018, 445, 705, 445)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Bed" type="Marker2D" parent="."]
+position = Vector2(861, 365)
+metadata/area = Vector2(313, 159)
+
+[node name="BlockTV" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(150, 270, 305, 270, 305, 396, 150, 396)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="TV" type="Marker2D" parent="."]
+position = Vector2(227, 333)
+metadata/area = Vector2(155, 126)
+
+[node name="BlockCoffee" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(477, 275, 532, 275, 532, 348, 477, 348)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Coffee" type="Marker2D" parent="."]
+position = Vector2(504, 311)
+metadata/area = Vector2(55, 73)
+
+[node name="BlockDisplay1" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(204, 201, 265, 201, 265, 263, 204, 263)
+color = Color(0.6, 0.6, 0.6, 1)
+
+[node name="Display1" type="Marker2D" parent="."]
+position = Vector2(234, 232)
+metadata/area = Vector2(61, 62)
+
+[node name="BlockWaiting1" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(888, 326, 949, 326, 949, 381, 888, 381)
+color = Color(0.6, 0.6, 0.6, 1)
+
+[node name="Waiting1" type="Marker2D" parent="."]
+position = Vector2(918, 353)
+metadata/area = Vector2(61, 55)
+
+[node name="BlockSink" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(1288, 337, 1392, 337, 1392, 461, 1288, 461)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Sink" type="Marker2D" parent="."]
+position = Vector2(1340, 399)
+metadata/area = Vector2(104, 124)
+
+[node name="BlockTableFront" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(705, 528, 895, 528, 895, 566, 705, 566)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="TableFront" type="Marker2D" parent="."]
+position = Vector2(800, 547)
+metadata/area = Vector2(190, 38)
+
+[node name="BlockContainer" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(109, 517, 189, 517, 189, 622, 109, 622)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Container" type="Marker2D" parent="."]
+position = Vector2(149, 569)
+metadata/area = Vector2(80, 105)
+
+[node name="BlockSealed1" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(715, 425, 763, 425, 763, 478, 715, 478)
+color = Color(0.6, 0.6, 0.6, 1)
+
+[node name="Sealed1" type="Marker2D" parent="."]
+position = Vector2(739, 451)
+metadata/area = Vector2(48, 53)
+
+[node name="BlockSealed2" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(777, 425, 825, 425, 825, 478, 777, 478)
+color = Color(0.6, 0.6, 0.6, 1)
+
+[node name="Sealed2" type="Marker2D" parent="."]
+position = Vector2(801, 451)
+metadata/area = Vector2(48, 53)
+
+[node name="BlockSealed3" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(839, 425, 887, 425, 887, 478, 839, 478)
+color = Color(0.6, 0.6, 0.6, 1)
+
+[node name="Sealed3" type="Marker2D" parent="."]
+position = Vector2(863, 451)
+metadata/area = Vector2(48, 53)
+
+[node name="BlockSpare1" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(1475, 549, 1545, 549, 1545, 641, 1475, 641)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Spare1" type="Marker2D" parent="."]
+position = Vector2(1510, 595)
+metadata/area = Vector2(70, 92)
+
+[node name="BlockSpare2" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(1389, 549, 1459, 549, 1459, 641, 1389, 641)
+color = Color(0.45, 0.45, 0.45, 1)
+
+[node name="Spare2" type="Marker2D" parent="."]
+position = Vector2(1424, 595)
+metadata/area = Vector2(70, 92)

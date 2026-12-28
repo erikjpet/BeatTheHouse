@@ -13,7 +13,8 @@ const FRAME_CAPACITY := 6
 const DOLLARS_PER_GOLD := 25
 const MAX_GOLD_PER_TICKET := 500
 const PACK_PRICES := {"roadside": 4, "neon": 7, "sunday": 14}
-const BOX_ITEM_PRICE := 16
+# The included collectible averages about 58 gold at the counter.
+const BOX_ITEM_PRICE := 64
 const WRAPPER_BAGDEF_ID := 9000
 const PRODUCTS := {
 	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "packs": 0},
@@ -30,7 +31,7 @@ static func product_price(product: String, series: String) -> int:
 
 static func normalized(value: Variant) -> Dictionary:
 	var shelf: Dictionary = value if value is Dictionary else {}
-	for key in ["copies", "hand_tickets", "hand_wrappers", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns", "broken_seals", "binder_slots", "claimed_pages"]:
+	for key in ["copies", "hand_tickets", "hand_wrappers", "leases", "receipts", "discoveries", "reward_receipts", "discovered_assets", "stocked_runs", "carry_rewards", "container_leases", "container_returns", "broken_seals", "binder_slots", "claimed_pages", "trophies"]:
 		if not shelf.get(key) is Dictionary:
 			shelf[key] = {}
 	if str(shelf.get("profile_namespace", "")).is_empty():
@@ -187,6 +188,25 @@ static func loose_count(shelf: Dictionary) -> int:
 static func box_ids(shelf: Dictionary, awaiting_filing := false) -> Array:
 	var filed: Array = shelf.binder_slots.values()
 	return shelf.copies.keys().filter(func(id): return not shelf.hand_tickets.has(id) and id not in filed and id not in shelf.frames and not shelf.leases.has(id) and marked(shelf.copies[id]) == awaiting_filing)
+
+
+static func progress(shelf: Dictionary, series: String) -> Vector2i:
+	var count := Vector2i.ZERO
+	for title in Series.titles(series):
+		for edition in Trade.EDITIONS:
+			for foil in [false, true]:
+				count.y += 1
+				if shelf.binder_slots.has(slot_key(title, edition, foil)): count.x += 1
+	return count
+
+
+static func location(shelf: Dictionary, id: String) -> String:
+	if shelf.leases.has(id): return "Out on tonight’s run"
+	if shelf.hand_tickets.has(id): return "Hand"
+	if shelf.frames.has(id): return "Frame"
+	if shelf.packed.has(id): return "Packed"
+	if shelf.binder_slots.values().has(id): return "Binder"
+	return "Box" if marked(shelf.copies[id]) else "Shelf"
 
 
 static func page_bonus(foil: bool) -> int:
