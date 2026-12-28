@@ -45,3 +45,36 @@ test("a reload reserves the title heap and releases the pack only when leaving",
   assert.equal(pack.byteLength, 0);
   assert.equal(events.at(-1), "release");
 });
+
+test("a lost graphics context offers one player-controlled reload", async () => {
+  const canvas = new EventTarget();
+  const page = new EventTarget();
+  let prompts = 0, reloads = 0, button;
+  const document = {
+    body: {append() {}},
+    createElement(tag) {
+      const node = Object.assign(new EventTarget(), {
+        style: {}, setAttribute() {}, append() {}, showModal() { prompts++; }
+      });
+      if (tag === "button") button = node;
+      return node;
+    }
+  };
+  const engine = {
+    config: {executable: "game", fileSizes: {}},
+    rtenv: {FS: {writeFile() {}}, HEAPU8: new Uint8Array(), ctx: {canvas, getExtension: () => null}},
+    init: async () => {}, start: async () => {}
+  };
+  const globals = {
+    window: page, document, location: {pathname: "/game/", reload() { reloads++; }},
+    performance: {getEntriesByType: () => []}, fetch: async () => new Response("pack")
+  };
+  await vm.runInNewContext("(" + startWebGame.toString() + ")", globals).call(engine, "game.pck");
+  page.dispatchEvent(Object.assign(new Event("pagehide"), {persisted: true}));
+  canvas.dispatchEvent(new Event("webglcontextlost"));
+  canvas.dispatchEvent(new Event("webglcontextlost"));
+  assert.equal(prompts, 1);
+  assert.equal(reloads, 0);
+  button.dispatchEvent(new Event("click"));
+  assert.equal(reloads, 1);
+});
