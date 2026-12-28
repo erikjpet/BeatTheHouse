@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Web arrivals prepare travel choices separately and measure inspection cards over several frames so the room can appear sooner.
+
 - On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
 
 - Taking a taxi to the Punchline on Web uses less memory on arrival, reducing the risk of a tab crash. Swap table tickets still show their full artwork when inspected.

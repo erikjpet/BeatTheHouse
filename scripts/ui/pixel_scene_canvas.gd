@@ -201,6 +201,8 @@ var room_front_scene_objects_cache: Array = []
 var room_top_scene_objects_cache: Array = []
 var scene_object_cache_valid := false
 var scene_has_live_actor_routes := false
+var _placement_labels_dirty := false
+var _next_info_card := 0
 var object_label_rect_cache: Dictionary = {}
 var object_label_layout_stats: Dictionary = {}
 var object_labels_and_borders_enabled := true
@@ -803,6 +805,7 @@ func scenario_layout_context() -> Dictionary:
 
 
 func debug_soak_snapshot() -> Dictionary:
+	_ensure_placement_labels()
 	return {
 		"environment_id": environment_id,
 		"item_icon_texture_cache_scope_key": item_icon_texture_cache_scope_key,
@@ -1342,6 +1345,13 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_placement.flush_drag_redraw()
+	# The card measures itself on first use. Warm the other descriptions
+	# incrementally so a new room can draw before every card is measured.
+	if OS.has_feature("web") and _next_info_card < active_scene_objects_cache.size():
+		var card: Variant = active_scene_objects_cache[_next_info_card]
+		_next_info_card += 1
+		if card is Dictionary:
+			_info.warm_layout_cache(card)
 	if interior != null:
 		_update_interior_view()
 	var previous_zoom := camera_zoom
@@ -2863,7 +2873,12 @@ func _rebuild_scene_object_cache() -> void:
 	room_front_scene_objects_cache = []
 	room_top_scene_objects_cache = []
 	scene_object_cache_valid = true
-	_rebuild_object_label_rect_cache(active_scene_objects_cache)
+	# Live guides have their own layout. The second set of label bounds
+	# is only read by the placement tools and layout snapshots.
+	_placement_labels_dirty = OS.has_feature("web") and not _developer_placement_mode_active()
+	if not _placement_labels_dirty:
+		_rebuild_object_label_rect_cache(active_scene_objects_cache)
+	_next_info_card = 0
 	scene_objects_by_id_cache = {}
 	scene_has_live_actor_routes = false
 	_slot_model.begin_occupancy()
@@ -2892,7 +2907,8 @@ func _rebuild_scene_object_cache() -> void:
 				and typeof(route_points_value) == TYPE_ARRAY and (route_points_value as Array).size() >= 2:
 			scene_has_live_actor_routes = true
 		AttributeBadgeRowScript.warm_cache(RoomObjects.array_view(object_data.get("attribute_badges", [])), 14)
-		_info.warm_layout_cache(object_data)
+		if not OS.has_feature("web"):
+			_info.warm_layout_cache(object_data)
 	_rebuild_room_marker_rects(active_scene_objects_cache)
 	_update_room_pointer_status()
 	_slot_model.invalidate_derived_caches()
@@ -3198,6 +3214,7 @@ func _scene_object_is_scenario_owned(object_data: Dictionary) -> bool:
 
 
 func _scene_object_layout_snapshot(objects: Array) -> Dictionary:
+	_ensure_placement_labels()
 	var entries: Array = []
 	var overlaps: Array = []
 	var allowed_overlaps: Array = []
@@ -4442,6 +4459,7 @@ func _update_object_label_accessibility() -> void:
 
 
 func _resolved_label_rect_for_object(object_data: Dictionary, object_rect: Rect2) -> Rect2:
+	_ensure_placement_labels()
 	if not object_labels_and_borders_enabled:
 		return Rect2()
 	if _object_has_live_placement_preview(object_data):
@@ -4460,7 +4478,13 @@ func _object_has_live_placement_preview(object_data: Dictionary) -> bool:
 			and str(object_data.get("slot_id", "")) == _slot_model.slot_selected_id
 
 
+func _ensure_placement_labels() -> void:
+	if _placement_labels_dirty:
+		_rebuild_object_label_rect_cache(_active_scene_objects())
+
+
 func _rebuild_object_label_rect_cache(objects: Array) -> void:
+	_placement_labels_dirty = false
 	object_label_layout_rebuild_count += 1
 	object_label_rect_cache = {}
 	if not object_labels_and_borders_enabled:
