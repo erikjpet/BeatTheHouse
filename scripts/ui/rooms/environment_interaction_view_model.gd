@@ -845,11 +845,13 @@ static func _object_with_rect(source: Dictionary, selection: Dictionary, layout:
 		index,
 		layout
 	)
-	var slot_bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
-	var binding := JsonCoerceScript._copy_dict(slot_bindings.get(str(object_data.get("object_id", "")), {}))
-	if binding.is_empty():
-		binding = JsonCoerceScript._copy_dict(slot_bindings.get(str(object_data.get("manifest_object_id", "")), {}))
-	if not binding.is_empty():
+	var bindings: Variant = layout.get("slot_bindings")
+	var binding: Variant
+	if bindings is Dictionary:
+		binding = bindings.get(str(object_data.get("object_id", "")))
+		if binding is not Dictionary or binding.is_empty():
+			binding = bindings.get(str(object_data.get("manifest_object_id", "")))
+	if binding is Dictionary and not binding.is_empty():
 		object_data["presentation_mode"] = str(binding.get("presentation_mode", "overflow"))
 		object_data["slot_id"] = str(binding.get("slot_id", ""))
 		object_data["slot_family"] = str(binding.get("slot_family", binding.get("kind", object_data.get("slot_family", ""))))
