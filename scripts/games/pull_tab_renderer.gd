@@ -464,7 +464,12 @@ static func _on_mat(s, state: Dictionary) -> void:
 	var peeling := current and bool(s.surface_animation_active(Spec.PULL_TAB_REVEAL_CHANNEL))
 	var time := float(ticket.revealed_count) * Spec.ROW_STEP_MSEC if sealed else 999999.0
 	if current and not sealed:
-		time = Spec.peel_time(s, state)
+		# A win can keep sparkling for a second after its row opens.
+		var duration := float(s.surface_animation_duration(Spec.PULL_TAB_REVEAL_CHANNEL))
+		var spark_end := Spec.win_time(ticket) + 1000 - float(state.get("pull_tab_peel_lead", 0))
+		var end_msec := duration * 1000.0 * spark_end / Spec.PULL_TAB_REVEAL_TOTAL_MSEC
+		if peeling or (int(ticket.payout) > 0 and not s.surface_passed(Spec.PULL_TAB_REVEAL_CHANNEL, end_msec, true)):
+			time = Spec.peel_time(s, state)
 	var won := not sealed and int(ticket.payout) > 0 and time >= Spec.win_time(ticket)
 	Paper.ticket_face(s, TICKET, ticket, state.wager_currency, time)
 	if won:
