@@ -839,8 +839,9 @@ static func _blends_evenly(points: PackedVector2Array, colors: PackedColorArray)
 	return (colors[0] + (colors[1] - colors[0]) * (last.cross(down) / area) + (colors[2] - colors[0]) * (across.cross(last) / area)).is_equal_approx(colors[3])
 
 
-static func _around(points: PackedVector2Array, margin: float) -> Rect2:
-	if points.is_empty():
+func _around(points: PackedVector2Array, margin: float) -> Rect2:
+	# Only the batch builder uses bounds to check for overlapping commands.
+	if not _recording or points.is_empty():
 		return Rect2()
 	var bounds := Rect2(points[0], Vector2.ZERO)
 	for point in points:
