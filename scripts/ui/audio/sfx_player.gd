@@ -120,13 +120,13 @@ const WEB_CRITICAL_PREWARM_EVENTS := [
 	"crt_select",
 ]
 const WEB_DELIVERY_EVENT_IDS := [
-	"button", "button_pinball", "button_buffalo", "button_digital",
+	"button", "button_buffalo", "button_digital",
 	"drink_consumed", "phone_call", "phone_out_of_service", "heat_gain", "scratch_paper_foley_loop", "scratch_box_pop",
-	"lever", "lever_buffalo", "lever_digital", "nudge", "nudge_pinball", "nudge_buffalo", "nudge_digital",
-	"reel_loop", "reel_loop_pinball", "reel_loop_buffalo", "reel_loop_digital",
-	"reel_stop", "reel_stop_pinball", "reel_stop_buffalo", "reel_stop_digital",
+	"lever", "lever_buffalo", "lever_digital", "nudge", "nudge_buffalo", "nudge_digital",
+	"reel_loop", "reel_loop_buffalo", "reel_loop_digital",
+	"reel_stop", "reel_stop_buffalo", "reel_stop_digital",
 	"gold_coin_tease", "double_gold_coin_tease",
-	"bonus_start", "bonus_start_pinball", "bonus_start_buffalo", "bonus_start_digital",
+	"bonus_start", "bonus_start_buffalo", "bonus_start_digital",
 	"bumper", "pinball_money_ding", "bonus_step_buffalo", "bonus_step_digital",
 	"jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital", "payout", "payout_digital",
 	"bonus_total", "bonus_total_buffalo", "bonus_total_digital", "jackpot", "jackpot_buffalo", "jackpot_digital", "lose",
@@ -135,7 +135,7 @@ const WEB_DELIVERY_EVENT_IDS := [
 	"video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win",
 	"roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_felt_sweep", "roulette_rotor_launch",
 	"roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout",
-	"coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm",
+	"coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_chirp", "coin_pusher_alarm",
 ]
 const EVENT_SECONDS := {
 	"crt_move": 0.095, "crt_select": 0.380, "phone_call": 1.08, "phone_out_of_service": 1.72,
@@ -178,13 +178,13 @@ const EVENT_SECONDS := {
 }
 const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"coin_flood": true, "coin_flood_big": true,
-	"button": true, "button_pinball": true, "button_buffalo": true, "button_digital": true,
+	"button": true, "button_buffalo": true, "button_digital": true,
 	"lever": true, "lever_buffalo": true, "lever_digital": true,
-	"nudge": true, "nudge_pinball": true, "nudge_buffalo": true, "nudge_digital": true,
-	"reel_loop": true, "reel_loop_pinball": true, "reel_loop_buffalo": true, "reel_loop_digital": true,
-	"reel_stop": true, "reel_stop_pinball": true, "reel_stop_buffalo": true, "reel_stop_digital": true,
+	"nudge": true, "nudge_buffalo": true, "nudge_digital": true,
+	"reel_loop": true, "reel_loop_buffalo": true, "reel_loop_digital": true,
+	"reel_stop": true, "reel_stop_buffalo": true, "reel_stop_digital": true,
 	"gold_coin_tease": true, "double_gold_coin_tease": true,
-	"bonus_start": true, "bonus_start_pinball": true, "bonus_start_buffalo": true, "bonus_start_digital": true,
+	"bonus_start": true, "bonus_start_buffalo": true, "bonus_start_digital": true,
 	"bumper": true, "pinball_money_ding": true, "bonus_step_buffalo": true, "bonus_step_digital": true,
 	"jackpot_hit": true, "jackpot_hit_buffalo": true, "jackpot_hit_digital": true,
 	"payout": true, "payout_digital": true,
@@ -1998,7 +1998,7 @@ func _remove_from_prewarm_queue(event_id: String) -> void:
 
 func _has_native_event_master(event_id: String) -> bool:
 	return not OS.has_feature("web") and (
-		NATIVE_SLOT_DELIVERY_EVENTS.has(event_id) or ROULETTE_PREWARM_EVENTS.has(event_id)
+		NATIVE_SLOT_DELIVERY_EVENTS.has(AudioDeliveryScript.master_id(event_id)) or ROULETTE_PREWARM_EVENTS.has(event_id)
 	)
 
 
