@@ -55,3 +55,8 @@ city_night_mix={
 "type": "float",
 "value": 0.0
 }
+
+[demo]
+
+steam_url=""
+discord_url=""

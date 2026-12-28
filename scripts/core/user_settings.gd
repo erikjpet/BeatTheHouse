@@ -139,7 +139,7 @@ func save() -> Error:
 
 
 static func settings_path() -> String:
-	var override := OS.get_environment(SETTINGS_PATH_ENV).strip_edges()
+	var override := "" if FirstNightDemo.enabled() else OS.get_environment(SETTINGS_PATH_ENV).strip_edges()
 	if not override.is_empty():
 		return override
 	return PersistencePathsScript.file_path(SETTINGS_PATH, "settings.json")

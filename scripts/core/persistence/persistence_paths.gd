@@ -17,6 +17,9 @@ static func distribution_build() -> bool:
 
 static func distribution_root() -> String:
 	var override := _normalized_distribution_root(OS.get_environment(DISTRIBUTION_ROOT_ENV))
+	if FirstNightDemo.enabled():
+		var root := override if _distribution_root_valid(override) else "user://"
+		return root.path_join("first_night_demo")
 	if _distribution_root_valid(override):
 		return override
 	if not distribution_build():

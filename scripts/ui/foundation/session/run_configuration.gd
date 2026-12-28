@@ -69,6 +69,8 @@ func restore_main_menu_surface_visibility() -> void:
 	sync_main_menu_actions()
 	for utility_button in [app.environment_library_button, app.game_library_button, app.inventory_button, app.career_button, app.settings_button, app.exit_game_button]:
 		if utility_button is Button and is_instance_valid(utility_button):
+			if FirstNightDemo.enabled() and utility_button not in [app.settings_button, app.exit_game_button]:
+				continue
 			utility_button.visible = true
 			utility_button.disabled = false
 
@@ -99,6 +101,8 @@ func refresh_start_screen() -> void:
 	var tutorial_seed_locked := mandatory_tutorial_seed_locked()
 	if app.main_menu_background != null:
 		var destination := "Resume your saved run" if has_save else ("Choose lesson or new run" if tutorial_seed_locked else "Begin a new run")
+		if FirstNightDemo.enabled():
+			destination = "Continue your first night." if has_save else "First night demo · Gas Station to the Grand Casino door."
 		app.main_menu_background.set_primary_destination("Continue" if has_save else "Play", destination)
 	if app.seed_input != null:
 		app.seed_input.editable = not tutorial_seed_locked
@@ -111,11 +115,18 @@ func refresh_start_screen() -> void:
 		app.start_status_label.text = "Choose Start Lesson or Skip Tutorial for your first run."
 	refresh_content_group_controls()
 	refresh_challenge_controls()
+	if FirstNightDemo.enabled():
+		app.content_group_config_button.hide()
+		app.challenge_select_button.hide()
+		app.seed_status_label.show()
+		app.seed_status_label.text = "First night demo · Enter a seed or start with a fresh one."
+		app.run_config_start_button.text = "START FIRST NIGHT"
 	if not app.run_ui_build_failure_reason.is_empty():
 		FoundationMain.FoundationScreenBuilderScript.present_run_ui_unavailable(app)
 
 
 func mandatory_tutorial_seed_locked() -> bool:
+	if FirstNightDemo.enabled(): return false
 	if not app.selected_challenge_id.is_empty():
 		return false
 	app.store_saves.ensure_profile_inventory()
@@ -552,7 +563,7 @@ func _challenge_option_button(title: String, description: String, challenge_id: 
 func refresh_challenge_controls() -> void:
 	var has_challenges := _challenge_pack_loaded()
 	if app.challenge_select_button != null:
-		app.challenge_select_button.visible = has_challenges
+		app.challenge_select_button.visible = has_challenges and not FirstNightDemo.enabled()
 		app.challenge_select_button.disabled = not has_challenges
 	if not has_challenges:
 		app.selected_challenge_id = ""

@@ -803,6 +803,12 @@ func _process(delta: float) -> void:
 	# Canvases schedule their own idle redraws.
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return
+	if FirstNightDemo.enabled() and run_state != null and run_state.game_clock_minutes >= FirstNightDemo.DAWN \
+			and current_screen in [SCREEN_ENVIRONMENT, SCREEN_TRAVEL, SCREEN_GAME] and not run_state.is_terminal() \
+			and not travel_transition_active and not travel_presentation_active and not _event_choice_popup_is_visible() \
+			and not scene_overlays.guard_blocking_decision_or_transition():
+		city_travel.finish_demo(true)
+		return
 	travel_transition.advance_travel_destination_preparation()
 	_foundation_perf_sink.call("begin_foundation_frame")
 	if run_layout_dirty:
@@ -3701,6 +3707,8 @@ func open_inventory_page() -> void:
 
 
 func open_meta_home() -> void:
+	if FirstNightDemo.enabled():
+		return
 	meta_items.enter_meta_location(META_LOCATION_HOME)
 
 
