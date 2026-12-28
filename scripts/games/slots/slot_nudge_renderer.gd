@@ -86,9 +86,7 @@ static func impact(s, sig: Dictionary, eyes: Array, now: int) -> void:
 # Clip the gold rim to the reel glass. The stamp uses the same full-size
 # target as the final symbol so the coin never shrinks to fit the peek.
 static func draw_coin(s, cab: Cabinet, face: Rect2, clip: Rect2, symbol: String, lit: bool) -> void:
-	var stamp := face.grow(-12 if cab.edition == 0 else -5)
-	if cab.edition == 0:
-		stamp.size.y -= 21
+	var stamp := cab.art.stamp_rect(face)
 	var r := minf(stamp.size.x,stamp.size.y)*0.5
 	var c := stamp.get_center()
 	var edge := clampf((c.y-clip.end.y+2)/r,-1.0,1.0)
@@ -97,6 +95,32 @@ static func draw_coin(s, cab: Cabinet, face: Rect2, clip: Rect2, symbol: String,
 		s.draw_arc(c,r-1,-PI*0.5-arc,-PI*0.5+arc,48,Cabinet.GOLD if lit else Color("#b77823"),4)
 		s.draw_arc(c,r-3,-PI*0.5-arc,-PI*0.5+arc,48,Cabinet.WHITE if lit else Cabinet.GOLD,2)
 	cab.art.draw(s,symbol,stamp,clip)
+
+
+# A flash at the rim, then four lit corners that stay put while the last drum rolls.
+static func landing(s, cab: Cabinet, face: Rect2, age: float, waiting: bool) -> void:
+	var light := Cabinet.GOLD if cab.buffalo else Color("#54eaff")
+	var center := face.get_center()
+	var radius := minf(face.size.x, face.size.y) * 0.5
+	var fade := 1.0 if waiting else 1.0 - smoothstep(0.26, 0.48, age)
+	var pop := 0.0 if s.reduce_motion else 1.0 - smoothstep(0.0, 0.32, age)
+	var length := radius * (0.34 + pop * 0.22)
+	for x in [-1, 1]:
+		for y in [-1, 1]:
+			var corner := center + Vector2(x, y) * (face.size * 0.5 - Vector2(5, 5))
+			var path := PackedVector2Array([corner - Vector2(x * length, 0), corner, corner - Vector2(0, y * length)])
+			s.draw_polyline(path, Color(Cabinet.DARK, fade), 8)
+			s.draw_polyline(path, Color(light.lerp(Cabinet.WHITE, pop), fade), 4)
+	if pop <= 0.0:
+		return
+	s.draw_rect(face.grow(-3), Color(light, pop * 0.55), false, 6)
+	# Kick sparks out along the diagonals, clear of the printed symbol.
+	for i in 4:
+		var ray := Vector2.from_angle(PI * (0.25 + 0.5 * i))
+		var tip := center + ray * radius * (1.26 - 0.28 * pop)
+		var tail := tip - ray * radius * 0.22 * pop
+		s.draw_line(tail, tip, Color(light, pop), 7)
+		s.draw_line(tail, tip, Color(Cabinet.WHITE, pop), 3)
 
 
 # Use the visible tile for the cue, catch frame and sparks, including the bounce.

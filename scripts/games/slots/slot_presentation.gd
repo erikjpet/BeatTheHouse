@@ -66,6 +66,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	)
 	var skin: Dictionary = catalog.skin_for_machine(machine, definition)
 	var timeline: Array = _reel_timeline(machine)
+	var landings := _token_landings(machine, timeline, active_bonus)
 	var result_message := _surface_message(machine, active_bonus)
 	if str(active_bonus.get("family", "")) == "pinball" and bool(active_bonus.get("active", false)):
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
@@ -139,6 +140,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_reel_strips": machine.get("reel_strips", []),
 		"slot_reel_stop_times": _reel_stop_times(machine),
 		"slot_reel_timeline": timeline,
+		"slot_token_landings": landings,
 		"slot_animation_plan": JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {})),
 		"slot_animation_id": animation_id,
 		"slot_animation_duration_msec": animation_duration,
@@ -149,7 +151,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_bonus_trigger_reveal_pending": trigger_reveal_pending,
 		"slot_bonus_trigger_armed": trigger_bonus_armed,
 		"slot_spin_elapsed_msec": spin_elapsed_msec,
-		"slot_audio_cues": _audio_cues(machine),
+		"slot_audio_cues": _audio_cues(machine, landings),
 		"slot_feature_scene": _feature_scene(active_bonus),
 		"slot_bonus_steps": _surface_bonus_steps(active_bonus),
 		"slot_bonus_total": int(active_bonus.get("feature_total", active_bonus.get("pending_award", machine.get("last_bonus_total", 0)))),
@@ -701,12 +703,53 @@ func _buffalo_grand_prize(machine: Dictionary, active_bonus: Dictionary, selecte
 	return maxi(1, int(selected_bet.get("total_credits", 2))) * BUFFALO_GRAND_BASE_MULTIPLIER
 
 
-func _audio_cues(machine: Dictionary) -> Array:
+# One impact per stop, even when several symbols come down together.
+# Both the lamps and the thud follow the visible stops, never the passing strip.
+func _token_landings(machine: Dictionary, timeline: Array, bonus: Dictionary) -> Dictionary:
+	var plan := _animation_plan(machine)
+	var grid: Array = machine.get("last_grid", [])
+	var landings := {}
+	if timeline.is_empty() or plan.get("reel_timeline", []).is_empty():
+		return landings
+	if bonus.get("mode") == "hold_and_spin" and int(bonus.get("step_index", 0)) > 0:
+		# Old locks stay on the glass while the drums behind them spin.
+		for lock: Dictionary in bonus.get("last_lock_events", []):
+			var at := int(lock.reveal_start_msec)
+			landings.get_or_add(at, []).append(Vector2i(lock.reel, lock.row))
+		return landings
+	var hit: Dictionary = plan.get("nudge", {})
+	if not hit.is_empty() and (hit.again or hit.skill_outcome != "perfect"):
+		return landings
+	var token := "GOLD_TOKEN" if machine.get("type_id") == "buffalo" else "PINBALL"
+	var last := timeline.size() - 1
+	var peek: bool = plan.has("spring") or not hit.is_empty()
+	for reel in mini(grid.size(), timeline.size()):
+		var column: Array = grid[reel]
+		for row in column.size():
+			if column[row] != token:
+				continue
+			var seated := reel < last and row == column.size() / 2
+			if not hit.is_empty() and seated:
+				continue
+			# Extra locks stay hidden until the third symbol actually lands.
+			var stop: Dictionary = timeline[last if peek and not seated else reel]
+			var at := roundi(float(stop.stop_time) * 1000)
+			landings.get_or_add(at, []).append(Vector2i(reel, row))
+	return landings
+
+
+func _audio_cues(machine: Dictionary, landings: Dictionary) -> Array:
 	var stops: Array = _reel_stop_times(machine)
 	var digital: bool = machine.get("format_id", "") == "video_feature"
 	var family := "digital" if digital else str(machine.get("type_id", "pinball"))
 	var plan := _animation_plan(machine)
 	var hit: Dictionary = plan.get("nudge", {})
+	var impacts := []
+	for at: int in landings:
+		var time := at * 0.001
+		impacts.append({"phase": "token_land", "cue_id": "slot_token_thud", "time_sec": time,
+			"expires_sec": time + 0.16, "marker": "token_%d" % at, "volume_db": -2.0,
+			"pitch": 0.94 if machine.get("type_id") == "buffalo" else 1.06})
 	if not hit.is_empty():
 		var strike := "slot_nudge_catch" if hit.skill_outcome=="perfect" else "slot_nudge_miss"
 		var struck: Array = [
@@ -717,17 +760,19 @@ func _audio_cues(machine: Dictionary) -> Array:
 		if encore.has("bell"):
 			struck.append({"phase":"nudge_bell", "cue_id":"slot_nudge_bell", "time_sec":float(encore.bell)*0.001,
 				"expires_sec":(int(encore.end)-Token.SLIP_MSEC)*0.001, "marker":"nudge_bell", "volume_db":0.0, "pitch":1.12})
-		return struck
+		return struck + impacts
 	var cues: Array = [
 		{"phase": "spin_start", "cue_id": "lever" if family == "pinball" else "lever_" + family, "time_sec": 0.0, "marker": "spin_start"},
 		{"phase": "spin_loop", "cue_id": "reel_loop_" + family, "time_sec": 0.0, "marker": "spin_loop"},
 	]
 	for index in range(stops.size()):
 		cues.append({"phase": "reel_stop", "cue_id": "reel_stop_" + family, "time_sec": float(stops[index]), "reel_index": index, "marker": "reel_stop_%d" % index})
+	cues.append_array(impacts)
 	var spring: Dictionary = plan.get("spring", {})
 	if spring.has("bell"):
-		# The final drum is still moving. Leave room for one distinct strike.
-		cues.append({"phase":"tease_slow_roll", "cue_id":"slot_tease_slow_roll", "time_sec":float(spring.start)*0.001, "marker":"tease", "volume_db":-7.0})
+		# Leave a beat of silence before the bell. Skip the windup on a late resume.
+		cues.append({"phase": "nudge_windup", "cue_id": "slot_nudge_windup", "time_sec": (int(spring.bell) - 380) * 0.001,
+			"expires_sec": (int(spring.bell) - 285) * 0.001, "marker": "windup", "volume_db": -1.5, "pitch": 1.0})
 		cues.append({"phase":"nudge_bell", "cue_id":"slot_nudge_bell", "time_sec":float(spring.bell)*0.001,
 			"expires_sec":(int(spring.end)-Token.SLIP_MSEC)*0.001, "marker":"nudge_bell", "volume_db":0.0, "pitch":1.0})
 		return cues
