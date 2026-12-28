@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- On supported browsers, Web arrivals load the artwork in smaller steps while the taxi waits at the curb.
+
 - The Web game can draw and respond between scripts while it prepares the first room after Play.
 
 - Slot bonus pinballs and gold coins light up and land with a thud. A short windup warns you to get ready for the nudge bell.
