@@ -635,7 +635,8 @@ func global_rect_for_surface_action(action: String, index: int = -1) -> Rect2:
 func global_rect_for_design_rect(design_rect: Rect2) -> Rect2:
 	if not design_rect.has_area():
 		return Rect2()
-	var local_rect := _board_rect_to_screen_rect(design_rect)
+	var scale := _board_scale()
+	var local_rect := _board_rect_to_screen_rect(design_rect, scale, _board_offset(scale))
 	var transform := get_global_transform()
 	var corner_a := transform * local_rect.position
 	var corner_b := transform * Vector2(local_rect.end.x, local_rect.position.y)
@@ -1936,36 +1937,50 @@ func _board_to_screen(point: Vector2) -> Vector2:
 	return _board_offset(scale) + point * scale
 
 
-func _board_rect_to_screen_rect(rect: Rect2) -> Rect2:
-	var scale := _board_scale()
-	return Rect2(_board_offset(scale) + rect.position * scale, rect.size * scale)
+func _board_rect_to_screen_rect(rect: Rect2, scale: float, offset: Vector2) -> Rect2:
+	return Rect2(offset + rect.position * scale, rect.size * scale)
 
 
 func _update_drunk_distortion_protected_rects() -> void:
 	if drunk_distortion_overlay == null or not drunk_distortion_overlay.should_collect_protected_rects():
 		return
-	var protected_rects: Array = []
-	for rect in _surface_ui_protected_board_rects():
-		if typeof(rect) == TYPE_RECT2:
-			protected_rects.append(_board_rect_to_screen_rect((rect as Rect2).grow(5.0)))
+	var protected_rects := _surface_ui_protected_board_rects()
+	var scale := _board_scale()
+	var offset := _board_offset(scale)
+	for i in protected_rects.size():
+		protected_rects[i] = _board_rect_to_screen_rect(protected_rects[i].grow(5.0), scale, offset)
 	drunk_distortion_overlay.set_ui_protected_rects(protected_rects)
 
 
 func _surface_ui_protected_board_rects() -> Array:
-	var protected_rects: Array = []
-	for rect in surface_text_protected_rects:
-		if typeof(rect) == TYPE_RECT2:
-			protected_rects.append(rect)
-	for rect in _surface_state_rects("surface_ui_protected_regions"):
-		protected_rects.append(rect)
-	for rect in _surface_state_rects("surface_hover_ui_protected_regions", true):
-		protected_rects.append(rect)
-	for region in hit_regions:
-		if typeof(region) != TYPE_DICTIONARY:
+	# The overlay takes the first valid rectangles. Preserve text priority
+	# and stop before copying or projecting controls it would discard.
+	var limit := maxi(1, drunk_distortion_overlay.protected_rect_limit)
+	var protected_rects := surface_text_protected_rects.slice(0, limit)
+	if protected_rects.size() >= limit:
+		return protected_rects
+	for key in ["surface_ui_protected_regions", "surface_hover_ui_protected_regions"]:
+		var regions: Variant = state.get(key, [])
+		if regions is not Array:
 			continue
-		var region_rect: Rect2 = (region as Dictionary).get("rect", Rect2())
-		if region_rect.size.x > 0.0 and region_rect.size.y > 0.0:
+		for region in regions:
+			if region is not Dictionary:
+				continue
+			if key == "surface_hover_ui_protected_regions" and not _surface_hover_region_matches(region):
+				continue
+			var rect := _surface_state_rect(region)
+			if rect.has_area():
+				protected_rects.append(rect)
+				if protected_rects.size() >= limit:
+					return protected_rects
+	for region in hit_regions:
+		if region is not Dictionary:
+			continue
+		var region_rect: Rect2 = region.get("rect", Rect2())
+		if region_rect.has_area():
 			protected_rects.append(region_rect)
+			if protected_rects.size() >= limit:
+				return protected_rects
 	if bool(state.get("surface_controls_native", false)):
 		protected_rects.append(Rect2(776, 22, 86, 34))
 		if not bool(state.get("surface_embeds_outcomes", false)) and not bool(state.get("surface_suppresses_game_result_burst", false)) and not str(state.get("result_message", "")).is_empty():
@@ -1973,17 +1988,6 @@ func _surface_ui_protected_board_rects() -> Array:
 	if bool(state.get("has_recent_outcome", false)) and not bool(state.get("surface_embeds_outcomes", false)) and not bool(state.get("surface_suppresses_game_result_burst", false)):
 		protected_rects.append(Rect2(250, 70, 400, 54))
 	return protected_rects
-
-
-func _surface_state_rects(key: String, hover_filtered: bool = false) -> Array:
-	var rects: Array = []
-	for region in JsonCoerceScript._dictionary_array(state.get(key, [])):
-		if hover_filtered and not _surface_hover_region_matches(region):
-			continue
-		var rect := _surface_state_rect(region)
-		if rect.size.x > 0.0 and rect.size.y > 0.0:
-			rects.append(rect)
-	return rects
 
 
 func _surface_hover_region_matches(region: Dictionary) -> bool:
