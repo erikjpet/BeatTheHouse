@@ -494,9 +494,9 @@ func _measure_low_end_boot() -> void:
 	var arrived := false
 	if accepted:
 		play_button.pressed.emit()
-		if not app._pending_player_start.is_valid():
+		if not app._pending_player_start.is_valid() and not app.first_lesson_choice.visible:
 			app.main_menu_background._activate_focused_fixture()
-		accepted = app._pending_player_start.is_valid()
+		accepted = app._pending_player_start.is_valid() or app.first_lesson_choice.visible
 	if accepted:
 		var ready := await _wait_for_low_end(func() -> bool:
 			return _low_end_first_room_visible() or (app.first_lesson_choice != null and app.first_lesson_choice.visible), 90000)

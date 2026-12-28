@@ -736,16 +736,22 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				if bool(transaction.get("refresh_requested", false)): app._finish_foundation_refresh()
 				return
 			transaction["completed_result"] = result
-			if bool(transaction.get("refresh_requested", false)) and app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
-				app._prepare_room_presentation_at_boundary()
-				transaction["room_prepared"] = true
 			transaction["step"] = 4
 		4:
-			if bool(transaction.get("refresh_requested", false)):
-				app._finish_foundation_refresh(bool(transaction.get("room_prepared", false)))
-			_finish_event_choice_action(transaction["rollback"], transaction["completed_result"])
+			if bool(transaction.get("refresh_requested", false)) and app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
+				var reuse := bool(transaction.get("triggered_table", false)) and app.current_screen == FoundationMain.SCREEN_GAME \
+					and app._is_game_focus_mode() and app.room_catalog.room_view_is_current()
+				if not reuse:
+					app._prepare_room_presentation_at_boundary()
+				transaction["room_prepared"] = true
+				transaction["keep_room_view"] = reuse
 			transaction["step"] = 5
 		5:
+			if bool(transaction.get("refresh_requested", false)):
+				app._finish_foundation_refresh(bool(transaction.get("room_prepared", false)), bool(transaction.get("keep_room_view", false)))
+			_finish_event_choice_action(transaction["rollback"], transaction["completed_result"])
+			transaction["step"] = 6
+		6:
 			_end_event_response_transaction()
 			return
 	app._event_response_dispatch_active = false
@@ -762,7 +768,7 @@ func _end_event_response_transaction() -> void:
 
 
 func drain_event_response_before_exit() -> void:
-	for _step in range(6):
+	for _step in range(7):
 		if app._event_response_transaction.is_empty():
 			return
 		advance_event_response_transaction(false)
