@@ -711,9 +711,8 @@ func environment_game_fixture_object_states(game_id: String) -> Dictionary:
 		return result
 	if not game.has_method("environment_object_state_for_state_key"):
 		return result
-	var layout := app._current_environment_layout()
-	var fixture_counts := FoundationMain.JsonCoerceScript._copy_dict(layout.get("game_fixture_counts", {}))
-	var fixture_count := maxi(1, int(fixture_counts.get(game_id, 1)))
+	var counts: Variant = environment_layout_view().get("game_fixture_counts")
+	var fixture_count := maxi(1, int(counts.get(game_id, 1))) if counts is Dictionary else 1
 	if fixture_count == 1 and game_id != "slot":
 		# Single cabinet previews already come from environment_game_object_state.
 		return result
