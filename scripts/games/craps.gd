@@ -1304,7 +1304,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 			"display_name": "Street Craps",
 			"environment_prop": "street_craps_circle",
 			"status_label": status_label,
-			"status_detail": "Cash returned; gone for tonight" if dispersed else "$%d-$%d Â· Pass / Don't Pass" % [int(table.get("table_minimum", 0)), int(table.get("table_maximum", 0))],
+			"status_detail": "Cash returned; gone for tonight" if dispersed else "$%d-$%d · Pass / Don't Pass" % [int(table.get("table_minimum", 0)), int(table.get("table_maximum", 0))],
 			"active": not dispersed,
 			"runtime_state": {
 				"active": dispersed,
@@ -2582,7 +2582,7 @@ func _draw_history(surface, state: Dictionary) -> void:
 		var row: Dictionary = rows[index]
 		var dice := _array(row.get("dice", []))
 		if dice.size() == 2:
-			surface.surface_label_centered("%d  Â·  %d + %d" % [int(row.get("total", 0)), int(dice[0]), int(dice[1])], Rect2(780, 82 + index * 22, 100, 18), 9, Color("#d1dfd7"))
+			surface.surface_label_centered("%d  ·  %d + %d" % [int(row.get("total", 0)), int(dice[0]), int(dice[1])], Rect2(780, 82 + index * 22, 100, 18), 9, Color("#d1dfd7"))
 
 
 func _draw_working_bets(surface, state: Dictionary) -> void:
