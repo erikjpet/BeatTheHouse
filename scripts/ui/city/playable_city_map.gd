@@ -128,6 +128,9 @@ var survey := Survey.new()
 var buildings := Buildings.new()
 var city_view := SubViewport.new()
 var city_surface := CanvasTexture.new()
+var _software_city := false
+var _map_pixels := Vector2i(2, 2)
+var _ride_pixels := Vector2i(2, 2)
 var ride_view: SubViewport
 var ride_camera: Camera3D
 var ride_surface: CanvasTexture
@@ -237,7 +240,33 @@ var rail_ends := PackedVector3Array()
 var rail_distance := 0.0
 
 
+# WebGL can expose the same generic adapter name on GPUs and on software
+# rasterizers. Keep native resolution unless the browser identifies a CPU path.
+func _web_software_renderer() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	var path: Variant = JavaScriptBridge.eval("""
+		(() => {
+			const gl = document.querySelector('canvas')?.getContext('webgl2');
+			const info = gl?.getExtension('WEBGL_debug_renderer_info');
+			return info && /swiftshader|llvmpipe|softpipe|microsoft basic render driver/i.test(
+				gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) ? "cpu" : "default";
+		})()
+	""", true)
+	return str(path) == "cpu"
+
+
+func _city_target_size(pixels: Vector2i) -> Vector2i:
+	if not _software_city:
+		return pixels
+	# Limit only the 3D buffer. Keep the camera, text, pins and input in
+	# display coordinates and preserve the antialiasing and animation cadence.
+	var scale := minf(1.0, 320.0 / maxf(pixels.x, pixels.y))
+	return Vector2i((Vector2(pixels) * scale).round()).max(Vector2i(2, 2))
+
+
 func _ready() -> void:
+	_software_city = _web_software_renderer()
 	visibility_changed.connect(_restore_browse_view_after_ride)
 	for i in PIN_ARCHETYPES.size():
 		var symbol := AtlasTexture.new()
@@ -952,7 +981,7 @@ func _survey_rect(terrain := false) -> Rect2:
 
 
 func _render_size() -> Vector2i:
-	return ride_view.size if trip_elapsed >= 0 else city_view.size
+	return _ride_pixels if trip_elapsed >= 0 else _map_pixels
 
 
 func _footprint_per_unit(axes: Basis) -> Vector2:
@@ -1221,7 +1250,7 @@ func _sync_silhouette() -> void:
 	if new_venue:
 		silhouette_venue = venue
 		_sync_silhouette_parts()
-	var view := Vector2(city_view.size)
+	var view := Vector2(_map_pixels)
 	var projected := _selected_building_rect().grow(4.0)
 	var full_start := projected.position.floor()
 	var full_end := projected.end.ceil()
@@ -1253,7 +1282,8 @@ func _sync_silhouette() -> void:
 	var offset := region.get_center() - view * 0.5
 	var units_per_pixel := camera.size / view.y
 	var axes := camera.transform.basis
-	buildings.set_cutaway_rect(region)
+	var ratio := Vector2(city_view.size) / view
+	buildings.set_cutaway_rect(Rect2(region.position * ratio, region.size * ratio))
 	var mask_pose := camera.transform.translated(
 		(axes.x * offset.x - axes.y * offset.y) * units_per_pixel)
 	var mask_span := region.size.y * units_per_pixel
@@ -1313,8 +1343,9 @@ func _update_silhouette_poses(allow_hidden := false) -> void:
 func _on_city_resize() -> void:
 	if not _active_city() or trip_elapsed >= 0 or size.x < 2 or size.y < 2:
 		return
-	var viewport_changed := city_view.size != Vector2i(size.round())
-	city_view.size = Vector2i(size.round())
+	var viewport_changed := _map_pixels != Vector2i(size.round())
+	_map_pixels = Vector2i(size.round())
+	city_view.size = _city_target_size(_map_pixels)
 	if not has_view:
 		_apply_snapshot()
 		return
@@ -1437,7 +1468,7 @@ func pinch_map(previous: Vector2, current: Vector2, other: Vector2) -> void:
 	var next_span := clampf(span * scale, minf(60.0, limit), limit)
 	var before := (previous.lerp(other, 0.5) - screen_middle) * span
 	var after := (current.lerp(other, 0.5) - screen_middle) * next_span
-	var offset := (before - after) / city_view.size.y
+	var offset := (before - after) / _map_pixels.y
 	center += _ground_at(axes.x * offset.x - axes.y * offset.y, axes)
 	span = next_span
 
@@ -1567,9 +1598,10 @@ func prepare_ride_view(display_size: Vector2) -> void:
 		ride_surface = CanvasTexture.new()
 		ride_surface.diffuse_texture = ride_view.get_texture()
 		ride_surface.texture_filter = city_surface.texture_filter
-	elif ride_view.size == pixels:
+	elif _ride_pixels == pixels:
 		return
-	ride_view.size = pixels
+	_ride_pixels = pixels
+	ride_view.size = _city_target_size(pixels)
 	if trip_elapsed < 0:
 		ride_camera.transform = camera.transform
 		ride_camera.size = camera.size
@@ -1600,8 +1632,8 @@ func start_ride(receipt: Dictionary, display_size: Vector2, focus_uv: Vector2) -
 	trip_departure_minute = receipt.get("departed_game_clock_minutes", snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
 	trip_arrival_minute = receipt.get("arrived_game_clock_minutes", trip_departure_minute + int(receipt.get("base_minutes", 0)))
 	start_center = center
-	var previous_height := maxi(1, city_view.size.y)
-	start_span = maxf(1.0, minf(span * ride_view.size.y / previous_height, _span_limit(camera.global_basis)))
+	var previous_height := maxi(1, _map_pixels.y)
+	start_span = maxf(1.0, minf(span * _ride_pixels.y / previous_height, _span_limit(camera.global_basis)))
 	var route_length := street.path.get_baked_length()
 	trip_duration = clampf(2.6+route_length*.004,3.2,6.0)
 	arrival_door = survey.pin(to)
@@ -1657,7 +1689,7 @@ func advance_ride(delta: float) -> bool:
 	var approach := smoothstep(0.60, 1.0, t)
 	ride_angles = Vector2(tilt, bearing).lerp(arrival_angles, smoothstep(0.38, 0.84, t))
 	var axes := _view_axes(ride_angles.x, ride_angles.y)
-	var aspect := float(ride_view.size.x) / ride_view.size.y
+	var aspect := float(_ride_pixels.x) / _ride_pixels.y
 	var cruising_span := 81.0 if trip_mode == "walk" else 101.0
 	var facade_span := clampf(arrival_width / (aspect * 0.66), 25.0, 46.0)
 	span = lerpf(lerpf(start_span, cruising_span, departure), facade_span, approach)
@@ -1686,7 +1718,7 @@ func ride_progress() -> float:
 
 
 func resize_ride(display_size: Vector2) -> void:
-	if trip_elapsed >= 0 and Vector2i(display_size.round()) != ride_view.size:
+	if trip_elapsed >= 0 and Vector2i(display_size.round()) != _ride_pixels:
 		prepare_ride_view(display_size)
 		advance_ride(0.0)
 
