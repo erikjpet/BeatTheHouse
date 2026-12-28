@@ -186,7 +186,7 @@ func _pose(t: float) -> void:
 
 
 func fit(available: Vector2, font_scale: float, control_scale: float) -> void:
-	var preferred := 720 if event_id in ["containers", "home_door", "gold_history"] else 610
+	var preferred := 720 if event_id in ["containers", "home_door", "gold_history", "meta_sal_shelf"] else 610
 	var width := floorf(minf(available.x, preferred * maxf(1, font_scale)))
 	var inner := width - EDGE * 2
 	var compact := available.y < 400

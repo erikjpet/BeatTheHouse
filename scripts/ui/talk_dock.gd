@@ -793,7 +793,7 @@ func _build() -> void:
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_content.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stack.minimum_size_changed.connect(_fit_rourke_message)
+	stack.minimum_size_changed.connect(_fit_wrapped_message)
 
 	collapsed_button = FoundationWidgets.button("", Callable(self, "_toggle_expanded"))
 	collapsed_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
@@ -1078,8 +1078,10 @@ func _render_choices() -> void:
 			VisualStyle.FLEXIBLE_SIZE,
 			_choice_button_minimum_height(size_label, icon_kinds.size(), anticipated_panel_width, choice_list.columns)
 		)
-		Marquee.tab(button, Marquee.MINT, VisualStyle.TYPE_SMALL)
-		FoundationWidgets.set_control_font_size(button, VisualStyle.TYPE_SMALL)
+		var advance := choices.size() == 1 and choice_id == "continue" and icon_kinds.is_empty()
+		var points := 14 if advance else VisualStyle.TYPE_SMALL
+		Marquee.tab(button, Marquee.MINT, points, "play" if advance else "")
+		FoundationWidgets.set_control_font_size(button, points)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1458,9 +1460,9 @@ func _is_rourke_message() -> bool:
 	return _is_matchbook() or entry.get("event_id") == "pit_boss_heat_warning"
 
 
-func _fit_rourke_message() -> void:
-	# The signed note wraps after the panel gets its width, especially with touch controls.
-	if expanded and _is_rourke_message():
+func _fit_wrapped_message() -> void:
+	# The message and responses finish wrapping once the dock has its width.
+	if expanded and (_is_rourke_message() or choice_list.get_child_count() == 1):
 		_position_panel()
 
 
@@ -1550,6 +1552,10 @@ func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum
 		desired_height = maxf(desired_height, stack.get_combined_minimum_size().y + margins.y)
 	if int(option.get("sell_price", 0)) > 0:
 		desired_height += EXPANDED_PANEL_EXTRA_BODY_LINE_HEIGHT
+	elif expanded and choice_count == 1 and not has_package_terms and not _is_rourke_message():
+		var inset := panel.get_theme_stylebox("panel").get_minimum_size()
+		if is_equal_approx(stack.size.x, panel_width - inset.x):
+			desired_height = stack.get_combined_minimum_size().y + inset.y
 	var terms_height := 0.0
 	if has_package_terms:
 		var header_height := maxf(64.0, header_row.get_combined_minimum_size().y)

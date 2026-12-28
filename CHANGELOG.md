@@ -20,6 +20,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Home shows progress toward your next place, space in your bag and storage, and the effects of each item. Your Players Card keeps its earned rank on the packing list and at the front door.
 
+- Sal’s shelf shows how much gold you need or how much you’ll have left. You can see when you need to make room at Home before buying.
+
 - At Home, open a sealed bag to see the reward in storage. Select an item to inspect it, then use Take or Store. The front door lists what you’ll carry next night.
 
 - Taking a taxi to the Punchline on Web uses less memory on arrival, reducing the risk of a tab crash. Swap table tickets still show their full artwork when inspected.

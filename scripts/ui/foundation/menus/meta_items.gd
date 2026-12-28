@@ -500,9 +500,17 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	var words := ItemText.describe(row)
 	var price := int(row.asking_price)
 	var wear := roundi((1.0 - float(item.get("usage", 1.0))) * 100)
-	var summary := "%d gold   ·   You have %d\n%s   ·   %s   ·   %d%% worn" % [price, row.gold_balance, row.collection_display_name, str(row.tier).capitalize(), wear]
+	var balance := int(row.gold_balance)
+	var room := app.meta_collection_service.can_accept_owned_instance()
+	var terms := "%d gold left after purchase" % (balance - price)
+	if balance < price:
+		terms = "%d gold   ·   You need %d more" % [price, price - balance]
+	elif not room:
+		terms = "%d gold   ·   Make room in Home storage first" % price
+	var summary := "%s\n%s   ·   %s   ·   %d%% worn" % [terms, row.collection_display_name, str(row.tier).capitalize(), wear]
 	app.popup_choices.home_ticket(str(words.name), summary + "\n" + "\n".join(words.lines), "meta_sal_shelf")
-	app.popup_choices.home_action("Buy for %d gold" % price, show_meta_sal_purchase_confirm.bind(slot_index))
+	if room and balance >= price:
+		app.popup_choices.home_action("Buy for %d gold" % price, show_meta_sal_purchase_confirm.bind(slot_index))
 	app.popup_choices.finish_home_ticket()
 
 
