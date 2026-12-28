@@ -193,13 +193,12 @@ static func _occupied_number_strings(value: Variant) -> Dictionary:
 	var pending: Array = [value]
 	while not pending.is_empty():
 		var item: Variant = pending.pop_back()
-		if typeof(item) == TYPE_STRING:
+		if item is String:
 			if item.begins_with(NUMBER_PREFIX):
 				occupied[item] = true
-		elif typeof(item) == TYPE_DICTIONARY:
-			for key in item:
-				pending.append(item[key])
-		elif typeof(item) == TYPE_ARRAY:
+		elif item is Dictionary:
+			pending.append_array(item.values())
+		elif item is Array:
 			pending.append_array(item)
 	return occupied
 
@@ -208,19 +207,19 @@ static func _restore_numbers(value: Variant, replacements: Dictionary) -> void:
 	var pending: Array = [value]
 	while not pending.is_empty():
 		var item: Variant = pending.pop_back()
-		if typeof(item) == TYPE_DICTIONARY:
+		if item is Dictionary:
 			for key in item:
 				var child: Variant = item[key]
-				if typeof(child) == TYPE_STRING and replacements.has(child):
+				if child is String and replacements.has(child):
 					item[key] = replacements[child]
-				elif typeof(child) in [TYPE_DICTIONARY, TYPE_ARRAY]:
+				elif child is Dictionary or child is Array:
 					pending.append(child)
-		elif typeof(item) == TYPE_ARRAY:
+		elif item is Array:
 			for index in range(item.size()):
 				var child: Variant = item[index]
-				if typeof(child) == TYPE_STRING and replacements.has(child):
+				if child is String and replacements.has(child):
 					item[index] = replacements[child]
-				elif typeof(child) in [TYPE_DICTIONARY, TYPE_ARRAY]:
+				elif child is Dictionary or child is Array:
 					pending.append(child)
 
 
