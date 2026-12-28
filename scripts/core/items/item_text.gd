@@ -45,6 +45,9 @@ static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
 	if context.has("sale_price"):
 		source["sale_price"] = context.sale_price
 	if kind == Resolver.ITEM_CLASS_PLAYERS_CARD:
+		var rank := str(item.get("meta_collection", {}).get("players_card_tier", ""))
+		if rank in ["bronze", "silver", "gold"] and not context.has("name"):
+			words.name = "%s Players Card" % rank.capitalize()
 		var help := Resolver.new().players_card_help()
 		words.lines = help.effect_lines
 		words.use = help.use_instructions

@@ -497,7 +497,7 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"presence": "fixture",
 			"interactive": true,
 			"enabled": occupied,
-			"disabled_reason": "This shelf spot is empty.",
+			"disabled_reason": "" if occupied else "May restock after a win.",
 			"action_summary": "See the price and condition." if occupied else "Nothing is listed here.",
 			"status_summary": "%s listing" % mode.replace("_", " ").capitalize() if occupied else "Empty",
 			"effect_summary": "Sal pays %d gold." % int(slot.get("quote_basis", {}).get("pawn_quote", 0)) if occupied else "A later victory may restock it.",

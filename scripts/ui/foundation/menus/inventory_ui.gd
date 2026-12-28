@@ -993,14 +993,14 @@ func refresh_active_item_slot() -> void:
 	if app.active_item_button == null:
 		return
 	if app.run_state == null:
-		app.active_item_button.text = "Use Item: Empty"
-		app.active_item_button.icon = null
+		app.active_item_button.text = "Equip item"
+		app.active_item_button.icon = Counter.Marquee.icon("diamond")
 		app.active_item_button.tooltip_text = "No active run."
 		return
 	var item := app._refresh_run_action_service().active_item_detail()
 	if item.is_empty():
-		app.active_item_button.text = "Use Item: Empty"
-		app.active_item_button.icon = null
+		app.active_item_button.text = "Equip item"
+		app.active_item_button.icon = Counter.Marquee.icon("diamond")
 		app.active_item_button.tooltip_text = "Click to choose an active item from inventory."
 		return
 	var display_name := str(item.get("display_name", item.get("id", "Item")))

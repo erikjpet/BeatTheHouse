@@ -1,9 +1,19 @@
 extends Button
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 # Cloth tabs from the run report, with native Button text, focus and press
 # semantics for the game's input, accessibility and replay readers.
 const DISPLAY := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
-const DYES := [Color("#244e45"), Color("#28475c"), Color("#743844")]
+const DYES := [Color("#174b44"), Color("#242e46"), Color("#592c40")]
+const SYMBOLS := {
+	"Start a night": "play", "Resume": "play", "Change loadout": "bag",
+	"Visit Sal": "shop", "Store": "store", "Take": "take", "Open": "diamond",
+	"Back": "back", "Close": "close", "Menu": "menu", "Main Menu": "door",
+	"Save": "save", "Load": "load", "Journal": "book", "Open ledger": "book",
+	"Settings": "gear", "Item symbols": "diamond", "Hide symbols": "diamond",
+	"Scratch mat": "ticket", "Abandon Run": "close",
+}
 const CREAM := Color("#fff0cf")
 const GOLD := Color("#dfb875")
 const INSET := 18
@@ -38,12 +48,16 @@ func _init(caption: String, index: int) -> void:
 	add_theme_constant_override("outline_size", 0)
 
 
+func _symbol_width() -> int:
+	return 26 if SYMBOLS.has(text) else 0
+
+
 func unwrapped_width() -> float:
-	return ceilf(DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, get_theme_font_size("font_size")).x) + 2 * INSET
+	return ceilf(DISPLAY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, get_theme_font_size("font_size")).x) + 2 * INSET + _symbol_width()
 
 
 func fit_height(width: float, touch_height: float) -> void:
-	custom_minimum_size.y = ceilf(maxf(touch_height, caption_size(width - 2 * INSET).y + 16))
+	custom_minimum_size.y = ceilf(maxf(touch_height, caption_size(width - 2 * INSET - _symbol_width()).y + 16))
 
 
 func caption_size(width: float) -> Vector2:
@@ -57,37 +71,50 @@ func caption_size(width: float) -> Vector2:
 	return extent
 
 
-func _draw() -> void:
-	if size.x < 2 * INSET or size.y < 10:
-		return
-	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
-	var hot := is_hovered() and not disabled
-	var color := dye.lightened(0.12 if hot else 0.0).lerp(GOLD, 0.28 * confirm)
-	var ink := CREAM
-	if disabled:
-		color = color.darkened(0.28)
-		ink = CREAM.lerp(color, 0.38)
-	var r := Rect2(Vector2(1, 3 if down else 1 + roundf(2 * confirm)), size - Vector2(3, 6))
+func _outline(r: Rect2) -> PackedVector2Array:
 	var p := r.position
 	var e := r.end
-	draw_rect(Rect2(p + Vector2(2, 3), r.size), Color("#201d1c"))
-	draw_colored_polygon(PackedVector2Array([p + Vector2(5, 0), Vector2(e.x - 5, p.y),
-		Vector2(e.x, p.y + 5), e, Vector2(p.x, e.y), p + Vector2(0, 5)]), color)
-	draw_rect(r.grow(-3), Color(GOLD, 0.72), false, 1)
-	for x in [p.x + 10, e.x - 10]:
-		var stud := Vector2(x, r.get_center().y)
-		draw_circle(stud + Vector2(0, 1), 3, color.darkened(0.44), true, -1, true)
-		draw_circle(stud, 2.4, GOLD, true, -1, true)
-		draw_circle(stud - Vector2(0.6, 0.6), 1, CREAM)
+	var cut := 6.0
+	return PackedVector2Array([p + Vector2(cut, 0), Vector2(e.x - cut, p.y),
+		Vector2(e.x, p.y + cut), e - Vector2(0, cut), e - Vector2(cut, 0),
+		Vector2(p.x + cut, e.y), Vector2(p.x, e.y - cut), p + Vector2(0, cut), p + Vector2(cut, 0)])
+
+
+func _draw() -> void:
+	if size.x < 2 * INSET or size.y < 18: return
+	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
+	var hot := is_hovered() and not disabled
+	var focused := has_focus() and get_viewport().gui_get_focus_owner() == self
+	var accent := Marquee.MINT if dye == DYES[0] else Marquee.ROSE if dye == DYES[2] else Marquee.ICE
+	var fill := dye.lerp(accent, 0.23 if down else 0.12 if hot else 0.0).lerp(GOLD, 0.30 * confirm)
+	var edge := GOLD if focused else accent if hot or down else dye.lerp(accent, 0.45)
+	var ink := CREAM
+	if disabled:
+		fill = Marquee.DECK
+		accent = Marquee.QUIET.darkened(0.34)
+		edge = Marquee.LINE
+		ink = Marquee.QUIET.darkened(0.18)
+	var r := Rect2(Vector2(2, 4 if down else 2 + roundf(2 * confirm)), size - Vector2(4, 7))
+	var border := _outline(r)
+	draw_colored_polygon(_outline(Rect2(Vector2(2, 5), r.size)), Color("#070913"))
+	draw_colored_polygon(border, fill)
+	draw_polyline(border, edge, 2 if focused else 1, true)
+	draw_line(r.position + Vector2(8, 2), Vector2(r.end.x - 8, r.position.y + 2), Color(accent, 0.18), 1)
+	if focused or hot:
+		for x: float in [r.position.x + 6, r.end.x - 6]:
+			Marquee.lozenge(self, Vector2(x, r.get_center().y), 3, edge)
 	var points := get_theme_font_size("font_size")
-	var width := size.x - 2 * INSET
+	var symbol := _symbol_width()
+	if size.x < unwrapped_width(): symbol = 0
+	var width := size.x - 2 * INSET - symbol
 	var top := roundf(r.get_center().y - caption_size(width).y * 0.5)
 	var heading := text.get_slice("\n", 0) if detail_size > 0 else text
-	draw_multiline_string(DISPLAY, Vector2(INSET, roundf(top + DISPLAY.get_ascent(points))), heading, HORIZONTAL_ALIGNMENT_CENTER, width, points, -1, ink)
+	if symbol > 0:
+		var at := Vector2((size.x - unwrapped_width()) * 0.5 + INSET, r.get_center().y - 8).round()
+		draw_texture(Marquee.icon(SYMBOLS[text]), at, accent)
+	draw_multiline_string(DISPLAY, Vector2(INSET + symbol, roundf(top + DISPLAY.get_ascent(points))), heading, HORIZONTAL_ALIGNMENT_CENTER, width, points, -1, ink)
 	if detail_size > 0:
 		var note := text.substr(heading.length() + 1)
 		var font := ThemeDB.fallback_font
 		top += DISPLAY.get_multiline_string_size(heading, HORIZONTAL_ALIGNMENT_CENTER, width, points).y + 3
 		draw_multiline_string(font, Vector2(INSET, roundf(top + font.get_ascent(detail_size))), note, HORIZONTAL_ALIGNMENT_CENTER, width, detail_size, -1, ink)
-	if confirm > 0.0 or (has_focus() and get_viewport().gui_get_focus_owner() == self):
-		draw_rect(r.grow(-1), CREAM, false, 2)

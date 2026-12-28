@@ -1,6 +1,8 @@
 class_name CrystalBallChip
 extends Button
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 # Top-bar chip for the Crystal Ball: ball icon + the now step.
 # foundation_hud_bar.gd adds it after the time chip while the ball is carried.
 # Pressing it opens CrystalBallReveal (the host connects `pressed`).
@@ -26,14 +28,14 @@ func _ready() -> void:
 	accessibility_name = "Crystal Ball"
 	custom_minimum_size = Vector2(VisualStyle.TOUCH_TARGET, VisualStyle.TOUCH_TARGET)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#0d1b26"), Color("#2e6f72"), VisualStyle.BORDER_HAIRLINE))
-	add_theme_stylebox_override("hover", VisualStyle.pixel_box(Color("#0d1b26"), Color("#3fd6c6"), VisualStyle.BORDER_HAIRLINE))
-	add_theme_stylebox_override("pressed", VisualStyle.pixel_box(Color("#10283a"), Color("#3fd6c6"), VisualStyle.BORDER_HAIRLINE))
-	add_theme_stylebox_override("focus", VisualStyle.pixel_box(Color(0, 0, 0, 0), Color("#00ffd5"), VisualStyle.BORDER_HAIRLINE))
+	Marquee.tab(self, Marquee.MINT)
+	custom_minimum_size.y = 50
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.add_theme_constant_override("separation", VisualStyle.spacing(1))
+	row.offset_left = 7
+	row.offset_right = -7
 	add_child(row)
 	_icon_rect = TextureRect.new()
 	_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE

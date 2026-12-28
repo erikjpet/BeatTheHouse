@@ -1,4 +1,6 @@
 extends "res://scripts/ui/home/home_interior.gd"
+
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
 ## The room tabs are local navigation. Only the front door changes the world node.
 
 const Art := preload("res://scripts/ui/apartment/apartment_art.gd")
@@ -91,8 +93,7 @@ func _init() -> void:
 	var group := ButtonGroup.new()
 	for room: String in CENTERS:
 		var button := Button.new()
-		Counter.dress(button, 13)
-		button.add_theme_font_override("font", Counter.DISPLAY)
+		Marquee.tab(button, Marquee.MINT, 13)
 		button.icon = _room_icon(NAV_ICONS[tabs.size()])
 		button.accessibility_name = room
 		if DOORS.has(room):
@@ -102,7 +103,7 @@ func _init() -> void:
 		button.add_theme_font_size_override("font_size", 13)
 		button.add_theme_constant_override("h_separation", 6)
 		button.add_theme_color_override("icon_normal_color", Counter.GOLD)
-		button.add_theme_color_override("icon_pressed_color", Counter.CREAM)
+		button.add_theme_color_override("icon_pressed_color", Marquee.NIGHT)
 		button.pressed.connect(room_requested.emit.bind(room))
 		add_child(button)
 		tabs[room] = button

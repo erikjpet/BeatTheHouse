@@ -1195,8 +1195,8 @@
         "choices": [{"id": "continue", "label": "Head to the Grand", "effects": {}, "end": true}]
       },
       "meta_home_card": {
-        "text": "Welcome Home. Your Bronze Players Card is already packed. Select the highlighted Bag to inspect it, then choose Open to see the card. Store it here to keep it safe. If you lose while carrying it, it burns.",
-        "choices": [{"id": "continue", "label": "Open the Bag", "effects": {}, "end": true}]
+        "text": "Welcome Home. Your Bronze Players Card is in your bag. Lose with it packed and it burns. Open the bag and choose Store to keep it safe.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
       },
       "tip06_tonight_changes_rooms": {
         "text": "Tonight's scenario changes this room. Read the objective before acting; it names what can be changed and what ends the night.",

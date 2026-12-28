@@ -1,6 +1,8 @@
 class_name CoachOverlay
 extends Control
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 signal lesson_seen(lesson_id: String)
@@ -557,7 +559,8 @@ func _build() -> void:
 	focus_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	focus_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(focus_layer)
-	panel = FoundationWidgets.panel(Color(VisualStyle.role("surface_overlay"), 0.98), VisualStyle.YELLOW)
+	panel = Panel.new()
+	panel.add_theme_stylebox_override("panel", Marquee.notice(Marquee.GOLD))
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
 	add_child(panel)
@@ -576,7 +579,7 @@ func _build() -> void:
 	margin.add_child(stack)
 	eyebrow_label = FoundationWidgets.label("DEALER'S ADVICE", VisualStyle.TYPE_SMALL)
 	eyebrow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	FoundationWidgets.set_control_font_color(eyebrow_label, VisualStyle.YELLOW)
+	FoundationWidgets.set_control_font_color(eyebrow_label, Marquee.GOLD)
 	stack.add_child(eyebrow_label)
 	copy_label = FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE + VisualStyle.BORDER_HAIRLINE)
 	copy_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -589,6 +592,7 @@ func _build() -> void:
 	action_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.add_child(action_spacer)
 	ok_button = FoundationWidgets.button("Got it", Callable(self, "_on_ok_pressed"))
+	Marquee.tab(ok_button, Marquee.ICE)
 	ok_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	stack.add_child(ok_button)
 

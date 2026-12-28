@@ -1,6 +1,8 @@
 class_name InventoryContainerSurface
 extends Control
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
@@ -446,6 +448,8 @@ func _render_grouped_card_container() -> void:
 	_ensure_slot_pool(_slot_models.size())
 	for index in range(_slot_buttons.size()):
 		var visible := index < _slot_models.size()
+		if _at_counter and visible:
+			visible = bool(_slot_models[index].get("occupied", false))
 		var button := _slot_buttons[index] as Button
 		button.visible = visible
 		(_slot_icons[index] as TextureRect).visible = visible
@@ -466,7 +470,7 @@ func _render_grouped_card_container() -> void:
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
 		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
 		(_slot_name_labels[index] as Label).text = str(card.get("display_name", "Item")).left(28) if occupied else ""
-		(_slot_count_labels[index] as Label).text = str(card.get("stack_text", "+1")) if occupied else ""
+		(_slot_count_labels[index] as Label).text = str(card.get("stack_text", "+1")) if occupied and (not _at_counter or int(item.get("count", 1)) > 1) else ""
 		(_slot_group_labels[index] as Label).text = str(card.get("class_label", "Item")).left(18) if occupied else ""
 		var description := _slot_description_labels[index] as Label
 		description.text = str(card.get("description", "")).left(96) if occupied else ""
@@ -913,8 +917,8 @@ func _apply_slot_styles() -> void:
 			elif focused or hovered:
 				fill = Color(accent, 0.16)
 			if _at_counter:
-				var edge := Counter.CREAM if selected else Counter.GOLD if focused or hovered else Counter.EDGE
-				fill = Counter.Ticket.BLUE if selected else Counter.Ticket.GREEN if hovered or focused else Counter.FELT
+				var edge := Marquee.MINT if selected else Counter.GOLD if focused or hovered else Marquee.LINE
+				fill = Counter.Ticket.BLUE if selected else Marquee.FACE if hovered or focused else Marquee.DECK
 				var face := Counter.plate(fill, edge, 0)
 				face.set_border_width_all(2 if selected or focused else 1)
 				style = face

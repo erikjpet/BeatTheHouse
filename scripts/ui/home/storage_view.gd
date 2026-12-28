@@ -1,5 +1,7 @@
 extends VBoxContainer
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const Counter := preload("res://scripts/ui/home/counter.gd")
 var reduced := false
 
@@ -8,6 +10,9 @@ signal selected(key: String)
 
 var data := {}
 var texture_for: Callable
+var tools := HFlowContainer.new()
+var body := BoxContainer.new()
+var lists := ScrollContainer.new()
 var search := LineEdit.new()
 var sort := OptionButton.new()
 var filter := OptionButton.new()
@@ -21,11 +26,12 @@ var selection := ""
 func _init() -> void:
 	size_flags_vertical = SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 9)
-	var tools := HBoxContainer.new()
-	tools.add_theme_constant_override("separation", 8)
+	tools.add_theme_constant_override("h_separation", 8)
+	tools.add_theme_constant_override("v_separation", 6)
 	Counter.field(search)
 	add_child(tools)
 	search.placeholder_text = "Find an item"
+	search.custom_minimum_size.x = 158
 	search.clear_button_enabled = true
 	search.size_flags_horizontal = SIZE_EXPAND_FILL
 	search.text_changed.connect(func(_s): _render())
@@ -34,47 +40,91 @@ func _init() -> void:
 	filter.item_selected.connect(func(_i): _render())
 	bag.item_selected.connect(func(i): action_requested.emit("choose", {"id": data.bags[i].id}))
 	for control in [search, sort, filter, bag]:
-		control.custom_minimum_size.y = 42
+		control.custom_minimum_size.y = 44
 		if control is OptionButton:
 			control.fit_to_longest_item = false
-			control.custom_minimum_size.x = 154
+			control.custom_minimum_size.x = 140
 			control.size_flags_horizontal = SIZE_EXPAND_FILL
 			Counter.selector(control)
 		tools.add_child(control)
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 10)
-	add_child(body)
+	body.add_theme_constant_override("separation", 12)
 	body.size_flags_vertical = SIZE_EXPAND_FILL
-	for i in 3:
-		var panel := Counter.panel(Counter.PAPER if i == 2 else Counter.FELT, 12)
-		panel.size_flags_horizontal = SIZE_EXPAND_FILL
-		body.add_child(panel)
-		var column := VBoxContainer.new()
-		panel.add_child(column)
-		var title := Counter.label("", 18, Counter.GOLD, true)
-		column.add_child(title)
-		var scroll := ScrollContainer.new()
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.size_flags_vertical = SIZE_EXPAND_FILL
-		scroll.follow_focus = true
-		column.add_child(scroll)
-		var box := detail if i == 2 else VBoxContainer.new()
-		box.size_flags_horizontal = SIZE_EXPAND_FILL
-		box.add_theme_constant_override("separation", 6)
-		scroll.add_child(box)
-		sides.append({"box": box, "title": title})
-		if i == 2: title.hide()
+	add_child(body)
+	var manifest := Counter.panel(Marquee.NIGHT, 12)
+	manifest.size_flags_horizontal = SIZE_EXPAND_FILL
+	manifest.size_flags_vertical = SIZE_EXPAND_FILL
+	body.add_child(manifest)
+	manifest.add_child(lists)
+	lists.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lists.follow_focus = true
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 7)
+	column.size_flags_horizontal = SIZE_EXPAND_FILL
+	lists.add_child(column)
+	for i in 2:
+		var heading := HBoxContainer.new()
+		heading.add_theme_constant_override("separation", 9)
+		column.add_child(heading)
+		var accent := Marquee.MINT if i == 0 else Marquee.GOLD
+		var mark := TextureRect.new()
+		mark.texture = Marquee.icon("bag" if i == 0 else "door")
+		mark.modulate = accent
+		mark.size_flags_vertical = SIZE_SHRINK_CENTER
+		heading.add_child(mark)
+		var title := Counter.label("Carrying" if i == 0 else "At Home", 17, Marquee.TEXT, true)
+		heading.add_child(title)
+		var pips := Control.new()
+		pips.custom_minimum_size = Vector2(76, 12)
+		pips.size_flags_vertical = SIZE_SHRINK_CENTER
+		pips.draw.connect(_draw_capacity.bind(pips, i, accent))
+		heading.add_child(pips)
+		var count := Counter.label("", 14, accent)
+		count.autowrap_mode = TextServer.AUTOWRAP_OFF
+		count.size_flags_horizontal = SIZE_SHRINK_END
+		heading.add_child(count)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 5)
+		column.add_child(box)
+		sides.append({"box": box, "title": title, "pips": pips, "count": count})
+	var receipt := Counter.receipt()
+	receipt.size_flags_horizontal = SIZE_EXPAND_FILL
+	receipt.size_flags_vertical = SIZE_EXPAND_FILL
+	body.add_child(receipt)
+	var scroll := ScrollContainer.new()
+	receipt.add_child(scroll)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	detail.size_flags_horizontal = SIZE_EXPAND_FILL
+	detail.size_flags_vertical = SIZE_EXPAND_FILL
+	detail.add_theme_constant_override("separation", 7)
+	scroll.add_child(detail)
+
+
+func _draw_capacity(pips: Control, side: int, tint: Color) -> void:
+	if data.is_empty(): return
+	var slots: Vector2i = data.spaces[side]
+	if slots.y <= 0: return
+	var n := mini(12, slots.y)
+	var step := floorf(pips.size.x / n)
+	for i in n:
+		var rect := Rect2(pips.size.x - step * (n - i), 2, step - 2, 8)
+		pips.draw_rect(rect, Marquee.LINE)
+		rect.size.x *= clampf(float(slots.x) * n / slots.y - i, 0, 1)
+		if rect.size.x > 0: pips.draw_rect(rect, tint)
 
 
 func refresh(model: Dictionary, art: Callable) -> void:
 	data = model
 	texture_for = art
 	selection = model.selected_key
-	sides[0].title.text = model.left
-	sides[1].title.text = model.right
+	for i in 2:
+		var spaces: Vector2i = model.spaces[i]
+		sides[i].count.text = "%d / %d" % [spaces.x, spaces.y]
+		sides[i].pips.queue_redraw()
 	bag.clear()
 	bag.tooltip_text = "Choose one bag to carry next night. The others stay in storage."
-	bag.visible = not data.bags.is_empty()
+	bag.visible = data.bags.size() > 1
+	sides[0].title.tooltip_text = data.bags[0].name if data.bags.size() == 1 else ""
 	for row in data.bags: bag.add_item(row.name)
 	var old := filter.text
 	filters = {"All items": [], "Worn": ["worn", true]}
@@ -86,6 +136,9 @@ func refresh(model: Dictionary, art: Callable) -> void:
 	filter.clear()
 	for label in filters: filter.add_item(label)
 	filter.select(maxi(0, filters.keys().find(old)))
+	var browse: bool = data.rows.size() > 5 or not search.text.is_empty() or filter.selected > 0
+	for field in [search, sort, filter]: field.visible = browse
+	tools.visible = browse or bag.visible
 	_render()
 
 
@@ -101,6 +154,8 @@ func _render() -> void:
 	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var restore := focus != null and is_ancestor_of(focus) and focus is Button and not focus is OptionButton
 	for side in sides: _clear(side.box)
+	_clear(detail)
+	detail.get_parent().scroll_vertical = 0
 	var field: String = ["name", "tier", "collection", "newest"][sort.selected]
 	var rows: Array = data.rows.duplicate()
 	rows.sort_custom(func(a, b):
@@ -124,8 +179,9 @@ func _render() -> void:
 		button.pressed.connect(_select.bind(row))
 		button.text = line
 		button.tooltip_text = line
+		button.accessibility_name = line + (", carrying" if row.packed else ", at Home")
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.custom_minimum_size.y = 49
+		button.custom_minimum_size.y = 54
 		button.clip_text = true
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.texture_filter = TEXTURE_FILTER_NEAREST
@@ -141,13 +197,15 @@ func _render() -> void:
 			inspected = true
 			_details(row)
 			if restore: button.grab_focus()
+			if is_inside_tree(): lists.call_deferred("ensure_control_visible", button)
 	for side in 2:
-		if not populated[side]: sides[side].box.add_child(Counter.label("Nothing here", 14, Counter.CREAM))
+		if not populated[side]:
+			var empty := "Nothing packed" if side == 0 else "Nothing stored"
+			if filter.selected > 0 or not search.text.is_empty(): empty = "No matches"
+			sides[side].box.add_child(Counter.label(empty, 14, Marquee.QUIET))
 	if not inspected:
-		if not data.bags.is_empty():
-			_copy("Your loadout", 18)
-			_copy("Your chosen bag adds space to your pockets. Other bags stay at Home.", 14)
-		_copy("Select an item to inspect it. Use Take or Store to move it.", 15)
+		_copy("Your bag", 19)
+		_copy("Select an item to inspect it. Take packs it. Store leaves it at Home.", 15)
 
 
 func _select(row: Dictionary) -> void:
@@ -170,26 +228,51 @@ func _copy(line: String, font: int) -> void:
 
 
 func _details(row: Dictionary) -> void:
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 12)
+	detail.add_child(heading)
 	var art := TextureRect.new()
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.custom_minimum_size.y = 74
+	art.custom_minimum_size = Vector2(56, 56)
 	art.texture_filter = TEXTURE_FILTER_NEAREST
 	art.texture = texture_for.call(row.art)
 	art.visible = art.texture != null
-	detail.add_child(art)
-	_copy(row.name, 18)
-	var rarity := "" if row.tier.is_empty() else "%s rarity" % row.tier
-	_copy(" · ".join([rarity, row.collection, row.place].filter(func(s): return s != "")), 13)
-	_copy("   ".join([row.wear, row.price]), 14)
-	if not row.actions.is_empty():
-		match row.actions[0].id:
-			"move":
-				_copy("Store leaves this at Home next night." if row.packed else "Take packs this for your next night.", 13)
-			"night", "legacy":
-				_copy("Store leaves this at Home." if row.packed else "Take adds this to your inventory tonight.", 13)
+	heading.add_child(art)
+	var titles := VBoxContainer.new()
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	titles.size_flags_horizontal = SIZE_EXPAND_FILL
+	heading.add_child(titles)
+	titles.add_child(Counter.label(row.name, 19, Counter.INK, true))
+	var rarity := "" if row.tier.is_empty() or row.card else "%s rarity" % row.tier
+	var place := "" if row.place in ["Carrying", "At Home"] else str(row.place)
+	var tags := "  ·  ".join([rarity, row.collection, place].filter(func(s): return s != ""))
+	if not tags.is_empty(): titles.add_child(Counter.label(tags, 13, Counter.Ticket.GREEN))
+	var divider := Control.new()
+	divider.custom_minimum_size.y = 8
+	divider.draw.connect(_draw_divider.bind(divider))
+	detail.add_child(divider)
+	if row.effects.is_empty():
+		_copy(row.summary, 15)
+	else:
+		for line: String in row.effects: _copy(line, 14)
+	var spring := Control.new()
+	spring.size_flags_vertical = SIZE_EXPAND_FILL
+	detail.add_child(spring)
+	if row.card:
+		detail.add_child(Counter.label("Fail or abandon a run with this card packed and you lose it.", 13, Counter.Ticket.WINE))
+	else:
+		var foot := HBoxContainer.new()
+		foot.add_child(Counter.label(row.wear, 14, Counter.Ticket.GREEN))
+		var quote := Counter.label(row.price, 14, Counter.INK)
+		quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		foot.add_child(quote)
+		detail.add_child(foot)
 	for action in row.actions:
-		var button := Counter.tab(action.label, _send.bind(action), 1 if action.id == "display" else 0, 15, 44)
+		var button := Counter.tab(action.label, _send.bind(action), 1 if action.id == "display" else 0, 16, 46)
 		detail.add_child(button)
-	_copy(row.summary, 14)
 	Counter.turn_page(detail, reduced)
+
+
+func _draw_divider(divider: Control) -> void:
+	Marquee.rule(divider, 4, 0, divider.size.x, Counter.Ticket.RULE)

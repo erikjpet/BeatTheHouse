@@ -1,6 +1,8 @@
 class_name EnvironmentHeader
 extends PanelContainer
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const Counter := preload("res://scripts/ui/home/counter.gd")
 const CONFIG_PATH := "res://data/ui/environment_ui.json"
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
@@ -14,18 +16,17 @@ var accessible_title: Label
 var blurb_label: Label
 var situation_slot: Control
 var situation_label: Label
-var goal_label: Label
-var options_row: HBoxContainer
+var configured_option_count := 0
 var current_archetype_id := ""
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", VisualStyle.state_box("normal"))
+	add_theme_stylebox_override("panel", Marquee.strip(Marquee.DECK, Marquee.LINE, 1))
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build()
 
 
-func render(environment: Dictionary, goal_text: String, situation_text: String = "") -> void:
+func render(environment: Dictionary, _goal_text: String, situation_text: String = "") -> void:
 	if title_art == null:
 		return
 	var archetype_id := str(environment.get("archetype_id", environment.get("kind", ""))).strip_edges()
@@ -34,19 +35,9 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 	var home := archetype_id in ["back_alley", "motel_room", "apartment", "house", "pawn_shop"]
 	var text_title := home or str(config.get("title_mode", "art")) == "text"
 	if current_archetype_id != archetype_id:
-		add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5) if home else VisualStyle.state_box("normal"))
-		blurb_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if home else TextServer.AUTOWRAP_OFF
-		blurb_label.max_lines_visible = 2 if home else 1
-		blurb_label.clip_text = not home
-		blurb_label.custom_minimum_size.y = 34 if home else 0
-		accessible_title.get_parent().size_flags_vertical = Control.SIZE_SHRINK_CENTER if home else Control.SIZE_FILL
-		accessible_title.custom_minimum_size.x = 218 if home else VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x
-		if home:
-			accessible_title.add_theme_font_override("font", Counter.DISPLAY)
-			accessible_title.add_theme_color_override("font_color", Counter.GOLD)
-		else:
-			accessible_title.remove_theme_font_override("font")
-			accessible_title.add_theme_color_override("font_color", VisualStyle.YELLOW)
+		accessible_title.custom_minimum_size.x = 190 if home else VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x
+		accessible_title.add_theme_font_override("font", Counter.DISPLAY)
+		accessible_title.add_theme_color_override("font_color", Marquee.GOLD)
 	var layer_id := str(environment.get("current_layer_id", "")).strip_edges()
 	var layer_blurbs := _dict(config.get("layer_blurbs", {}))
 	var layer_options := _dict(config.get("layer_options", {}))
@@ -57,25 +48,15 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 	accessible_title.visible = text_title
 	accessible_title.tooltip_text = "%s title plate" % display_name
 	_fit_text_title(display_name)
-	blurb_label.text = str(layer_blurbs.get(layer_id, config.get("blurb", display_name)))
+	blurb_label.text = str(layer_blurbs.get(layer_id, config.get("blurb", "")))
+	blurb_label.visible = not blurb_label.text.is_empty() and blurb_label.text != display_name
+	blurb_label.tooltip_text = blurb_label.text
 	var rendered_situation := situation_text.strip_edges()
 	situation_label.text = rendered_situation
-	situation_label.visible = not rendered_situation.is_empty()
-	var rendered_goal := goal_text.strip_edges()
-	if rendered_goal.is_empty():
-		rendered_goal = "Inspect the room and choose an available action."
-	goal_label.text = "Goal · %s" % rendered_goal
-	FoundationWidgets.clear(options_row)
-	for option_value in _array(layer_options.get(layer_id, config.get("options", []))):
-		var option_label := FoundationWidgets.muted_label(str(option_value), VisualStyle.TYPE_CAPTION)
-		option_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		options_row.add_child(option_label)
-	var interaction_hint := FoundationWidgets.muted_label(
-		"Click objects to inspect; double-click glowing props to act.",
-		VisualStyle.TYPE_CAPTION
-	)
-	interaction_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
-	options_row.add_child(interaction_hint)
+	situation_label.visible = not rendered_situation.is_empty() and rendered_situation != blurb_label.text
+	situation_slot.visible = situation_label.visible
+	situation_label.tooltip_text = rendered_situation
+	configured_option_count = _array(layer_options.get(layer_id, config.get("options", []))).size()
 
 
 func _fit_text_title(display_name: String) -> void:
@@ -98,7 +79,7 @@ func current_snapshot() -> Dictionary:
 		"situation_visible": situation_label != null and situation_label.visible,
 		"goal": "",
 		"option_count": 0,
-		"configured_option_count": options_row.get_child_count() - 1 if options_row != null else 0,
+		"configured_option_count": configured_option_count,
 		"guidance_visible": false,
 		"compact": true,
 		"data_path": CONFIG_PATH,
@@ -112,7 +93,7 @@ func _build() -> void:
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(row)
 	var title_stack := VBoxContainer.new()
-	title_stack.add_theme_constant_override("separation", VisualStyle.SPACE_1)
+	title_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(title_stack)
 	title_art = TextureRect.new()
 	title_art.custom_minimum_size = VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE
@@ -138,6 +119,8 @@ func _build() -> void:
 	blurb_label = FoundationWidgets.label("", VisualStyle.TYPE_SMALL)
 	blurb_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	blurb_label.max_lines_visible = 1
+	blurb_label.add_theme_color_override("font_color", Marquee.QUIET)
+	blurb_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	blurb_label.clip_text = true
 	copy_stack.add_child(blurb_label)
 	situation_slot = Control.new()
@@ -148,20 +131,12 @@ func _build() -> void:
 	situation_label = FoundationWidgets.muted_label("", VisualStyle.TYPE_CAPTION)
 	situation_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	situation_label.max_lines_visible = 1
+	situation_label.add_theme_color_override("font_color", Marquee.MINT)
+	situation_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	situation_label.clip_text = true
 	situation_label.visible = false
 	situation_slot.add_child(situation_label)
 	situation_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	goal_label = FoundationWidgets.label("", VisualStyle.TYPE_SMALL)
-	goal_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	goal_label.clip_text = true
-	FoundationWidgets.set_control_font_color(goal_label, VisualStyle.role("focus"))
-	goal_label.visible = false
-	copy_stack.add_child(goal_label)
-	options_row = HBoxContainer.new()
-	options_row.add_theme_constant_override("separation", VisualStyle.SPACE_5)
-	options_row.visible = false
-	copy_stack.add_child(options_row)
 
 
 static func _config_for(archetype_id: String) -> Dictionary:

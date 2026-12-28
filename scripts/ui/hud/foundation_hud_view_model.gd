@@ -209,6 +209,7 @@ static func meta_status_model(home: Dictionary) -> Dictionary:
 		"save_text": "",
 		"fields": fields,
 		"location_text": location_text,
+		"location_label": location_label,
 		"gold_text": "%dg" % gold,
 		"next_goal_text": next_goal_text,
 		"next_home_remaining_gold": remaining_gold,

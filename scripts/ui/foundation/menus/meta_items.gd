@@ -383,7 +383,7 @@ func last_night() -> void:
 		var last: Dictionary = history[0]
 		text = "%s  ·  Day %d  ·  $%d left" % ["You won" if last.outcome == "victory" else "The house won", last.day_count, last.final_bankroll]
 	app.popup_choices.home_ticket("Last night", text, "last_night")
-	app.popup_choices.home_action("Open ledger", _ledger, "Look back over every night.")
+	app.popup_choices.home_action("Open ledger", _ledger)
 	app.popup_choices.finish_home_ticket()
 
 
@@ -407,11 +407,11 @@ func front_door() -> void:
 	if wrappers: names.append("%d sealed" % wrappers)
 	var containers := service.containers()
 	var bag_name := "Pockets" if containers.is_empty() else str(containers[0].item_id).capitalize()
-	var text := "Next night   ·   %s   ·   %d of %d slots\n%s" % [bag_name, service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
+	var text := "%s   ·   %d of %d slots\n%s" % [bag_name, service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
 	app.popup_choices.home_ticket("Front door", text, "home_door")
-	app.popup_choices.home_action("Start a night", _new_night, "Everything else stays at Home.")
-	app.popup_choices.home_action("Pack bag", _pack_at_door, "Choose a bag or change what you carry.", 1)
-	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Buy, repair or sell gear for gold.", 2)
+	app.popup_choices.home_action("Start a night", _new_night)
+	app.popup_choices.home_action("Change loadout", _pack_at_door, "", 1)
+	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "", 1)
 	app.popup_choices.finish_home_ticket()
 
 
@@ -500,9 +500,17 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	var words := ItemText.describe(row)
 	var price := int(row.asking_price)
 	var wear := roundi((1.0 - float(item.get("usage", 1.0))) * 100)
-	var summary := "%d gold   ·   You have %d\n%s   ·   %s   ·   %d%% worn" % [price, row.gold_balance, row.collection_display_name, str(row.tier).capitalize(), wear]
+	var balance := int(row.gold_balance)
+	var room := app.meta_collection_service.can_accept_owned_instance()
+	var terms := "%d gold left after purchase" % (balance - price)
+	if balance < price:
+		terms = "%d gold   ·   You need %d more" % [price, price - balance]
+	elif not room:
+		terms = "%d gold   ·   Make room in Home storage first" % price
+	var summary := "%s\n%s   ·   %s   ·   %d%% worn" % [terms, row.collection_display_name, str(row.tier).capitalize(), wear]
 	app.popup_choices.home_ticket(str(words.name), summary + "\n" + "\n".join(words.lines), "meta_sal_shelf")
-	app.popup_choices.home_action("Buy for %d gold" % price, show_meta_sal_purchase_confirm.bind(slot_index))
+	if room and balance >= price:
+		app.popup_choices.home_action("Buy for %d gold" % price, show_meta_sal_purchase_confirm.bind(slot_index))
 	app.popup_choices.finish_home_ticket()
 
 
@@ -607,7 +615,7 @@ func open_meta_item_interaction(mode: String, focus_key: String = "", container_
 	display_slot = display
 	storage_message = ""
 	if mode == "meta_container" and guide != null and guide.stage == "pack":
-		storage_message = "Look under At Home for your reward. Choose Take to pack it for your next night."
+		storage_message = "Your reward is at Home. Choose Take to pack it."
 	if not focus_key.strip_edges().is_empty():
 		app.selected_meta_item_key = focus_key.strip_edges()
 	var model: Dictionary = _meta_item_model()

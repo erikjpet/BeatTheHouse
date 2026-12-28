@@ -2522,10 +2522,10 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 			hint = "Bring a container"
 		if hint.is_empty():
 			if data.get("interaction_type") == "home_storage" and _scene_object("item:bag").get("guide_action", "") == "Pick up":
-				hint = "Look only · bring the bag"
+				hint = "Bring the bag"
 			else:
 				var reason := str(data.get("disabled_reason", "")).strip_edges()
-				hint = "Look only" if reason.is_empty() else "Look only · %s" % reason
+				hint = "Look only" if reason.is_empty() else reason
 		var font_size := 12 if small_screen_mode else 11
 		var limit := 174.0
 		var full_title := title
@@ -2534,8 +2534,6 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		hint = _fit_draw_text(hint, font, font_size, limit)
 		var title_width := ceilf(_draw_text_width(title, font, font_size)) + 14.0
 		var extent := Vector2(maxf(title_width, ceilf(_draw_text_width(hint, font, font_size)) + 14.0), font_size * 2 + 9)
-		if data.get("interaction_type") == "home_storage":
-			extent.x = maxf(extent.x, _draw_text_width("Look only · bring the bag", font, font_size) + 14.0)
 		var owner: Rect2 = room_marker_bounds[id]
 		var initial := Rect2(Vector2(owner.get_center().x - extent.x * 0.5, owner.position.y - extent.y - 2), extent)
 		if initial.position.y < OBJECT_LAYOUT_MARGIN:
@@ -2713,15 +2711,17 @@ func _draw_room_caption(id: String) -> void:
 	if room_unlock_time.has(id) and not reduce_motion:
 		var elapsed := ROOM_UNLOCK_SECONDS - float(room_unlock_time[id])
 		emphasis = maxf(emphasis, 0.5 - 0.5 * cos(minf(elapsed, 1.0) * TAU))
+	if caption.route and not VisualStyleScript.high_contrast_enabled:
+		color = RoomObjectGuide.Marquee.GOLD
 	RoomObjectGuide.draw_plate(ink, rect, color, emphasis, opacity)
 	var font := get_theme_default_font()
-	ink.draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(Color.WHITE, opacity))
+	ink.draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(RoomObjectGuide.Marquee.TEXT, opacity), 3, 0, 0, 2.0)
 	if rect == caption.rect:
 		var hint_at := baseline + Vector2(0, font_size + 2)
 		var mix := readiness if not str(caption.old_hint).is_empty() else 1.0
 		if mix < 1.0:
 			ink.draw_string(font, hint_at, caption.old_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * (1.0 - mix)))
-		ink.draw_string(font, hint_at, caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * mix))
+		ink.draw_string(font, hint_at, caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * mix), 3, 0, 0, 2.0)
 
 
 func room_guides_visible() -> bool:

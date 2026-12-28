@@ -24,9 +24,8 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 		var row := _row(resolved, definition, "meta:item:%d" % id, id, packed)
 		if resolver.is_players_card_instance(item):
 			var stamp: Dictionary = item.get("instance_data", {})
-			var rank := str(stamp.get("tier_reached", "")).capitalize()
-			if not rank.is_empty():
-				row.name = "%s Players Card" % rank
+			row.tier = str(resolved.get("meta_collection", {}).get("players_card_tier", "")).capitalize()
+			row.card = true
 			if between and selected.is_empty() and saved.get("tour") == "card" and stamp.get("starter_card", false):
 				selected = row.key
 		var slot := str(shown.find_key(id))
@@ -80,8 +79,8 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 		var chosen := RunState._inventory_item_id(Carry.chosen(run))
 		title = "Tonight   ·   " + (chosen.capitalize() if not chosen.is_empty() else "Pockets")
 	return {"storage": true, "rows": rows, "title": title, "selected_key": selected, "bags": bags,
-		"left": "Carrying %d of %d" % [used, limit], "right": "At Home %d of %d" % [stored, service.storage_slots()],
-		"summary": notice if not notice.is_empty() else ("You own these items. Carrying shows what goes with you next night." if between else "Select an item to inspect it. Use Take or Store to move it tonight.")}
+		"spaces": [Vector2i(used, limit), Vector2i(stored, service.storage_slots())],
+		"summary": notice if not notice.is_empty() else ("Take packs an item for next night. Store leaves it here." if between else "Take adds an item to your inventory. Store leaves it here.")}
 
 
 static func _action(row: Dictionary, action: String, label: String, payload: Dictionary) -> void:
@@ -99,4 +98,5 @@ static func _row(item: Dictionary, base: Dictionary, key: String, id: int, carri
 		"games": games, "type": str(base.get("item_class", base.get("class", ""))).capitalize(),
 		"collection": collection.capitalize(), "packed": carried, "place": "Carrying" if carried else "At Home",
 		"summary": text.summary if not str(text.summary).is_empty() else item.get("description", base.get("flavor", "")),
-		"wear": "", "worn": false, "price": "", "art": art, "actions": []}
+		"wear": "", "worn": false, "price": "", "art": art, "actions": [],
+		"effects": text.lines, "card": false}

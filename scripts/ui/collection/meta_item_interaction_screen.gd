@@ -62,7 +62,7 @@ func open(model: Dictionary) -> void:
 	move_to_front()
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", self, _close_button)
-	if not storage.visible and not selected_key().is_empty():
+	if _surface.visible and not storage.visible and not selected_key().is_empty():
 		_surface.focus_selection(selected_key(), false)
 	else:
 		_close_button.grab_focus()
@@ -79,7 +79,13 @@ func update_model(model: Dictionary) -> void:
 	_summary_label.text = str(_model.get("summary", ""))
 	storage.visible = _model.get("storage", false)
 	_body.visible = not storage.visible
-	_search_input.get_parent().visible = not storage.visible
+	var count: int = _model.get("items", []).size()
+	_surface.visible = not (_model.get("mode") == "meta_bags" and count <= 1)
+	_search_input.get_parent().visible = not storage.visible and (count > 5 or not _search_input.text.is_empty())
+	if not _surface.visible:
+		_title_label.text = "Sealed bag" if count == 1 else "Sealed bags"
+		_summary_label.text = ""
+	_summary_label.visible = not _summary_label.text.is_empty()
 	if storage.visible:
 		storage.refresh(_model, _texture)
 	else:
@@ -125,7 +131,7 @@ func is_open() -> bool:
 
 
 func selected_key() -> String:
-	return _surface.selected_key()
+	return storage.selection if storage.visible else _surface.selected_key()
 
 
 func set_small_screen_mode(enabled: bool) -> void:
@@ -190,7 +196,7 @@ func _build() -> void:
 	browser_row.add_theme_constant_override("separation", 8)
 	stack.add_child(browser_row)
 	_search_input = LineEdit.new()
-	_search_input.placeholder_text = "Search names, effects, collection, tier, or location..."
+	_search_input.placeholder_text = "Find an item"
 	_search_input.tooltip_text = "Search every item currently available in this inventory view."
 	_search_input.clear_button_enabled = true
 	_search_input.custom_minimum_size = Vector2(280, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
@@ -216,7 +222,7 @@ func _build() -> void:
 	_surface.slot_selected.connect(_on_slot_selected)
 	_surface.slot_confirmed.connect(_on_slot_confirmed)
 	_body.add_child(_surface)
-	_detail_panel = Counter.panel(Counter.PAPER, 14)
+	_detail_panel = Counter.receipt()
 	_detail_panel.custom_minimum_size = Vector2(360, 280)
 	_detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -263,6 +269,12 @@ func _render_detail() -> void:
 		for action in item.get("actions", []): _add_action(action)
 		_add_global_actions()
 		_add_detail_copy(str(item.get("description", "")))
+		return
+	if _model.get("mode") == "meta_bags":
+		_add_detail_copy(str(item.get("effect_summary", "")))
+		_add_detail_copy(str(item.get("use_instructions", "")))
+		for action in item.get("actions", []): _add_action(action)
+		_add_global_actions()
 		return
 	for action_value in JsonCoerceScript._dictionary_array(item.get("actions", [])):
 		_add_action(action_value)
@@ -338,6 +350,7 @@ func _apply_search() -> void:
 		filtered["selected_key"] = str((visible_items[0] as Dictionary).get("selection_key", "")) if not visible_items.is_empty() else ""
 	_surface.update_model(filtered)
 	if _search_status_label != null:
+		_search_status_label.visible = not query.is_empty()
 		_search_status_label.text = "%d of %d" % [visible_items.size(), all_items.size()]
 
 
@@ -442,7 +455,14 @@ func _position_popup() -> void:
 	if overlay_rect.size.x <= 0.0 or overlay_rect.size.y <= 0.0:
 		return
 	var available := Vector2(maxf(1.0, overlay_rect.size.x - POPUP_MARGIN * 2.0), maxf(1.0, overlay_rect.size.y - POPUP_MARGIN * 2.0))
-	var popup_size := Vector2(minf(POPUP_SIZE.x, available.x), minf(POPUP_SIZE.y, available.y))
+	var preferred := POPUP_SIZE
+	if storage.visible:
+		var count: int = _model.get("rows", []).size()
+		preferred = Vector2(940, 416 if count <= 3 and not storage.tools.visible else 594)
+	elif not _surface.visible:
+		preferred = Vector2(536, 316)
+	var popup_size := preferred.min(available)
+	storage.body.vertical = popup_size.x < 610.0
 	_body.vertical = popup_size.x < 760.0
 	_surface.custom_minimum_size = Vector2(minf(480.0, maxf(240.0, popup_size.x * 0.50)), 0.0)
 	_detail_panel.custom_minimum_size = Vector2(minf(360.0, maxf(240.0, popup_size.x * 0.38)), minf(280.0, maxf(100.0, popup_size.y * 0.35)))

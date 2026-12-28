@@ -1,6 +1,8 @@
 class_name FoundationHudBar
 extends PanelContainer
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 signal time_requested
 
 const Counter := preload("res://scripts/ui/home/counter.gd")
@@ -15,7 +17,7 @@ const ModalFocusScopeScript := preload("res://scripts/ui/modal_focus_scope.gd")
 const HUD_VALUE_WIDTH := 60.0
 const HUD_CHIPS_WIDTH := 44.0
 const HUD_METER_WIDTH := 76.0
-const HUD_CLOCK_WIDTH := 146.0
+const HUD_CLOCK_WIDTH := 131.0
 
 var wallet_value: Label
 var wallet_delta: Label
@@ -46,6 +48,7 @@ var portrait_layout_enabled := false
 var meta_location_value: Label
 var meta_gold_value: Label
 var meta_goal_value: Label
+var tier_progress := 0.0
 var reduce_motion := false
 var compact_mode := false
 var _wallet_delta_tone := ""
@@ -76,7 +79,7 @@ var _clock_explanation := "Open the day/night schedule."
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5))
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_build()
 	visibility_changed.connect(_on_hud_visibility_changed)
 	resized.connect(_position_money_feedback)
@@ -276,7 +279,7 @@ func _build() -> void:
 	var row := HBoxContainer.new()
 	run_bar = row
 	landscape_run_bar = row
-	row.add_theme_constant_override("separation", VisualStyle.SPACE_3)
+	row.add_theme_constant_override("separation", 10)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(row)
 
@@ -351,10 +354,10 @@ func _build() -> void:
 	status_tray.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	status_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_button = FoundationWidgets.variant_button("Info", _on_details_pressed)
-	Counter.dress(status_button, 13)
-	status_button.add_theme_font_override("font", Counter.DISPLAY)
+	Marquee.tab(status_button, Marquee.ICE)
 	status_button.name = "RunDetails"
-	status_button.custom_minimum_size = Vector2(64, 40)
+	status_button.custom_minimum_size = Vector2(76, 44)
+	status_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	status_button.clip_text = true
 	status_button.accessibility_name = "Run details and status effects"
 	status_button.tooltip_text = "Read exact values and all status effects."
@@ -366,12 +369,11 @@ func _build() -> void:
 
 	var time_stack := VBoxContainer.new()
 	time_stack.add_theme_constant_override("separation", VisualStyle.SPACE_1)
-	time_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	time_stack.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(time_stack)
 	time_button = FoundationWidgets.variant_button("", _on_time_pressed)
-	Counter.dress(time_button, 13)
-	time_button.custom_minimum_size = Vector2(HUD_CLOCK_WIDTH, 40)
-	time_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	Marquee.tab(time_button, Marquee.ICE)
+	time_button.custom_minimum_size = Vector2(HUD_CLOCK_WIDTH, 50)
 	time_button.accessibility_name = "Clock and run details"
 	time_button.tooltip_text = "Open the day/night schedule."
 	var time_margin := MarginContainer.new()
@@ -429,15 +431,22 @@ func _build() -> void:
 	var goal_chip := _value_chip("luck", "Next tier")
 	meta_goal_value = goal_chip.get_meta("value_label") as Label
 	meta_bar.add_child(goal_chip)
-	for chip: HBoxContainer in [location_chip, gold_chip, goal_chip]:
-		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var captions := chip.get_meta("value_stack") as Control
-		captions.get_child(0).add_theme_color_override("font_color", Counter.GOLD)
-		captions.get_child(1).add_theme_color_override("font_color", Counter.CREAM)
-		captions.get_child(1).add_theme_font_override("font", Counter.DISPLAY)
-	meta_details_button = Counter.tab("Info", _on_details_pressed, 1, 14)
+	goal_chip.draw.connect(_draw_tier_progress.bind(goal_chip))
+	location_chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	location_chip.size_flags_stretch_ratio = 0.88
+	goal_chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_location_value.add_theme_font_override("font", Counter.DISPLAY)
+	meta_location_value.add_theme_font_size_override("font_size", 19)
+	meta_location_value.add_theme_color_override("font_color", Marquee.TEXT)
+	for chip: Control in [location_chip, gold_chip]:
+		chip.draw.connect(_draw_divider.bind(chip))
+	meta_goal_value.add_theme_color_override("font_color", Marquee.TEXT)
+	meta_goal_value.add_theme_font_size_override("font_size", 15)
+	meta_gold_value.add_theme_color_override("font_color", Marquee.GOLD)
+	meta_details_button = FoundationWidgets.variant_button("Info", _on_details_pressed)
+	Marquee.tab(meta_details_button, Marquee.ICE, 14, "info")
 	meta_details_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	meta_details_button.custom_minimum_size = Vector2(90, 40)
+	meta_details_button.custom_minimum_size = Vector2(74, 44)
 	meta_details_button.clip_text = true
 	meta_details_button.accessibility_name = "Home details and exact values"
 	meta_bar.add_child(meta_details_button)
@@ -484,11 +493,36 @@ func _move_row_contents(source: Container, target: Container) -> void:
 	target.visible = was_visible
 
 
+func _draw_divider(chip: Control) -> void:
+	var x := chip.size.x + 4
+	chip.draw_line(Vector2(x, 3), Vector2(x, chip.size.y - 3), Marquee.LINE, 1)
+
+
+func _draw_tier_progress(chip: Control) -> void:
+	var w := chip.size.x - 40
+	if w < 20: return
+	var bar := Rect2(32, chip.size.y + 2, w, 3)
+	chip.draw_rect(bar, Marquee.LINE)
+	bar.size.x = roundf(w * tier_progress)
+	if bar.size.x > 0: chip.draw_rect(bar, Marquee.GOLD)
+	Marquee.lozenge(chip, Vector2(32 + bar.size.x, bar.position.y + 1), 3, Marquee.GOLD)
+
+
 func _render_meta(model: Dictionary) -> void:
 	_set_meta_mode(true)
-	meta_location_value.text = str(model.get("location_text", "Home"))
+	var location := str(model.get("location_text", "Home"))
+	var title := meta_location_value.get_parent().get_child(0) as Label
+	var housing := str(model.get("housing_label", ""))
+	var place := str(model.get("location_label", location))
+	title.text = place.to_upper() if not housing.is_empty() and place != housing else "LOCATION"
+	meta_location_value.text = location if housing.is_empty() else housing
+	meta_location_value.tooltip_text = location
 	meta_gold_value.text = str(model.get("gold_text", "%dg" % int(model.get("gold", 0))))
 	meta_goal_value.text = str(model.get("next_goal_text", "Top tier"))
+	meta_goal_value.tooltip_text = meta_goal_value.text
+	var price := int(model.get("next_home_price", 0))
+	tier_progress = clampf(float(model.get("gold", 0)) / price, 0, 1) if price > 0 else 1.0
+	meta_goal_value.get_parent().get_parent().queue_redraw()
 	_refresh_open_details()
 
 
@@ -510,7 +544,7 @@ func _meta_field_snapshot() -> Array:
 	if meta_bar == null or not meta_bar.visible:
 		return []
 	return [
-		{"id": "location", "label": "Location", "value": meta_location_value.text if meta_location_value != null else ""},
+		{"id": "location", "label": "Location", "value": meta_location_value.tooltip_text if meta_location_value != null else ""},
 		{"id": "gold", "label": "Gold", "value": meta_gold_value.text if meta_gold_value != null else ""},
 		{"id": "next_tier", "label": "Next tier", "value": meta_goal_value.text if meta_goal_value != null else ""},
 	]
@@ -518,9 +552,11 @@ func _meta_field_snapshot() -> Array:
 
 func _value_chip(icon_id: String, title: String) -> HBoxContainer:
 	var chip := HBoxContainer.new()
-	chip.add_theme_constant_override("separation", VisualStyle.SPACE_2)
+	chip.add_theme_constant_override("separation", 8)
+	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var icon_rect := TextureRect.new()
 	icon_rect.texture = UIArtScript.icon(icon_id)
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_rect.custom_minimum_size = VisualStyle.ICON_SMALL
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -531,19 +567,19 @@ func _value_chip(icon_id: String, title: String) -> HBoxContainer:
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.add_theme_constant_override("separation", VisualStyle.SPACE_1)
 	chip.add_child(stack)
-	var title_label := FoundationWidgets.muted_label(title, VisualStyle.TYPE_MICRO)
-	FoundationWidgets.set_control_font_color(title_label, Counter.GOLD)
+	var title_label := FoundationWidgets.muted_label(title.to_upper(), 11)
+	FoundationWidgets.set_control_font_color(title_label, Marquee.QUIET)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_label.clip_text = true
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stack.add_child(title_label)
-	var value_label := FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE)
-	FoundationWidgets.set_control_font_color(value_label, Counter.CREAM)
+	var value_label := FoundationWidgets.label("", 18)
+	FoundationWidgets.set_control_font_color(value_label, Marquee.MINT)
 	value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	value_label.clip_text = true
 	value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	value_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	value_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	stack.add_child(value_label)
 	chip.set_meta("value_label", value_label)
 	chip.set_meta("value_stack", stack)
@@ -552,9 +588,11 @@ func _value_chip(icon_id: String, title: String) -> HBoxContainer:
 
 func _meter_group(icon_id: String, title: String) -> HBoxContainer:
 	var group := HBoxContainer.new()
-	group.add_theme_constant_override("separation", VisualStyle.SPACE_2)
+	group.add_theme_constant_override("separation", 5)
+	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var icon_rect := TextureRect.new()
 	icon_rect.texture = UIArtScript.icon(icon_id)
+	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon_rect.custom_minimum_size = VisualStyle.ICON_SMALL
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -568,11 +606,11 @@ func _meter_group(icon_id: String, title: String) -> HBoxContainer:
 	var heading_row := HBoxContainer.new()
 	heading_row.add_theme_constant_override("separation", VisualStyle.SPACE_2)
 	stack.add_child(heading_row)
-	var title_label := FoundationWidgets.muted_label(title, VisualStyle.TYPE_MICRO)
-	FoundationWidgets.set_control_font_color(title_label, Counter.GOLD)
+	var title_label := FoundationWidgets.muted_label(title.to_upper(), 11)
+	FoundationWidgets.set_control_font_color(title_label, Marquee.QUIET)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_label.clip_text = true
-	title_label.custom_minimum_size.x = 42.0
+	title_label.custom_minimum_size.x = 45.0
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heading_row.add_child(title_label)
 	var value_label := FoundationWidgets.label("", VisualStyle.TYPE_CAPTION)
@@ -784,6 +822,7 @@ func _render_status_icons(statuses_value: Variant) -> void:
 			time.tooltip_text = str(status.tooltip)
 			time.mouse_filter = Control.MOUSE_FILTER_STOP
 			status_tray.add_child(time)
+	status_button.custom_minimum_size.x = maxf(76, status_tray.get_combined_minimum_size().x + 16)
 	status_button.text = "Info" if _status_details.is_empty() else ""
 	var save_warning := not _status_details.is_empty() and str(_status_details[0].get("id", "")) == "save" and str(_status_details[0].get("icon", "")) == "danger"
 	status_button.tooltip_text = str(_status_details[0].get("tooltip", "")) if save_warning else "Run details: %d status effects. Read all exact values and effects." % _status_details.size()

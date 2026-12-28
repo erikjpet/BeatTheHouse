@@ -1,5 +1,7 @@
 extends PanelContainer
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 # A felt counter like the end-of-run report. The whole ticket and its tabs
 # scroll together only when the player's text settings outgrow the window.
 const MAT := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
@@ -184,7 +186,7 @@ func _pose(t: float) -> void:
 
 
 func fit(available: Vector2, font_scale: float, control_scale: float) -> void:
-	var preferred := 720 if event_id in ["containers", "home_door", "gold_history"] else 610
+	var preferred := 720 if event_id in ["containers", "home_door", "gold_history", "meta_sal_shelf"] else 610
 	var width := floorf(minf(available.x, preferred * maxf(1, font_scale)))
 	var inner := width - EDGE * 2
 	var compact := available.y < 400
@@ -245,13 +247,19 @@ static func draw_mat(canvas: CanvasItem, face: Rect2) -> void:
 		return
 	for i in range(6, 0, -1):
 		canvas.draw_rect(Rect2(face.position + Vector2(0, 4), extent).grow(i), Color(0.04, 0.03, 0.045, 0.11))
-	canvas.draw_texture_rect(MAT, face, false, Color("#c2d4c6"))
-	canvas.draw_rect(face.grow(-1), Color("#171d1a"), false, 2)
-	canvas.draw_rect(face.grow(-6), Color("#bba06c"), false, 1)
-	canvas.draw_rect(face.grow(-10), Color("#758470"), false, 1)
-	for x in [11.0, extent.x - 11]:
-		for y in [11.0, extent.y - 11]:
-			var stud := face.position + Vector2(x, y)
-			canvas.draw_circle(stud, 5, Color("#263328"), true, -1, true)
-			canvas.draw_circle(stud, 3.4, Color("#d9a85e"), true, -1, true)
-			canvas.draw_circle(stud - Vector2(1, 1), 1.4, Color("#ffedb4"), true, -1, true)
+	canvas.draw_rect(face, Marquee.NIGHT)
+	canvas.draw_texture_rect(MAT, face.grow(-3), false, Color(0.44, 0.56, 0.68, 0.45))
+	canvas.draw_rect(face.grow(-6), Color(Marquee.BRASS, 0.9), false, 1)
+	canvas.draw_rect(face.grow(-10), Color(Marquee.BRASS, 0.32), false, 1)
+	for x in [1, -1]:
+		for y in [1, -1]:
+			var inward := Vector2(x, y)
+			var corner := face.get_center() - (extent * 0.5 - Vector2(6, 6)) * inward
+			var points := PackedVector2Array()
+			for p in [Vector2(34, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10), Vector2(0, 34)]:
+				points.append(corner + inward * p)
+			canvas.draw_polyline(points, Marquee.GOLD, 1)
+			Marquee.lozenge(canvas, corner + inward * 4, 3, Marquee.GOLD)
+		var center := face.get_center() + Vector2(0, (extent.y * 0.5 - 6) * x)
+		canvas.draw_rect(Rect2(center - Vector2(46, 5), Vector2(92, 10)), Marquee.NIGHT)
+		Marquee.rule(canvas, center.y, center.x - 46, center.x + 46, Marquee.MINT)

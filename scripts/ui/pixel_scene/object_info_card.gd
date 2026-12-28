@@ -1,7 +1,7 @@
 extends RefCounted
 ## Selected object information, actions and card layout.
 
-const Counter := preload("res://scripts/ui/home/counter.gd")
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
 const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const RoomObjectGuide := preload("res://scripts/ui/rooms/room_object_guide.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -36,9 +36,9 @@ const ITEM_MAX_CHARS := 44
 const DESCRIPTION_MAX_CHARS := 52
 const GAP := 8.0
 const PADDING_X := RoomObjectGuide.INFO_PADDING
-const BODY_Y := 31.0
+const BODY_Y := 35.0
 const BADGE_RAISE := 5.0
-const ACTION_HEIGHT := 16.0
+const ACTION_HEIGHT := 23.0
 const ACTION_GAP := 5.0
 const INLINE_ACTION_HEIGHT := 19.0
 const INLINE_ACTION_DETAIL_HEIGHT := 11.0
@@ -126,13 +126,8 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	var lines: Array = info.get("lines", [])
 	var font := canvas.get_theme_default_font()
 	var type_text := _player_facing_object_type(interaction_type)
-	var home := canvas.environment_id in ["apartment", "motel_room", "back_alley", "house", "pawn_shop"]
-	var accent := Counter.GOLD
-	if home:
-		_home_header(card, title, type_text, is_actionable(object_data), opacity)
-	else:
-		accent = RoomObjectGuide.draw_info_header(ink, card, title, type_text,
-			_object_info_type_width(type_text, font), is_actionable(object_data), opacity, canvas._fit_draw_text)
+	var accent := RoomObjectGuide.draw_info_header(ink, card, title, type_text,
+		_object_info_type_width(type_text, font), is_actionable(object_data), opacity, canvas._fit_draw_text)
 	var y := card.position.y + BODY_Y
 	if lines.is_empty():
 		lines = [_fallback_object_description(object_data)]
@@ -153,7 +148,7 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	for line in lines:
 		if y > body_bottom:
 			break
-		ink.draw_string(font, Vector2(card.position.x + PADDING_X, y), canvas._fit_draw_text(str(line), font, 9, card.size.x - PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - PADDING_X * 2.0, 9, Color(Counter.CREAM if home else VisualStyle.SOFT, VisualStyle.SOFT.a * opacity))
+		ink.draw_string(font, Vector2(card.position.x + PADDING_X, y), canvas._fit_draw_text(str(line), font, 9, card.size.x - PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - PADDING_X * 2.0, 9, Color(Marquee.TEXT, opacity), 3, 0, 0, 2.0)
 		y += LINE_HEIGHT
 	if _selected_info_has_action_button(object_data):
 		var mouse_board_position := reveal.affine_inverse() * canvas._local_to_board_position(canvas.get_local_mouse_position())
@@ -165,14 +160,8 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 			var hovered := current and button_rect.has_point(mouse_board_position)
 			var selected := bool(entry.get("selected", false))
 			var is_inline := bool(entry.get("inline", false))
-			var label := canvas._fit_draw_text(str(entry.get("label", "")), font, 11 if is_inline else 9, button_rect.size.x - 8.0)
-			if home:
-				var fill := Counter.Ticket.BLUE if selected else Counter.Ticket.GREEN
-				ink.draw_rect(button_rect, Color(fill.lightened(0.2) if hovered else fill, opacity))
-				ink.draw_rect(button_rect, Color(Counter.CREAM if hovered or selected else Counter.GOLD, opacity), false, 1)
-				ink.draw_string(font, button_rect.position + Vector2(0, 13 if is_inline else 12), label, HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x, 11 if is_inline else 9, Color(Counter.CREAM, opacity))
-			else:
-				RoomObjectGuide.draw_info_action(ink, button_rect, label, accent, hovered, selected, is_inline, opacity)
+			var label := canvas._fit_draw_text(str(entry.get("label", "")), font, 11 if is_inline else 10, button_rect.size.x - 8.0)
+			RoomObjectGuide.draw_info_action(ink, button_rect, label, accent, hovered, selected, is_inline, opacity)
 			var detail := str(entry.get("detail", "")).strip_edges()
 			if not detail.is_empty() and detail_rect.size.x > 0.0 and detail_rect.size.y > 0.0:
 				ink.draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, INLINE_ACTION_DETAIL_MAX_LINES, Color(VisualStyle.SOFT.r, VisualStyle.SOFT.g, VisualStyle.SOFT.b, 0.86 * opacity), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
@@ -180,20 +169,6 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 		canvas._scale_canvas()
 	if current:
 		_draw_selected_info_badge_hover_text(font, opacity)
-
-
-func _home_header(card: Rect2, title: String, kind: String, enabled: bool, opacity: float) -> void:
-	var width := _object_info_type_width(kind, canvas.get_theme_default_font())
-	var available := maxf(20, card.size.x - width - 3 * PADDING_X - 9)
-	ink.draw_rect(Rect2(card.position + Vector2(2, 3), card.size), Color("#100e12", opacity * 0.55))
-	ink.draw_rect(card, Color(Counter.FELT, opacity))
-	ink.draw_rect(Rect2(card.position, Vector2(card.size.x, 18)), Color(Counter.PAPER, opacity))
-	ink.draw_rect(card, Color(Counter.GOLD, opacity), false, 1)
-	var heading := canvas._fit_draw_text(title, Counter.DISPLAY, 11, available)
-	ink.draw_string(Counter.DISPLAY, card.position + Vector2(PADDING_X, 13), heading, HORIZONTAL_ALIGNMENT_LEFT, available, 11, Color(Counter.INK, opacity))
-	var tag := Vector2(card.end.x - width - PADDING_X, card.position.y + 12)
-	ink.draw_circle(tag - Vector2(6, 3), 3, Color(Counter.Ticket.GREEN if enabled else Counter.Ticket.WINE, opacity))
-	ink.draw_string(canvas.get_theme_default_font(), tag, kind, HORIZONTAL_ALIGNMENT_RIGHT, width, 8, Color(Counter.INK, opacity))
 
 
 func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
@@ -408,10 +383,12 @@ func body_lines(object_data: Dictionary) -> Array:
 	if not risk.is_empty():
 		_append_wrapped_info_lines(lines, "Risk: %s" % risk if not risk.begins_with("Risk:") else risk, max_chars, 3 if object_type == "game" else 1)
 	var action := str(object_data.get("action_summary", "")).strip_edges()
-	if str(object_data.get("interaction_type", object_type)) == "event" and action == description:
-		action = ""
-	if is_actionable(object_data) and not action.is_empty():
-		_append_wrapped_info_lines(lines, action, max_chars, 1)
+	# A verb already printed on a control adds nothing to the description.
+	# Keep qualified actions (price, destination, cost) when they differ.
+	var redundant := action in [description, identity, status, cost]
+	if not redundant and not action.is_empty() and is_actionable(object_data):
+		if not _selected_info_has_action_button(object_data) or action.nocasecmp_to(action_label(object_data)) != 0:
+			_append_wrapped_info_lines(lines, action, max_chars, 1)
 	var capped: Array = []
 	for index in range(mini(lines.size(), MAX_LINES)):
 		capped.append(lines[index])
@@ -1076,11 +1053,11 @@ func measure(title: String, lines: Array, object_type: String, visible_rect: Rec
 		content_width = maxf(content_width, _object_info_badge_width(object_data))
 	var width := clampf(ceilf(content_width), min_width, max_width)
 	var line_count := maxi(1, lines.size())
-	var height := maxf(MIN_HEIGHT, BODY_Y + badge_height + float(line_count) * LINE_HEIGHT + BOTTOM_PADDING)
+	var height := BODY_Y + badge_height + float(line_count - 1) * LINE_HEIGHT + 3.0 + BOTTOM_PADDING
 	var action_area_height := _selected_info_action_area_height(object_data, width - PADDING_X * 2.0) if include_details else 0.0
 	if action_area_height > 0.0:
 		height += ACTION_GAP + action_area_height
-	height = minf(ceilf(height), visible_rect.size.y)
+	height = minf(maxf(MIN_HEIGHT, ceilf(height)), visible_rect.size.y)
 	return Vector2(width, height)
 
 
@@ -1108,12 +1085,12 @@ func _object_info_action_content_width(object_data: Dictionary, font: Font) -> f
 			if not detail.is_empty():
 				content_width = maxf(content_width, canvas._draw_text_width(detail, font, 8) + PADDING_X * 2.0)
 	elif _selected_info_has_single_action_button(object_data):
-		content_width = canvas._draw_text_width(action_label(object_data), font, 9) + 20.0
+		content_width = canvas._draw_text_width(action_label(object_data), font, 10) + 20.0
 	return content_width
 
 
 func _object_info_header_width(title: String, type_text: String, font: Font) -> float:
-	return canvas._draw_text_width(title, font, 11) \
+	return canvas._draw_text_width(title, Marquee.DISPLAY, 11) \
 		+ _object_info_type_width(type_text, font) \
 		+ PADDING_X * 2.0 \
 		+ RoomObjectGuide.INFO_TYPE_GAP \

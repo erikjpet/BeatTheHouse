@@ -56,7 +56,7 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 		"reduce_motion": reduce_motion,
 		"contents": contents,
 		"product": bag.get("product", ""),
-		"contents_label": "Opened contents" if bag.has("product") else "Full possible contents",
+		"contents_label": "Opened contents" if bag.has("product") else "Possible rewards",
 		"product_summary": str(bag.get("contents", "")),
 		"rarity_colors": _rarity_color_map(),
 	}

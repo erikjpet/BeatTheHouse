@@ -1,5 +1,7 @@
 extends "res://scripts/ui/home/home_interior.gd"
 
+const Marquee := preload("res://scripts/ui/hud/marquee.gd")
+
 const IDS := {
 	"FrontDoor": "travel:leave", "Storage": "home_storage:place", "Letter": "home_tenure:status",
 	"TV": "home_console:tv", "Bed": "home_sleep:bed", "Table": "meta_bags:all",
@@ -30,8 +32,7 @@ func _init(packed: PackedScene) -> void:
 		if key.ends_with("Center"):
 			var room := key.trim_suffix("Center").capitalize()
 			var tab := Button.new()
-			Counter.dress(tab)
-			tab.add_theme_font_override("font", Counter.DISPLAY)
+			Marquee.tab(tab)
 			tab.text = room
 			tab.accessibility_name = room
 			tab.custom_minimum_size = Vector2(118, 44)
