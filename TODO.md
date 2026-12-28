@@ -19,7 +19,6 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 ## Now
 
-- Ship a stable 0.7.0 playtest build for outside testers.
 - Keep Web city frames within 33 ms at 4× Chromium CPU throttling during map pans,
   inspection, the Motel–Bar–Motel switch and the full 3D ride on an idle host.
 - Sustain 30 fps on the Web city map on a physical integrated GPU at 1280×720
@@ -53,8 +52,6 @@ Include the in-game steps and what the player sees.
 - Should we still shorten the Count? One early run took 389 actions. Recent automated wins
   take 240–290, inside the planned 150–350.
 - What should the scenario polish pass cover?
-- Should the layered room music on `test` ship? Compare the Gas Station Casino mix
-  with main and c06 through heat, showdown and a win. The Web music adds about 46 MB.
 
 ## Later
 
