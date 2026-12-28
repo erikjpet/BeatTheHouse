@@ -774,6 +774,10 @@ func _clear_status_tray() -> void:
 		child.queue_free()
 
 
+static func _has_save_warning(statuses: Array) -> bool:
+	return not statuses.is_empty() and statuses[0].get("id") == "save" and statuses[0].get("icon") == "danger"
+
+
 func _render_status_icons(statuses_value: Variant) -> void:
 	if typeof(statuses_value) != TYPE_ARRAY:
 		if not _status_icons_key.is_empty():
@@ -824,8 +828,7 @@ func _render_status_icons(statuses_value: Variant) -> void:
 			status_tray.add_child(time)
 	status_button.custom_minimum_size.x = maxf(76, status_tray.get_combined_minimum_size().x + 16)
 	status_button.text = "Info" if _status_details.is_empty() else ""
-	var save_warning := not _status_details.is_empty() and str(_status_details[0].get("id", "")) == "save" and str(_status_details[0].get("icon", "")) == "danger"
-	status_button.tooltip_text = str(_status_details[0].get("tooltip", "")) if save_warning else "Run details: %d status effects. Read all exact values and effects." % _status_details.size()
+	status_button.tooltip_text = str(_status_details[0].get("tooltip", "")) if _has_save_warning(_status_details) else "Run details: %d status effects. Read all exact values and effects." % _status_details.size()
 	status_button.accessibility_name = "Run details, %d status effects" % _status_details.size()
 
 
@@ -838,7 +841,11 @@ func update_ticket_schedule(schedule: Dictionary) -> void:
 			statuses.remove_at(i)
 			break
 	if not schedule.is_empty():
-		statuses.insert(1 if not statuses.is_empty() and statuses[0].get("id") == "debt" else 0, schedule)
+		# Match the full HUD refresh, where save warnings and debt take priority.
+		var at := 1 if _has_save_warning(statuses) else 0
+		if at < statuses.size() and statuses[at].get("id") == "debt":
+			at += 1
+		statuses.insert(at, schedule)
 	_render_status_icons(statuses)
 
 
