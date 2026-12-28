@@ -153,7 +153,16 @@ func _blackout(choice: String) -> void:
 	if not _offer("lights_out"):
 		return
 	if choice == "freeze":
-		await _press(choice)
+		app.events.stage_table_choice("lights_out", choice)
+		app.events.stage_table_choice("lights_out", "move")
+		_expect(app.event_choice_resolution_pending, "A table reply must lock out a second choice")
+		# Exit while the Grand Casino is publishing the updated room.
+		for frame in 8:
+			if not app.event_choice_resolution_pending or app._event_response_transaction.has("finishing"):
+				break
+			await process_frame
+		app.events.drain_event_response_before_exit()
+		_expect(not app.event_choice_resolution_pending, "A drained table reply must unlock input")
 		_expect(app.current_game != null and not app._event_choice_popup_is_visible() \
 			and run.active_heat_cooldown_actions() == 4 and run.active_heat_cooldown_per_action() == 3, "Staying still failed to resume and cool play")
 		return
@@ -584,7 +593,6 @@ func _chip_sweep(level: int) -> void:
 func _edge_sort(level: int) -> void:
 	const Edge := preload("res://scripts/ui/rourke/edge_sort.gd")
 	var board := Edge.new()
-	var table := BaccaratGame.new()
 	var outcomes := _board_results(board, level)
 	for reduced in [false, true]:
 		board.start(reduced)
@@ -593,7 +601,7 @@ func _edge_sort(level: int) -> void:
 			_expect(not board.picked.has(0), "A tap before the flip marked a card")
 		_advance_until(board, func(): return board.selecting)
 		for card in board.cards:
-			var slot := ["high", "neutral", "low"].find(table._edge_sort_card_cue(card))
+			var slot := 0 if card.rank >= 10 else 2 if card.rank <= 6 else 1
 			board.play(slot if reduced else (slot + 1) % 3)
 		board.play(0)
 	_expect(outcomes == [false, true], "Edge Sort should score the first mistake or a complete Baccarat sequence once")

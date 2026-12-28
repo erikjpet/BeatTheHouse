@@ -236,14 +236,10 @@ static func evaluate_best_hand(cards_value: Variant) -> Dictionary:
 					for e in range(d + 1, cards.size()):
 						var candidate := [cards[a], cards[b], cards[c], cards[d], cards[e]]
 						var score := evaluate_hand(candidate)
-						if _compare_signatures(score.get("signature", [-1]), best.get("signature", [-1])) > 0:
+						if compare_signatures(score.get("signature", [-1]), best.get("signature", [-1])) > 0:
 							best = score.duplicate(true)
 							best["cards"] = candidate.duplicate(true)
 	return best
-
-
-static func compare_holdem(a: Variant, b: Variant) -> int:
-	return _compare_signatures(evaluate_best_hand(a).get("signature", [-1]), evaluate_best_hand(b).get("signature", [-1]))
 
 
 static func holdem_strength(hole_value: Variant, board_value: Variant) -> int:
@@ -633,7 +629,7 @@ static func _group_ranks(groups: Array) -> Array:
 	return result
 
 
-static func _compare_signatures(left_value: Variant, right_value: Variant) -> int:
+static func compare_signatures(left_value: Variant, right_value: Variant) -> int:
 	var left: Array = left_value if typeof(left_value) == TYPE_ARRAY else [-1]
 	var right: Array = right_value if typeof(right_value) == TYPE_ARRAY else [-1]
 	for index in range(maxi(left.size(), right.size())):

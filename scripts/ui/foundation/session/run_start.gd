@@ -26,6 +26,11 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 	var resolved_seed := seed_text.strip_edges()
 	if resolved_seed.is_empty():
 		resolved_seed = FoundationMain.DEFAULT_SEED
+	if FirstNightDemo.enabled():
+		if not real_run_preset.is_empty():
+			return false
+		include_meta_home_modifiers = false
+		challenge_config = RunState.standard_challenge(resolved_seed)
 	var resolved_challenge_config := app.run_configuration.challenge_with_meta_home_for_run(resolved_seed, challenge_config) if include_meta_home_modifiers else RunState.normalize_challenge(resolved_seed, challenge_config)
 	var starting_run := RunState.new()
 	starting_run.start_new(resolved_seed, resolved_challenge_config)
@@ -36,6 +41,8 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 	if real_run_preset.is_empty():
 		apply_meta_collection_loadout_to_run(starting_run)
 	starting_run.begin_act(1)
+	if FirstNightDemo.enabled():
+		starting_run.game_clock_minutes = FirstNightDemo.OPENING
 	var starting_generator := RunGenerator.new(app.library)
 	app.script_loader.publish_cached_game_module_scripts_to_generator(starting_generator)
 	var generate := starting_generator.next_environment.bind(starting_run)
@@ -480,7 +487,19 @@ func _refresh_loaded_content() -> void:
 func _load_player_start_content() -> ContentLibrary:
 	var prepared := ContentLibrary.new()
 	prepared.load(false)
+	# Keep an independent save catalog while the title builds the run UI.
+	ScenarioSequenceCatalog.retain_default_content(prepared.environment_scenarios, prepared.scenario_sequence_catalog)
 	return prepared
+
+
+func queue_title_play() -> void:
+	# The lesson dialog belongs to the title room. Let players decide while
+	# the table screens and the rest of the content load in the background.
+	if OS.has_feature("web") and not app.autosave_loadable_available and app.run_configuration.mandatory_tutorial_seed_locked():
+		if not app._pending_player_start.is_valid() and not app._player_continue_staged:
+			app.main_menu.open_first_lesson_choice()
+		return
+	queue_player_start(app.start_or_continue_primary.bind(true))
 
 
 func queue_player_start(action: Callable) -> void:

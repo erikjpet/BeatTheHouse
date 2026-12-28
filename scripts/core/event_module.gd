@@ -56,7 +56,7 @@ func begin_owned_resolution(run_state: RunState, environment: Dictionary, choice
 	return {"complete": false}
 
 
-func finish_owned_resolution() -> Dictionary:
+func finish_owned_resolution(frame_boundary: Signal) -> Dictionary:
 	if _owned_resolution.is_empty():
 		return _empty_result("", {}, "No owned event response is pending.")
 	var owner := _owned_resolution
@@ -69,7 +69,7 @@ func finish_owned_resolution() -> Dictionary:
 		result["errors"] = ["The run changed while its event response was completing."]
 		result["message"] = str(result["errors"][0])
 		return result
-	_finish_event_result_application(run_state, result, owner["application"])
+	await _finish_event_result_application(run_state, result, owner["application"], frame_boundary)
 	if get_id() == "crew_favor_delivery":
 		run_state.resolve_crew_favor_delivery_job(str(owner["choice_key"]), {"success": owner["consequences"]})
 	return result
@@ -697,7 +697,7 @@ func _schedule_choice_world_sequence(run_state: RunState, selected_choice: Dicti
 
 func apply_event_result(run_state: RunState, result: Dictionary, external_rollback_owner: bool = false, profile_stages: bool = false) -> void:
 	var application := _begin_event_result_application(run_state, result, external_rollback_owner, profile_stages)
-	_finish_event_result_application(run_state, result, application)
+	_finish_event_result_application.call(run_state, result, application, Signal())
 
 
 func _begin_event_result_application(run_state: RunState, result: Dictionary, external_rollback_owner: bool = false, profile_stages: bool = false) -> Dictionary:
@@ -805,7 +805,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 	return {"deltas": deltas, "interruption": interruption, "profile_stages": profile_stages, "profile_started_usec": profile_started_usec, "profile_stage_started_usec": profile_stage_started_usec, "profile_timing": profile_timing, "blackjack_checkpoint_before": blackjack_checkpoint_before}
 
 
-func _finish_event_result_application(run_state: RunState, result: Dictionary, context: Dictionary) -> void:
+func _finish_event_result_application(run_state: RunState, result: Dictionary, context: Dictionary, frame_boundary: Signal) -> void:
 	if context.is_empty(): return
 	var deltas: Dictionary = context["deltas"]
 	var profile_stages: bool = context["profile_stages"]
@@ -841,7 +841,7 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 		var hook_data := JsonCoerceScript._copy_dict(hook)
 		match str(hook_data.get("type", "")):
 			"resolve_event":
-				var membership_result := run_state.resolve_event(str(hook_data.get("event_id", "")), profile_stages, membership_next_additions)
+				var membership_result := await run_state.resolve_event_in_steps(str(hook_data.get("event_id", "")), profile_stages, membership_next_additions, frame_boundary)
 				if profile_stages and not membership_result.is_empty():
 					result["debug_event_membership_usec"] = JsonCoerceScript._copy_dict(membership_result.get("debug_membership_usec", {}))
 			"trigger_event":

@@ -214,7 +214,7 @@ func open_sal_shop(shop: String) -> void:
 	else:
 		if table_open(): close_table()
 		if sal_machine == null:
-			sal_machine = preload("res://scripts/ui/tickets/sal_ticket_machine.gd").new()
+			sal_machine = load("res://scripts/ui/tickets/sal_ticket_machine.gd").new()
 			host.room_focus_stage.install_sal_machine(sal_machine)
 		screen_mode = shop
 		sal_machine.open_counter(self)
@@ -319,8 +319,9 @@ func refresh() -> void:
 	match screen_mode:
 		"Shop tickets":
 			_line("The counter pays the printed face value for untouched tickets.")
-			for id: String in Trade.owned(run):
-				var ticket: Dictionary = Trade.owned(run)[id]
+			var owned := Trade.owned(run)
+			for id: String in owned:
+				var ticket: Dictionary = owned[id]
 				if Trade.condition(ticket) != "Untouched": continue
 				var definition := _definition(ticket.type_id)
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
@@ -882,7 +883,7 @@ func open_inventory(merchant: bool) -> void:
 		return
 	hide()
 	if mat == null:
-		mat = preload("res://scripts/ui/tickets/portable_scratch_mat.gd").new()
+		mat = load("res://scripts/ui/tickets/portable_scratch_mat.gd").new()
 		mat.install(host)
 	mat.open_mat()
 

@@ -224,7 +224,7 @@ func select_world_map_node(node_id: String) -> bool:
 		return false
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, clean_id)
 	var current_node_id := app.run_state.current_world_node_id() if app.run_state != null else ""
-	var visible_node_ids := _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app))
+	var visible_node_ids := _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app, true))
 	if not choice.is_empty() and not visible_node_ids.has(clean_id):
 		visible_node_ids.append(clean_id)
 	var result: Dictionary = app.world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible_node_ids, choice)
@@ -249,6 +249,9 @@ func queue_player_map_travel() -> void:
 	if app._is_meta_session() or not bool(choice.get("enabled", false)):
 		app.confirm_world_map_travel()
 		return
+	if FirstNightDemo.enabled() and app.selected_world_map_node_id == FirstNightDemo.DOOR:
+		confirm_world_map_travel(false)
+		return
 	var departure := _map_departure_quote(app.selected_world_map_node_id, choice)
 	app._pending_player_map_travel = {"run": app.run_state, "target_id": app.selected_world_map_node_id,
 		"frame": Engine.get_process_frames(), "departure": departure}
@@ -256,8 +259,8 @@ func queue_player_map_travel() -> void:
 		app.travel_transition.build_travel_cinematic_overlay()
 		app.travel_cinematic_overlay.city_map = app.world_map_nodes_layer
 		app.travel_transition.queue_departure_art(departure)
-	if not app.travel_transition.should_use_atomic_web_travel_transition():
-		app.game_module_script_prewarm_requests.clear()
+	# These are optional scripts for the room we are leaving.
+	app.game_module_script_prewarm_requests.clear()
 	app.world_map_confirm_button.text = "Preparing..."
 	app.world_map_confirm_button.disabled = true
 
@@ -340,6 +343,8 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 		return meta_result
 	var coach_travel_action := "travel:%s" % confirmed_target_id
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, confirmed_target_id)
+	if FirstNightDemo.enabled() and confirmed_target_id == FirstNightDemo.DOOR and choice.get("enabled", false):
+		return finish_demo()
 	var result: Dictionary = app.world_map_overlay_controller.confirm_run_selection(choice)
 	app.scene_overlays.sync_world_map_overlay_controller_to_host()
 	if str(result.get("action", "")) != "travel":
@@ -367,6 +372,47 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	if not bool(travel_result.get("preparing", false)):
 		app.travel_arrival.settle_world_map_travel_confirmation(travel_result, caller_rollback)
 	return travel_result
+
+
+func finish_demo(at_dawn := false) -> Dictionary:
+	if not FirstNightDemo.enabled() or app.run_state == null:
+		return {"ok": false}
+	if not at_dawn and FirstNightDemo.DOOR not in FirstNightDemo.targets(app.run_state.world_map):
+		return {"ok": false, "errors": ["Finish the first night at the Punchline."]}
+	if app.input_policy.world_map_overlay_is_visible():
+		close_world_map()
+	var intro := "Dawn breaks over the city." if at_dawn else "You made it to the Grand Casino door."
+	var summary := "%s The next hand is inside. Thanks for playing!\nFirst night · %s" % [intro, app.run_state.seed_text]
+	app.popup_choices.begin("Beat the House · End of demo", summary, {
+		"visible": true, "blocking": true, "dismissible": false,
+		"popup_type": "demo_end", "summary": summary, "choices": [],
+	})
+	_demo_destination("Wishlist on Steam", "Follow Beat the House for the full game.", "steam_url", ["store.steampowered.com/app/"])
+	_demo_destination("Join Discord", "Share your seed and tell us how the night went.", "discord_url", ["discord.gg/", "discord.com/invite/"])
+	app.popup_choices.add_meta_action_card("One more night", "Choose a new seed or replay this one.", _leave_demo.bind(true), "New seed", true)
+	app.popup_choices.add_meta_action_card("Back to the bar", "Finish this demo run.", _leave_demo.bind(false), "Main menu", false)
+	app.popup_choices.present_event_choice_popup()
+	return {"ok": true, "demo_end": true}
+
+
+func _demo_destination(label: String, text: String, setting: String, domains: Array) -> void:
+	var url := str(ProjectSettings.get_setting("demo/" + setting, "")).strip_edges()
+	var available := domains.any(func(domain): return url.begins_with("https://" + domain) and url.length() > 8 + domain.length())
+	var button := app.popup_choices.add_card(label, text, OS.shell_open.bind(url), false)
+	button.text = label if available else "Coming soon"
+	button.disabled = not available
+
+
+func _leave_demo(new_seed: bool) -> void:
+	app.autosaves.discard_queued_save()
+	app.save_service.wait_for_async_save()
+	if not app.autosaves.clear_resume_slot("Could not clear the demo save. Try again."):
+		return
+	app.popup_choices.hide_event_choice_popup()
+	app.main_menu._return_to_main_menu_after_save()
+	if new_seed:
+		app.run_configuration.choose_menu_seed()
+		app.run_configuration.open_run_configuration()
 
 
 func _select_meta_world_map_node(node_id: String) -> bool:
@@ -684,5 +730,7 @@ func _refresh_meta_world_map_detail() -> void:
 func _set_world_map_confirm_enabled(enabled: bool) -> void:
 	if app.world_map_confirm_button == null:
 		return
+	if FirstNightDemo.enabled():
+		app.world_map_confirm_button.text = "End demo" if app.selected_world_map_node_id == FirstNightDemo.DOOR else "Travel"
 	app.world_map_confirm_button.disabled = not enabled
 	refresh_world_map_focus_scope()

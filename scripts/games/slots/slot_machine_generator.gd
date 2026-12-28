@@ -2,18 +2,16 @@ class_name SlotMachineGenerator
 extends RefCounted
 
 
-const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-
 const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 
 
 func generate_machine(generation_rng: RngStream, definition: Dictionary) -> Dictionary:
-	var format: Dictionary = MathScript.weighted_pick(JsonCoerceScript._dictionary_array(definition.get("slot_formats", [])), generation_rng)
-	var family: Dictionary = MathScript.weighted_pick(JsonCoerceScript._dictionary_array(definition.get("slot_types", [])), generation_rng)
-	var math_variant: Dictionary = MathScript.weighted_pick(JsonCoerceScript._dictionary_array(definition.get("slot_math_variants", [])), generation_rng)
-	var cabinet: Dictionary = MathScript.weighted_pick(JsonCoerceScript._dictionary_array(definition.get("slot_cabinet_variants", [])), generation_rng)
-	var bonus: Dictionary = MathScript.weighted_pick(JsonCoerceScript._dictionary_array(definition.get("slot_bonus_variants", [])), generation_rng)
+	var format: Dictionary = MathScript.weighted_pick(definition.get("slot_formats"), generation_rng)
+	var family: Dictionary = MathScript.weighted_pick(definition.get("slot_types"), generation_rng)
+	var math_variant: Dictionary = MathScript.weighted_pick(definition.get("slot_math_variants"), generation_rng)
+	var cabinet: Dictionary = MathScript.weighted_pick(definition.get("slot_cabinet_variants"), generation_rng)
+	var bonus: Dictionary = MathScript.weighted_pick(definition.get("slot_bonus_variants"), generation_rng)
 	return build_machine_from_ids(definition, {
 		"format_id": str(format.get("id", "classic_3_reel")),
 		"type_id": str(family.get("id", "pinball")),

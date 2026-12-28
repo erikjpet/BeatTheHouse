@@ -800,8 +800,9 @@ func _stamp_machine_ticket_origins(machine: Dictionary, environment: Dictionary)
 	if typeof(active_value) == TYPE_DICTIONARY:
 		_stamp_ticket_origin(active_value as Dictionary, environment)
 	for field in ["tray_stack", "pending_queue", "winner_pile", "loser_pile"]:
-		for ticket_value in _dictionary_array(machine.get(field, [])):
-			_stamp_ticket_origin(ticket_value as Dictionary, environment)
+		for ticket in _array_ref(machine.get(field, [])):
+			if ticket is Dictionary and str(ticket.get("origin_key", "")).is_empty():
+				_stamp_ticket_origin(ticket, environment)
 
 
 func _ticket_types() -> Array:

@@ -12,11 +12,6 @@ func _init(foundation: Object) -> void:
 	_foundation = foundation
 
 
-func bind(foundation: Object) -> SealedActionHost:
-	_foundation = foundation
-	return self
-
-
 func surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
 	if _foundation == null:
 		return {"ok": false, "error_code": "missing_host", "message": "Sealed action host is unavailable."}
@@ -141,9 +136,7 @@ func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action
 	}
 
 
-func _sealed_action_host_evidence_fingerprint(evidence: Dictionary, candidate: RunState, memoize: bool = true) -> String:
-	if not memoize:
-		return GameRitualRuntimeScript.canonical_fingerprint_uncached(evidence)
+func _sealed_action_host_evidence_fingerprint(evidence: Dictionary, candidate: RunState) -> String:
 	var predicate := StringName(_foundation.action_authority_contract.get("compact_authority_native_json_predicate_method", &""))
 	var native_json: bool = not predicate.is_empty() and _foundation.current_game.has_method(predicate) \
 		and bool(_foundation.current_game.call(predicate, candidate))
@@ -641,7 +634,7 @@ func _sealed_action_host_prepare_delivery(action_id: String, stake: int, deliver
 	var context := _sealed_action_host_trusted_context(candidate, stake, action_id)
 	var pending: Dictionary = ledger.get("pending_delivery", {}) if typeof(ledger.get("pending_delivery", {})) == TYPE_DICTIONARY else {}
 	if not pending.is_empty():
-		if not delivery_claim.is_empty() and GameRitualRuntimeScript.canonical_json(delivery_claim) != GameRitualRuntimeScript.canonical_json(pending):
+		if not delivery_claim.is_empty() and GameRitualRuntimeScript.canonical_json_native_uncached(delivery_claim) != GameRitualRuntimeScript.canonical_json_native_uncached(pending):
 			return _sealed_action_host_rejection("stale_boundary", "Blackjack delivery belongs to a different action boundary.", requested_key)
 		var pending_key := str(pending.get("request_key", ""))
 		var matched: Dictionary = _foundation.ActionAuthorityScript.delivery_matches(ledger, pending_key, action_id, context, stake)
@@ -672,7 +665,7 @@ func _sealed_action_host_prepare_delivery(action_id: String, stake: int, deliver
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack delivery could not isolate its transaction histories.")
 	ledger = _sealed_action_host_ledger(candidate, false)
-	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(issued.get("delivery", {})):
+	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json_native_uncached(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(issued.get("delivery", {})):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack delivery isolation lost its pending authority.")
 	return {
 		"ok": true,
@@ -788,7 +781,7 @@ func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_i
 	var compact_component_fingerprints: Dictionary = {}
 	if compact_evidence and fingerprint_output:
 		compact_component_fingerprints = {
-			"authority_fingerprint": _sealed_action_host_evidence_fingerprint(authority_evidence, proposal_candidate),
+			"authority_fingerprint": GameRitualRuntimeScript.canonical_fingerprint_uncached(authority_evidence),
 			"rng_fingerprint": GameRitualRuntimeScript.canonical_fingerprint(proposal.get("rng_snapshot", {})),
 		}
 		proposal["output_fingerprint"] = GameRitualRuntimeScript.canonical_fingerprint({
@@ -932,8 +925,13 @@ func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictio
 
 
 func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_claim: Dictionary = {}, prepared_claim: Dictionary = {}) -> Dictionary:
+	return resolve_intent_in_steps.call(action_id, stake, delivery_claim, prepared_claim, Signal())
+
+
+func resolve_intent_in_steps(action_id: String, stake: int, delivery_claim: Dictionary, prepared_claim: Dictionary, step: Signal) -> Dictionary:
 	var context := _sealed_action_host_prepare_resolution_context(action_id, stake, delivery_claim, prepared_claim)
 	if not context.get("candidate") is RunState: return context
+	if not step.is_null(): await step
 	var candidate: RunState = context["candidate"]
 	var request_key: String = context["request_key"]
 	var commits_in_place: bool = context["commits_in_place"]
@@ -962,13 +960,14 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 			var input_evidence := _sealed_action_host_compact_evidence(candidate, action_id, stake, session)
 			if input_evidence.is_empty():
 				return _sealed_action_host_rejection("invalid_proposal", "Game authority evidence was unavailable.", request_key)
-			compact_input_fingerprint = _sealed_action_host_evidence_fingerprint({
+			# Both proposals share this digest. Neither needs a cached copy of the room.
+			compact_input_fingerprint = GameRitualRuntimeScript.canonical_fingerprint_uncached({
 				"action_id": action_id,
 				"stake": stake,
 				"authority_evidence": input_evidence,
 				"rng_snapshot": proposal_input.get("rng_snapshot", {}),
 				"ui_state": session,
-			}, candidate, _foundation.current_game.get_id() != "blackjack" or full_compact_replay)
+			})
 		else:
 			compact_input_fingerprint = GameRitualRuntimeScript.canonical_fingerprint(compact_proposal_input)
 		var runtime_checkpoint_method := StringName(provider_contract.get("proposal_runtime_checkpoint_method", &""))
@@ -994,9 +993,11 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 			replay_source = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), false) if lightweight_resolution_candidate else candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		else:
 			replay_source = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), shallow_machine_detach) if uses_compact_authority_evidence else candidate
+		if not step.is_null(): await step
 		var first_bundle := _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, first_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence)
 		if has_runtime_checkpoint and not bool(_foundation.current_game.call(runtime_restore_method, runtime_checkpoint)):
 			return _sealed_action_host_rejection("invalid_proposal", "Game runtime could not be restored for sealed replay.", request_key)
+		if not step.is_null(): await step
 		var replay_bundle := _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, replay_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence, not structural_replay_match)
 		compact_proposal = first_bundle.get("proposal", {})
 		var replay_proposal: Dictionary = replay_bundle.get("proposal", {})
@@ -1024,6 +1025,7 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 		)
 		if not _sealed_action_host_proposal_valid(compact_proposal, compact_proposal_input):
 			return _sealed_action_host_rejection("invalid_proposal", "Blackjack game proposal failed closed validation.", request_key)
+	if not step.is_null(): await step
 	return _sealed_action_host_commit_resolution(context, {"compact_proposal": compact_proposal, "trusted_proposed_candidate": trusted_proposed_candidate, "compact_authority_evidence": compact_authority_evidence, "compact_component_fingerprints": compact_component_fingerprints, "has_runtime_checkpoint": has_runtime_checkpoint, "runtime_restore_method": runtime_restore_method, "runtime_checkpoint": runtime_checkpoint, "accepted_runtime_checkpoint": accepted_runtime_checkpoint})
 
 
@@ -1057,8 +1059,8 @@ func advance_rourke_owned_resolution(context: Dictionary) -> Dictionary:
 		0:
 			var evidence := _sealed_action_host_compact_evidence(candidate, action_id, stake, session)
 			if evidence.is_empty(): return _sealed_action_host_rejection("invalid_proposal", "Rourke authority evidence is unavailable.")
-			context["input_fingerprint"] = _sealed_action_host_evidence_fingerprint({"action_id": action_id, "stake": stake,
-				"authority_evidence": evidence, "rng_snapshot": proposal_input.get("rng_snapshot", {}), "ui_state": session}, candidate)
+			context["input_fingerprint"] = GameRitualRuntimeScript.canonical_fingerprint_uncached({"action_id": action_id, "stake": stake,
+				"authority_evidence": evidence, "rng_snapshot": proposal_input.get("rng_snapshot", {}), "ui_state": session})
 			context["replay_source"] = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		1:
 			context["first_bundle"] = _sealed_action_host_candidate_proposal(resolve_method, action_id, stake, candidate,
@@ -1095,8 +1097,8 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 		if prepared_candidate == null \
 				or str(prepared_delivery.get("action_id", "")) != action_id \
 				or int(prepared_delivery.get("stake", -1)) != stake \
-				or GameRitualRuntimeScript.canonical_json(prepared_delivery) != GameRitualRuntimeScript.canonical_json(delivery_claim) \
-				or GameRitualRuntimeScript.canonical_json(prepared_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(prepared_delivery):
+				or GameRitualRuntimeScript.canonical_json_native_uncached(prepared_delivery) != GameRitualRuntimeScript.canonical_json_native_uncached(delivery_claim) \
+				or GameRitualRuntimeScript.canonical_json_native_uncached(prepared_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(prepared_delivery):
 			return _sealed_action_host_rejection("stale_boundary", "Blackjack prepared delivery no longer matched its synchronous action boundary.", delivery_key)
 		prepared = {
 			"ok": true,
@@ -1121,7 +1123,7 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 	var commits_in_place = candidate == _foundation.run_state and _sealed_action_host_can_commit_in_place(action_id)
 	var prepared_ledger_value: Variant = prepared.get("_sealed_ledger", {})
 	var ledger: Dictionary = (prepared_ledger_value as Dictionary).duplicate(false) if typeof(prepared_ledger_value) == TYPE_DICTIONARY else {}
-	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(delivery):
+	if ledger.is_empty() or GameRitualRuntimeScript.canonical_json_native_uncached(ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(delivery):
 		return _sealed_action_host_rejection("stale_boundary", "Blackjack delivery was not present on the canonical candidate.", request_key)
 	var session: Dictionary = ledger.get("session", {}) if typeof(ledger.get("session", {})) == TYPE_DICTIONARY else {}
 	var provider_contract: Dictionary = _foundation.action_authority_contract
@@ -1281,7 +1283,7 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 	if not publishes_owned_table:
 		_foundation.current_game.call("_update_environment_table", proposed_candidate.current_environment, proposed_table)
 	var proposed_ledger := expanded_ledger.duplicate(false)
-	if proposed_ledger.is_empty() or GameRitualRuntimeScript.canonical_json(proposed_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json(delivery):
+	if proposed_ledger.is_empty() or GameRitualRuntimeScript.canonical_json_native_uncached(proposed_ledger.get("pending_delivery", {})) != GameRitualRuntimeScript.canonical_json_native_uncached(delivery):
 		return _sealed_action_host_rejection("invalid_proposal", "Blackjack proposal changed its delivery authority.", request_key)
 	var proposed_rng := RngStream.new()
 	proposed_rng.restore(proposal.get("rng_snapshot", {}))

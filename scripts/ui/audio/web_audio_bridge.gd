@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 19;
+	var BRIDGE_VERSION = 22;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -317,6 +317,27 @@ const WEB_AUDIO_SCRIPT := """
 		}
 		return buffer;
 	}
+	// For each IMA step index and four-bit code, precompute the signed
+	// predictor change and the next index. Keep the integer rounding of
+	// each partial step. A 16-bit delta would overflow at the largest step.
+	var imaDelta = new Int32Array(89 * 16);
+	var imaNext = new Uint8Array(89 * 16);
+	(function () {
+		var indexTable = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
+		var stepTable = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
+		for (var index = 0; index < stepTable.length; index++) {
+			var step = stepTable[index];
+			for (var code = 0; code < 16; code++) {
+				var key = index * 16 + code;
+				var delta = step >> 3;
+				if (code & 4) delta += step;
+				if (code & 2) delta += step >> 1;
+				if (code & 1) delta += step >> 2;
+				imaDelta[key] = (code & 8) ? -delta : delta;
+				imaNext[key] = clamp(index + indexTable[code], 0, 88);
+			}
+		}
+	}());
 	function decodeBthImaAdpcm(payload, ctx) {
 		var bytes = payload.packed || base64ToBytes(payload.data);
 		if (bytes.length < 19 || bytes[0] !== 66 || bytes[1] !== 84 || bytes[2] !== 72 || bytes[3] !== 65 || bytes[4] !== 1) {
@@ -329,10 +350,6 @@ const WEB_AUDIO_SCRIPT := """
 		if (!sampleRate || !frames || bytes.length <= dataOffset) {
 			throw new Error("Truncated BTH IMA ADPCM stream");
 		}
-		var indexTable = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8];
-		var stepTable = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
-		var predictors = [];
-		var indices = [];
 		// Recreate the original held samples before the browser interpolates
 		// the buffer to the device rate. Keep the encoded data compact.
 		var stride = Number(payload.playback_stride || 1);
@@ -344,41 +361,33 @@ const WEB_AUDIO_SCRIPT := """
 		if (cues && (channels !== 1 || !Number.isInteger(width))) throw new Error("Invalid music bar bank");
 		if (cue) frames = cue.width;
 		var buffer = ctx.createBuffer(channels, frames * stride, sampleRate * stride);
-		var outputs = [];
-		for (var channel = 0; channel < channels; channel += 1) {
+		// Each channel has independent predictor state. Write contiguous
+		// samples and walk the interleaved codes with a channel stride.
+		for (var channel = 0; channel < channels; channel++) {
 			var headerOffset = 16 + channel * 3;
-			var predictor = (bytes[headerOffset + 1] << 8) | bytes[headerOffset];
-			if (predictor >= 32768) predictor -= 65536;
-			predictors[channel] = predictor;
-			indices[channel] = Math.max(0, Math.min(88, bytes[headerOffset + 2] | 0));
+			var sample = (bytes[headerOffset + 1] << 8) | bytes[headerOffset];
+			if (sample >= 32768) sample -= 65536;
+			var index = clamp(bytes[headerOffset + 2], 0, 88);
 			if (cue) {
-				predictors[channel] = cue.sample;
-				indices[channel] = cue.index;
+				sample = cue.sample;
+				index = cue.index;
 			}
-			outputs[channel] = buffer.getChannelData(channel);
-			outputs[channel].fill(predictors[channel] / 32768, 0, stride);
-		}
-		var nibbleOffset = cue ? cue.frame : 0;
-		if (cues) cues.push({frame: 0, width: width, sample: predictors[0], index: indices[0]});
-		for (var frame = 1; frame < frames; frame += 1) {
-			for (var channel = 0; channel < channels; channel += 1) {
-				var packed = bytes[dataOffset + (nibbleOffset >> 1)] || 0;
-				var code = (nibbleOffset & 1) ? (packed >> 4) & 15 : packed & 15;
-				nibbleOffset += 1;
-				var step = stepTable[indices[channel]];
-				var delta = step >> 3;
-				if (code & 4) delta += step;
-				if (code & 2) delta += step >> 1;
-				if (code & 1) delta += step >> 2;
-				predictors[channel] += (code & 8) ? -delta : delta;
-				predictors[channel] = clamp(predictors[channel], -32768, 32767);
-				indices[channel] = clamp(indices[channel] + indexTable[code], 0, 88);
+			var output = buffer.getChannelData(channel);
+			output.fill(sample / 32768, 0, stride);
+			var nibble = (cue ? cue.frame : 0) + channel;
+			if (cues) cues.push({frame: 0, width: width, sample: sample, index: index});
+			for (var frame = 1; frame < frames; frame++, nibble += channels) {
+				var code = (bytes[dataOffset + (nibble >> 1)] >> ((nibble & 1) * 4)) & 15;
+				var key = index * 16 + code;
+				sample = clamp(sample + imaDelta[key], -32768, 32767);
+				index = imaNext[key];
 				if (cues && frame % width === 0) {
-					cues.push({frame: frame, width: width, sample: predictors[0], index: indices[0]});
+					cues.push({frame: frame, width: width, sample: sample, index: index});
 				}
-				var sample = predictors[channel] / 32768;
+				var value = sample / 32768;
 				var offset = frame * stride;
-				for (var repeat = 0; repeat < stride; repeat++) outputs[channel][offset + repeat] = sample;
+				output[offset] = value;
+				for (var repeat = 1; repeat < stride; repeat++) output[offset + repeat] = value;
 			}
 		}
 		return buffer;
@@ -538,10 +547,13 @@ const WEB_AUDIO_SCRIPT := """
 			return active;
 		},
 		pcmStats: function () {
+			return JSON.stringify(this.pcmUsage());
+		},
+		pcmUsage: function () {
 			var keys = Object.keys(this.pcmBuffers);
 			var bytes = 0;
 			for (var index = 0; index < keys.length; index += 1) bytes += Number((this.pcmMeta[keys[index]] || {}).bytes || 0);
-			return JSON.stringify({ count: keys.length, bytes: bytes, budget_bytes: this.pcmBudgetBytes, keys: keys });
+			return { count: keys.length, bytes: bytes, budget_bytes: this.pcmBudgetBytes, keys: keys };
 		},
 		touchPcm: function (key) {
 			if (!this.pcmMeta[key]) return;
@@ -560,7 +572,7 @@ const WEB_AUDIO_SCRIPT := """
 				delete this.pcmMeta[key];
 				removed.push(key);
 			}
-			return JSON.stringify({ removed_keys: removed, stats: JSON.parse(this.pcmStats()) });
+			return JSON.stringify({ removed_keys: removed, stats: this.pcmUsage() });
 		},
 		clearInactivePcm: function () {
 			var active = this.activePcmKeys();
@@ -570,28 +582,53 @@ const WEB_AUDIO_SCRIPT := """
 		setPcmBudget: function (payload) {
 			payload = parsePayload(payload, {});
 			this.pcmBudgetBytes = Math.max(0, Math.floor(Number(payload.budget_bytes || 0)));
-			return this.evictPcm(Array.isArray(payload.protected_keys) ? payload.protected_keys : []);
+			this.evictPcm(Array.isArray(payload.protected_keys) ? payload.protected_keys : []);
+			return this.pcmStats();
 		},
 		evictPcm: function (protectedKeys) {
-			var protectedSet = this.activePcmKeys();
-			protectedKeys = Array.isArray(protectedKeys) ? protectedKeys : [];
-			for (var protectIndex = 0; protectIndex < protectedKeys.length; protectIndex += 1) protectedSet[String(protectedKeys[protectIndex] || "")] = true;
-			var stats = JSON.parse(this.pcmStats());
-			while (stats.bytes > this.pcmBudgetBytes) {
-				var victim = "";
-				var oldest = Number.MAX_SAFE_INTEGER;
-				var keys = Object.keys(this.pcmBuffers);
-				for (var index = 0; index < keys.length; index += 1) {
-					var key = keys[index];
-					var age = Number((this.pcmMeta[key] || {}).lastUsed || 0);
-					if (!protectedSet[key] && age < oldest) { victim = key; oldest = age; }
-				}
-				if (!victim) break;
-				delete this.pcmBuffers[victim];
-				delete this.pcmMeta[victim];
-				stats = JSON.parse(this.pcmStats());
+			var active = this.activePcmKeys();
+			var meta = this.pcmMeta;
+			var usage = this.pcmUsage();
+			if (usage.bytes <= this.pcmBudgetBytes) return;
+			for (var key of protectedKeys) active[key] = true;
+			var inactive = usage.keys.filter(function (key) { return !active[key]; });
+			inactive.sort(function (a, b) { return meta[a].lastUsed - meta[b].lastUsed; });
+			for (var key of inactive) {
+				usage.bytes -= meta[key].bytes;
+				delete this.pcmBuffers[key];
+				delete meta[key];
+				if (usage.bytes <= this.pcmBudgetBytes) break;
 			}
-			return this.pcmStats();
+		},
+		// Prepared buffers belong to one pending load. They become part of
+		// the shared cache only when the complete group starts playback.
+		preparePcm: function (header, data) {
+			if (!this.ensure()) return null;
+			var payload = parsePayload(header, {});
+			payload.data = data;
+			try {
+				return this.decodePcm(payload);
+			} catch (error) {
+				return null;
+			}
+		},
+		decodePcm: function (payload) {
+			var packed = payload.state_layer ? base64ToBytes(payload.data) : null;
+			var cues = packed ? [] : null;
+			var encoded = packed ? {packed: packed, cues: cues, clips: payload.clips} : payload;
+			var decoded = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(encoded, this.ctx) : decodePcm16(payload, this.ctx);
+			return {
+				key: payload.key, buffer: packed || decoded,
+				meta: {
+					bytes: packed ? packed.length : decoded.length * decoded.numberOfChannels * 4,
+					cues: cues,
+					duration: decoded.duration,
+					power: packed ? bufferPower(decoded) : undefined
+				}
+			};
+		},
+		hasPcm: function (key) {
+			return !!this.pcmBuffers[key];
 		},
 		registerPcm: function (payload, protectedKeys) {
 			payload = parsePayload(payload, {});
@@ -610,18 +647,11 @@ const WEB_AUDIO_SCRIPT := """
 				return false;
 			}
 			try {
-				var packed = payload.state_layer ? base64ToBytes(payload.data) : null;
-				var cues = packed ? [] : null;
-				var encoded = packed ? {packed: packed, cues: cues, clips: payload.clips} : payload;
-				var decoded = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(encoded, this.ctx) : decodePcm16(payload, this.ctx);
-				this.pcmBuffers[key] = packed || decoded;
-				this.pcmMeta[key] = {
-					bytes: packed ? packed.length : decoded.length * decoded.numberOfChannels * 4,
-					lastUsed: ++this.pcmSerial,
-					cues: cues,
-					duration: decoded.duration,
-					power: packed ? bufferPower(decoded) : undefined
-				};
+				var part = typeof payload.data === "object" ? payload.data : this.decodePcm(payload);
+				if (part.key !== key) return false;
+				this.pcmBuffers[key] = part.buffer;
+				this.pcmMeta[key] = part.meta;
+				this.touchPcm(key);
 				var pending = Array.isArray(protectedKeys) ? protectedKeys.slice() : [];
 				pending.push(key);
 				this.evictPcm(pending);
@@ -747,7 +777,7 @@ const WEB_AUDIO_SCRIPT := """
 			entry.gain.gain.setValueAtTime(paused ? 0 : Number(entry.outputGain || 0), now);
 			return true;
 		},
-		playMusicStems: function (payload) {
+		playMusicStems: function (payload, encoded) {
 			payload = parsePayload(payload, {});
 			// Music sources are intentionally allowed to queue on a suspended graph;
 			// only the explicit user-gesture path may request context resume.
@@ -762,6 +792,7 @@ const WEB_AUDIO_SCRIPT := """
 			var previous = this.musicGroups[groupId];
 			var pendingKeys = stems.map(function (stem) { return String((stem || {}).key || ""); });
 			for (var part of stems) {
+				if (part && typeof part.data === "number") part.data = encoded[part.data];
 				if (!part || !part.role || !this.registerPcm(part, pendingKeys)) {
 					this.evictPcm([]);
 					return false;
@@ -1056,7 +1087,40 @@ static func set_loop_paused(loop_id: String, paused: bool) -> bool:
 	return bool(_bridge_interface.setLoopPaused(safe_loop_id, paused))
 
 
-static func play_music_stems(group_id: String, stem_set_key: String, stem_set: Dictionary, role_volume_db: Dictionary, resume_position: float) -> bool:
+static func _music_part(group_id: String, stem_key: String, stem_set: Dictionary, role: String, volume: float, prepared: Dictionary) -> Dictionary:
+	var layers: Dictionary = stem_set.get("state_layers", {})
+	var stream: Variant = layers.get(role, stem_set.stems.get(role))
+	if not (stream is AudioStreamWAV) or not wav_has_signal(stream as AudioStreamWAV):
+		return {}
+	var payload := _stream_payload(stream, "%s:%s:%s" % [group_id, stem_key, role], volume, 1.0, "", role != "fill", prepared)
+	if payload.is_empty():
+		return {}
+	payload["role"] = role
+	var strides: Dictionary = stem_set.get("playback_strides", {})
+	if strides.has(role):
+		payload["playback_stride"] = strides[role]
+	if layers.has(role) and role != "fill":
+		payload["state_layer"] = true
+		payload["clips"] = 1 if role == "state_siren" or role.ends_with("_percussion") else int(stem_set.bars)
+	return payload
+
+
+static func prepare_music_part(stem_key: String, stem_set: Dictionary, role: String, prepared: Dictionary) -> void:
+	if not _bridge_ready():
+		return
+	var payload := _music_part("music", stem_key, stem_set, role, -80.0, prepared)
+	if not payload.has("data") or prepared.has(payload.key):
+		return
+	var data: String = payload.data
+	payload.erase("data")
+	var header := JSON.stringify(payload)
+	_record_bridge_call("prepare_pcm", header.length() + data.length())
+	var part: Variant = _bridge_interface.preparePcm(header, data)
+	if part != null:
+		prepared[payload.key] = part
+
+
+static func play_music_stems(group_id: String, stem_set_key: String, stem_set: Dictionary, role_volume_db: Dictionary, resume_position: float, prepared: Dictionary = {}) -> bool:
 	if not available():
 		return false
 	if not _bridge_ready():
@@ -1065,7 +1129,6 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	var stems_value: Variant = stem_set.get("stems", {})
 	if typeof(stems_value) != TYPE_DICTIONARY:
 		return false
-	var stems: Dictionary = stems_value
 	var safe_group_id := group_id.strip_edges()
 	if safe_group_id.is_empty():
 		safe_group_id = "music"
@@ -1075,26 +1138,21 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	var payload_identity := "%s|%s" % [safe_group_id, safe_stem_key]
 	if _last_music_payload_key == payload_identity and bool(_active_music_groups.get(safe_group_id, false)):
 		return true
+	# Pass the encoded files separately. Stringifying a second copy of the
+	# complete room soundtrack stalls Web before the browser can decode it.
+	var encoded: JavaScriptObject = JavaScriptBridge.create_object("Array")
+	var data_bytes := 0
 	var stem_payloads: Array = []
 	var layers: Dictionary = stem_set.get("state_layers", {})
-	var strides: Dictionary = stem_set.get("playback_strides", {})
 	for role_value in WEB_MUSIC_STEM_ROLES + layers.keys():
 		var role := str(role_value)
-		var stream_value: Variant = layers.get(role, stems.get(role))
-		if not (stream_value is AudioStream):
-			continue
-		var stream := stream_value as AudioStream
-		if stream is AudioStreamWAV and not wav_has_signal(stream as AudioStreamWAV):
-			continue
-		var payload := _stream_payload(stream, "%s:%s:%s" % [safe_group_id, safe_stem_key, role], float(role_volume_db.get(role, -80.0)), 1.0, "", role != "fill")
+		var payload := _music_part(safe_group_id, safe_stem_key, stem_set, role, float(role_volume_db.get(role, -80.0)), prepared)
 		if payload.is_empty():
 			continue
-		payload["role"] = role
-		if strides.has(role):
-			payload["playback_stride"] = strides[role]
-		if layers.has(role) and role != "fill":
-			payload["state_layer"] = true
-			payload["clips"] = 1 if role == "state_siren" or role.ends_with("_percussion") else int(stem_set.bars)
+		if payload.has("data"):
+			if payload.data is String:
+				data_bytes += payload.data.length()
+			payload.data = int(encoded.push(payload.data)) - 1
 		stem_payloads.append(payload)
 	if stem_payloads.is_empty():
 		return false
@@ -1109,14 +1167,14 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 		"stems": stem_payloads,
 	}
 	var payload_json := JSON.stringify(payload)
-	_record_bridge_call("play_music_stems", payload_json.length())
-	if not bool(_bridge_interface.playMusicStems(payload_json)):
+	_record_bridge_call("play_music_stems", payload_json.length() + data_bytes)
+	if not bool(_bridge_interface.playMusicStems(payload_json, encoded)):
 		return false
 	for stem_payload_value in stem_payloads:
 		if typeof(stem_payload_value) == TYPE_DICTIONARY:
 			_mark_pcm_registered(stem_payload_value as Dictionary)
 	if not layers.is_empty():
-		for part in stems.values() + layers.values():
+		for part in stem_set.stems.values() + layers.values():
 			if part is AudioStreamWAV and part.has_meta(PCM_BASE64_META):
 				part.remove_meta(PCM_BASE64_META)
 	_last_music_payload_key = payload_identity
@@ -1305,7 +1363,7 @@ static func debug_stats() -> Dictionary:
 	}
 
 
-static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: float, pitch: float, loop_id: String, force_loop: bool) -> Dictionary:
+static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: float, pitch: float, loop_id: String, force_loop: bool, prepared: Dictionary = {}) -> Dictionary:
 	if not (stream is AudioStreamWAV):
 		return {}
 	var wav := stream as AudioStreamWAV
@@ -1331,7 +1389,12 @@ static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: f
 		safe_stream_id = "pcm"
 	var codec := "pcm_s16le" if is_pcm16 else "bth_ima_adpcm4"
 	var stream_key := "%s|%s|sr%d|ch%d|bytes%d|loop%d:%d" % [safe_stream_id, codec, sample_rate, channels, data.size(), loop_begin, loop_end]
+	# Registering another sound or decoding a music bar can evict this key
+	# between budget updates. Only omit the data while the browser has it.
 	var registered := bool(_registered_pcm_keys.get(stream_key, false))
+	if registered and _bridge_interface != null and not _bridge_interface.hasPcm(stream_key):
+		_registered_pcm_keys.erase(stream_key)
+		registered = false
 	var payload := {
 		"key": stream_key,
 		"sample_rate": sample_rate,
@@ -1346,7 +1409,9 @@ static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: f
 		"loop_end_frame": loop_end,
 		"registered": registered,
 	}
-	if not registered:
+	if not registered and prepared.has(stream_key):
+		payload["data"] = prepared[stream_key]
+	elif not registered:
 		var preencoded := str(wav.get_meta(PCM_BASE64_META, ""))
 		if preencoded.is_empty():
 			_synchronous_payload_encodes += 1

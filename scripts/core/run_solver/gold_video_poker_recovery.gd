@@ -196,8 +196,9 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 		var cards: Array = game.get("face_up_cards", [])
 		if cards.size() != 5:
 			return "wait 16"
-		var game_rules := VideoPokerGame.new()
-		var variant := game_rules._variant(game)
+		# The cabinet is already loaded when a hand needs advice.
+		var game_rules: GameModule = load("res://scripts/games/video_poker.gd").new()
+		var variant: Dictionary = game_rules._variant(game)
 		var desired: Array = game_rules._suggested_holds(cards, variant)
 		var held: Array = game.get("held_indices", [])
 		for action: Dictionary in view.get("clickable", {}).get("game_surface_actions", []):

@@ -23,6 +23,9 @@ var last_load_outcome: Dictionary = {
 }
 # Entries bind the exact file bytes to the absolute path, never just mtime/size.
 var trusted_primary_fingerprints: Dictionary = {}
+# Slot discovery only. Keep two successful checks (primary and backup)
+# separate from the fingerprints trusted by the writer.
+var _loadable_text_digests: Array[String] = []
 var async_task_id: int = -1
 var async_result_box: Dictionary = {}
 var async_slot_id: String = ""
@@ -71,7 +74,7 @@ func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	)
 	var install_error := int(result.get("error", FAILED))
 	if bool(result.get("ok", false)):
-		_remember_primary_digest(clean_slot, path, str(result.get("validated_sha256", "")))
+		_remember_installed_save(clean_slot, path, str(result.get("validated_sha256", "")))
 		last_save_outcome = {"ok": true, "error": OK, "error_code": "", "slot_id": clean_slot}
 	else:
 		trusted_primary_fingerprints.erase(clean_slot)
@@ -247,9 +250,10 @@ func _finish_async_save_result() -> Dictionary:
 	var same_validated_bytes := not validated_digest.is_empty() \
 		and FileAccess.file_exists(installed_path) \
 		and FileAccess.get_sha256(installed_path) == validated_digest
-	if int(result.get("error", FAILED)) == OK and (same_validated_bytes or _worker_payload_loadable(installed_path)):
+	if int(result.get("error", FAILED)) == OK \
+			and (same_validated_bytes or _payload_text_loadable(FileAccess.get_file_as_string(installed_path))):
 		if same_validated_bytes:
-			_remember_primary_digest(async_slot_id, run_save_path(async_slot_id), validated_digest)
+			_remember_installed_save(async_slot_id, run_save_path(async_slot_id), validated_digest)
 		else:
 			trusted_primary_fingerprints.erase(async_slot_id)
 		result["ok"] = true
@@ -330,8 +334,7 @@ static func _payload_with_verified_storage_loadable(payload: Dictionary, verifie
 	return _payload_dictionary_loadable(payload)
 
 
-static func _worker_payload_loadable(absolute_path: String) -> bool:
-	var text := FileAccess.get_file_as_string(absolute_path)
+static func _payload_text_loadable(text: String) -> bool:
 	var json := JSON.new()
 	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
 		return false
@@ -461,11 +464,34 @@ func _slot_status_unlocked(clean_slot: String) -> Dictionary:
 
 func _slot_generation_status(path: String) -> Dictionary:
 	var absolute_path := ProjectSettings.globalize_path(path)
-	var exists := FileAccess.file_exists(absolute_path)
-	return {
-		"exists": exists,
-		"loadable": exists and _worker_payload_loadable(absolute_path),
-	}
+	if not FileAccess.file_exists(absolute_path):
+		return {"exists": false, "loadable": false}
+	var text := FileAccess.get_file_as_string(absolute_path)
+	var digest := text.sha256_text()
+	if _loadable_text_digests.has(digest):
+		return {"exists": true, "loadable": true}
+	var loadable := _payload_text_loadable(text)
+	if loadable:
+		_remember_loadable_text(digest)
+	return {"exists": true, "loadable": loadable}
+
+
+func _remember_loadable_text(digest: String) -> void:
+	if digest.length() != 64:
+		return
+	_loadable_text_digests.erase(digest)
+	_loadable_text_digests.append(digest)
+	if _loadable_text_digests.size() > 2:
+		_loadable_text_digests.pop_front()
+
+
+func _remember_installed_save(slot_id: String, path: String, digest: String) -> void:
+	# The writer has already validated these contents, even if the file
+	# becomes the backup before the menu asks about it.
+	io_mutex.lock()
+	_remember_primary_digest(slot_id, path, digest)
+	_remember_loadable_text(digest)
+	io_mutex.unlock()
 
 
 func run_save_path(slot_id: String = "autosave") -> String:

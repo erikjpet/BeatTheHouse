@@ -82,6 +82,14 @@ class PortraitModel:
 			_draw_matchbook()
 			ink.finish()
 			return
+		if speaker.get("delivery") == "phone":
+			_draw_phone()
+			ink.finish()
+			return
+		if speaker.get("delivery") == "note":
+			_draw_note()
+			ink.finish()
+			return
 		var portrait_count := clampi(int(speaker.get("portrait_count", 1)), 1, 3)
 		if portrait_count > 1:
 			_draw_speaker_group(portrait_count)
@@ -90,6 +98,37 @@ class PortraitModel:
 		else:
 			_draw_visible_speaker()
 		ink.finish()
+
+	func _draw_phone() -> void:
+		var unit := minf(size.x / 56.0, size.y / 84.0)
+		var tilt := 0.0 if reduce_motion else sin(animation_clock * 2.0) * 0.025
+		ink.draw_set_transform(size * 0.5, 0.08 + tilt, Vector2.ONE * unit)
+		ink.draw_rect(Rect2(-21, -36, 42, 74), Color("#161322"))
+		ink.draw_rect(Rect2(-19, -34, 38, 70), Color("#58516a"))
+		ink.draw_rect(Rect2(-17, -32, 34, 66), Color("#20202f"))
+		ink.draw_rect(Rect2(-7, -30, 14, 2), Color("#9291a8"))
+		ink.draw_rect(Rect2(-15, -25, 30, 29), Color("#083a41"))
+		for i in 9:
+			var h := 3.0 + absf(sin(i * 1.7 + animation_clock * 4.0)) * (11.0 - absf(i - 4))
+			ink.draw_rect(Rect2(-13 + i * 3, -10 - h * 0.5, 2, h), Color("#6df4bf"))
+		for i in 12:
+			ink.draw_rect(Rect2(-13 + (i % 3) * 9, 9 + floori(i / 3.0) * 6, 7, 4), Color("#baafb6"))
+		ink.draw_set_transform(Vector2.ZERO)
+
+
+	func _draw_note() -> void:
+		var unit := minf(size.x / 58.0, size.y / 84.0)
+		var tilt := 0.0 if reduce_motion else sin(animation_clock * 1.6) * 0.012
+		ink.draw_set_transform(size * 0.5, -0.09 + tilt, Vector2.ONE * unit)
+		ink.draw_rect(Rect2(-21, -28, 46, 62), Color("#221a28"))
+		ink.draw_rect(Rect2(-23, -31, 46, 62), Color("#ffe6b6"))
+		ink.draw_rect(Rect2(-8, -36, 16, 9), Color("#c5a776"))
+		ink.draw_rect(Rect2(-18, -19, 28, 3), Color("#a53f42"))
+		for i in 6:
+			ink.draw_rect(Rect2(-18, -10 + i * 5, [34, 32, 24, 35, 28, 16][i], 1.5), Color("#514052"))
+		ink.draw_rect(Rect2(2, 22, 15, 2), Color("#a53f42"))
+		ink.draw_set_transform(Vector2.ZERO)
+
 
 	# Rourke is elsewhere. Show what he sent, open, with one match missing.
 	func _draw_matchbook() -> void:
@@ -871,8 +910,11 @@ func _render() -> void:
 		return
 	var speaker_name := _speaker_name()
 	var summary := str(option.get("summary", "")).strip_edges()
-	if _is_matchbook():
+	var delivery := _delivery()
+	if _is_matchbook() or delivery == "note":
 		collapsed_button.text = "Note from %s" % speaker_name
+	elif delivery == "phone":
+		collapsed_button.text = "Call from %s" % speaker_name
 	else:
 		collapsed_button.text = "Talk to %s - %s" % [
 			speaker_name if not speaker_name.is_empty() else "Someone",
@@ -881,6 +923,10 @@ func _render() -> void:
 	if queue_count > 1:
 		collapsed_button.text += "  +%d" % (queue_count - 1)
 	speaker_label.text = _speaker_display_name()
+	if delivery == "phone":
+		speaker_label.text = "On the phone · %s" % speaker_name
+	elif delivery == "note":
+		speaker_label.text = "Note from %s" % speaker_name
 	summary_label.text = str(option.get("display_name", "Talk"))
 	summary_label.visible = expanded
 	var timing: Dictionary = entry.get("timing", {}) if typeof(entry.get("timing", {})) == TYPE_DICTIONARY else {}
@@ -888,7 +934,9 @@ func _render() -> void:
 	badge_label.text = "+%d" % maxi(0, queue_count - 1) if queue_count > 1 else ""
 	if portrait_model != null:
 		var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
-		portrait_model.set_speaker(speaker)
+		var portrait := speaker.duplicate(false)
+		portrait["delivery"] = delivery
+		portrait_model.set_speaker(portrait)
 	if bool(timing.get("expires", false)):
 		var duration := maxi(1, int(timing.get("duration_actions", 1)))
 		urgency_bar.value = clampf(float(int(timing.get("remaining_actions", duration))) / float(duration), 0.0, 1.0)
@@ -1317,6 +1365,20 @@ func _urgency_text(timing: Dictionary) -> String:
 		var remaining := maxi(0, int(timing.get("remaining_actions", timing.get("duration_actions", 0))))
 		return "Respond soon - %d action%s left." % [remaining, "" if remaining == 1 else "s"]
 	return "Choose what to say or do."
+
+
+# Resolve on display so older saved conversations use the same framing.
+# Table patrons and clerks already have a visible portrait at the table.
+func _delivery() -> String:
+	var speaker: Dictionary = entry.get("speaker", {})
+	if speaker.get("environment_actor", true) or is_matchbook_speaker(speaker):
+		return ""
+	var event_id := str(entry.get("event_id", ""))
+	if event_id == "family_loan" or event_id.begins_with("crew_contact_") or event_id in ["recruitment_rook_signpost", "recruitment_lucky"]:
+		return "phone"
+	if event_id in ["chain06_sal_estate_item", "chain06_nico_weekly_door", "chain06_nico_what_it_covers", "chain06_trio_rent_payoff", "scenario_storm_stranger"]:
+		return "note"
+	return ""
 
 
 func _speaker_name() -> String:

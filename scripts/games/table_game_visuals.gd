@@ -20,12 +20,6 @@ const C_SOFT := VisualStyleScript.SOFT
 const TABLE_ROUND_WARNING_MSEC := 5000
 const CONSOLE_Y := 342.0
 const TABLE_BOTTOM := 334.0
-const DEFAULT_PATRON_POSITIONS := [
-	Vector2(128, 176),
-	Vector2(272, 130),
-	Vector2(628, 130),
-	Vector2(772, 176),
-]
 
 
 static func draw_room(surface, state: Dictionary, title: String, info: String = "", room_note: String = "") -> void:
@@ -89,151 +83,10 @@ static func draw_table(surface) -> void:
 		surface.draw_rect(Rect2(140, 308, 620, 2), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.14))
 
 
-static func dealer_station_occupied_rects(status_layout: Dictionary = {}) -> Array:
-	return [
-		_dealer_layout_rect(status_layout, "station", Rect2(352, 54, 196, 104)),
-		_dealer_layout_rect(status_layout, "attention_meter", Rect2(566, 92, 118, 9)),
-		_dealer_layout_rect(status_layout, "danger_meter", Rect2(566, 116, 118, 6)),
-		_dealer_layout_rect(status_layout, "status_panel", Rect2(566, 130, 122, 22)),
-	]
-
-
-static func draw_dealer_station(surface, state: Dictionary, label_override: String = "", status_layout: Dictionary = {}) -> Array:
-	var focus := dealer_focus_for_state(state)
-	var profile := _dict_view(state.get("dealer_profile", {}))
-	var looking_away := bool(focus.get("lookaway_active", false))
-	var peek_window := bool(focus.get("peek_window_open", looking_away))
-	var blink := bool(focus.get("blink", false))
-	var eye_offset := float(focus.get("eye_offset", 0.0))
-	var idle := _surface_clock(surface) + float(int(profile.get("blink_offset", 0))) / 1000.0
-	var attention_color := C_PINK if int(focus.get("peek_danger", 0)) >= 70 else C_YELLOW if int(focus.get("peek_danger", 0)) >= 42 else C_TEAL
-	var occupied_rects := dealer_station_occupied_rects(status_layout)
-	var station_rect: Rect2 = occupied_rects[0]
-	var attention_rect: Rect2 = occupied_rects[1]
-	var danger_rect: Rect2 = occupied_rects[2]
-	var panel_rect: Rect2 = occupied_rects[3]
-	var character_foot: Vector2 = status_layout.get("character_foot", Vector2(450, 156)) if typeof(status_layout.get("character_foot", Vector2(450, 156))) == TYPE_VECTOR2 else Vector2(450, 156)
-	var character_scale := clampf(float(status_layout.get("character_scale", 1.06)), 0.50, 1.40)
-	surface.draw_rect(station_rect, Color("#0b0d16"))
-	surface.draw_rect(station_rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.18), false, 1)
-	_draw_dealer_gaze(surface, focus, character_foot + Vector2(0, -65) * character_scale)
-	_draw_table_character(surface, {
-		"name": str(state.get("dealer_name", profile.get("name", "Dealer"))),
-		"skin": Color("#d8b18a"),
-		"hair": Color("#2a1a25"),
-		"jacket": Color("#1b2230"),
-		"accent": attention_color,
-		"role": "dealer",
-		"pose": "lookaway" if peek_window else "watching",
-		"eye_offset": eye_offset,
-		"blink": blink,
-		"holding_card": bool(state.get("dealer_holding_card", false)),
-		"uniform_accent": str(profile.get("uniform_accent", "")),
-	}, character_foot, character_scale, idle)
-	var meter := clampi(int(focus.get("attention_meter", 0)), 0, 100)
-	_draw_status_meter(surface, attention_rect, meter, "dealer %s" % str(focus.get("status", "watching")), C_PINK if meter >= 70 else C_YELLOW if meter >= 42 else C_TEAL)
-	_draw_status_meter(surface, danger_rect, int(focus.get("peek_danger", 0)), str(focus.get("gaze_phase", "read")).left(20), attention_color)
-	# Gaze phase must not change draw-command membership.
-	var panel_accent := C_TEAL if peek_window else C_SOFT
-	_draw_neon_panel(surface, panel_rect, panel_accent, 0.28 if peek_window else 0.05)
-	var focus_label := "PEEK %.1fs" % (float(int(focus.get("lookaway_remaining_msec", 0))) / 1000.0) if looking_away else "READ WINDOW" if peek_window else (label_override if not label_override.is_empty() else str(focus.get("body_language", focus.get("tell", ""))))
-	surface.surface_label_centered(focus_label.left(26), panel_rect.grow(-4.0), 11, panel_accent)
-	return occupied_rects
-
-
-static func _dealer_layout_rect(status_layout: Dictionary, key: String, fallback: Rect2) -> Rect2:
-	var value = status_layout.get(key, fallback)
-	return value if typeof(value) == TYPE_RECT2 and value.size.x > 0.0 and value.size.y > 0.0 else fallback
-
-
-static func draw_table_patrons(surface, state: Dictionary, positions: Array = []) -> void:
-	var patrons := _dictionary_array_view(state.get("patrons", []))
-	var seat_positions := positions if not positions.is_empty() else DEFAULT_PATRON_POSITIONS
-	var compact_overlays := str(state.get("patron_overlay_mode", "")) == "compact"
-	for i in range(patrons.size()):
-		var patron: Dictionary = patrons[i]
-		var base_pos: Vector2 = seat_positions[clampi(i, 0, seat_positions.size() - 1)]
-		var phase := fmod((_surface_clock(surface) + float(int(patron.get("animation_offset", 0))) / 1000.0) / 2.2, 1.0)
-		var bob := sin(phase * PI * 2.0) * (2.0 if bool(patron.get("watching_player", false)) else 1.0)
-		var lean := float(patron.get("lean", 0.0))
-		var pos := base_pos + Vector2(lean, bob)
-		var watching := bool(patron.get("watching_player", false))
-		var covered := bool(patron.get("covered", false))
-		var risk := int(patron.get("active_snitch_risk", patron.get("snitch_risk", 0)))
-		# Use the captured phase for stable snapshot drawing.
-		var tell_active := bool(patron.get("tell_active", false))
-		var accent := C_PINK if watching else C_TEAL if covered else C_SOFT
-		var character_clock := _surface_clock(surface) + float(int(patron.get("animation_offset", 0))) / 1000.0
-		_draw_table_character(surface, {
-			"name": str(patron.get("name", "Seat")),
-			"skin": Color("#c49371"),
-			"hair": _patron_hair_color(patron),
-			"jacket": _patron_jacket_color(patron),
-			"accent": accent,
-			"role": "patron",
-			"seat_style": str(patron.get("seat_style", "")),
-			"pose": "covered" if covered else "snitch" if watching else "idle",
-			"eye_offset": -2.0 if covered else 2.0 if watching else 0.0,
-			"blink": phase > 0.92,
-			"holding_card": false,
-			"silhouette": str(patron.get("silhouette", "coat")),
-		}, pos + Vector2(0, 52), 0.86, character_clock)
-		if tell_active and not compact_overlays:
-			_draw_neon_panel(surface, Rect2(pos.x - 36, pos.y - 46, 72, 20), accent, 0.22)
-			surface.surface_label(str(patron.get("tell", "watching")).left(11), pos + Vector2(-30, -32), 8, accent)
-			surface.draw_line(pos + Vector2(0, -24), Vector2(450, 284), Color(accent.r, accent.g, accent.b, 0.18), 1.0)
-		var risk_width := clampf(float(risk) / 60.0, 0.0, 1.0) * 46.0
-		var risk_y := pos.y + (88.0 if compact_overlays else 61.0)
-		surface.draw_rect(Rect2(pos.x - 28, risk_y, 56, 5), Color("#070810"))
-		surface.draw_rect(Rect2(pos.x - 28, risk_y, risk_width, 5), accent)
-		var annotation := str(patron.get("tell", "watching")) if compact_overlays and tell_active else str(patron.get("behavior", ("%d" % risk) if watching else str(patron.get("mood", "")).left(7)))
-		surface.surface_label(annotation.left(12), pos + Vector2(-30, 78), 9, accent)
-		_draw_patron_chip_stack(surface, pos + Vector2(30, 42), clampi(int(patron.get("chip_stack", 0)) / 20, 1, 4), accent)
-		if not compact_overlays:
-			draw_patron_wager_badge(surface, state, patron, pos, i)
-
-
 static func _surface_low_detail_idle(surface) -> bool:
 	if OS.has_feature("web"):
 		return true
 	return bool(surface.surface_low_detail_idle()) if surface != null and surface.has_method("surface_low_detail_idle") else false
-
-
-static func draw_patron_wager_badge(surface, state: Dictionary, patron: Dictionary, pos: Vector2, index: int) -> void:
-	var wager := _dict_view(patron.get("visible_bet", patron.get("wager", {})))
-	if wager.is_empty():
-		return
-	var action := str(state.get("patron_wager_action", ""))
-	var rapport := clampi(int(patron.get("rapport", 50)), 0, 100)
-	var rapport_color := C_TEAL if rapport >= 58 else C_PINK if rapport <= 42 else C_YELLOW
-	var chip_color := _chip_color_name(str(patron.get("chip_color", "cyan")))
-	var rect := Rect2(pos.x - 40.0, pos.y + 88.0, 80.0, 38.0)
-	var board_size: Vector2 = surface.surface_board_size() if surface != null and surface.has_method("surface_board_size") else Vector2(900, 430)
-	if rect.position.x < 4.0:
-		rect.position.x = 4.0
-	if rect.end.x > board_size.x - 4.0:
-		rect.position.x = board_size.x - rect.size.x - 4.0
-	if rect.end.y + 16.0 > board_size.y:
-		rect.position.y = board_size.y - rect.size.y - 16.0
-	_draw_neon_panel(surface, rect, rapport_color, 0.16)
-	surface.surface_label("THEM", rect.position + Vector2(5, 11), 7, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.72))
-	surface.surface_label(str(wager.get("label", "bet")).to_upper().left(11), rect.position + Vector2(28, 12), 8, C_WHITE)
-	_draw_mini_chip(surface, rect.position + Vector2(14, 25), chip_color, int(wager.get("stake", patron.get("chip_stack", 0))))
-	surface.surface_label("$" + PlayerTextScript.whole_number(wager.get("stake", 0)), rect.position + Vector2(26, 29), 8, C_YELLOW)
-	var meter := Rect2(rect.position + Vector2(5, 32), Vector2(70, 3))
-	surface.draw_rect(meter, Color("#070810"))
-	surface.draw_rect(Rect2(meter.position, Vector2(meter.size.x * float(rapport) / 100.0, meter.size.y)), rapport_color)
-	if not action.is_empty():
-		var with_rect := Rect2(rect.position + Vector2(5, 40), Vector2(33, 12))
-		var fade_rect := Rect2(rect.position + Vector2(42, 40), Vector2(33, 12))
-		surface.draw_rect(with_rect, Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.16))
-		surface.draw_rect(fade_rect, Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.16))
-		surface.draw_rect(with_rect, C_TEAL, false, 1)
-		surface.draw_rect(fade_rect, C_PINK, false, 1)
-		surface.surface_label_centered("WITH", with_rect, 7, C_TEAL)
-		surface.surface_label_centered("FADE", fade_rect, 7, C_PINK)
-		surface.surface_add_hit(with_rect, action, index)
-		surface.surface_add_hit(fade_rect, action, index + 100)
 
 
 static func draw_round_timer_panel(surface, timer_value: Variant, rect: Rect2, accent: Color = C_YELLOW, label_override: String = "") -> void:
@@ -310,22 +163,6 @@ static func dealer_focus_for_state(state: Dictionary) -> Dictionary:
 	}
 
 
-static func _draw_dealer_gaze(surface, focus: Dictionary, eye_origin: Vector2) -> void:
-	if bool(focus.get("peek_window_open", bool(focus.get("lookaway_active", false)))):
-		surface.draw_line(eye_origin + Vector2(-6, 0), eye_origin + Vector2(-70, 22), Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.34), 2.0)
-		return
-	var danger := clampi(int(focus.get("peek_danger", 0)), 0, 100)
-	var alpha := 0.06 + float(danger) / 100.0 * 0.14
-	var target := Vector2(450 + float(focus.get("eye_offset", 0.0)) * 9.0, 292)
-	var color := C_PINK if danger >= 70 else C_YELLOW if danger >= 42 else C_TEAL
-	surface.draw_polygon([
-		eye_origin + Vector2(-12, 3),
-		eye_origin + Vector2(12, 3),
-		target + Vector2(88, 0),
-		target + Vector2(-88, 0),
-	], [Color(color.r, color.g, color.b, alpha)])
-
-
 static func _draw_neon_panel(surface, rect: Rect2, accent: Color, alpha: float = 0.18) -> void:
 	surface.draw_rect(rect.grow(4), Color(accent.r, accent.g, accent.b, alpha * 0.22))
 	surface.draw_rect(rect, Color(0.01, 0.02, 0.05, 0.72))
@@ -366,15 +203,6 @@ static func _draw_watch_camera_surface(surface, pos: Vector2, accent: Color) -> 
 	surface.draw_rect(Rect2(pos + Vector2(-8, -5), Vector2(16, 10)), C_DARK_2)
 	surface.draw_rect(Rect2(pos + Vector2(-3, -3), Vector2(6, 6)), accent)
 	surface.draw_line(pos + Vector2(0, 8), Vector2(492, 190), Color(accent.r, accent.g, accent.b, 0.12), 1)
-
-
-static func _draw_status_meter(surface, rect: Rect2, value: int, label: String, accent: Color) -> void:
-	var clamped := clampi(value, 0, 100)
-	surface.draw_rect(rect, Color("#080a12"))
-	surface.draw_rect(Rect2(rect.position, Vector2(rect.size.x * float(clamped) / 100.0, rect.size.y)), accent)
-	surface.draw_rect(rect, Color(accent.r, accent.g, accent.b, 0.22), false, 1)
-	var label_limit := clampi(int(floor(rect.size.x / 6.0)), 4, 26)
-	surface.surface_label(label.left(label_limit), rect.position + Vector2(0, -4), 9, accent)
 
 
 static func closest_chip(value: int, denominations: Array) -> int:
@@ -666,36 +494,12 @@ static func _draw_character_face(surface, head: Rect2, scale_value: float, eye_o
 	surface.draw_rect(Rect2(head.position.x + 8 * scale_value, eye_y + 8 * scale_value, 8 * scale_value, 2 * scale_value), mouth_color)
 
 
-static func _draw_patron_chip_stack(surface, pos: Vector2, count: int, accent: Color) -> void:
-	for i in range(clampi(count, 1, 4)):
-		var center := pos + Vector2(0, -float(i) * 2.4)
-		surface.draw_circle(center, 5.2, Color(accent.r, accent.g, accent.b, 0.30))
-		surface.draw_circle(center, 4.0, C_CYAN if i % 2 == 0 else C_YELLOW)
-		surface.draw_circle(center, 2.0, Color("#f8f4dc"))
-
-
 static func _draw_mini_chip(surface, center: Vector2, color: Color, value: int = 0) -> void:
 	surface.draw_circle(center, 6.0, Color(color.r, color.g, color.b, 0.38))
 	surface.draw_circle(center, 4.8, color)
 	surface.draw_circle(center, 2.4, Color("#f8f4dc"))
 	if value > 0:
 		surface.surface_label_centered(PlayerTextScript.whole_number(mini(99, value)), Rect2(center - Vector2(5, 3), Vector2(10, 6)), 5, C_DARK)
-
-
-static func _chip_color_name(name: String) -> Color:
-	match name:
-		"pink":
-			return C_PINK
-		"yellow":
-			return C_YELLOW
-		"teal":
-			return C_TEAL
-		"orange":
-			return C_ORANGE
-		"blue", "cyan":
-			return C_CYAN
-		_:
-			return C_SOFT
 
 
 static func _patron_hair_color(patron: Dictionary) -> Color:
@@ -741,22 +545,6 @@ static func _style_accent(style: Dictionary) -> Color:
 
 static func _surface_clock(surface) -> float:
 	return float(surface.surface_flicker()) if surface != null and surface.has_method("surface_flicker") else float(Time.get_ticks_msec()) / 1000.0
-
-
-static func _dictionary_array_view(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	var source: Array = value
-	for entry in source:
-		if typeof(entry) == TYPE_DICTIONARY:
-			continue
-		# Filter malformed fixtures outside the production draw path.
-		var filtered: Array = []
-		for candidate in source:
-			if typeof(candidate) == TYPE_DICTIONARY:
-				filtered.append(candidate)
-		return filtered
-	return source
 
 
 static func _dict_view(value: Variant) -> Dictionary:

@@ -115,7 +115,9 @@ static func travel_result(target_id: String, destination_name: String, route: Di
 	return built
 
 
-static func world_map_snapshot(host: Variant) -> Dictionary:
+# Selection reads membership only. Keep mutable snapshots isolated for the
+# overlay, but don't copy route geometry to enumerate the existing stops.
+static func world_map_snapshot(host: Variant, read_only_nodes := false) -> Dictionary:
 	if host.run_state == null:
 		return {}
 	if host._is_meta_session():
@@ -134,7 +136,7 @@ static func world_map_snapshot(host: Variant) -> Dictionary:
 	var cache_key = "%s|availability:%d|heat:%d" % [topology_key, _travel_availability(host, topology_key)["revision"], host.run_state.suspicion_level()]
 	var enriched: Dictionary
 	if host.world_map_snapshot_cache_key == cache_key:
-		enriched = host.world_map_snapshot_cache.duplicate(true)
+		enriched = host.world_map_snapshot_cache.duplicate(not read_only_nodes)
 	else:
 		if host._world_map_topology_key != topology_key:
 			host._world_map_topology_snapshot = host.generator.world_map_snapshot(host.run_state) \
@@ -181,17 +183,18 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 	var sweep_marker_node_id := str(sweep_marker.get("node_id", "")).strip_edges()
 	var nodes: Array = []
 	var source_nodes_by_id: Dictionary = {}
-	for source_node_value in JsonCoerceScript._copy_array(enriched.get("nodes", [])):
+	var source_nodes: Array = enriched.nodes if enriched.get("nodes") is Array else []
+	for source_node_value in source_nodes:
 		if typeof(source_node_value) != TYPE_DICTIONARY:
 			continue
 		var source_node: Dictionary = source_node_value
 		var source_node_id := str(source_node.get("id", "")).strip_edges()
 		if not source_node_id.is_empty():
-			source_nodes_by_id[source_node_id] = source_node.duplicate(true)
-	for node_value in JsonCoerceScript._copy_array(enriched.get("nodes", [])):
+			source_nodes_by_id[source_node_id] = source_node
+	for node_value in source_nodes:
 		if typeof(node_value) != TYPE_DICTIONARY:
 			continue
-		var node: Dictionary = (node_value as Dictionary).duplicate(true)
+		var node: Dictionary = node_value.duplicate(false)
 		var node_id = str(node.get("id", "")).strip_edges()
 		var is_current = node_id == current_id
 		var is_target = target_ids.has(node_id)
@@ -503,6 +506,10 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		"route": route.duplicate(true),
 		"decision": JsonCoerceScript._copy_dict(route.get("decision", {})),
 	}
+	if FirstNightDemo.enabled() and target_id == FirstNightDemo.DOOR:
+		choice.merge({"label": "Grand Casino door", "description": "End the first night at the Grand.",
+			"cost": 0, "enabled": true, "open_now": true, "locked": false, "preview_lines": ["End the demo here."]}, true)
+		return choice
 	if route.has("cost"):
 		choice["cost"] = int(route.get("cost", 0))
 	if route.has("risk"):
@@ -643,6 +650,8 @@ static func decision_frame_choices(source_choices: Array) -> Array:
 static func travel_target_ids(host: Variant) -> Array:
 	if host.run_state == null:
 		return []
+	if FirstNightDemo.enabled():
+		return FirstNightDemo.targets(host.run_state.world_map)
 	if host._is_meta_session():
 		return host._meta_travel_target_ids()
 	var topology_key: String = host._travel_base_cache_key()

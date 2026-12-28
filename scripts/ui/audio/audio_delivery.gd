@@ -5,10 +5,24 @@ const PCM_BYTES_PER_FRAME := 2
 const WEB_DELIVERY_ROOT := "res://assets/audio/sfx_web"
 const NATIVE_DELIVERY_ROOT := "res://assets/audio/sfx_native"
 
+# The cues have distinct playback rules but share the same recorded samples.
+const SHARED_MASTERS := {
+	"button_pinball": "button",
+	"reel_loop_pinball": "reel_loop",
+	"bonus_start_pinball": "bonus_start",
+	"nudge_pinball": "nudge",
+	"reel_stop_pinball": "reel_stop",
+	"coin_pusher_tell_rock": "coin_pusher_shake",
+}
+
+
+static func master_id(event_id: String) -> String:
+	return SHARED_MASTERS.get(event_id, event_id)
+
 
 # Feature stingers always play once, even when the source effect loops.
 static func load_native(event_id: String, allow_loop := true) -> AudioStreamWAV:
-	var path := "%s/%s.bthpcm" % [NATIVE_DELIVERY_ROOT, event_id]
+	var path := "%s/%s.bthpcm" % [NATIVE_DELIVERY_ROOT, master_id(event_id)]
 	if not FileAccess.file_exists(path):
 		return null
 	var bytes := FileAccess.get_file_as_bytes(path)
@@ -30,7 +44,7 @@ static func load_native(event_id: String, allow_loop := true) -> AudioStreamWAV:
 
 
 static func load_web(event_id: String, allow_loop := true) -> AudioStreamWAV:
-	var path := "%s/%s.bthsfx" % [WEB_DELIVERY_ROOT, event_id]
+	var path := "%s/%s.bthsfx" % [WEB_DELIVERY_ROOT, master_id(event_id)]
 	if not FileAccess.file_exists(path):
 		return null
 	var file := FileAccess.open(path, FileAccess.READ)

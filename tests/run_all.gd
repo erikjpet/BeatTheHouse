@@ -1,10 +1,10 @@
 extends SceneTree
 
 const CASES := [
-	"boot", "content", "home", "room_games", "slots", "money_roundtrip", "travel", "full_run", "terminal_persistence", "liveness",
+	"boot", "demo", "content", "home", "room_games", "slots", "money_roundtrip", "travel", "full_run", "terminal_persistence", "liveness",
 	"gold_solver", "crew_solver", "run_solver_engine", "claw_machine", "scratch_master_binder", "sal_ticket_stock",
 	"craps_live_table", "roulette_physics", "roulette_table", "character_wardrobe",
-	"table_cheats", "vince_peek", "queen_public_barriers", "pool_night", "crystal_ball", "dive_bar_bottles", "event_decisions",
+	"table_cheats", "vince_peek", "queen_public_barriers", "pool_night", "crystal_ball", "dive_bar_bottles", "event_decisions", "web_audio",
 ]
 const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
 const WINDOWS_BOOT_TIMEOUT_MSEC := 60000
@@ -72,6 +72,8 @@ func _run_source_case(project: String, test: String) -> bool:
 	])
 	if test == "boot":
 		arguments.append_array(["--", "--bth_perf=1"])
+	elif test == "demo":
+		arguments.append_array(["--", "--steam-demo"])
 	elif test == "sal_ticket_stock":
 		# Capture the leaked ObjectDB types if this case fails at engine shutdown.
 		arguments.append("--verbose")

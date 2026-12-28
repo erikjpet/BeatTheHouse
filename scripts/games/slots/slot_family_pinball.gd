@@ -76,26 +76,6 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 	return result
 
 
-func payout_for(entry: Dictionary, stake: int, stake_cost: int, machine: Dictionary, definition: Dictionary) -> int:
-	var classification := str(entry.get("classification", "zero_loss"))
-	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
-	var normal_scale := float(math_variant.get("normal_pay_scale", 1.0))
-	match classification:
-		"replay":
-			return stake + 1
-		"ldw":
-			if stake_cost <= 1:
-				return 0
-			return maxi(1, stake_cost + int(entry.get("payout", -1)))
-		"true_win":
-			var multiplier := float(entry.get("payout_multiplier", 3.0))
-			return mini(stake * 2000, int(ceil(float(stake) * multiplier * normal_scale)))
-		"bonus":
-			return 0
-		_:
-			return maxi(0, int(entry.get("payout", 0)))
-
-
 func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machine: Dictionary = {}, definition: Dictionary = {}, entry: Dictionary = {}) -> int:
 	var classification := str(entry.get("classification", ""))
 	var forced_placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))

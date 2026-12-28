@@ -216,8 +216,8 @@ static func spin_reveal_msec(timeline: Array) -> int:
 
 
 static func active_bonus_incomplete(machine: Dictionary) -> bool:
-	var active: Dictionary = _normalize_active_bonus(machine.get("active_bonus", {}))
-	return bool(active.get("active", false)) and not bool(active.get("complete", false))
+	var active: Variant = machine.get("active_bonus")
+	return active is Dictionary and bool(active.get("active", false)) and not bool(active.get("complete", false))
 
 
 static func canonical_geometry(definition: Dictionary, family_id: String, format_id: String) -> Dictionary:

@@ -2502,6 +2502,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		if id == "travel:leave":
 			match str(data.get("confirm_action_id", "")):
 				"open_map": title = "Exit · City map"
+				"open_meta_map": title = "Exit · Front door" if interior != null else title
 				"enter_lobby": title = "Exit · %s" % title
 				"open_environment_library": title = "Exit · Night Bus Terminal"
 		var hint := str(data.get("guide_action", ""))

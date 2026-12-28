@@ -3628,7 +3628,7 @@ func _apply_generated_ambient_data(result: Dictionary) -> void:
 		_store_pcm_cache_entry("web", cache_key, stem_set)
 		_pending_cache_key = ""
 		if cache_key != _web_travel_prepared_key:
-			_play_web_full_bed(JsonCoerceScript._copy_dict(result.get("profile", {})), cache_key)
+			_play_web_full_bed(JsonCoerceScript._copy_dict(result.get("profile", {})), cache_key, result.get("prepared", {}))
 		return
 	if stage == AMBIENT_STAGE_PRIMER:
 		_store_pcm_cache_entry("primer", cache_key, stem_set)
@@ -4426,20 +4426,28 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 			push_warning("No prebuilt Web music bed for archetype: %s" % str(profile.get("archetype_id", "")))
 			_pending_cache_key = ""
 			return
-		for stream_value in stem_set.get("stems", {}).values() + stem_set.get("state_layers", {}).values():
+		# Keep the new buffers local until playback. Cancelling the load
+		# drops them without registering a partial room or stopping the old one.
+		var prepared := {}
+		var stem_key := _web_stem_set_key(stem_set, AMBIENT_STAGE_PRIMER, "music")
+		var streams: Dictionary = stem_set.get("stems", {}).duplicate()
+		streams.merge(stem_set.get("state_layers", {}), true)
+		for role in streams:
 			_web_music_work_frame = Engine.get_process_frames()
 			await frame_boundary
 			if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
 				return
-			if stream_value is AudioStream:
-				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream_value as AudioStream)
-		# Registering the finished streams still runs on the browser's main thread.
+			if cache_key == _web_travel_prepared_key:
+				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(streams[role] as AudioStream)
+			else:
+				WebAudioBridgeScript.prepare_music_part(stem_key, stem_set, role, prepared)
 		_web_music_work_frame = Engine.get_process_frames()
 		_apply_generated_ambient_data({
 			"cancelled": false,
 			"cache_key": cache_key,
 			"token": token,
 			"stage": AMBIENT_STAGE_WEB,
+			"prepared": prepared,
 			"profile": profile,
 			"frames": int(stem_set.get("loop_frames", 0)),
 			"stem_set": stem_set,
@@ -4542,7 +4550,7 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	return contract
 
 
-func _play_web_full_bed(profile: Dictionary, cache_key: String) -> void:
+func _play_web_full_bed(profile: Dictionary, cache_key: String, prepared: Dictionary = {}) -> void:
 	if _stem_players.is_empty() or not WebAudioBridgeScript.available():
 		return
 	if not _web_music_bed_cache.has(cache_key):
@@ -4560,7 +4568,7 @@ func _play_web_full_bed(profile: Dictionary, cache_key: String) -> void:
 	# Keep the previous room's transport and cues if Web Audio cannot
 	# register the complete replacement. Arrival can retry the cached bed.
 	var volumes := _music_role_volume_db_map(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector())
-	if not _play_web_music_stems_if_needed(cache_key, stem_set, volumes, 0.0):
+	if not _play_web_music_stems_if_needed(cache_key, stem_set, volumes, 0.0, prepared):
 		return
 	_current_cache_key = cache_key
 	_current_stream_is_primer = false
@@ -5488,13 +5496,13 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 	_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), true)
 
 
-func _play_web_music_stems_if_needed(cache_key: String, stem_set: Dictionary, role_volumes: Dictionary, resume_position: float) -> bool:
+func _play_web_music_stems_if_needed(cache_key: String, stem_set: Dictionary, role_volumes: Dictionary, resume_position: float, prepared: Dictionary = {}) -> bool:
 	var stem_key := _web_stem_set_key(stem_set, AMBIENT_STAGE_PRIMER, "music")
 	if _current_web_music_bed_cache_key == cache_key and _current_web_music_bed_stem_key == stem_key:
 		return true
 	if not _web_audio_stem_set_bridge_allowed(stem_set, "music", AMBIENT_STAGE_PRIMER):
 		return false
-	if not WebAudioBridgeScript.play_music_stems("music", stem_key, stem_set, role_volumes, resume_position):
+	if not WebAudioBridgeScript.play_music_stems("music", stem_key, stem_set, role_volumes, resume_position, prepared):
 		return false
 	_current_web_music_bed_cache_key = cache_key
 	_current_web_music_bed_stem_key = stem_key

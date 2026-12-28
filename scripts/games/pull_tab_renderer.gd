@@ -45,13 +45,15 @@ static func _cabinet(s, state: Dictionary) -> void:
 	var indices: Array = offer.indices
 	var penlight: Dictionary = state.pull_tab_item_state.penlight
 	var preview_set := bool(s.surface_region_hovered("pull_tab_buy_all"))
+	# The lights pulse continuously, but the printed panel changes only at column boundaries.
+	var sweep := _sweep_column(s)
 	for i in range(state.pull_tab_deals.size()):
-		s.surface_still(["column", i], _column.bind(s, state, state.pull_tab_deals[i], i, preview_set and i in indices))
+		s.surface_still(["column", i], _column.bind(s, state, state.pull_tab_deals[i], i, preview_set and i in indices, sweep), sweep)
 	s.surface_still("panel", func() -> void:
 		var price := Money.format_currency_amount(state.wager_currency, offer.cost)
 		var text := "ALL 4" if indices.size() == 4 else "BUY %d" % indices.size()
 		_price_key(s, Rect2(569, 256, 82, 31), "pull_tab_buy_all", 0, text, price, Trim.GOLD, not indices.is_empty() and penlight.is_empty(), preview_set, not penlight.is_empty())
-		_scanner(s, state))
+		_scanner(s, state, sweep), sweep)
 	var fx: Dictionary = state.pull_tab_item_state.penlight_fx
 	var now := int(s.surface_simulation_time_msec())
 	if not penlight.is_empty():
@@ -149,12 +151,11 @@ static func _price_key(s, box: Rect2, action: String, index: int, title: String,
 		s.surface_add_exact_invisible_hit(box.grow(3), action, index)
 
 
-static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool) -> void:
+static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool, sweep: int) -> void:
 	var x := 234 + COLUMN_STEP * i
 	var accent := Color(str(deal.palette.get("accent", "#ff4fb3"))).lerp(Trim.IVORY, 0.20)
 	var paper := Color(str(deal.palette.get("paper", "#fff0d8")))
 	var hot := in_set or bool(s.surface_region_hovered("pull_tab_buy", i))
-	var sweep := _sweep_column(s)
 	var hint := bool(deal.tab_detector_highlight) and sweep < 0
 	var moving := sweep == i
 	var mark: Dictionary = deal.xray_target
@@ -240,18 +241,19 @@ static func _sweep_column(s) -> int:
 static func _key_press(s, state: Dictionary, column: int) -> float:
 	if not s.surface_animation_active(Spec.PULL_TAB_DISPENSE_CHANNEL): return 0.0
 	for event in state.pull_tab_dispense_events:
-		if event.deal_index != column or s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, int(event.start_msec) + int(event.drop_start_msec)): continue
+		if event.deal_index != column: continue
+		if not s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, int(event.start_msec)): continue
+		if s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, int(event.start_msec) + int(event.drop_start_msec)): continue
 		var now := float(s.surface_elapsed(Spec.PULL_TAB_DISPENSE_CHANNEL)) * 1000.0
 		var phase := (now - float(event.start_msec)) / maxf(1.0, float(event.drop_start_msec))
 		if phase >= 0 and phase < 1: return sin(phase * PI)
 	return 0.0
 
 
-static func _scanner(s, state: Dictionary) -> void:
+static func _scanner(s, state: Dictionary, sweep: int) -> void:
 	var item: Dictionary = state.pull_tab_item_state
 	var scan := bool(item.tab_detector_available)
 	var active := bool(item.tab_detector_active)
-	var sweep := _sweep_column(s)
 	var torch: Dictionary = item.penlight.get("light", {})
 	var armed := not torch.is_empty()
 	var target: Dictionary = item.tab_detector_target
@@ -464,7 +466,12 @@ static func _on_mat(s, state: Dictionary) -> void:
 	var peeling := current and bool(s.surface_animation_active(Spec.PULL_TAB_REVEAL_CHANNEL))
 	var time := float(ticket.revealed_count) * Spec.ROW_STEP_MSEC if sealed else 999999.0
 	if current and not sealed:
-		time = Spec.peel_time(s, state)
+		# A win can keep sparkling for a second after its row opens.
+		var duration := float(s.surface_animation_duration(Spec.PULL_TAB_REVEAL_CHANNEL))
+		var spark_end := Spec.win_time(ticket) + 1000 - float(state.get("pull_tab_peel_lead", 0))
+		var end_msec := duration * 1000.0 * spark_end / Spec.PULL_TAB_REVEAL_TOTAL_MSEC
+		if peeling or (int(ticket.payout) > 0 and not s.surface_passed(Spec.PULL_TAB_REVEAL_CHANNEL, end_msec, true)):
+			time = Spec.peel_time(s, state)
 	var won := not sealed and int(ticket.payout) > 0 and time >= Spec.win_time(ticket)
 	Paper.ticket_face(s, TICKET, ticket, state.wager_currency, time)
 	if won:

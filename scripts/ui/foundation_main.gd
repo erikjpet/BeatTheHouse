@@ -187,6 +187,8 @@ const CharacterRosterScript := preload("res://scripts/core/characters/character_
 
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
+	"RoomFocusStage": "res://scripts/ui/rooms/room_focus_stage.gd",
+	"TicketDeskScript": "res://scripts/ui/tickets/scratch_ticket_desk.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
 	"MetaItemInteractionScreenScript": "res://scripts/ui/collection/meta_item_interaction_screen.gd",
@@ -218,6 +220,8 @@ const RUN_UI_SCRIPT_PATHS := {
 const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart the game and try again."
 
 var GameSurfaceCanvasScript: Script
+var RoomFocusStage: Script
+var TicketDeskScript: Script
 var WorldMapCanvasScript: Script
 var RunInventoryScreenScript: Script
 var MetaItemInteractionScreenScript: Script
@@ -655,8 +659,7 @@ var action_panel_container: PanelContainer
 var action_heading_label: Label
 var action_hint_label: Label
 var actions_list: VBoxContainer
-const RoomFocusStage := preload("res://scripts/ui/rooms/room_focus_stage.gd")
-var room_focus_stage: RoomFocusStage
+var room_focus_stage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas
 var run_layout_dirty := true
@@ -765,6 +768,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if table_commands.spin_pending:
+		table_commands.spin_step.emit()
+		return
+	if room_catalog.venue_refresh_active:
+		room_catalog.advance_venue_refresh()
+		return
 	if _player_continue_staged:
 		return
 	if _player_start_room_thread != null:
@@ -803,15 +812,23 @@ func _process(delta: float) -> void:
 	# Canvases schedule their own idle redraws.
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return
+	if FirstNightDemo.enabled() and run_state != null and run_state.game_clock_minutes >= FirstNightDemo.DAWN \
+			and current_screen in [SCREEN_ENVIRONMENT, SCREEN_TRAVEL, SCREEN_GAME] and not run_state.is_terminal() \
+			and not travel_transition_active and not travel_presentation_active and not _event_choice_popup_is_visible() \
+			and not scene_overlays.guard_blocking_decision_or_transition():
+		city_travel.finish_demo(true)
+		return
 	travel_transition.advance_travel_destination_preparation()
 	_foundation_perf_sink.call("begin_foundation_frame")
 	if run_layout_dirty:
 		_timed("layout", _apply_run_screen_layout_callable)
 	_process_frame_delta = delta
 	_timed("environment_runtime", _advance_run_game_clock_callable)
+	if room_catalog.venue_refresh_active:
+		return
 	if current_screen == SCREEN_GAME:
 		_timed("snapshot_builds", _advance_game_surface_frame_callable)
-		if not _rourke_resolution.is_empty():
+		if table_commands.spin_pending or not _rourke_resolution.is_empty():
 			return
 	if status_hud.financial_hud_dirty:
 		_timed("snapshot_builds", financial_hud_refresh_callable)
@@ -828,7 +845,7 @@ func _process(delta: float) -> void:
 
 func _advance_game_surface_frame() -> void:
 	_timed("surface_automation", _advance_game_surface_automation_callable)
-	if not _rourke_resolution.is_empty():
+	if table_commands.spin_pending or not _rourke_resolution.is_empty():
 		return
 	_timed("surface_realtime", _advance_game_surface_realtime_callable)
 
@@ -843,10 +860,14 @@ func _timed(name: String, operation: Callable) -> void:
 
 
 func _advance_run_game_clock_for_frame() -> void:
-	_advance_run_game_clock(_process_frame_delta)
+	_advance_clock_in_steps(_process_frame_delta, room_catalog.venue_step if current_screen == SCREEN_GAME else Signal())
 
 
 func _advance_run_game_clock(delta: float) -> void:
+	_advance_clock_in_steps(delta, Signal())
+
+
+func _advance_clock_in_steps(delta: float, frame_boundary: Signal) -> void:
 	if not continuous_environment_clock_enabled:
 		return
 	if run_state == null or run_state.is_terminal() or meta_session_active:
@@ -859,7 +880,8 @@ func _advance_run_game_clock(delta: float) -> void:
 	var scratch_env := run_state.current_environment
 	var scratch_machine: Dictionary = scratch_env.get("game_states", {}).get("scratch_tickets", {})
 	var room_refresh_needed := not scratch_machine.is_empty() and room_runtime.advance_ticket_line(scratch_machine, delta)
-	environment_clock_fractional_minutes += maxf(0.0, delta) * GAME_CLOCK_MINUTES_PER_REAL_SECOND
+	var minutes_per_second := FirstNightDemo.MINUTES_PER_SECOND if FirstNightDemo.enabled() else GAME_CLOCK_MINUTES_PER_REAL_SECOND
+	environment_clock_fractional_minutes += maxf(0.0, delta) * minutes_per_second
 	var elapsed_minutes := int(floor(environment_clock_fractional_minutes))
 	if elapsed_minutes <= 0:
 		if room_refresh_needed:
@@ -881,7 +903,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	if CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes) != previous_ball_bucket:
 		inventory_ui.request_crystal_ball_refresh()
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
-	room_runtime.advance_stored_ticket_lines(scratch_env, elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND)
+	room_runtime.advance_stored_ticket_lines(scratch_env, elapsed_minutes / minutes_per_second)
 	if structured_hud != null and run_state.narrative_flags.has("scratch_schedules"):
 		structured_hud.update_ticket_schedule(FoundationHudViewModelScript.ticket_schedule(run_state))
 
@@ -898,7 +920,7 @@ func _advance_run_game_clock(delta: float) -> void:
 		environment_canvas.update_ticket_monitors(run_state)
 	elif environment_canvas != null and environment_canvas.interior != null:
 		environment_canvas.update_interior_clock(run_state.game_clock_minutes)
-	var scenario_cycle_changed := room_catalog.refresh_venue_scenario_cycle_at_boundary()
+	var scenario_cycle_changed := await room_catalog.refresh_venue_in_steps(frame_boundary)
 	if scenario_cycle_changed:
 		autosaves.save_run("Venue situation changed.")
 		_refresh_run_boundary()
@@ -965,8 +987,8 @@ func _character_offer_visible_cache_stamp() -> int:
 	return CharacterOfferModelScript.visible_cache_stamp(run_state, library, eligibility)
 
 
-func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionary = {}) -> bool:
-	var result := run_state.advance_environment_turns(amount, not debug_timing.is_empty())
+func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionary = {}, rollback_owned := false) -> bool:
+	var result := run_state.advance_environment_turns_with_external_rollback(amount) if rollback_owned else run_state.advance_environment_turns(amount, not debug_timing.is_empty())
 	if not debug_timing.is_empty() and typeof(result.get("debug_turn_transaction_usec", {})) == TYPE_DICTIONARY:
 		debug_timing["host_turn_transaction_usec"] = (result.get("debug_turn_transaction_usec", {}) as Dictionary).duplicate(true)
 	if bool(result.get("ok", false)):
@@ -1038,7 +1060,7 @@ func _input(event: InputEvent) -> void:
 		return
 	settings.cancel_portrait_start_pointer(event)
 	settings.cancel_portrait_hud_pointer(event)
-	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if table_commands.spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		get_viewport().set_input_as_handled()
 		return
 	if game_audio.is_web_audio_unlock_gesture(event):
@@ -1131,7 +1153,7 @@ func _flush_pending_autosave_for_lifecycle() -> bool:
 		return false
 	if not pending_autosave and not save_service.async_save_in_flight() and not _web_manual_save_writing:
 		return false
-	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if table_commands.spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return false
 	_lifecycle_save_flush_active = true
 	var saved := autosaves.write_foundation_run_save("Saving to Resume Slot...", true) if _web_manual_save_writing \
@@ -1176,6 +1198,7 @@ func _remove_web_lifecycle_callbacks() -> void:
 
 func _exit_tree() -> void:
 	_remove_web_lifecycle_callbacks()
+	table_commands.drain_spin()
 	table_commands.cancel_rourke_resolution(false)
 	travel_transition.cancel_travel_presentation()
 	if modal_focus_scope != null and modal_focus_scope.has_method("clear"):
@@ -1333,57 +1356,46 @@ func _current_game_surface_input_time_msec() -> int:
 
 
 func _sealed_action_host_ledger(candidate: RunState, create: bool = true, reconcile_checkpoint: bool = true) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_ledger(candidate, create, reconcile_checkpoint)
 
 
 func _sealed_action_host_rollback_pending_delivery() -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_rollback_pending_delivery()
 
 
 func _sealed_action_host_rejection(error_code: String, message: String, request_key: String = "") -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_rejection(error_code, message, request_key)
 
 
 func _sealed_action_host_surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_surface_intent(surface_action, index, confirm_requested, surface_time_msec)
 
 
 func _sealed_action_host_pointer_intent(surface_action: String, index: int, phase: String, board_position: Vector2, ui_state: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_pointer_intent(surface_action, index, phase, board_position, ui_state)
 
 
 func _sealed_action_host_needs_auto_tick(surface_time_msec: int) -> bool:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_needs_auto_tick(surface_time_msec)
 
 
 func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_auto_intent(surface_time_msec)
 
 
 func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> int:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_preview_wager_cost(action_id, stake)
 
 
 func _sealed_action_host_cached_replay(delivery_claim: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_cached_replay(delivery_claim)
 
 
 func _sealed_action_host_present_cached_replay(result: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_present_cached_replay(result)
 
 
 func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_advance_environment_turn(candidate)
 
 
@@ -1397,7 +1409,6 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 				return _sealed_action_host.advance_rourke_owned_resolution(_rourke_resolution["authority"])
 			return _rourke_resolution.get("result", {})
 		return _sealed_action_host_rejection("stale_boundary", "Rourke result no longer matches its pending action.")
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_resolve_intent(action_id, stake, delivery_claim, prepared_claim)
 
 
@@ -2239,9 +2250,11 @@ func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, pr
 
 
 func _travel_destination_preparation_ready_for_acknowledgement() -> bool:
-	# Atomic travel requests the room refresh on the next frame. A queued
-	# preparation still owns the transition until it publishes the room.
+	# The arrival fade must wait even before atomic travel requests the room.
+	# At the receipt, the completion handler can request a missing refresh.
+	var at_receipt: bool = is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.phase == "receipt"
 	return not room_catalog.travel_destination_preparation_is_current() \
+		or (at_receipt and not bool(travel_destination_preparation.get("requested", false))) \
 		or bool(travel_destination_preparation.get("ready", false))
 
 
@@ -3699,6 +3712,8 @@ func open_inventory_page() -> void:
 
 
 func open_meta_home() -> void:
+	if FirstNightDemo.enabled():
+		return
 	meta_items.enter_meta_location(META_LOCATION_HOME)
 
 
@@ -3859,7 +3874,7 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		run_state.narrative_flags["grand_casino_duel_terms"] = RunState.GrandCasinoShowdownModelScript.build_duel_terms({}, {}, [], [], config)
 		RunState.CasinoShowdown.begin_practice_duel(run_state)
 		return
-	if game_id == "craps" and CrapsGame.is_table_practice(environment):
+	if game_id == "craps" and (load("res://scripts/games/craps.gd") as Script).is_table_practice(environment):
 		for die in ["pocket_die_4", "pocket_die_5", "pocket_die_6"]:
 			RunState.ItemGrants.grant(run_state, die, "story")
 		return

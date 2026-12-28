@@ -221,7 +221,8 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 
 func environment_object_state_for_state_key(run_state: RunState, environment: Dictionary, state_key: String) -> Dictionary:
-	var machine: Dictionary = StateScript.read_machine(environment, _normalized_fixture_state_key(state_key))
+	# Borrow the cabinet only while building the preview. Its grids, timeline and bonus are fresh values.
+	var machine: Dictionary = StateScript.peek_machine(environment, _normalized_fixture_state_key(state_key))
 	if machine.is_empty():
 		return {}
 	return _slot_environment_object_state_for_machine(machine, run_state, environment)
@@ -248,8 +249,8 @@ func _normalized_fixture_state_key(state_key: String) -> String:
 
 
 func _slot_environment_runtime_state_for_machine(machine: Dictionary, preview: Dictionary = {}, now_msec: int = -1) -> Dictionary:
-	var active_bonus: Dictionary = _copy_dict(machine.get("active_bonus", {}))
-	var bonus_preview: Dictionary = _copy_dict(preview.get("bonus", {}))
+	var active_bonus: Dictionary = _owned_dict(machine.get("active_bonus"))
+	var bonus_preview: Dictionary = _owned_dict(preview.get("bonus"))
 	var phase := str(preview.get("phase", ""))
 	if phase.is_empty():
 		if now_msec < 0:
@@ -285,7 +286,7 @@ func _slot_environment_visual_state(machine: Dictionary, preview: Dictionary = {
 		environment_catalog = CatalogScript.new()
 	if environment_catalog != null:
 		skin = environment_catalog.skin_for_machine(machine, definition)
-	var active_bonus: Dictionary = _copy_dict(machine.get("active_bonus", {}))
+	var active_bonus: Dictionary = _owned_dict(machine.get("active_bonus"))
 	var resolved_preview := preview
 	if resolved_preview.is_empty():
 		resolved_preview = _slot_environment_preview(machine)
@@ -318,9 +319,9 @@ func _slot_environment_preview(machine: Dictionary, now_msec: int = -1) -> Dicti
 		now_msec = Time.get_ticks_msec()
 	var reel_count := clampi(int(machine.get("reel_count", 3)), 1, SLOT_ENV_PREVIEW_MAX_REELS)
 	var row_count := clampi(int(machine.get("row_count", 1)), 1, SLOT_ENV_PREVIEW_MAX_ROWS)
-	var active_bonus: Dictionary = _copy_dict(machine.get("active_bonus", {}))
+	var active_bonus: Dictionary = _owned_dict(machine.get("active_bonus"))
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
-	var spin_plan: Dictionary = _copy_dict(machine.get("slot_animation_plan", {}))
+	var spin_plan: Dictionary = _owned_dict(machine.get("slot_animation_plan"))
 	var autoplay_delay := _slot_autoplay_delay_msec(machine) if bool(machine.get("slot_autoplay_active", false)) else 0
 	var phase := _slot_preview_phase(machine, active_bonus, now_msec, autoplay_delay, spin_plan)
 	var autoplay_next := maxi(0, int(machine.get("slot_autoplay_next_msec", 0)))
@@ -381,7 +382,7 @@ func _slot_preview_phase(machine: Dictionary, active_bonus: Dictionary, now_msec
 	if bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)):
 		return "bonus"
 	if bool(machine.get("slot_autoplay_active", false)):
-		var plan: Dictionary = spin_plan if not spin_plan.is_empty() else _copy_dict(machine.get("slot_animation_plan", {}))
+		var plan: Dictionary = spin_plan if not spin_plan.is_empty() else _owned_dict(machine.get("slot_animation_plan"))
 		var delay := autoplay_delay_msec if autoplay_delay_msec >= 0 else _slot_autoplay_delay_msec(machine)
 		var remaining := maxi(0, int(machine.get("slot_autoplay_next_msec", 0)) - now_msec)
 		var elapsed := maxi(0, delay - remaining)
@@ -449,7 +450,7 @@ func _slot_preview_caption(phase: String, machine: Dictionary, active_bonus: Dic
 
 
 func _slot_preview_grid(value: Variant, reel_count: int, row_count: int) -> Array:
-	var source: Array = _copy_array(value)
+	var source: Array = _owned_array(value)
 	var result: Array = []
 	for reel_index in range(reel_count):
 		var column_source: Array = []
@@ -467,8 +468,8 @@ func _slot_preview_grid(value: Variant, reel_count: int, row_count: int) -> Arra
 
 func _slot_preview_cells(value: Variant) -> Array:
 	var result: Array = []
-	for cell_value in _copy_array(value):
-		var cell: Dictionary = _copy_dict(cell_value)
+	for cell_value in _owned_array(value):
+		var cell: Dictionary = _owned_dict(cell_value)
 		result.append({
 			"reel": int(cell.get("reel", -1)),
 			"row": int(cell.get("row", -1)),
@@ -481,8 +482,8 @@ func _slot_preview_cells(value: Variant) -> Array:
 func _slot_preview_timeline(value: Variant) -> Array:
 	var result: Array = []
 	var index := 0
-	for entry_value in _copy_array(value):
-		var entry: Dictionary = _copy_dict(entry_value)
+	for entry_value in _owned_array(value):
+		var entry: Dictionary = _owned_dict(entry_value)
 		result.append({
 			"reel": int(entry.get("reel", index)),
 			"stop_msec": int(round(float(entry.get("stop_time", 0.0)) * 1000.0)),
@@ -541,9 +542,9 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, rng: Rn
 
 
 func _slot_autoplay_delay_msec(machine: Dictionary) -> int:
-	var plan: Dictionary = _copy_dict(machine.get("slot_animation_plan", {}))
+	var plan: Dictionary = _owned_dict(machine.get("slot_animation_plan"))
 	var delay := 0
-	if not StateScript.active_bonus_incomplete(machine) and not str(machine.get("slot_animation_id", "")).begins_with("bonus:") and not _copy_array(plan.get("reel_timeline", [])).is_empty():
+	if not StateScript.active_bonus_incomplete(machine) and not str(machine.get("slot_animation_id", "")).begins_with("bonus:") and not _owned_array(plan.get("reel_timeline")).is_empty():
 		delay = _slot_spin_reveal_msec(plan) + _slot_autoplay_outcome_hold_msec(machine)
 	else:
 		delay = _slot_legacy_autoplay_delay_msec(machine)
@@ -553,14 +554,14 @@ func _slot_autoplay_delay_msec(machine: Dictionary) -> int:
 
 
 func _slot_legacy_autoplay_delay_msec(machine: Dictionary) -> int:
-	var plan: Dictionary = _copy_dict(machine.get("slot_animation_plan", {}))
+	var plan: Dictionary = _owned_dict(machine.get("slot_animation_plan"))
 	var duration := maxi(0, int(machine.get("slot_animation_duration_msec", 0)))
 	duration = maxi(duration, int(plan.get("duration_msec", 0)))
 	duration = maxi(duration, int(plan.get("feature_duration_msec", 0)))
 	duration = maxi(duration, int(plan.get("count_up_end_msec", 0)))
 	duration = maxi(duration, int(plan.get("celebration_start_msec", 0)) + int(plan.get("celebration_duration_msec", 0)))
-	for entry_value in _copy_array(plan.get("reel_timeline", [])):
-		var entry: Dictionary = _copy_dict(entry_value)
+	for entry_value in _owned_array(plan.get("reel_timeline")):
+		var entry: Dictionary = _owned_dict(entry_value)
 		duration = maxi(duration, int(ceil(float(entry.get("settle_end", 0.0)) * 1000.0)))
 	return maxi(900, duration + 120)
 
@@ -580,7 +581,7 @@ func _slot_autoplay_outcome_hold_msec(machine: Dictionary) -> int:
 
 
 func _slot_active_bonus_family(machine: Dictionary) -> String:
-	var active: Dictionary = _copy_dict(machine.get("active_bonus", {}))
+	var active: Dictionary = _owned_dict(machine.get("active_bonus"))
 	return str(active.get("family", machine.get("type_id", "")))
 
 

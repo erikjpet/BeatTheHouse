@@ -41,25 +41,36 @@ const GAME_LABELS := {
 }
 
 
+static func _scenario_summary(environment: Dictionary) -> Dictionary:
+	var summary := {}
+	for key in ["scenario_id", "scenario_display_name"]:
+		if environment.has(key): summary[key] = environment[key]
+	if environment.get("scenario_state") is Dictionary:
+		var scenario := {}
+		for key in ["id", "display_name"]:
+			if environment.scenario_state.has(key): scenario[key] = environment.scenario_state[key]
+		summary["scenario_state"] = scenario
+	return summary
+
+
 static func snapshot_run(run: RunState) -> Dictionary:
-	var snapshot := run.to_action_snapshot_without_world()
+	# The ledger and replay need visit details, never the room's machines or layout.
+	var snapshot := run.to_action_snapshot_without_world(true)
+	var current := _scenario_summary(run.current_environment)
+	for key in ["id", "archetype_id", "world_node_id", "display_name"]:
+		if run.current_environment.has(key): current[key] = run.current_environment[key]
+	# An empty room lets replay end at the last recorded departure.
+	if not run.current_environment.is_empty():
+		current["entered_game_clock_minutes"] = run.current_environment.get("entered_game_clock_minutes", -1)
+	snapshot["current_environment"] = current
 	var map := run.world_map.duplicate(false)
 	var nodes: Array = []
 	for value in map.get("nodes", []):
 		if typeof(value) != TYPE_DICTIONARY:
 			continue
 		var node: Dictionary = value.duplicate(false)
-		if typeof(node.get("environment")) == TYPE_DICTIONARY:
-			var environment: Dictionary = node.environment
-			var report_environment: Dictionary = {}
-			for key in ["scenario_id", "scenario_display_name"]:
-				if environment.has(key): report_environment[key] = environment[key]
-			if typeof(environment.get("scenario_state")) == TYPE_DICTIONARY:
-				var scenario: Dictionary = {}
-				for key in ["id", "display_name"]:
-					if environment.scenario_state.has(key): scenario[key] = environment.scenario_state[key]
-				report_environment["scenario_state"] = scenario
-			node["environment"] = report_environment
+		if node.get("environment") is Dictionary:
+			node["environment"] = _scenario_summary(node.environment)
 		nodes.append(node)
 	map["nodes"] = nodes
 	snapshot["world_map"] = WorldMap.normalize(map)
@@ -91,6 +102,7 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 		JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	)
 	var report_map := build_report_map_snapshot(JsonCoerceScript._copy_dict(run_data.get("world_map", {})), timeline)
+	var item_catalog := _readonly_dict(catalogs.get("items"))
 	return {
 		"outcome": outcome,
 		"closing_cash": int(run_data.get("bankroll", 0)),
@@ -100,8 +112,8 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 			"show_winner_bonus": bool(outcome.get("won", false)),
 			"final_score": int(score.get("score", 0)),
 		},
-		"items": build_item_fates(_inventory_item_ids(run_data.get("inventory", [])), _dict_array(run_data.get("debt", [])), story_log, JsonCoerceScript._copy_dict(catalogs.get("items", {}))),
-		"take_home_item_reward": build_take_home_item_reward(run_data, JsonCoerceScript._copy_dict(catalogs.get("items", {}))),
+		"items": build_item_fates(_inventory_item_ids(run_data.get("inventory", [])), _dict_array(run_data.get("debt", [])), story_log, item_catalog),
+		"take_home_item_reward": build_take_home_item_reward(run_data, item_catalog),
 		"bag_reward": build_bag_reward(run_data),
 		"meta_reward": build_meta_reward(run_data),
 		"debts": build_debt_ledger(_dict_array(run_data.get("debt", [])), story_log),
@@ -1275,7 +1287,7 @@ static func _source_label(entry: Dictionary, source: Dictionary, catalogs: Dicti
 
 
 static func _item_row(item_id: String, count: int, fate: String, price: int, item_catalog: Dictionary) -> Dictionary:
-	var definition := JsonCoerceScript._copy_dict(item_catalog.get(item_id, {}))
+	var definition := _readonly_dict(item_catalog.get(item_id))
 	return {"item_id": item_id, "label": str(definition.get("display_name", item_id.replace("_", " ").capitalize())), "count": maxi(1, count), "fate": fate, "price": price, "icon_path": ItemIconArt.path(str(definition.get("asset_path", "res://assets/art/items/%s.png" % str(definition.get("icon_key", item_id)))), item_id)}
 
 
@@ -1296,6 +1308,10 @@ static func _loan_row(debt_entry: Dictionary, lender_label: String) -> Dictionar
 static func _player_facing_seed(run_data: Dictionary) -> String:
 	var challenge := JsonCoerceScript._copy_dict(run_data.get("challenge_config", {}))
 	return "Hidden daily challenge" if bool(challenge.get("hidden_seed", false)) else str(run_data.get("seed_text", ""))
+
+
+static func _readonly_dict(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 static func _dict_array(value: Variant) -> Array:

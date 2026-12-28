@@ -36,7 +36,7 @@ static func list_for(home: Dictionary) -> Array:
 	var between: bool = home.between
 	var row: Dictionary = home.row
 	var lock := "" if home.owned else NOT_YOURS
-	var entries: Array = [_entry("travel:leave", "Front door", "Head out into the city.", "open_meta_map" if between else "open_map", "Leave", "door")]
+	var entries: Array = [_entry("travel:leave", "Front door", "Check your bag, then start a night or visit Sal." if between else "Leave the House and choose a destination on the city map.", "open_meta_map" if between else "open_map", "Leave", "door")]
 	if row.get("tv", false):
 		entries.append(_entry("home_console:tv", "TV", "Practice a game without risking anything.", "open_practice_console", "Play", "crt_console"))
 	if row.get("bed", false):
@@ -48,7 +48,7 @@ static func list_for(home: Dictionary) -> Array:
 	else:
 		var bill: Dictionary = home.rent
 		entries.append(_entry("home_tenure:status", "Rent", home.bill, "home_tenure_action", bill.get("label", "Read"), "paper_note", "" if bill.get("enabled", false) else bill.get("disabled_reason", home.bill)))
-	entries.append(_entry("home_storage:place", "Storage", "Leave things here or take them with you.", "open_home_storage", "Open", "crate", lock if not home.tutorial else "Carry a container first."))
+	entries.append(_entry("home_storage:place", "Storage", "Choose a bag and pack for the next night." if between else "Store items here or take them with you tonight.", "open_home_storage", "Open", "crate", lock if not home.tutorial else "Carry a container first."))
 	for i in home.containers.size():
 		var bag: Dictionary = home.containers[i]
 		var item := str(bag.get("item_id", "bag"))
@@ -62,7 +62,7 @@ static func list_for(home: Dictionary) -> Array:
 		entries.append(_entry("meta_trade_up:station", "Trade-up bench", "Trade five matching items for one from the next tier.", "open_trade_up", "Trade", "workbench", lock if not lock.is_empty() or between else "Trade after the night."))
 	if row.get("coffee", false):
 		entries.append(_entry("home_coffee:pot", "Coffee maker", "One cup a day takes ten minutes and lowers Drunk by 10.", "make_coffee", "Pour", "coffee"))
-	entries.append(_entry("home_tickets:wall", "Ticket wall", "Browse your scratch tickets.", "look_tickets", "Browse", "frame", lock))
+	entries.append(_entry("home_tickets:wall", "Ticket wall", "Open Master binders to file matching scratch tickets by series and finish." if between else "Browse your scratch tickets.", "look_tickets", "Browse", "frame", lock))
 	for i in int(row.get("display_slots", 0)):
 		var spot := _entry("home_display:%d" % i, "Display", "Keep a favorite on show.", "show_item", "Choose" if between else "Look", "frame", lock, {"instance_id": home.shown.get(str(i), 0), "item_id": home.icons.get(str(i), "")})
 		spot.focus_rect = Rect2(0.09 + 0.12 * i, 0.32, 0.055, 0.08)

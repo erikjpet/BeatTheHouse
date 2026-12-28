@@ -741,6 +741,14 @@ func _activate_focused_fixture() -> void:
 func add_action(id: String, title: String, description: String, action_label: String, callback: Callable) -> Button:
 	var button := FixtureButton.new()
 	button.name = id.to_pascal_case()
+	if FirstNightDemo.enabled() and id not in ["play", "setup", "settings", "exit"]:
+		button.disabled = true
+		button.hide()
+		add_child(button)
+		return button
+	if FirstNightDemo.enabled() and id == "setup":
+		title = "New Seed"
+		description = "Replay the first night with a different seed."
 	button.primary = id == "play"
 	button.action_label = action_label
 	button.activate = callback

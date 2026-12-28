@@ -63,19 +63,21 @@ func _ready() -> void:
 	for source: AudioStreamWAV in [TEAR,SCRATCH,SLEEVE,ADHESIVE,HINGE,FOIL_EDGE,FOIL_PAIR_EDGE]:
 		source.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		source.loop_end = roundi(source.get_length()*source.mix_rate)
-	for bank: AudioStreamWAV in [TOOTH,RELEASE,SLIP,LAND,FLECK,SLEEVE_FREE,TAB_FREE,LID_STOP,FOIL_BAND,FOIL_PRINT]:
-		var pcm := bank.data
-		@warning_ignore("integer_division")
-		var stride := pcm.size()/3
-		var clips: Array[AudioStreamWAV] = []
-		for i in 3:
-			var clip := AudioStreamWAV.new()
-			clip.format = bank.format
-			clip.mix_rate = bank.mix_rate
-			clip.data = pcm.slice(i*stride,(i+1)*stride)
-			clips.append(clip)
-		takes[bank] = clips
-		remaining[bank] = []
+
+
+func _prepare_takes(bank: AudioStreamWAV) -> void:
+	var pcm := bank.data
+	@warning_ignore("integer_division")
+	var stride := pcm.size()/3
+	var clips: Array[AudioStreamWAV] = []
+	for i in 3:
+		var clip := AudioStreamWAV.new()
+		clip.format = bank.format
+		clip.mix_rate = bank.mix_rate
+		clip.data = pcm.slice(i*stride,(i+1)*stride)
+		clips.append(clip)
+	takes[bank] = clips
+	remaining[bank] = []
 
 
 func bind_wrapper(wrapper) -> void:
@@ -189,6 +191,9 @@ func lift() -> void:
 
 
 func _next_take(source: AudioStreamWAV) -> AudioStreamWAV:
+	# Each surface only plays a few of the available sound banks.
+	if not takes.has(source):
+		_prepare_takes(source)
 	var pool: Array = remaining[source]
 	if pool.is_empty():
 		pool.assign([0,1,2])

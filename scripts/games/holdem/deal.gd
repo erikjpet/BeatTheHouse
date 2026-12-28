@@ -61,8 +61,8 @@ func resting_card(s, actor: String, index: int, data: Dictionary, rect: Rect2, b
 	for event in card_events:
 		if event.actor != actor or event.card_index != index or event.kind == "collect":
 			continue
-		if card_time < event.delay_msec + event.duration_msec:
-			if event.kind == "showdown_flip" and card_time < event.delay_msec:
+		if not s.surface_passed(CARDS, event.delay_msec + event.duration_msec):
+			if event.kind == "showdown_flip" and not s.surface_passed(CARDS, event.delay_msec):
 				back(s, rect)
 			return
 	if best:
@@ -125,7 +125,7 @@ func _slide(s, event: Dictionary, elapsed: float) -> void:
 func wagers(s, state: Dictionary) -> void:
 	var sweeping := 0
 	for event in chip_events:
-		if event.kind == "sweep" and chip_time < event.delay_msec + event.duration_msec:
+		if event.kind == "sweep" and not s.surface_passed(CHIPS, event.delay_msec + event.duration_msec):
 			sweeping += int(event.amount)
 	for entry in state.chip_layout:
 		var amount := int(entry.amount)
@@ -133,14 +133,14 @@ func wagers(s, state: Dictionary) -> void:
 			amount -= sweeping
 		else:
 			for event in chip_events:
-				if event.kind == "place" and event.actor == entry.owner_id and chip_time < event.delay_msec + event.duration_msec:
+				if event.kind == "place" and event.actor == entry.owner_id and not s.surface_passed(CHIPS, event.delay_msec + event.duration_msec):
 					amount -= int(event.amount)
 		pile(s, amount, entry.center, entry.max_stacks)
 		if amount > 0 and entry.owner_id != "pot":
 			s.surface_label_centered("$%d" % amount, Rect2(Vector2(entry.center) + Vector2(-25, 7), Vector2(50, 15)), 11, IVORY)
 	var unclaimed := 0
 	for event in award_events:
-		if award_time < event.delay_msec:
+		if not s.surface_passed(PAYOUT, event.delay_msec):
 			unclaimed += int(event.amount)
 	pile(s, unclaimed - sweeping, STATION.pot_center, 6)
 

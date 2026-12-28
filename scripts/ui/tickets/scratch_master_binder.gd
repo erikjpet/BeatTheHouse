@@ -47,6 +47,7 @@ func _render() -> void:
 		var key := Paper.Trade.variant_key(shelf.copies[id])
 		if not available.has(key): available[key] = []
 		available[key].append(id)
+	Style.label(self, "Pick a pocket and File a matching copy. It stays yours in the binder. Unpack or unframe tickets first.", 14, Style.CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tabs = HFlowContainer.new()
 	add_child(tabs)
 	for set_id: String in Paper.Series.SETS:

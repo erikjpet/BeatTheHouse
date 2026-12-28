@@ -504,14 +504,13 @@ static func _hidden_dispensing_ids(surface, state: Dictionary) -> Dictionary:
 	var hidden := {}
 	if not bool(surface.surface_animation_active(DISPENSE_CHANNEL)):
 		return hidden
-	var elapsed_msec := int(surface.surface_elapsed(DISPENSE_CHANNEL) * 1000.0)
 	var events: Array = state.get("scratch_dispense_events", []) if typeof(state.get("scratch_dispense_events", [])) == TYPE_ARRAY else []
 	for event_value in events:
 		if typeof(event_value) != TYPE_DICTIONARY:
 			continue
 		var event: Dictionary = event_value
-		var local := elapsed_msec - int(event.get("start_msec", 0))
-		if local < int(event.get("tray_land_msec", 1360)):
+		var landing := int(event.get("start_msec", 0)) + int(event.get("tray_land_msec", 1360))
+		if not surface.surface_passed(DISPENSE_CHANNEL, landing):
 			hidden[str(event.get("ticket_id", ""))] = true
 	return hidden
 

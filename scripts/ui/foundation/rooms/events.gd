@@ -5,6 +5,7 @@ const CLOSING_TIME_TALK_CHOICE_ID := "head_out"
 
 var app: FoundationMain
 var _event_response_generation := 0
+signal membership_step
 
 
 func _init(scene: FoundationMain) -> void:
@@ -94,6 +95,27 @@ func _present_event_resolution_failure(result: Dictionary) -> void:
 		app.talk_queue.discard_delivery_quote()
 		message += " Review the new route and confirm again."
 	app._show_environment_action_acknowledgement(message)
+
+
+func submit_triggered_choice(event_id: String, choice_id: String) -> void:
+	if not OS.has_feature("web") or app.current_game == null or app.run_state == null or app.run_state.is_tutorial_run():
+		resolve_event_choice(event_id, choice_id)
+		return
+	stage_table_choice(event_id, choice_id)
+
+
+func stage_table_choice(event_id: String, choice_id: String) -> void:
+	if app.event_choice_resolution_pending or not app.input_policy.event_choice_popup_allows_event_resolution(event_id) \
+			or app.pending_event_choice_popup_snapshot.get("popup_type") != "triggered_event":
+		return
+	# Keep the table locked through model commit, its redraw and the exit drain.
+	app.event_choice_resolution_pending = true
+	_event_response_generation += 1
+	app._event_response_transaction = {
+		"step": 0, "generation": _event_response_generation, "event_id": event_id,
+		"choice_id": choice_id, "triggered_table": true,
+	}
+	app.get_tree().process_frame.connect(Callable(app, "_advance_event_response_transaction").bind(true, _event_response_generation), CONNECT_ONE_SHOT)
 
 
 func resolve_event_choice(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> Dictionary:
@@ -660,6 +682,12 @@ func _can_stage_room_event_response(event_id: String) -> bool:
 		and app.selected_object_id == "event:%s" % event_id
 
 
+func _finish_owned_response(transaction: Dictionary, module: EventModule, staged: bool) -> void:
+	transaction["finishing"] = true
+	transaction["result"] = await module.finish_owned_resolution(membership_step if staged else Signal())
+	transaction["step"] = 3
+
+
 func advance_event_response_transaction(schedule_next: bool = true, expected_generation: int = -1) -> void:
 	if app._event_response_transaction.is_empty():
 		return
@@ -675,7 +703,7 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 	app._event_response_dispatch_active = true
 	match int(transaction["step"]):
 		0:
-			var rollback := _begin_event_choice_action(str(transaction["event_id"]), str(transaction["choice_id"]), transaction.get("caller_rollback", {}))
+			var rollback := app.ui_recovery.capture() if transaction.get("triggered_table", false) else _begin_event_choice_action(str(transaction["event_id"]), str(transaction["choice_id"]), transaction.get("caller_rollback", {}))
 			if rollback.is_empty():
 				_end_event_response_transaction()
 				return
@@ -705,8 +733,16 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				else:
 					transaction["step"] = 2
 		2:
-			transaction["result"] = transaction["prepared"]["module"].finish_owned_resolution()
-			transaction["step"] = 3
+			if not transaction.has("finishing"):
+				_finish_owned_response(transaction, transaction["prepared"]["module"], schedule_next and bool(transaction.get("triggered_table", false)))
+			else:
+				# Quitting mid-response drains the same application rather than
+				# applying the choice again or saving a partially updated room.
+				var started := Time.get_ticks_usec()
+				while transaction["step"] == 2 and not membership_step.get_connections().is_empty():
+					membership_step.emit()
+					if schedule_next and Time.get_ticks_usec() - started >= 5000:
+						break
 		3:
 			var result := _complete_event_choice_resolution(transaction["prepared"], transaction["result"])
 			if not bool(result.get("ok", false)):
@@ -715,16 +751,22 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				if bool(transaction.get("refresh_requested", false)): app._finish_foundation_refresh()
 				return
 			transaction["completed_result"] = result
-			if bool(transaction.get("refresh_requested", false)) and app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
-				app._prepare_room_presentation_at_boundary()
-				transaction["room_prepared"] = true
 			transaction["step"] = 4
 		4:
-			if bool(transaction.get("refresh_requested", false)):
-				app._finish_foundation_refresh(bool(transaction.get("room_prepared", false)))
-			_finish_event_choice_action(transaction["rollback"], transaction["completed_result"])
+			if bool(transaction.get("refresh_requested", false)) and app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
+				var reuse := bool(transaction.get("triggered_table", false)) and app.current_screen == FoundationMain.SCREEN_GAME \
+					and app._is_game_focus_mode() and app.room_catalog.room_view_is_current()
+				if not reuse:
+					app._prepare_room_presentation_at_boundary()
+				transaction["room_prepared"] = true
+				transaction["keep_room_view"] = reuse
 			transaction["step"] = 5
 		5:
+			if bool(transaction.get("refresh_requested", false)):
+				app._finish_foundation_refresh(bool(transaction.get("room_prepared", false)), bool(transaction.get("keep_room_view", false)))
+			_finish_event_choice_action(transaction["rollback"], transaction["completed_result"])
+			transaction["step"] = 6
+		6:
 			_end_event_response_transaction()
 			return
 	app._event_response_dispatch_active = false
@@ -741,7 +783,7 @@ func _end_event_response_transaction() -> void:
 
 
 func drain_event_response_before_exit() -> void:
-	for _step in range(6):
+	for _step in range(7):
 		if app._event_response_transaction.is_empty():
 			return
 		advance_event_response_transaction(false)

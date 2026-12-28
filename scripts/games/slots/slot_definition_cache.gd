@@ -5,16 +5,11 @@ extends RefCounted
 
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 
-var _definition_fingerprint := 0
 var _views: Dictionary = {}
 var _definition: Dictionary = {}
 
 
 func configure(definition: Dictionary) -> void:
-	var fingerprint := hash(JSON.stringify(definition))
-	if fingerprint == _definition_fingerprint and not _views.is_empty():
-		return
-	_definition_fingerprint = fingerprint
 	_definition = definition
 	_views.clear()
 

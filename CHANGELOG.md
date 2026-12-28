@@ -2,6 +2,16 @@
 
 All notable public release changes for Beat the House are recorded here.
 
+## Unreleased
+
+- On Web, room audio loads in smaller steps to shorten the pause at the curb. Browsers using software graphics draw the 3D city at lower resolution while map labels and controls stay sharp.
+- Windows return trips load more smoothly. Web players can choose the First Night lesson while the game loads.
+- Underground Blackjack keeps drawing while the three rooms change scenarios at 2:30 and 4 a.m. Your hand stays at the table.
+- The Steam demo follows the first night from the Gas Station to the Grand Casino door. Replay with a new seed and keep your full-game saves separate.
+- Calls and handwritten notes now identify who’s reaching you from outside the room, even before you open the conversation.
+- Check your loadout and change bags at the front door. Home now explains how to inspect or use an item, place storage, redeem a pawn ticket and file a scratch ticket in your binder.
+- The title room uses less memory by waiting to load most Rush games until you play them.
+
 ## 0.7.2
 
 - The light-blue Nudge outlines now follow the bonus tiles as they move into place on every slot machine.
