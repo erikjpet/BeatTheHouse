@@ -2256,7 +2256,7 @@ func _draw_refusal() -> void:
 	card.position = card.position.clamp(Vector2(4, 4), _active_board_size() - card.size - Vector2(4, 4))
 	ink.draw_rect(card, Color(0.04, 0.03, 0.08, fade))
 	ink.draw_rect(card, Color(C_PINK_2, fade), false, 1)
-	surface_label_centered(refusal.text, card, 13, Color(C_WHITE, fade))
+	surface_label_centered_plain(refusal.text, card, 13, Color(C_WHITE, fade))
 
 
 func _draw_foundation_result_burst() -> void:

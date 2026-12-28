@@ -3899,6 +3899,9 @@ func _draw_chip_rack(s, state: Dictionary) -> void:
 	var enabled := (blocked or bool(state.get("can_deal", false))) and not bool(s.surface_action_is_blocked("blackjack_deal"))
 	var currency := _blackjack_surface_currency(state)
 	var amount := int(state.get("minimum_wager", 1)) if blocked else int(state.get("selected_stake", 1))
+	if not enabled:
+		# Slipped chips change the bet on this hand, not the table's chosen stake.
+		amount = int(state.get("chip_view", {}).get("amount", amount))
 	s.surface_label("YOUR BET" if enabled else "IN PLAY", Vector2(20, 363), 10, Salon.GOLD)
 	s.surface_label(("MIN   " if blocked else "") + PlayerTextScript.format_currency_amount(currency, amount, true), Vector2(84, 363), 11, Salon.IVORY)
 	var chips: Array = state.get("chip_denominations", [])
@@ -3927,8 +3930,8 @@ func _salon_key(s, box: Rect2, label: String, action: String, enabled: bool, ink
 
 func _draw_table_actions(s, state: Dictionary, focus: Dictionary) -> void:
 	if bool(state.get("table_barred", false)):
-		s.surface_label("TABLE CLOSED", Vector2(600, 379), 15, Salon.ROSE)
-		s.surface_label(str(state.get("barred_reason", "")).left(40), Vector2(600, 400), 10, Salon.IVORY)
+		s.surface_label("TABLE CLOSED", Vector2(600, 373), 15, Salon.ROSE)
+		s.draw_multiline_string(s.get_theme_default_font(), Vector2(600, 388), str(state.get("barred_reason", "")), HORIZONTAL_ALIGNMENT_LEFT, 278, 10, 3, Salon.IVORY)
 		return
 	var ready := not bool(s.surface_animation_active(DEAL_ANIMATION_CHANNEL))
 	var default_action := "blackjack_deal" if state.get("can_deal", false) else BLACKJACK_SETTLE_ACTION if state.get("settle_available", false) else "blackjack_stand"
