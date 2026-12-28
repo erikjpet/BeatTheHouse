@@ -408,10 +408,10 @@ func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 		_inventory_hint_label.text = "Pick an item, then use the action panel to take it, store it, or move it directly to another visible container."
 	elif mode == "place_container":
 		_inventory_header_label.text = "Place Storage  -  carried containers"
-		_inventory_hint_label.text = "Choose a bag, backpack, suitcase, or trunk to place at home."
+		_inventory_hint_label.text = "Select a carried bag to inspect it. Place at Home moves it out of your inventory and opens it for storage."
 	elif mode == "pawn_counter":
 		_inventory_header_label.text = "Pawn Counter  -  inventory and tickets"
-		_inventory_hint_label.text = "Choose an item or ticket, then use the action panel to pawn, cash, or redeem it."
+		_inventory_hint_label.text = "Pawn gear for cash now. To get it back, select its pawn ticket and pay the redemption cost."
 	else:
 		_inventory_header_label.text = "Full Inventory  -  %d item%s%s" % [total_count, "" if total_count == 1 else "s", " / %d slots" % capacity if capacity > 0 else ""]
 		_inventory_hint_label.text = "Search or filter the list, then choose an item for its exact effect, usage instructions, and current actions."
@@ -599,7 +599,7 @@ func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 	else:
 		match _mode():
 			"place_container":
-				_add_section_header("Action", "Place this carried container into your home.")
+				_add_section_header("Action", "Leave this bag at Home. Choose which items to store in it next.")
 				FoundationWidgets.add_card_button(_detail_box, "Place at Home", Callable(self, "_emit_place_container_requested").bind(str(item.get("id", ""))), false, true)
 			"home_container":
 				_render_home_storage_actions(item)

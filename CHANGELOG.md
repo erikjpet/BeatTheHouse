@@ -2,6 +2,10 @@
 
 All notable public release changes for Beat the House are recorded here.
 
+## Unreleased
+
+- Check your loadout and change bags at the front door. Home now explains how to inspect or use an item, place storage, redeem a pawn ticket and file a scratch ticket in your binder.
+
 ## 0.7.2
 
 - The light-blue Nudge outlines now follow the bonus tiles as they move into place on every slot machine.

@@ -41,13 +41,16 @@ func resume_visit() -> void:
 			target = "meta_bags:all"
 			words.text = "Your first sealed bag is here. Open it to see what you earned."
 		"pack", "card":
-			var bag: Dictionary = app.meta_collection_service.carried_container_rows()[0]
-			target = "home_container:" + str(bag.id)
-			var bag_name := str(bag.item_id).capitalize()
-			words.text = "Open your %s to see your Players Card." % bag_name if stage == "card" else "Open your %s and take the item you found." % bag_name
+			var bags := app.meta_collection_service.carried_container_rows()
+			target = "home_storage:place" if bags.is_empty() else "home_container:" + str(bags[0].id)
+			var name_on_card := "Storage" if bags.is_empty() else str(bags[0].item_id).capitalize()
+			if stage == "card":
+				words.text = "Select %s to inspect it. Choose Open to see your Players Card." % name_on_card
+			else:
+				words.text = "Open %s. Select your new item, then Take to pack it for the next night." % name_on_card
 		"door":
 			target = "travel:leave"
-			words.text = "Use the front door to visit Sal or start a night."
+			words.text = "Choose Leave at the front door. Check your bag, visit Sal or start a night."
 
 
 func advance(action: String) -> void:
@@ -74,6 +77,7 @@ func _process(_dt: float) -> void:
 	frame.visible = strip.visible
 	if not strip.visible: return
 	var area := canvas.global_rect_for_object(target)
+	frame.visible = area.has_area()
 	frame.position = canvas.get_global_transform().affine_inverse() * area.position - Vector2(4, 4)
 	frame.size = area.size / canvas.get_global_transform().get_scale() + Vector2(8, 8)
 	strip.position = Vector2(10, size.y - strip.size.y - 10)

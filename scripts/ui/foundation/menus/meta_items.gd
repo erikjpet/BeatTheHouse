@@ -388,11 +388,19 @@ func front_door() -> void:
 	if tickets: names.append("%d tickets" % tickets)
 	var wrappers: int = service.ticket_shelf().container_packed.size()
 	if wrappers: names.append("%d sealed" % wrappers)
-	var text := "%s   ·   Carrying %d of %d\n%s" % [str(service.containers()[0].item_id).capitalize(), service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
+	var containers := service.containers()
+	var bag_name := "Pockets" if containers.is_empty() else str(containers[0].item_id).capitalize()
+	var text := "%s   ·   Carrying %d of %d\n%s" % [bag_name, service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
 	app.popup_choices.show_meta_popup("Front door", text, "home_door")
-	app.popup_choices.add_meta_action_card("A new night", "Leave with what you’ve packed.", _new_night, "Start a night", true)
-	app.popup_choices.add_meta_action_card("Sal’s Pawn Shop", "Buy, repair or sell for gold.", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Visit Sal", false)
+	app.popup_choices.add_meta_action_card("A new night", "Only packed items come with you.", _new_night, "Start a night", true)
+	app.popup_choices.add_meta_action_card("Change loadout", "Choose a bag, take items or store them here.", _pack_at_door, "Pack bag", false)
+	app.popup_choices.add_meta_action_card("Sal’s Pawn Shop", "Buy or repair gear. Sell it for gold permanently.", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Visit Sal", false)
 	app.popup_choices.add_meta_close_card()
+
+
+func _pack_at_door() -> void:
+	app.popup_choices.hide_event_choice_popup()
+	app.open_meta_container()
 
 
 func _new_night() -> void:
@@ -664,6 +672,7 @@ func _storage_action(action: String, args: Dictionary) -> void:
 			_: return
 		if result.ok:
 			if not app.store_saves.save_collection_or_reload():
+				result.ok = false
 				result.message = "Couldn’t save. Your things stayed where they were."
 			apply_meta_environment(FoundationMain.META_LOCATION_HOME)
 	else:
@@ -790,7 +799,7 @@ func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 		return
 	var label := str(quote.get("display_name", "Item"))
 	app.popup_choices.show_meta_popup("Confirm Sale", "Sell %s for %d gold? %s" % [label, int(quote.get("price", 0)), quote.get("reason", "")], "meta_pawn_counter")
-	app.popup_choices.add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", confirm_meta_sale.bind(str(quote.get("token", ""))), "Confirm", true)
+	app.popup_choices.add_meta_action_card("Confirm Sale", "This sale is final. You cannot redeem the item later.", confirm_meta_sale.bind(str(quote.get("token", ""))), "Sell for %d gold" % int(quote.get("price", 0)), true)
 	app.popup_choices.add_meta_close_card()
 
 

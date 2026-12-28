@@ -63,7 +63,7 @@ func refresh(model: Dictionary, art: Callable) -> void:
 	sides[0].title.text = model.left
 	sides[1].title.text = model.right
 	bag.clear()
-	bag.tooltip_text = "Choose your container"
+	bag.tooltip_text = "Choose one bag to carry next night. The others stay in storage."
 	bag.visible = not data.bags.is_empty()
 	for row in data.bags: bag.add_item(row.name)
 	var old := filter.text
@@ -116,7 +116,11 @@ func _render() -> void:
 		if selection == row.key: _details(row)
 	for side in sides.slice(0, 2):
 		if side.box.get_child_count() == 0: side.box.add_child(FoundationWidgets.muted_label("Nothing here", 14))
-	if detail.get_child_count() == 0: _copy("Select an item to see what it does.", 15)
+	if detail.get_child_count() == 0:
+		if not data.bags.is_empty():
+			_copy("Your loadout", 18)
+			_copy("Pick a bag above. Its extra spaces count toward Carrying. Spare bags stay at Home.", 14)
+		_copy("Select an item to inspect it. Choose Take or Store, or select it again to move it.", 15)
 
 
 func _select(row: Dictionary) -> void:
@@ -150,6 +154,8 @@ func _details(row: Dictionary) -> void:
 	_copy(row.name, 18)
 	_copy(" · ".join([row.tier, row.collection, row.place].filter(func(s): return s != "")), 13)
 	_copy("   ".join([row.wear, row.price]), 14)
+	if not row.actions.is_empty() and row.actions[0].id in ["move", "night", "legacy"]:
+		_copy("Select this item again to %s it." % str(row.actions[0].label).to_lower(), 13)
 	for action in row.actions:
 		var button := FoundationWidgets.button(action.label, _send.bind(action))
 		button.custom_minimum_size.y = 42

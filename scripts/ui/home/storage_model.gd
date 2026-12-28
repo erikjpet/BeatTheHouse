@@ -74,7 +74,7 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 		title = "Tonight   ·   " + (chosen.capitalize() if not chosen.is_empty() else "Pockets")
 	return {"storage": true, "rows": rows, "title": title, "selected_key": selected, "bags": bags,
 		"left": "Carrying %d of %d" % [used, limit], "right": "At Home %d of %d" % [stored, service.storage_slots()],
-		"summary": notice if not notice.is_empty() else "Pick something to look closer. Tap it again to move it."}
+		"summary": notice if not notice.is_empty() else ("Select an item to inspect it. Take packs it for next night. Store leaves it here." if between else "Select an item to inspect it. Take or Store moves it tonight.")}
 
 
 static func _action(row: Dictionary, action: String, label: String, payload: Dictionary) -> void:
