@@ -220,7 +220,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 				closing_soon = bool(closing_walk_choice.get("closing_soon", false))
 				enabled = bool(closing_walk_choice.get("enabled", false))
 			else:
-				var node_archetype = host._environment_archetype(node_id)
+				var node_archetype = _environment_archetype_readonly(host, node_id)
 				var arrival_minute = arrival_minute_for_route(host, route, false)
 				var open_status = host._environment_open_status_at(node_archetype, arrival_minute)
 				open_status_text = host.TutorialFlowScript.environment_status_text(host.run_state, node_archetype, arrival_minute)
@@ -438,7 +438,7 @@ static func _refresh_travel_choice_countdowns(host: Variant) -> void:
 		var row := old.duplicate(false)
 		var minute := posmod(host.run_state.game_minute_of_day() + int(row["travel_minutes"]), EnvironmentHours.MINUTES_PER_DAY)
 		row["arrival_minute"] = minute
-		row["open_status"] = host._environment_open_status_at(host._environment_archetype(str(row["id"])), minute)
+		row["open_status"] = host._environment_open_status_at(_environment_archetype_readonly(host, str(row["id"])), minute)
 		rows[index] = row
 	host.travel_choice_cache = rows
 	host._travel_choice_projection_clock = host.run_state.game_clock_minutes
@@ -485,7 +485,7 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 	if not local_door_choice.is_empty():
 		return local_door_choice
 	var route = host._world_route_for_target(target_id)
-	var archetype = host._environment_archetype(target_id)
+	var archetype = _environment_archetype_readonly(host, target_id)
 	var forced_walk_target = closing_time_walk_fallback_target_id(host) if host._closing_time_blocks_environment_actions() else ""
 	var forced_walk = not forced_walk_target.is_empty() and forced_walk_target == target_id
 	if forced_walk:
@@ -870,7 +870,7 @@ static func _travel_availability(host: Variant, topology_key: String) -> Diction
 		if route.is_empty():
 			continue
 		var status := run.travel_route_status(route)
-		var archetype: Dictionary = host._environment_archetype(id)
+		var archetype: Dictionary = _environment_archetype_readonly(host, id)
 		var hours: Dictionary = host._environment_open_status_at(archetype, arrival_minute_for_route(host, route, false))
 		rows[id] = [status, hours.get("open", true), hours.get("closing_soon", false), EnvironmentHours.operating_cycle_id(archetype, run.game_clock_minutes)]
 		if bool(status.get("hidden", false)):
@@ -916,12 +916,11 @@ static func arrival_minute_for_route(host: Variant, route: Dictionary, force_wal
 
 
 static func environment_archetype(host: Variant, archetype_id: String) -> Dictionary:
-	if host.library == null:
-		return {}
-	for archetype in host.library.environment_archetypes:
-		if typeof(archetype) == TYPE_DICTIONARY and str((archetype as Dictionary).get("id", "")) == archetype_id:
-			return (archetype as Dictionary).duplicate(true)
-	return {}
+	return _environment_archetype_readonly(host, archetype_id).duplicate(true)
+
+
+static func _environment_archetype_readonly(host: Variant, archetype_id: String) -> Dictionary:
+	return host.library.environment_archetype(archetype_id) if host.library != null else {}
 
 
 static func travel_label_from_archetype(host: Variant, archetype: Dictionary, fallback_id: String) -> String:
@@ -1019,7 +1018,7 @@ static func closing_time_walk_fallback_target_id(host: Variant) -> String:
 		var node: Dictionary = host.WorldMapScript.node_metadata_by_id(host.run_state.world_map, target_id)
 		if str(node.get("state", host.WorldMapScript.STATE_HIDDEN)) != host.WorldMapScript.STATE_VISITED:
 			continue
-		var archetype = host._environment_archetype(target_id)
+		var archetype = _environment_archetype_readonly(host, target_id)
 		var open_status = host._environment_open_status(archetype)
 		var kind = str(archetype.get("kind", node.get("kind", ""))).strip_edges()
 		if kind != "home" and not bool(open_status.get("always_open", false)):
