@@ -67,8 +67,9 @@ func build_event_choice_popup_overlay() -> void:
 	app._set_control_font_color(app.event_choice_popup_summary_label, VisualStyle.CYAN)
 	app.event_choice_popup_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	app.event_choice_popup_summary_label.max_lines_visible = FoundationMain.EVENT_CHOICE_SUMMARY_MAX_LINES
-	app.event_choice_popup_summary_label.clip_text = true
 	app.event_choice_popup_summary_label.custom_minimum_size.y = FoundationMain.EVENT_CHOICE_SUMMARY_MIN_HEIGHT
+	# Wrapped text settles its height only after the panel gives it a width.
+	app.event_choice_popup_summary_label.minimum_size_changed.connect(app._position_event_choice_popup, CONNECT_DEFERRED)
 	app.event_choice_popup_content_stack.add_child(app.event_choice_popup_summary_label)
 
 	var separator := HSeparator.new()
