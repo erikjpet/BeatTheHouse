@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beat the House · Run replay</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--base:#100f1b;--line:#353344;--dim:#abaabc;--mint:#63f4c5;--gold:#ffdb80;--pink:#ff7995}
+*{box-sizing:border-box}
+body{margin:0;background:#0b0a12;color:#faf8ff;font:16px system-ui,sans-serif}
+main{max-width:1300px;margin:auto;padding:0 clamp(14px,4vw,56px) 24px}
+header,.flex,.toolbar,.stats,.controls,.summary,.hand,.table{display:flex;align-items:center;gap:14px}
+header{padding:18px 0;justify-content:space-between;border-bottom:1px solid var(--line)}
+#logo{width:146px}
+h1{font-size:clamp(18px,2vw,25px);letter-spacing:-.04em;margin:0;border-left:1px solid var(--line);padding-left:18px}
+small,.cap,.token,.hand,.pill,.idx,.count{font:600 12px ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase}
+small,.cap,.idx,.count{color:var(--dim)}
+.pill{color:var(--mint);display:flex;align-items:center;gap:9px}
+.pill:before{content:"";background:currentColor;width:7px;height:7px;border-radius:50%}
+.toolbar{padding:22px 0;align-items:end;flex-wrap:wrap}
+label{display:grid;gap:7px;min-width:0}
+select,button,input[type=text]{color:inherit;background:#1e1c2c;border:1px solid #403d53;border-radius:8px;cursor:pointer;font:inherit;min-height:42px;padding:0 14px}
+select,input[type=text]{width:100%;max-width:320px;padding-right:26px}
+#seed{min-width:100px}
+#query{max-width:210px;min-width:92px;cursor:text;padding-right:8px}
+#solve{color:var(--mint);border-color:#387865;font-weight:bold}
+#status[aria-busy=true]{color:var(--gold)!important}
+#status[aria-busy=true]:before{animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.2}}
+[hidden]{display:none!important}
+button:hover:not(:disabled),select:hover{background:#322e47}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.push{margin-left:auto}
+#status{padding-bottom:12px;font-size:13px;letter-spacing:.03em}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(278px,27%);gap:18px}
+.player,aside{background:var(--base);border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.stats{padding:14px 20px;gap:clamp(16px,3vw,52px)}
+.stat{display:grid;gap:3px;font:700 19px ui-monospace,monospace}
+#cash{color:var(--mint)}#chips{color:var(--gold)}#heat{color:var(--pink)}
+#scene{aspect-ratio:2.13;position:relative;isolation:isolate;background:#171329;overflow:hidden;display:grid;place-items:center}
+#art{position:absolute;width:100%;height:100%;object-fit:cover;inset:0;z-index:-2}
+#scene:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#090821ad,transparent 32%,transparent 60%,#090821a1)}
+#location{position:absolute;top:15px;left:18px;padding:7px 12px;background:#0a0a19d9;border:1px solid #ffffff4a;border-radius:5px;font-weight:600;font-size:14px}
+#visual{height:100%;width:100%;display:grid;place-items:center}
+.table{flex-direction:column;justify-content:center;width:88%;height:82%;margin-top:5%;background:center/100% 100% no-repeat;gap:clamp(5px,1.1vw,16px)}
+.hand{gap:6px;justify-content:center;flex-wrap:wrap}
+.hand span{margin-right:6px;color:#ebdcc1}
+.token{background:#071f1dce;color:var(--gold);border:1px solid #debf718f;padding:8px 14px;border-radius:30px}
+.card,.die{display:grid;place-items:center;background:#fff8e9;color:#171327;box-shadow:0 3px #cbbfae,0 8px 10px #0005;border-radius:6px}
+.card{width:clamp(25px,3vw,46px);aspect-ratio:.74;font:bold clamp(17px,2vw,27px) Georgia,serif;animation:deal .25s both}
+.die{width:clamp(38px,5vw,68px);aspect-ratio:1;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:6px;animation:throw .45s both}
+.pip{background:#281533;width:76%;aspect-ratio:1;border-radius:50%}
+@keyframes deal{from{opacity:0;transform:translate(45px,-50px) rotate(12deg)}}
+@keyframes throw{from{opacity:.3;transform:translate(-60px,-30px) rotate(-230deg)}70%{transform:translate(3px,3px) rotate(9deg)}}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}}
+.award{background:#09091bdb;text-align:center;border:1px solid #f4cc6980;border-radius:15px;display:grid;justify-items:center;gap:5px;max-width:92%;padding:14px 28px;animation:fade .4s both}
+.award img{height:clamp(60px,8vw,112px);object-fit:contain}
+.award strong{font:600 clamp(17px,2.3vw,30px) Georgia;color:var(--gold)}
+#caption{padding:19px 22px;min-height:145px}
+h2{font-size:clamp(19px,2.1vw,29px);margin:6px 0;letter-spacing:-.03em;overflow-wrap:anywhere}
+p{color:#cbc9da;font-size:15px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+#type{color:var(--gold);overflow-wrap:anywhere}
+.transport{padding:0 22px 20px}
+#progress{width:100%;accent-color:var(--mint);margin:0 0 12px;cursor:pointer}
+.controls{gap:8px}
+.controls button{font-size:18px;width:44px;padding:0}
+#play{background:var(--mint);color:#041b18;font-weight:750;font-size:15px;border:none;width:112px}
+#play:hover{background:#9dffde}
+#speed{max-width:84px;padding:0 7px;font-size:14px}
+aside{position:relative}
+.log{position:absolute;inset:0;display:flex;flex-direction:column}
+.summary{padding:17px 16px;font-weight:650;border-bottom:1px solid var(--line)}
+#steps{overflow:auto;padding:7px;scrollbar-color:#45425a transparent;flex:1}
+.step{display:flex;gap:13px;align-items:baseline;text-align:left;font-size:14px;width:100%;border:1px solid transparent;border-radius:6px;background:none;padding:12px;line-height:1.44}
+.step[aria-current=true]{background:#15322f;color:var(--mint);border-color:#296156}
+.step[aria-current=true] .idx{color:var(--mint)}
+.award .hand{padding:2px 0}
+footer a{color:var(--mint)}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;color:var(--dim);font-size:13px;padding-top:18px}
+@media(max-width:840px){.layout{grid-template-columns:1fr}.log{position:static;height:290px}.stats{gap:25px}#scene{aspect-ratio:1.88}#logo{width:108px}#caption{min-height:130px}}
+@media(max-width:590px){main{padding:0 10px 20px}header{gap:4px;padding:10px 0}header small{font-size:10px}.toolbar{flex-wrap:wrap;gap:8px;padding:14px 0}.toolbar label:nth-child(2){flex:1}#query{max-width:114px}#solve{font-size:13px}#seed{min-width:74px;max-width:100px}#status{margin:6px 0 0;padding:0;font-size:11px}.stats{padding:12px;gap:12px}.stat{font-size:15px}small,.cap,.count,.hand{font-size:10px}#caption{padding:13px}.transport{padding:0 12px 14px}#scene{aspect-ratio:1.55}#location{top:6px;left:8px;font-size:12px;padding:3px 7px}.controls{gap:4px}#play{width:83px}.controls button{width:35px}#speed{max-width:64px}.table{width:100%;height:80%;margin-top:8%}.hand{gap:4px}.token{padding:4px 10px;font-size:10px}.card{width:23px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<main>
+<header>
+ <div class="flex"><img id="logo" alt="Beat the House"><h1>Run replay</h1></div>
+ <small>v0.7.2</small>
+</header>
+<form class="toolbar">
+ <label><span class="cap">Seed</span><select id="seed" aria-label="Seed"></select><input type="text" id="query" aria-label="Seed" hidden autocomplete="off" maxlength="128" value="1"></label>
+ <label><span class="cap">Ending</span><select id="ending"></select></label>
+ <button hidden id="solve">Solve &amp; play</button>
+ <span id="status" role="status" class="pill push"></span>
+</form>
+<div class="layout">
+ <section class="player" aria-label="Replay player">
+  <div class="stats">
+   <div class="stat"><small>Cash</small><span id="cash"></span></div>
+   <div class="stat"><small>Chips</small><span id="chips"></span></div>
+   <div class="stat"><small>Heat</small><span id="heat"></span></div>
+   <div class="stat push"><small id="day"></small><span id="clock"></span></div>
+  </div>
+  <div id="scene"><img id="art" alt=""><span id="location"></span><div id="visual"></div></div>
+  <div id="caption" aria-live="polite"><small id="type"></small><h2 id="action"></h2><p id="detail"></p></div>
+  <div class="transport">
+   <input id="progress" type="range" min="0" value="0" aria-label="Action">
+   <div class="controls">
+    <button id="prev" aria-label="Previous action">←</button>
+    <button id="play">▶ Play</button>
+    <button id="next" aria-label="Next action">→</button>
+    <span id="position" class="count"></span>
+    <select id="speed" aria-label="Playback speed" class="push">
+     <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+    </select>
+   </div>
+  </div>
+ </section>
+ <aside><div class="log">
+  <div class="summary">Action log <span class="count push" id="total"></span></div>
+  <div id="steps"></div>
+ </div></aside>
+</div>
+<footer><span>Seeded simulation · Fresh profile · State after each action</span><span>Space to play or pause · ← → to step</span><a id="export" download="actions.json" hidden>Download actions</a></footer>
+</main>
+<script>
+"use strict";
+const {images,runs,live}=/*PAYLOAD*/;
+const $=id=>document.getElementById(id);
+const titles={gold:"Linda · Gold Players Card",rourke:"Rourke · Showdown",crew:"Crew · The Count"};
+const results={players_card:"Gold Players Card",showdown_survived:"Showdown survived",heist_clean_sweep:"Clean sweep",heist_out_hot:"Out hot",heist_somebody_got_pinched:"Somebody got pinched"};
+let run,index=0,timer=null;
+const pad=n=>String(n).padStart(2,"0");
+function element(tag,cls,text=""){
+ const item=document.createElement(tag);
+ item.className=cls; item.textContent=text; return item;
+}
+function drawHand(table,label,cards){
+ const hand=element("div","hand");
+ hand.append(element("span","",label));
+ for(const rank of cards) hand.append(element("b","card",({11:"J",12:"Q",13:"K",14:"A"})[rank]||rank));
+ table.append(hand);
+}
+function drawDice(table,dice){
+ const faces=["","5","19","159","1379","13579","134679"];
+ const pair=element("div","flex");
+ for(const value of dice){
+  const die=element("div","die");
+  for(const at of faces[value]){
+   const pip=element("i","pip");
+   pip.style.gridArea=(Math.floor((at-1)/3)+1)+" / "+((at-1)%3+1);
+   die.append(pip);
+  }
+  pair.append(die);
+ }
+ table.append(pair);
+}
+function scene(step,last){
+ const data=step.data||{};
+ const visual=$("visual");
+ visual.replaceChildren();
+ const room=step.room.startsWith("grand_casino")?"grand_casino":step.room;
+ if($("art").dataset.room!==room){
+  $("art").src=images[room]||images.back_alley;
+  $("art").dataset.room=room;
+ }
+ $("location").textContent=step.location;
+ if(last && run.victory){
+  const award=element("div","award");
+  const prize=element("img","");
+  prize.src=images[run.ending_target]; prize.alt="";
+  if(data.player){
+   drawHand(award,"Dealer",data.dealer);
+   drawHand(award,"You",data.player);
+  }else award.append(prize);
+  award.append(element("small","","Victory"),element("strong","",results[run.ending]));
+  visual.append(award);
+ }else if(data.player || data.game==="craps" || data.game==="blackjack"){
+  const table=element("div","table");
+  table.style.backgroundImage="url("+images.felt+")";
+  if(data.player){
+   drawHand(table,"Dealer",data.dealer);
+   drawHand(table,"You",data.player);
+   if("player_stack" in data) table.append(element("div","token","You "+data.player_stack+" · Rourke "+data.rourke_stack));
+  }else{
+   table.append(element("div","token",data.game==="craps"?step.action:"Blackjack · "+data.stake+" chips"));
+   if(data.dice?.length) drawDice(table,data.dice);
+   if(data.controls?.craps_working_on_come_out){
+    table.append(element("div","token","Working on come-out · On"));
+   }
+  }
+  visual.append(table);
+ }else if(data.tier || data.reputation!==undefined){
+  visual.append(element("div","token",data.tier?data.tier+" tier":"Crew reputation "+data.reputation));
+ }
+}
+function pause(){
+ clearInterval(timer); timer=null;
+ $("play").textContent=index===run.steps.length-1?"↻ Replay":"▶ Play";
+}
+function render(i){
+ index=Math.max(0,Math.min(i,run.steps.length-1));
+ const step=run.steps[index], last=index===run.steps.length-1;
+ if(last) pause();
+ if(!last && !timer) $("play").textContent="▶ Play";
+ const data=step.data||{};
+ $("cash").textContent="$"+step.cash;
+ $("chips").textContent=step.chips;
+ $("heat").textContent=step.heat;
+ $("clock").textContent=pad(Math.floor(step.time/60)%24)+":"+pad(step.time%60);
+ $("day").textContent="Day "+(1+Math.floor(step.time/1440));
+ $("type").textContent=(live?"Seed "+run.seed+" · "+titles[run.ending_target]+" · ":"")+(last?(run.victory?"Victory":"Stopped"):data.game?.replaceAll("_"," ")||(data.player?"Blackjack":data.destination?"Travel":"Run action"));
+ $("action").textContent=step.action;
+ $("detail").textContent=[step.detail,last&&!run.victory?(run.error||run.reason):""].filter(Boolean).join(" ");
+ $("position").textContent=pad(index+1)+" / "+run.steps.length;
+ $("progress").value=index;
+ $("prev").disabled=index===0;
+ $("next").disabled=last;
+ const list=$("steps");
+ list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+ const current=list.children[index];
+ current.setAttribute("aria-current","true");
+ list.scrollTop=current.offsetTop-list.offsetTop-list.clientHeight/2+current.clientHeight/2;
+ scene(step,last);
+}
+function jump(i){pause();render(i)}
+function play(){
+ if(timer){pause();return}
+ if(index===run.steps.length-1)render(0);
+ $("play").textContent="Ⅱ Pause";
+ timer=setInterval(()=>render(index+1),2600/Number($("speed").value));
+}
+function showRun(result){
+ run=result;
+ const file=$("export");
+ if(file.href)URL.revokeObjectURL(file.href);
+ file.href=URL.createObjectURL(new Blob([JSON.stringify(run,null,2)],{type:"application/json"}));
+ file.hidden=false;
+ document.querySelector(".player").inert=false;
+ $("status").textContent=run.victory?"Verified win · "+results[run.ending]:"Unsolved";
+ $("status").style.color=run.victory?"var(--mint)":"var(--pink)";
+ $("steps").replaceChildren();
+ run.steps.forEach((step,i)=>{
+  const button=element("button","step");
+  button.append(element("span","idx",pad(i+1)),element("span","",step.action));
+  button.onclick=()=>jump(i); $("steps").append(button);
+ });
+ $("progress").max=run.steps.length-1;
+ $("total").textContent=run.steps.length+" steps";
+ jump(0);
+}
+$("logo").src=images.logo;
+function selectRun(){
+ showRun(runs.find(r=>r.seed===$("seed").value&&r.ending_target===$("ending").value));
+}
+async function solve(event){
+ event.preventDefault();
+ const seed=$("query").value.trim();
+ if(!seed){$("query").focus();return}
+ const ending=$("ending").value;
+ if(run)pause();
+ const controls=[$("query"),$("ending"),$("solve")];
+ controls.forEach(el=>el.disabled=true);
+ $("status").setAttribute("aria-busy","true");
+ $("status").textContent="Solving seed "+seed+"…";
+ $("status").style.overflowWrap="anywhere";
+ document.querySelector(".layout").inert=true;
+ try{
+  while(true){
+   const response=await fetch("/solve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ending,seed})});
+   if(response.status===202){
+    await new Promise(resolve=>setTimeout(resolve,1500));
+    continue;
+   }
+   if(!response.ok)throw Error("Unable to solve");
+   const result=await response.json();
+   if(result.seed!==seed||result.ending_target!==ending)throw Error("Wrong result");
+   showRun(result);
+   $("query").value=seed;
+   play();
+   break;
+  }
+ }catch{
+  $("status").textContent="Could not solve this seed. Check the server and retry.";
+  $("status").style.color="var(--pink)";
+ }finally{
+  controls.forEach(el=>el.disabled=false);
+  $("status").removeAttribute("aria-busy");
+  document.querySelector(".layout").inert=false;
+ }
+}
+const targets=live?Object.keys(titles):new Set(runs.map(r=>r.ending_target));
+for(const target of targets)$("ending").add(new Option(titles[target],target));
+if(live){
+ $("seed").hidden=true;
+ $("query").hidden=$("solve").hidden=false;
+ $("query").value=runs[0]?.seed||"1";
+ $("query").oninput=$("ending").onchange=()=>{
+  $("status").textContent="Ready to solve";
+  $("status").style.color="var(--dim)";
+ };
+ $("ending").value=runs[0]?.ending_target||"gold";
+ document.querySelector("form").onsubmit=solve;
+}else{
+ for(const seed of new Set(runs.map(r=>r.seed)))$("seed").add(new Option(seed,seed));
+ $("seed").onchange=$("ending").onchange=selectRun;
+}
+$("progress").oninput=e=>jump(+e.target.value);
+$("speed").onchange=()=>{if(timer){pause();play()}};
+$("play").onclick=play;
+$("prev").onclick=()=>jump(index-1);
+$("next").onclick=()=>jump(index+1);
+document.addEventListener("keydown",e=>{
+ if(!run||document.querySelector(".layout").inert||e.target.matches("select,input")||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==="ArrowRight")jump(index+1);
+ else if(e.key==="ArrowLeft")jump(index-1);
+ else if(e.code==="Space"&&!e.target.matches("button"))play();
+ else return;
+ e.preventDefault();
+});
+if(runs.length)showRun(runs[0]);
+else{
+ document.querySelector(".player").inert=true;
+ $("status").textContent="Ready to solve";
+ $("art").src=images.back_alley;
+ $("location").textContent="Beat the House";
+ $("action").textContent="Choose your run";
+ $("detail").textContent="Enter a seed and pick an ending. The solver will play from a fresh profile.";
+}
+</script>
+</html>
