@@ -15,11 +15,9 @@ const Shuffle := preload("res://scripts/games/cheats/shuffle.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
-const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
 const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
 const ShowdownDuelProjectionScript := preload("res://scripts/core/casino/grand_casino_duel_ritual_projection.gd")
-const C_DARK := VisualStyleScript.DARK
 const C_PINK := VisualStyleScript.PINK
 const C_PINK_2 := VisualStyleScript.PINK_2
 const C_CYAN := VisualStyleScript.CYAN
@@ -80,21 +78,6 @@ const PLAYER_CARD_SCALE := 0.84
 const DEALER_CARD_SCALE := DealerSight.DUEL_SCALE
 const PATRON_CARD_SCALE := 0.43
 const PATRON_SEAT_POSITIONS := [Vector2(80, 127), Vector2(213, 117), Vector2(614, 117), Vector2(829, 117)]
-const COMPACT_CARD_RANK_PATTERNS := {
-	2: ["111", "001", "111", "100", "111"],
-	3: ["111", "001", "111", "001", "111"],
-	4: ["101", "101", "111", "001", "001"],
-	5: ["111", "100", "111", "001", "111"],
-	6: ["111", "100", "111", "101", "111"],
-	7: ["111", "001", "001", "001", "001"],
-	8: ["111", "101", "111", "101", "111"],
-	9: ["111", "101", "111", "001", "111"],
-	10: ["111", "010", "010", "010", "010"],
-	11: ["011", "001", "001", "101", "111"],
-	12: ["111", "101", "101", "111", "001"],
-	13: ["101", "110", "100", "110", "101"],
-	14: ["010", "101", "111", "101", "101"],
-}
 const BJ_CONSOLE_Y := 342.0
 const BJ_CONSOLE_H := 84.0
 const DRAW_DEAL_EVENTS_CACHE_KEY := "_blackjack_draw_deal_events"
@@ -3736,33 +3719,6 @@ func surface_motion_signature(surface, surface_state: Dictionary) -> Dictionary:
 		],
 		"patron_motion": patron_signatures,
 	}
-
-
-func _surface_low_detail_idle(surface) -> bool:
-	return TableVisualsScript._surface_low_detail_idle(surface)
-
-
-func _draw_compact_patron_card(surface, card_value: Variant, pos: Vector2, scale_value: float) -> void:
-	var card: Dictionary = card_value if typeof(card_value) == TYPE_DICTIONARY else {}
-	var rect := Rect2(pos, Vector2(42, 60) * scale_value)
-	if bool(card.get("hidden", false)):
-		PlayingCardRendererScript.draw_card_back(surface, rect)
-		return
-	surface.draw_rect(rect, Color("#ddd6c8"))
-	surface.draw_rect(Rect2(rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)), Color("#fffaf0"))
-	surface.draw_rect(rect, Color("#251b2a"), false, 1.0)
-	var rank := clampi(int(card.get("rank", 2)), 2, 14)
-	var suit := int(card.get("suit", 0))
-	var ink := C_PINK if suit == 1 or suit == 3 else C_DARK
-	var pattern: Array = COMPACT_CARD_RANK_PATTERNS.get(rank, COMPACT_CARD_RANK_PATTERNS[2])
-	var pixel := 2.0 if rect.size.y >= 24.0 else 1.0
-	var rank_origin := rect.position + Vector2(3, 3)
-	for row_index in range(pattern.size()):
-		var row := str(pattern[row_index])
-		for column_index in range(mini(3, row.length())):
-			if row.substr(column_index, 1) == "1":
-				surface.draw_rect(Rect2(rank_origin + Vector2(column_index, row_index) * pixel, Vector2(pixel, pixel)), ink)
-	PlayingCardRendererScript.draw_suit(surface, rect.position + Vector2(rect.size.x * 0.66, rect.size.y * 0.69), suit, ink, maxf(0.20, scale_value * 0.52))
 
 
 func _patron_active_action_event(surface, surface_state: Dictionary, patron_index: int) -> Dictionary:
