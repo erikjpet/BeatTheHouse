@@ -40,6 +40,8 @@ Include the in-game steps and what the player sees.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
 - Open the Web game on a slower phone, then press Play as soon as the title
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
+- With a ticket restock clock and the “Not saving” warning visible, wait for the next
+  restock. The clock hides the warning while saving is still blocked.
 - Start in a Motel Room you don’t own and inspect Storage. It tells you to store
   items there even though Storage is locked.
 - Start in the House on Web at 1280×720 with guides on. When Side-Bet Chart and
