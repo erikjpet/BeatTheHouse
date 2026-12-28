@@ -60,6 +60,9 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 			marks[key] = float(marks.get(key,0.0)) + value
 			counts[key] = int(counts.get(key,0)) + 1
 	marks["format/ticket"] = ticket_points / definitions.size()
+	# All editions and formats in this snapshot share the same paper prices.
+	# Discard them after the snapshot so a trade can reprice the same minute.
+	var print_averages := {}
 	var baskets := _sealed_baskets()
 	var openings: Dictionary = cache.get_or_add("sealed_openings", {})
 	for format: String in baskets:
@@ -67,11 +70,11 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 		if not openings.has(format):
 			var opening := PackedInt32Array()
 			for wrapper: Dictionary in wrappers:
-				opening.append(Stock.Cargo.market_value(run, wrapper, _resolver, 0))
+				opening.append(Stock.Cargo.market_value(run, wrapper, _resolver, 0, print_averages))
 			openings[format] = opening
 		var points := 0.0
 		for i in wrappers.size():
-			var price := Stock.Cargo.market_value(run, wrappers[i], _resolver, minute)
+			var price := Stock.Cargo.market_value(run, wrappers[i], _resolver, minute, print_averages)
 			points += 100.0 * price / openings[format][i]
 		marks["format/"+format] = points / wrappers.size()
 	var total := 0.0

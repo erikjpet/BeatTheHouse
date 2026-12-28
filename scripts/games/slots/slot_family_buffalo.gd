@@ -887,8 +887,9 @@ func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -
 	if reel_strips.is_empty():
 		var fallback_strips: Variant = machine.get("reel_strips", [])
 		reel_strips = fallback_strips as Array if typeof(fallback_strips) == TYPE_ARRAY else []
-	var stops: Array = MathScript.pick_reel_stops(reel_strips, rng)
-	var grid: Array = MathScript.project_grid(reel_strips, stops, reel_count, row_count)
+	var reels := MathScript.spin_reels(reel_strips, reel_count, row_count, rng)
+	var stops: Array = reels.stops
+	var grid: Array = reels.grid
 	var gold_balance := _balance_large_free_game_gold(machine, active, grid, rng)
 	var payout_percent := maxi(1, int(active.get("payout_percent", 100)))
 	var payout_scale := float(payout_percent) / 100.0
@@ -1328,8 +1329,9 @@ func _hold_respin_display(machine: Dictionary, active: Dictionary, locks: Array,
 	if reel_strips.is_empty():
 		var fallback_strips: Variant = machine.get("reel_strips", [])
 		reel_strips = fallback_strips as Array if typeof(fallback_strips) == TYPE_ARRAY else []
-	var stops: Array = MathScript.pick_reel_stops(reel_strips, rng)
-	var grid: Array = MathScript.project_grid(reel_strips, stops, reel_count, row_count)
+	var reels := MathScript.spin_reels(reel_strips, reel_count, row_count, rng)
+	var stops: Array = reels.stops
+	var grid: Array = reels.grid
 	var lock_lookup: Dictionary = {}
 	for lock_value in locks:
 		var lock: Dictionary = JsonCoerceScript._copy_dict(lock_value)

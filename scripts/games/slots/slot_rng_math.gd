@@ -25,32 +25,29 @@ static func weighted_pick(entries: Variant, rng: RngStream) -> Dictionary:
 	return {}
 
 
-static func pick_reel_stops(reel_strips: Array, rng: RngStream) -> Array:
+static func spin_reels(reel_strips: Array, reel_count: int, row_count: int, rng: RngStream) -> Dictionary:
 	var stops: Array = []
-	for strip_value in reel_strips:
-		var strip: Array = JsonCoerceScript._string_array(strip_value)
-		if strip.is_empty():
-			stops.append(0)
-		else:
-			stops.append(rng.randi_range(0, strip.size() - 1))
-	return stops
-
-
-static func project_grid(reel_strips: Array, stops: Array, reel_count: int, row_count: int) -> Array:
 	var grid: Array = []
-	for reel_index in range(maxi(1, reel_count)):
+	var columns := maxi(1, reel_count)
+	# Legacy machines can have extra or missing strips. Every supplied
+	# nonempty strip still draws a stop, even if it has no visible column.
+	for reel_index in maxi(columns, reel_strips.size()):
 		var strip: Array = []
+		var stop := 0
 		if reel_index < reel_strips.size():
 			strip = JsonCoerceScript._string_array(reel_strips[reel_index])
+			if not strip.is_empty():
+				stop = rng.randi_range(0, strip.size() - 1)
+			stops.append(stop)
+		if reel_index >= columns:
+			continue
 		if strip.is_empty():
 			strip = ["BLANK"]
-		var stop := int(stops[reel_index]) if reel_index < stops.size() else 0
 		var column: Array = []
-		for row_index in range(maxi(1, row_count)):
-			var symbol_index := posmod(stop + row_index, strip.size())
-			column.append(str(strip[symbol_index]))
+		for row_index in maxi(1, row_count):
+			column.append(strip[posmod(stop + row_index, strip.size())])
 		grid.append(column)
-	return grid
+	return {"stops": stops, "grid": grid}
 
 
 static func clone_grid(grid: Array) -> Array:

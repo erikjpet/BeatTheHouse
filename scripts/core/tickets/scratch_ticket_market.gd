@@ -30,6 +30,19 @@ static func elapsed_minutes(run: RunState) -> int:
 	return maxi(0, run.game_clock_minutes - RunState.GAME_CLOCK_START_MINUTE)
 
 
+static func _market_changed(run: RunState) -> void:
+	var revision := int(run.narrative_flags.get("scratch_market_revision", 0))
+	run.narrative_flags["scratch_market_revision"] = revision + 1
+	# An order can change this minute's mark and future auctions. At
+	# minute zero it can also change the basis for the entire index.
+	var levels: Dictionary = run.ticket_exchange_cache.get("index_levels", {})
+	var now := elapsed_minutes(run)
+	if now == 0 or levels.get("revision", -1) != revision: return
+	for tick in levels.keys():
+		if tick is int and tick >= now: levels.erase(tick)
+	levels.revision = revision + 1
+
+
 static func record_public_win(run: RunState, title: String) -> void:
 	_record(run, title, NEWS_KEY)
 
@@ -45,7 +58,7 @@ static func record_trade(run: RunState, ticket: Dictionary, price: int, buyer: S
 	Exchange.record(run, ticket.type_id, elapsed_minutes(run), buyer)
 	tape[ticket.type_id] = sales
 	run.narrative_flags[TRADES] = tape
-	run.narrative_flags["scratch_market_revision"] = int(run.narrative_flags.get("scratch_market_revision", 0)) + 1
+	_market_changed(run)
 
 
 static func traded_prices(run: RunState, title: String, copy_id: String = "") -> PackedVector2Array:
@@ -68,7 +81,7 @@ static func _record(run: RunState, title: String, flag: String) -> void:
 	times.append(minute)
 	news[title] = times
 	run.narrative_flags[flag] = news
-	run.narrative_flags["scratch_market_revision"] = int(run.narrative_flags.get("scratch_market_revision", 0)) + 1
+	_market_changed(run)
 
 
 static func payout_stats(definition: Dictionary) -> Dictionary:
@@ -140,7 +153,7 @@ static func register_copy(run: RunState, ticket: Dictionary, opened: bool = fals
 		changed = true
 	if changed:
 		run.narrative_flags[PRINTS] = catalog
-		run.narrative_flags["scratch_market_revision"] = int(run.narrative_flags.get("scratch_market_revision", 0)) + 1
+		_market_changed(run)
 
 
 static func print_price(run: RunState, ticket: Dictionary, reference: int, minute: int) -> int:
