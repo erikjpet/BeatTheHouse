@@ -5,6 +5,7 @@ const CLOSING_TIME_TALK_CHOICE_ID := "head_out"
 
 var app: FoundationMain
 var _event_response_generation := 0
+signal membership_step
 
 
 func _init(scene: FoundationMain) -> void:
@@ -681,6 +682,12 @@ func _can_stage_room_event_response(event_id: String) -> bool:
 		and app.selected_object_id == "event:%s" % event_id
 
 
+func _finish_owned_response(transaction: Dictionary, module: EventModule, staged: bool) -> void:
+	transaction["finishing"] = true
+	transaction["result"] = await module.finish_owned_resolution(membership_step if staged else Signal())
+	transaction["step"] = 3
+
+
 func advance_event_response_transaction(schedule_next: bool = true, expected_generation: int = -1) -> void:
 	if app._event_response_transaction.is_empty():
 		return
@@ -726,8 +733,16 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				else:
 					transaction["step"] = 2
 		2:
-			transaction["result"] = transaction["prepared"]["module"].finish_owned_resolution()
-			transaction["step"] = 3
+			if not transaction.has("finishing"):
+				_finish_owned_response(transaction, transaction["prepared"]["module"], schedule_next and bool(transaction.get("triggered_table", false)))
+			else:
+				# Quitting mid-response drains the same application rather than
+				# applying the choice again or saving a partially updated room.
+				var started := Time.get_ticks_usec()
+				while transaction["step"] == 2 and not membership_step.get_connections().is_empty():
+					membership_step.emit()
+					if schedule_next and Time.get_ticks_usec() - started >= 5000:
+						break
 		3:
 			var result := _complete_event_choice_resolution(transaction["prepared"], transaction["result"])
 			if not bool(result.get("ok", false)):
