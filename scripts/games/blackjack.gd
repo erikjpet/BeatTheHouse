@@ -835,7 +835,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"stake_ceiling": effective_stake_ceiling,
 		"economy_stake_ceiling": effective_stake_ceiling,
 		"chip_stack": _chip_stack_for_stake(selected_stake, chip_denominations),
-		"chip_view": _chip_view(table, session, run_state, environment, selected_stake),
+		"chip_view": _chip_view(table, session, run_state, environment, selected_stake, effective_stake_ceiling),
 		"chip_verdict": _copy_dict(session.get("chip_verdict", {})),
 		"cheat_beat": _copy_dict(session.get("cheat_beat", {})),
 		"rules": rules_for_surface,
@@ -3182,11 +3182,10 @@ func _resolve_chip_swap(run_state: RunState, environment: Dictionary, rng: RngSt
 
 
 # Everything the stack, its arrows and the count board show.
-func _chip_view(table: Dictionary, session: Dictionary, run_state: RunState, environment: Dictionary, stake: int) -> Dictionary:
+func _chip_view(table: Dictionary, session: Dictionary, run_state: RunState, environment: Dictionary, stake: int, ceiling: int) -> Dictionary:
 	var live := _chip_swap_open(session, run_state, environment)
 	var dealt := _has_dealt_hand(session)
 	var floor_stake := _surface_stake_floor(run_state, environment)
-	var ceiling := _max_table_stake_for_blackjack(session, table, run_state, environment)
 	var up := stake
 	var down := stake
 	if live:
@@ -7596,13 +7595,14 @@ func _apply_patron_rapport_after_blackjack(table: Dictionary, session: Dictionar
 
 func _max_table_stake_for_blackjack(session: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary = {}) -> int:
 	var bankroll: int = _surface_stake_ceiling(run_state, environment)
-	var probe: Dictionary = session.duplicate(true)
+	# The stake changes during the search, but the hand and its eligible bets stay fixed.
+	var bets := _active_side_bets(table, session)
 	var low := 1
 	var high := bankroll
 	var best := 1
 	while low <= high:
 		var stake := int(floor(float(low + high) * 0.5))
-		if _wager_cost_from_session(stake, probe, table, run_state) <= bankroll:
+		if _wager_cost_with_side_bets(stake, session, bets, run_state) <= bankroll:
 			best = stake
 			low = stake + 1
 		else:
@@ -8335,16 +8335,25 @@ func _main_wager_cost(stake: int, session: Dictionary) -> int:
 
 
 func _wager_cost_from_session(stake: int, session: Dictionary, table: Dictionary, run_state: RunState) -> int:
-	var cost: int = _main_wager_cost(stake, session)
-	var active_ids: Array = _string_array(session.get("blackjack_side_bets", []))
-	if active_ids.is_empty():
-		return cost
-	for bet in _available_side_bets_for_session(table, session):
-		var bet_id := str((bet as Dictionary).get("id", ""))
-		if active_ids.has(bet_id):
-			var side_stake: int = _side_bet_stake(int(session.get("bet_base", stake)), bet, run_state)
-			var reduction: int = _item_effect_total("blackjack_side_bet_loss_reduction", run_state)
-			cost += maxi(0, side_stake - reduction)
+	return _wager_cost_with_side_bets(stake, session, _active_side_bets(table, session), run_state)
+
+
+func _active_side_bets(table: Dictionary, session: Dictionary) -> Array:
+	var active_ids := _string_array(session.get("blackjack_side_bets", []))
+	var bets := []
+	if not active_ids.is_empty():
+		for bet in _available_side_bets_for_session(table, session):
+			if active_ids.has(str(bet.get("id", ""))):
+				bets.append(bet)
+	return bets
+
+
+func _wager_cost_with_side_bets(stake: int, session: Dictionary, bets: Array, run_state: RunState) -> int:
+	var cost := _main_wager_cost(stake, session)
+	for bet in bets:
+		var side_stake := _side_bet_stake(int(session.get("bet_base", stake)), bet, run_state)
+		var reduction := _item_effect_total("blackjack_side_bet_loss_reduction", run_state)
+		cost += maxi(0, side_stake - reduction)
 	return cost
 
 
