@@ -91,6 +91,7 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 		JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	)
 	var report_map := build_report_map_snapshot(JsonCoerceScript._copy_dict(run_data.get("world_map", {})), timeline)
+	var item_catalog := _readonly_dict(catalogs.get("items"))
 	return {
 		"outcome": outcome,
 		"closing_cash": int(run_data.get("bankroll", 0)),
@@ -100,8 +101,8 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 			"show_winner_bonus": bool(outcome.get("won", false)),
 			"final_score": int(score.get("score", 0)),
 		},
-		"items": build_item_fates(_inventory_item_ids(run_data.get("inventory", [])), _dict_array(run_data.get("debt", [])), story_log, JsonCoerceScript._copy_dict(catalogs.get("items", {}))),
-		"take_home_item_reward": build_take_home_item_reward(run_data, JsonCoerceScript._copy_dict(catalogs.get("items", {}))),
+		"items": build_item_fates(_inventory_item_ids(run_data.get("inventory", [])), _dict_array(run_data.get("debt", [])), story_log, item_catalog),
+		"take_home_item_reward": build_take_home_item_reward(run_data, item_catalog),
 		"bag_reward": build_bag_reward(run_data),
 		"meta_reward": build_meta_reward(run_data),
 		"debts": build_debt_ledger(_dict_array(run_data.get("debt", [])), story_log),
@@ -1275,7 +1276,7 @@ static func _source_label(entry: Dictionary, source: Dictionary, catalogs: Dicti
 
 
 static func _item_row(item_id: String, count: int, fate: String, price: int, item_catalog: Dictionary) -> Dictionary:
-	var definition := JsonCoerceScript._copy_dict(item_catalog.get(item_id, {}))
+	var definition := _readonly_dict(item_catalog.get(item_id))
 	return {"item_id": item_id, "label": str(definition.get("display_name", item_id.replace("_", " ").capitalize())), "count": maxi(1, count), "fate": fate, "price": price, "icon_path": ItemIconArt.path(str(definition.get("asset_path", "res://assets/art/items/%s.png" % str(definition.get("icon_key", item_id)))), item_id)}
 
 
@@ -1296,6 +1297,10 @@ static func _loan_row(debt_entry: Dictionary, lender_label: String) -> Dictionar
 static func _player_facing_seed(run_data: Dictionary) -> String:
 	var challenge := JsonCoerceScript._copy_dict(run_data.get("challenge_config", {}))
 	return "Hidden daily challenge" if bool(challenge.get("hidden_seed", false)) else str(run_data.get("seed_text", ""))
+
+
+static func _readonly_dict(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 static func _dict_array(value: Variant) -> Array:
