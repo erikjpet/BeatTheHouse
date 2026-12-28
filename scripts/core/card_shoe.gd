@@ -83,6 +83,12 @@ static func cut_card_remaining(deck_count: int, penetration: float = 0.72) -> in
 	return clampi(total_cards - cards_before_cut, 8, total_cards)
 
 
+static func hi_lo_value(rank: int) -> int:
+	if rank >= RANK_MIN and rank <= 6:
+		return 1
+	return -1 if rank >= 10 else 0
+
+
 static func remaining_composition(shoe_value: Variant) -> Dictionary:
 	var by_rank: Dictionary = {}
 	var by_suit: Dictionary = {}
@@ -115,9 +121,10 @@ static func remaining_composition(shoe_value: Variant) -> Dictionary:
 		by_rank[rank_key] = int(by_rank.get(rank_key, 0)) + 1
 		by_suit[suit_key] = int(by_suit.get(suit_key, 0)) + 1
 		by_deck[deck_key] = int(by_deck.get(deck_key, 0)) + 1
-		if rank >= 2 and rank <= 6:
+		var value := hi_lo_value(rank)
+		if value > 0:
 			low_cards += 1
-		elif rank >= 10 or rank == RANK_MAX:
+		elif value < 0:
 			high_cards += 1
 		else:
 			neutral_cards += 1

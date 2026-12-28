@@ -5,7 +5,9 @@ const Die := preload("res://scripts/games/table_die.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
 const Sight := preload("res://scripts/games/cheats/sight.gd")
 const Tricks := preload("res://scripts/games/bar_dice/tricks.gd")
+const RIVAL_REVEAL := 0.64
 const REVEAL := 0.75
+const SCORE_POP := 0.19
 const REST_TILT := -0.36
 const ETCH := Color("#c2c79865")
 const WOOD := Color("#51212a")
@@ -25,9 +27,13 @@ static func draw(s, state: Dictionary) -> void:
 	s.surface_still("rail", _rail.bind(s, state, result), result)
 	if not state.eyes.is_empty():
 		s.live(_light.bind(s, state))
-	s.surface_still("score", _score.bind(s, state, progress, result), progress)
+	# Totals only move from the first reveal through the last score pop.
+	var score_time := 0.0 if progress < RIVAL_REVEAL else minf(progress, REVEAL + SCORE_POP)
+	s.surface_still("score", _score.bind(s, state, progress, result), score_time)
 	if state.shake.is_empty():
-		s.surface_still("hands", _hands.bind(s, state, progress), progress)
+		# Both cups are down at reveal. Rebuild the hit regions when input opens.
+		var hands_time := REVEAL if not rolling and progress < 1.0 else progress
+		s.surface_still("hands", _hands.bind(s, state, progress), hands_time)
 		if not state.palm.is_empty():
 			s.live(_palming.bind(s, state))
 	else:
@@ -180,7 +186,7 @@ static func _score(s, state: Dictionary, progress: float, result: bool) -> void:
 	var diff := int(state.player_total) - int(state.house_total)
 	for i in 2:
 		var box := Rect2(13, 134 + 92 * i, 117, 85)
-		var reveal := 0.64 if i == 0 else REVEAL
+		var reveal := RIVAL_REVEAL if i == 0 else REVEAL
 		var moving: Array = state.rival_moving if i == 0 else state.animated_dice_indices
 		var blank: bool = state.phase == "bet" or (not moving.is_empty() and progress < reveal)
 		var color := GOLD if i == 0 else MINT
@@ -189,7 +195,7 @@ static func _score(s, state: Dictionary, progress: float, result: bool) -> void:
 		wash(s, box, Color("#28232b"), INK)
 		rim(s, box, color if ahead and not rolling and not blank else BRASS)
 		s.surface_label_centered(state.opponent_name.to_upper() if i == 0 else "YOU", Rect2(box.position + Vector2(3, 3), Vector2(111, 21)), 14, color)
-		var pop := sin(PI * smoothstep(reveal, reveal + 0.19, progress)) if not moving.is_empty() else 0.0
+		var pop := sin(PI * smoothstep(reveal, reveal + SCORE_POP, progress)) if not moving.is_empty() else 0.0
 		s.surface_label_centered("–" if blank else str(points), Rect2(box.position + Vector2(6, 21 - 2 * pop), Vector2(105, 48)), 38 + roundi(5 * pop), IVORY)
 		for j in 5:
 			var bar := Rect2(23 + j * 20, box.position.y + 72, 17, 4)

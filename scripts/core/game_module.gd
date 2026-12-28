@@ -676,29 +676,29 @@ static func normalize_skill_cheat_contract(result: Dictionary, payload: Dictiona
 	var story_context := _matching_story_entry(story_entries, result)
 	var suspicion_delta := int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0)))
 	var bankroll_delta := int(result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))
-	var watched := _skill_bool_value("pit_boss_watched", result, payload, story_context, false)
-	var pit_boss_heat_bonus := _skill_int_value("pit_boss_heat_bonus", result, payload, story_context, 0)
-	var pressure_checked_default := true
-	var pressure_checked := _skill_bool_value("skill_security_pressure_checked", result, payload, story_context, pressure_checked_default)
-	var skill_outcome := _skill_string_value("skill_outcome", result, payload, story_context, "")
+	var watched := bool(_skill_value("pit_boss_watched", result, payload, story_context, false))
+	var pit_boss_heat_bonus := int(_skill_value("pit_boss_heat_bonus", result, payload, story_context, 0))
+	var pressure_checked := bool(_skill_value("skill_security_pressure_checked", result, payload, story_context, true))
+	var skill_outcome := str(_skill_value("skill_outcome", result, payload, story_context, ""))
 	if skill_outcome.is_empty():
 		skill_outcome = _default_skill_outcome(action_kind, bool(result.get("won", false)), suspicion_delta, bankroll_delta)
-	var skill_grade := _skill_string_value("skill_grade", result, payload, story_context, "")
+	var skill_grade := str(_skill_value("skill_grade", result, payload, story_context, ""))
 	if skill_grade.is_empty():
 		skill_grade = _default_skill_grade(skill_outcome, action_kind, bool(result.get("won", false)), suspicion_delta, bankroll_delta)
-	var skill_accuracy := clampi(_skill_int_value("skill_accuracy", result, payload, story_context, _default_skill_accuracy(skill_grade, action_kind, bool(result.get("won", false)), suspicion_delta, bankroll_delta)), 0, 100)
-	var skill_margin_msec := maxi(0, _skill_int_value("skill_margin_msec", result, payload, story_context, 0))
-	var base_suspicion_delta := _skill_int_value("base_suspicion_delta", result, payload, story_context, -1)
+	var default_accuracy := _default_skill_accuracy(skill_grade, action_kind, bool(result.get("won", false)), suspicion_delta, bankroll_delta)
+	var skill_accuracy := clampi(int(_skill_value("skill_accuracy", result, payload, story_context, default_accuracy)), 0, 100)
+	var skill_margin_msec := maxi(0, int(_skill_value("skill_margin_msec", result, payload, story_context, 0)))
+	var base_suspicion_delta := int(_skill_value("base_suspicion_delta", result, payload, story_context, -1))
 	if base_suspicion_delta < 0 and deltas.has("base_suspicion_delta"):
 		base_suspicion_delta = int(deltas.get("base_suspicion_delta", -1))
 	if base_suspicion_delta < 0:
-		base_suspicion_delta = _skill_int_value("base_heat", result, payload, story_context, -1)
+		base_suspicion_delta = int(_skill_value("base_heat", result, payload, story_context, -1))
 	if base_suspicion_delta < 0:
-		base_suspicion_delta = _skill_int_value("tab_detector_base_heat", result, payload, story_context, -1)
+		base_suspicion_delta = int(_skill_value("tab_detector_base_heat", result, payload, story_context, -1))
 	if base_suspicion_delta < 0:
 		base_suspicion_delta = suspicion_delta
 	base_suspicion_delta = maxi(0, base_suspicion_delta)
-	var security_message := _skill_string_value("security_message", result, payload, story_context, "")
+	var security_message := str(_skill_value("security_message", result, payload, story_context, ""))
 	var skill_context := _copy_dict(payload.get("skill_story_context", story_context.get("skill_story_context", {})))
 	if skill_context.is_empty():
 		skill_context = {
@@ -1630,54 +1630,21 @@ static func _story_entry_matches_result(entry: Dictionary, result: Dictionary) -
 	return true
 
 
-static func _skill_bool_value(base_key: String, result: Dictionary, payload: Dictionary, story: Dictionary, default_value: bool) -> bool:
+# Only result and story fields can fall back to a game-specific prefix.
+static func _skill_value(base_key: String, result: Dictionary, payload: Dictionary, story: Dictionary, default_value: Variant) -> Variant:
 	if payload.has(base_key):
-		return bool(payload.get(base_key, default_value))
+		return payload[base_key]
 	if result.has(base_key):
-		return bool(result.get(base_key, default_value))
+		return result[base_key]
 	if story.has(base_key):
-		return bool(story.get(base_key, default_value))
+		return story[base_key]
 	var suffix := "_%s" % base_key
-	for key in result.keys():
+	for key in result:
 		if str(key).ends_with(suffix):
-			return bool(result.get(key, default_value))
-	for key in story.keys():
+			return result[key]
+	for key in story:
 		if str(key).ends_with(suffix):
-			return bool(story.get(key, default_value))
-	return default_value
-
-
-static func _skill_int_value(base_key: String, result: Dictionary, payload: Dictionary, story: Dictionary, default_value: int) -> int:
-	if payload.has(base_key):
-		return int(payload.get(base_key, default_value))
-	if result.has(base_key):
-		return int(result.get(base_key, default_value))
-	if story.has(base_key):
-		return int(story.get(base_key, default_value))
-	var suffix := "_%s" % base_key
-	for key in result.keys():
-		if str(key).ends_with(suffix):
-			return int(result.get(key, default_value))
-	for key in story.keys():
-		if str(key).ends_with(suffix):
-			return int(story.get(key, default_value))
-	return default_value
-
-
-static func _skill_string_value(base_key: String, result: Dictionary, payload: Dictionary, story: Dictionary, default_value: String) -> String:
-	if payload.has(base_key):
-		return str(payload.get(base_key, default_value))
-	if result.has(base_key):
-		return str(result.get(base_key, default_value))
-	if story.has(base_key):
-		return str(story.get(base_key, default_value))
-	var suffix := "_%s" % base_key
-	for key in result.keys():
-		if str(key).ends_with(suffix):
-			return str(result.get(key, default_value))
-	for key in story.keys():
-		if str(key).ends_with(suffix):
-			return str(story.get(key, default_value))
+			return story[key]
 	return default_value
 
 

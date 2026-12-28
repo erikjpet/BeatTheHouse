@@ -593,7 +593,6 @@ func _chip_sweep(level: int) -> void:
 func _edge_sort(level: int) -> void:
 	const Edge := preload("res://scripts/ui/rourke/edge_sort.gd")
 	var board := Edge.new()
-	var table := BaccaratGame.new()
 	var outcomes := _board_results(board, level)
 	for reduced in [false, true]:
 		board.start(reduced)
@@ -602,7 +601,7 @@ func _edge_sort(level: int) -> void:
 			_expect(not board.picked.has(0), "A tap before the flip marked a card")
 		_advance_until(board, func(): return board.selecting)
 		for card in board.cards:
-			var slot := ["high", "neutral", "low"].find(table._edge_sort_card_cue(card))
+			var slot := 0 if card.rank >= 10 else 2 if card.rank <= 6 else 1
 			board.play(slot if reduced else (slot + 1) % 3)
 		board.play(0)
 	_expect(outcomes == [false, true], "Edge Sort should score the first mistake or a complete Baccarat sequence once")
