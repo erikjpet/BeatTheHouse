@@ -32,11 +32,15 @@ static var _job_cache: Dictionary = {}
 
 
 static func config() -> Dictionary:
+	return _config_ref().duplicate(true)
+
+
+static func _config_ref() -> Dictionary:
 	if _config_cache.is_empty():
 		var rows := load_catalog_rows(CREW_CONFIG_PATH)
 		if not rows.is_empty() and typeof(rows[0]) == TYPE_DICTIONARY:
 			_config_cache = (rows[0] as Dictionary).duplicate(true)
-	return _config_cache.duplicate(true)
+	return _config_cache
 
 
 static func job_definition(job_id: String) -> Dictionary:
@@ -86,7 +90,7 @@ static func normalize_trust(value: Variant) -> Dictionary:
 
 
 static func rank_threshold(rank_id: String) -> int:
-	for threshold_value in config().get("rank_thresholds", []):
+	for threshold_value in _config_ref().get("rank_thresholds", []):
 		if typeof(threshold_value) != TYPE_DICTIONARY:
 			continue
 		var threshold: Dictionary = threshold_value
@@ -96,14 +100,14 @@ static func rank_threshold(rank_id: String) -> int:
 
 
 static func back_room_min_rank() -> String:
-	var unlocks := JsonCoerceScript._copy_dict(config().get("shared_unlocks", {}))
+	var unlocks := JsonCoerceScript._copy_dict(_config_ref().get("shared_unlocks", {}))
 	var rank := str(unlocks.get("layer_3_min_rank", "made"))
 	return rank if RANK_IDS.has(rank) else "made"
 
 
 static func rank_for_trust(trust: int) -> String:
 	var result := "stranger"
-	for threshold_value in config().get("rank_thresholds", []):
+	for threshold_value in _config_ref().get("rank_thresholds", []):
 		if typeof(threshold_value) != TYPE_DICTIONARY:
 			continue
 		var threshold: Dictionary = threshold_value
