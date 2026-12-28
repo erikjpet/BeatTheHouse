@@ -136,9 +136,7 @@ func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action
 	}
 
 
-func _sealed_action_host_evidence_fingerprint(evidence: Dictionary, candidate: RunState, memoize: bool = true) -> String:
-	if not memoize:
-		return GameRitualRuntimeScript.canonical_fingerprint_uncached(evidence)
+func _sealed_action_host_evidence_fingerprint(evidence: Dictionary, candidate: RunState) -> String:
 	var predicate := StringName(_foundation.action_authority_contract.get("compact_authority_native_json_predicate_method", &""))
 	var native_json: bool = not predicate.is_empty() and _foundation.current_game.has_method(predicate) \
 		and bool(_foundation.current_game.call(predicate, candidate))
@@ -783,7 +781,7 @@ func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_i
 	var compact_component_fingerprints: Dictionary = {}
 	if compact_evidence and fingerprint_output:
 		compact_component_fingerprints = {
-			"authority_fingerprint": _sealed_action_host_evidence_fingerprint(authority_evidence, proposal_candidate),
+			"authority_fingerprint": GameRitualRuntimeScript.canonical_fingerprint_uncached(authority_evidence),
 			"rng_fingerprint": GameRitualRuntimeScript.canonical_fingerprint(proposal.get("rng_snapshot", {})),
 		}
 		proposal["output_fingerprint"] = GameRitualRuntimeScript.canonical_fingerprint({
@@ -962,13 +960,14 @@ func resolve_intent_in_steps(action_id: String, stake: int, delivery_claim: Dict
 			var input_evidence := _sealed_action_host_compact_evidence(candidate, action_id, stake, session)
 			if input_evidence.is_empty():
 				return _sealed_action_host_rejection("invalid_proposal", "Game authority evidence was unavailable.", request_key)
-			compact_input_fingerprint = _sealed_action_host_evidence_fingerprint({
+			# Both proposals share this digest. Neither needs a cached copy of the room.
+			compact_input_fingerprint = GameRitualRuntimeScript.canonical_fingerprint_uncached({
 				"action_id": action_id,
 				"stake": stake,
 				"authority_evidence": input_evidence,
 				"rng_snapshot": proposal_input.get("rng_snapshot", {}),
 				"ui_state": session,
-			}, candidate, _foundation.current_game.get_id() != "blackjack" or full_compact_replay)
+			})
 		else:
 			compact_input_fingerprint = GameRitualRuntimeScript.canonical_fingerprint(compact_proposal_input)
 		var runtime_checkpoint_method := StringName(provider_contract.get("proposal_runtime_checkpoint_method", &""))
@@ -1060,8 +1059,8 @@ func advance_rourke_owned_resolution(context: Dictionary) -> Dictionary:
 		0:
 			var evidence := _sealed_action_host_compact_evidence(candidate, action_id, stake, session)
 			if evidence.is_empty(): return _sealed_action_host_rejection("invalid_proposal", "Rourke authority evidence is unavailable.")
-			context["input_fingerprint"] = _sealed_action_host_evidence_fingerprint({"action_id": action_id, "stake": stake,
-				"authority_evidence": evidence, "rng_snapshot": proposal_input.get("rng_snapshot", {}), "ui_state": session}, candidate)
+			context["input_fingerprint"] = GameRitualRuntimeScript.canonical_fingerprint_uncached({"action_id": action_id, "stake": stake,
+				"authority_evidence": evidence, "rng_snapshot": proposal_input.get("rng_snapshot", {}), "ui_state": session})
 			context["replay_source"] = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		1:
 			context["first_bundle"] = _sealed_action_host_candidate_proposal(resolve_method, action_id, stake, candidate,
