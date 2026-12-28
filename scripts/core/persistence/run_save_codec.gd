@@ -883,47 +883,28 @@ static func _looks_like_environment(value: Dictionary) -> bool:
 	return value.has("id") and value.has("game_states") and (value.has("archetype_id") or value.has("kind"))
 
 
-static func _storage_numeric_refinement(left: Variant, right: Variant) -> bool:
-	var pending: Array = [[left, right, 0, 0, null]]
-	while not pending.is_empty():
-		var frame: Array = pending[-1]
-		var left_value: Variant = frame[0]
-		var right_value: Variant = frame[1]
-		var left_type: int = typeof(left_value)
-		var right_type: int = typeof(right_value)
-		if left_type != right_type:
-			if left_type in [TYPE_INT, TYPE_FLOAT] and right_type in [TYPE_INT, TYPE_FLOAT]:
-				return false
-			pending.pop_back()
-			continue
-		if left_type == TYPE_FLOAT:
-			if left_value == 0.0 and right_value == 0.0 and StorageNumericJsonScript._bits(left_value) != StorageNumericJsonScript._bits(right_value):
-				return false
-		elif left_type in [TYPE_DICTIONARY, TYPE_ARRAY]:
-			if is_same(left_value, right_value) or int(frame[2]) > NATIVE_EQUALITY_MAX_RECURSION:
-				pending.pop_back()
-				continue
-			var index: int = int(frame[3])
-			if left_type == TYPE_DICTIONARY:
-				if frame[4] == null:
-					frame[4] = left_value.keys()
-				var keys: Array = frame[4]
-				if index >= keys.size():
-					pending.pop_back()
-					continue
-				var key: Variant = keys[index]
-				frame[3] = index + 1
-				pending.append([left_value.get(key), right_value.get(key), int(frame[2]) + 2, 0, null])
-			else:
-				if index >= left_value.size():
-					pending.pop_back()
-					continue
-				frame[3] = index + 1
-				pending.append([left_value[index], right_value[index], int(frame[2]) + 2, 0, null])
-			continue
-		elif left_type in [TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY]:
-			for index in range(left_value.size()):
-				if left_value[index] == 0.0 and right_value[index] == 0.0 and StorageNumericJsonScript._bits(left_value[index]) != StorageNumericJsonScript._bits(right_value[index]):
+# Native equality already matched the structure. Check the numeric distinctions
+# it ignores, stopping at the same nesting limit as the equality check.
+static func _storage_numeric_refinement(left: Variant, right: Variant, depth: int = 0) -> bool:
+	var kind := typeof(left)
+	var other := typeof(right)
+	if kind != other:
+		return not (kind in [TYPE_INT, TYPE_FLOAT] and other in [TYPE_INT, TYPE_FLOAT])
+	if kind == TYPE_FLOAT:
+		return left != 0.0 or right != 0.0 or StorageNumericJsonScript._bits(left) == StorageNumericJsonScript._bits(right)
+	if kind == TYPE_DICTIONARY or kind == TYPE_ARRAY:
+		if is_same(left, right) or depth > NATIVE_EQUALITY_MAX_RECURSION:
+			return true
+		if kind == TYPE_DICTIONARY:
+			for key in left:
+				if not _storage_numeric_refinement(left.get(key), right.get(key), depth + 2):
 					return false
-		pending.pop_back()
+		else:
+			for index in range(left.size()):
+				if not _storage_numeric_refinement(left[index], right[index], depth + 2):
+					return false
+	elif kind == TYPE_PACKED_FLOAT32_ARRAY or kind == TYPE_PACKED_FLOAT64_ARRAY:
+		for index in range(left.size()):
+			if left[index] == 0.0 and right[index] == 0.0 and StorageNumericJsonScript._bits(left[index]) != StorageNumericJsonScript._bits(right[index]):
+				return false
 	return true
