@@ -81,6 +81,11 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 					frame_started = Time.get_ticks_usec()
 			end += 1
 		var token := text.substr(index, end - index)
+		# A plain decimal this short always fits _number's exact coefficient
+		# and scale limits, so it would keep the native value unchanged.
+		if token.length() <= 15 and not token.contains("e") and not token.contains("E"):
+			index = end
+			continue
 		var approximate := token.to_float()
 		var corrected: float
 		if context.cache.has(token):
