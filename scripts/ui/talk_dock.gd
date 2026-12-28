@@ -822,6 +822,7 @@ func _build() -> void:
 	speaker_label.clip_text = false
 	FoundationWidgets.set_control_font_color(speaker_label, VisualStyle.YELLOW)
 	speaker_name_plate.add_child(speaker_label)
+	speaker_label.resized.connect(_fit_speaker_name)
 
 	summary_label = FoundationWidgets.muted_label("", VisualStyle.TYPE_SMALL)
 	summary_label.max_lines_visible = 1
@@ -922,16 +923,13 @@ func _render() -> void:
 		]
 	if queue_count > 1:
 		collapsed_button.text += "  +%d" % (queue_count - 1)
-	speaker_label.text = _speaker_display_name()
-	if delivery == "phone":
-		speaker_label.text = "On the phone · %s" % speaker_name
-	elif delivery == "note":
-		speaker_label.text = "Note from %s" % speaker_name
+	_fit_speaker_name()
 	summary_label.text = str(option.get("display_name", "Talk"))
 	summary_label.visible = expanded
 	var timing: Dictionary = entry.get("timing", {}) if typeof(entry.get("timing", {})) == TYPE_DICTIONARY else {}
 	urgency_label.text = _urgency_text(timing)
 	badge_label.text = "+%d" % maxi(0, queue_count - 1) if queue_count > 1 else ""
+	badge_label.visible = queue_count > 1
 	if portrait_model != null:
 		var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
 		var portrait := speaker.duplicate(false)
@@ -1402,6 +1400,34 @@ func _speaker_display_name() -> String:
 		return "%s - %s" % [character_name, character_title] if not character_title.is_empty() else character_name
 	var speaker_name := _speaker_name()
 	return speaker_name if not speaker_name.is_empty() else "Unknown"
+
+
+# The plate is narrow. Long names take two smaller lines, and a very long one
+# drops everything but the name.
+func _fit_speaker_name() -> void:
+	var title := _speaker_display_name()
+	match _delivery():
+		"phone": title = "On the phone · %s" % _speaker_name()
+		"note": title = "Note from %s" % _speaker_name()
+	var room := speaker_label.size.x
+	var font := speaker_label.get_theme_font("font")
+	# Keep the player's text size.
+	var base: float = speaker_label.get_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META, VisualStyle.TYPE_HEADING)
+	var scale := speaker_label.get_theme_font_size("font_size") / base
+	var wide := func(words: String, step: int) -> bool:
+		return font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(step * scale)).x > room
+	var step := VisualStyle.TYPE_HEADING
+	if room > 0.0 and wide.call(title, step):
+		step = VisualStyle.TYPE_SMALL
+		var small := roundi(step * scale)
+		if font.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, room, small).y > font.get_height(small) * 2.5:
+			title = _speaker_display_name().get_slice(" - ", 0)
+		if Array(title.split(" ")).any(wide.bind(step)):
+			step = VisualStyle.TYPE_MICRO
+	FoundationWidgets.set_control_font_size(speaker_label, step)
+	speaker_label.add_theme_font_size_override("font_size", roundi(step * scale))
+	speaker_label.max_lines_visible = 1 if step == VisualStyle.TYPE_HEADING else 2
+	speaker_label.text = title
 
 
 static func is_matchbook_speaker(speaker: Dictionary) -> bool:
