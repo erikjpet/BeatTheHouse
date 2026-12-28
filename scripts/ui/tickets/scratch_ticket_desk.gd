@@ -214,7 +214,7 @@ func open_sal_shop(shop: String) -> void:
 	else:
 		if table_open(): close_table()
 		if sal_machine == null:
-			sal_machine = preload("res://scripts/ui/tickets/sal_ticket_machine.gd").new()
+			sal_machine = load("res://scripts/ui/tickets/sal_ticket_machine.gd").new()
 			host.room_focus_stage.install_sal_machine(sal_machine)
 		screen_mode = shop
 		sal_machine.open_counter(self)
@@ -882,7 +882,7 @@ func open_inventory(merchant: bool) -> void:
 		return
 	hide()
 	if mat == null:
-		mat = preload("res://scripts/ui/tickets/portable_scratch_mat.gd").new()
+		mat = load("res://scripts/ui/tickets/portable_scratch_mat.gd").new()
 		mat.install(host)
 	mat.open_mat()
 
