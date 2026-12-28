@@ -890,8 +890,10 @@ func _apply_slot_styles() -> void:
 				"selected": accent = VisualStyle.YELLOW
 				"focused": accent = VisualStyle.CYAN
 				"hovered": accent = VisualStyle.TEAL
+		button.begin_bulk_theme_override()
 		for state in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
 			button.add_theme_stylebox_override(state, style)
+		button.end_bulk_theme_override()
 		underline.visible = not cue.is_empty()
 		underline.color = accent
 		var state_marker := str(slot.get("state_marker", "")).strip_edges()
