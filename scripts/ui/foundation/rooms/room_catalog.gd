@@ -1,6 +1,8 @@
 extends RefCounted
 
 var app: FoundationMain
+signal venue_step
+var venue_refresh_active := false
 var _scenario_cycle_publication_failed := false
 var room_publication_generation := 0
 var room_publication_checked_generation := 0
@@ -312,10 +314,24 @@ func publish_room_presentation_catalog() -> void:
 	app.EnvironmentInteractionControllerScript.prepare_character_offers_at_boundary(app, records)
 
 
+func advance_venue_refresh(drain := false) -> void:
+	var started := Time.get_ticks_usec()
+	while venue_refresh_active:
+		venue_step.emit()
+		if not drain and Time.get_ticks_usec() - started >= 6000:
+			break
+
+
 func refresh_venue_scenario_cycle_at_boundary() -> bool:
+	return refresh_venue_in_steps.call(Signal())
+
+
+func refresh_venue_in_steps(frame_boundary: Signal) -> bool:
 	_scenario_cycle_publication_failed = false
 	if app.run_state == null or app.library == null or app.generator == null or app._is_meta_session(): return false
-	var changed := app.generator.refresh_current_venue_scenario_cycle(app.run_state)
+	venue_refresh_active = not frame_boundary.is_null()
+	var changed := await app.generator.refresh_venue_in_steps(app.run_state, frame_boundary)
+	venue_refresh_active = false
 	if not bool(changed.get("ok", false)):
 		_scenario_cycle_publication_failed = true
 		install_room_catalog([])

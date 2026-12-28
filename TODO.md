@@ -31,8 +31,6 @@ Include the in-game steps and what the player sees.
 
 - On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
   The original crashes have no faulting stack, and the same route has since completed.
-- Stay at Underground Blackjack through 2:30 a.m. or 4 a.m. on the game clock.
-  The table pauses while all three rooms change scenarios. Paid hands survive the change.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.
   Deal and Stand can feel slow even between room changes.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.

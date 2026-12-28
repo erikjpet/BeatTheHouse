@@ -116,6 +116,8 @@ func _overlay_blocks_room() -> bool:
 
 
 func routed_input_locked() -> bool:
+	if app.room_catalog.venue_refresh_active:
+		return true
 	if not app._pending_cabinet_open.is_empty() or not app.terminal_game_result_presentation.is_empty():
 		return true
 	if not app._rourke_resolution.is_empty() and not app._rourke_resolution_dispatch_active:

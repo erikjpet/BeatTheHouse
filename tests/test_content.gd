@@ -29,7 +29,7 @@ func _run() -> void:
 	_check_scene_souvenir_luck(library, failures)
 	_check_scenario_dispatch(failures)
 	_check_shelter_signage(library, failures)
-	_check_shelter_window(library, failures)
+	await _check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
 	_check_staged_runtime_catalog(failures)
 	_check_outcome_stinger_cache(failures)
@@ -1009,7 +1009,7 @@ func _check_shelter_window(library: ContentLibrary, failures: Array[String]) -> 
 		failures.append("Continue changed or ended the shelter window before its deadline: %s" % str(before))
 		return
 	restored.advance_game_clock_minutes(1)
-	var expired := generator.refresh_current_venue_scenario_cycle(restored)
+	var expired := await generator.refresh_venue_in_steps(restored, process_frame)
 	var archetype := library.environment_archetype(VENUE)
 	if not bool(expired.get("ok", false)) or not str(restored.current_environment.get("scenario_id", "")).is_empty() \
 			or not restored.scenario_for_node(VENUE).is_empty():
