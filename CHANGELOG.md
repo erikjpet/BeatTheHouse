@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Craps keeps drawing while a throw settles. Leaving the table during a throw finishes the wager before saving.
 - All three Coin Pushers light up where coins fall over the front. The Coins Paid meter shows the coin count and cash won for each cascade, including Jackpot Ridge multipliers.
 - Web travel reuses the city map and reserves less extra memory on repeat trips. If the browser loses graphics, you can reload and choose Continue to return to your last save.
 - On Web, room audio loads in smaller steps to shorten the pause at the curb. Browsers using software graphics draw the 3D city at lower resolution while map labels and controls stay sharp.

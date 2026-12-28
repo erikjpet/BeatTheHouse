@@ -1118,7 +1118,7 @@ func reconcile_environment_object_membership(environment: Dictionary) -> Diction
 
 
 func _publish_scenario_membership_candidate(candidate: Dictionary, result_value: Dictionary, operation_label: String) -> Dictionary:
-	return RoomMembership.publish_scenario_candidate(self, candidate, result_value, operation_label)
+	return RoomMembership.publish_scenario_candidate_in_steps.call(self, candidate, result_value, operation_label, Signal())
 
 
 func prepare_current_environment_object_membership_for_publication() -> Dictionary:
@@ -4469,15 +4469,22 @@ func advance_environment_turns(amount: int = 1, profile_stages: bool = false) ->
 
 
 func advance_environment_turns_with_external_rollback(amount: int = 1) -> Dictionary:
+	return advance_owned_turn_in_steps.call(amount, Signal())
+
+
+# Only for a detached candidate or a caller that holds exclusive input, save
+# and rollback ownership until the last step (including on shutdown).
+func advance_owned_turn_in_steps(amount: int, frame_boundary: Signal) -> Dictionary:
 	if current_environment.is_empty() or is_terminal():
 		return {"ok": true, "applied": false, "errors": []}
 	_owned_turn_publication_depth += 1
-	var result := TurnTransaction.advance_environment_turns_candidate(self, amount)
+	var result := await TurnTransaction.advance_candidate_in_steps(self, amount, frame_boundary)
 	_owned_turn_publication_depth -= 1
 	if _owned_turn_publication_depth == 0 and _owned_turn_publication_pending:
 		_owned_turn_publication_pending = false
 		if bool(result.get("ok", false)):
-			var proof := publish_room_presentation()
+			if not frame_boundary.is_null(): await frame_boundary
+			var proof := await RoomMembership.publish_in_steps(self, frame_boundary)
 			if not bool(proof.get("ok", false)):
 				return {"ok": false, "applied": false, "errors": proof.get("errors", []), "physical_membership_rejected": true}
 	return result

@@ -76,7 +76,9 @@ func _check_table(venue: String) -> void:
 	var stake := int(initial.selected_chip)
 	if not _check(int(drafted.get("pass_line", 0)) == stake and int(drafted.get("field", 0)) == stake and before == _account(), "Touch and keyboard stage one wager each without debiting either wallet"):
 		return
-	await _key("craps_throw")
+	await _key("craps_throw", -1, street)
+	while app.table_commands.spin_pending:
+		await process_frame
 	var state := _state()
 	var receipt := GUIDE.result(state)
 	var roll: Dictionary = state.get("last_roll", {})
@@ -182,7 +184,7 @@ func _hit(action: String, index := -1) -> bool:
 	return app.game_surface_canvas.local_position_for_surface_action(action, index).x >= 0
 
 
-func _key(action: String, index := -1) -> void:
+func _key(action: String, index := -1, drain_on_release := false) -> void:
 	if not _check(_hit(action, index), "Visible keyboard action " + action):
 		return
 	var canvas: GameSurfaceCanvas = app.game_surface_canvas
@@ -196,6 +198,11 @@ func _key(action: String, index := -1) -> void:
 	var release := press.duplicate() as InputEventKey
 	release.pressed = false
 	root.push_input(release)
+	if drain_on_release:
+		_check(app.table_commands.spin_pending, "Throw holds the wager until the room finishes advancing")
+		app.table_commands.drain_spin()
+		app.table_commands.drain_spin()
+		_check(not app.table_commands.spin_pending, "Leaving the table finishes the pending wager")
 	await _frames(4)
 
 

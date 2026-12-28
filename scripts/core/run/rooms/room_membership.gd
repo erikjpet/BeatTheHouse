@@ -126,7 +126,7 @@ static func reconcile_in_steps(run: RunState, environment: Dictionary, publish_c
 	}
 
 
-static func publish_scenario_candidate(run: RunState, candidate: Dictionary, result_value: Dictionary, operation_label: String) -> Dictionary:
+static func publish_scenario_candidate_in_steps(run: RunState, candidate: Dictionary, result_value: Dictionary, operation_label: String, frame_boundary: Signal) -> Dictionary:
 	var result := result_value.duplicate(false)
 	if not bool(result.get("ok", false)):
 		return result
@@ -150,7 +150,8 @@ static func publish_scenario_candidate(run: RunState, candidate: Dictionary, res
 				result["renderer_snapshot"] = candidate.get("scenario_render_snapshot", {}).duplicate(true)
 	if membership_errors.is_empty():
 		_resolve_terminal_scenario_action_aliases(candidate)
-		candidate["layout"] = EnvironmentInstance.ensure_generated_layout(candidate)
+		candidate["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(candidate, null, {}, frame_boundary)
+		if not frame_boundary.is_null(): await frame_boundary
 		membership_errors = JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(candidate))
 		for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(candidate.get("layout", {})).get("placement_errors", [])):
 			var placement_error := str(error_value).strip_edges()

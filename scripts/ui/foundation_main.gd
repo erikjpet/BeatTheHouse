@@ -769,7 +769,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if table_commands.spin_pending:
-		table_commands.spin_step.emit()
+		table_commands.advance_settlement()
 		return
 	if room_catalog.venue_refresh_active:
 		room_catalog.advance_venue_refresh()
@@ -989,6 +989,10 @@ func _character_offer_visible_cache_stamp() -> int:
 
 func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionary = {}, rollback_owned := false) -> bool:
 	var result := run_state.advance_environment_turns_with_external_rollback(amount) if rollback_owned else run_state.advance_environment_turns(amount, not debug_timing.is_empty())
+	return _check_environment_turn_result(result, debug_timing)
+
+
+func _check_environment_turn_result(result: Dictionary, debug_timing: Dictionary) -> bool:
 	if not debug_timing.is_empty() and typeof(result.get("debug_turn_transaction_usec", {})) == TYPE_DICTIONARY:
 		debug_timing["host_turn_transaction_usec"] = (result.get("debug_turn_transaction_usec", {}) as Dictionary).duplicate(true)
 	if bool(result.get("ok", false)):

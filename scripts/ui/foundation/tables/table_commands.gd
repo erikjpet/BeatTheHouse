@@ -71,6 +71,15 @@ signal spin_step
 var spin_pending := false
 
 
+func advance_settlement() -> void:
+	# Batch cheap steps together, but give the next expensive one a fresh frame.
+	var started := Time.get_ticks_usec()
+	while spin_pending:
+		spin_step.emit()
+		if Time.get_ticks_usec() - started >= 5000:
+			break
+
+
 func drain_spin() -> void:
 	while spin_pending:
 		spin_step.emit()
@@ -663,7 +672,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	var result := settlement.result
 	preserve_surface_ui_state = _stage_result(result, preserve_surface_ui_state)
 	stage = _record_stage(timing, "host_result_preapply", stage)
-	if not _commit(settlement, false, timing):
+	if not await _commit(settlement, false, timing):
 		app.room_runtime.refresh_runtime_environment_views()
 		return
 	stage = _record_stage(timing, "host_turn_and_apply", stage)
@@ -746,11 +755,23 @@ func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) 
 		# Local wagers already own a full pre-funding rollback. A compact
 		# token covers only the cabinet, so keep its detached turn path.
 		var owns_turn: bool = authority == null and not settlement._fallback.is_empty() and not settlement._compact.get("supported", false)
-		if (background or not result.get("continues_paid_attempt", false)) and not app._advance_environment_turns_checked(1, timing, owns_turn):
-			settlement.rollback()
-			if owns_turn:
-				app.room_runtime.refresh_runtime_environment_views()
-			return false
+		if background or not result.get("continues_paid_attempt", false):
+			var advanced: bool
+			if owns_turn and not background and settlement.game.get_id() == "craps" \
+					and not app.dev_game_test_mode and app.is_inside_tree():
+				spin_pending = true
+				await spin_step
+				var turn := await settlement.run.advance_owned_turn_in_steps(1, spin_step)
+				await spin_step
+				spin_pending = false
+				advanced = app._check_environment_turn_result(turn, timing)
+			else:
+				advanced = app._advance_environment_turns_checked(1, timing, owns_turn)
+			if not advanced:
+				settlement.rollback()
+				if owns_turn:
+					app.room_runtime.refresh_runtime_environment_views()
+				return false
 		_record_stage(timing, "host_advance_turn", started)
 		if bool(result.get("host_apply_result", false)):
 			var applying := Time.get_ticks_usec() if started != 0 else 0
@@ -787,7 +808,7 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 	settlement.begin(app.wager_gate.wager_needs_final_bankroll_confirmation(game, action_id, 0, wager_cost))
 	settlement.resolve_local(action_id, 0, {})
 	var result := settlement.result
-	if not _commit(settlement, true):
+	if not _commit.call(settlement, true):
 		game.set_transient_state_key_context(previous_state_key_context)
 		app.room_runtime.refresh_runtime_environment_views()
 		return
