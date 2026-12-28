@@ -60,6 +60,20 @@ var _slot_models: Array = []
 var _slot_rects: Dictionary = {}
 
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
+var _at_counter := false
+
+
+func use_counter_style() -> void:
+	_at_counter = true
+	_container_label.add_theme_font_override("font", Counter.DISPLAY)
+	_container_label.add_theme_font_size_override("font_size", 16)
+	_container_label.add_theme_color_override("font_color", Counter.CREAM)
+	for button in [_previous_button, _next_button]:
+		Counter.dress(button)
+	_stage.custom_minimum_size.y = 160
+
+
 func _init() -> void:
 	_build()
 
@@ -452,9 +466,18 @@ func _render_grouped_card_container() -> void:
 		(_slot_name_labels[index] as Label).text = str(card.get("display_name", "Item")).left(28) if occupied else ""
 		(_slot_count_labels[index] as Label).text = str(card.get("stack_text", "+1")) if occupied else ""
 		(_slot_group_labels[index] as Label).text = str(card.get("class_label", "Item")).left(18) if occupied else ""
-		(_slot_description_labels[index] as Label).text = str(card.get("description", "")).left(96) if occupied else ""
+		var description := _slot_description_labels[index] as Label
+		description.text = str(card.get("description", "")).left(96) if occupied else ""
+		if _at_counter:
+			# The right-hand ticket carries the full description. Keep the grid
+			# for comparing names, tiers, artwork and the trade sequence.
+			description.hide()
+			(_slot_group_labels[index] as Label).text = str(item.get("tier", "")).capitalize()
 		_render_compact_badges(_slot_badge_hosts[index] as HBoxContainer, card.get("compact_badges", []))
 		(_slot_markers[index] as Label).text = str(slot.get("state_marker", "")) if occupied else ""
+		if _at_counter:
+			button.accessibility_name = str(card.get("display_name", "Item"))
+			button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		button.tooltip_text = str(card.get("tooltip", _slot_tooltip(slot)))
 	_container_label.text = _surface_summary_label(page_count)
 	_previous_button.visible = page_count > 1 or _containers.size() > 1
@@ -618,7 +641,7 @@ func _ensure_slot_pool(count: int) -> void:
 		var index := _slot_buttons.size()
 		var button := Button.new()
 		button.focus_mode = Control.FOCUS_ALL
-		button.flat = true
+		button.flat = not _at_counter
 		button.text = ""
 		button.add_theme_font_size_override("font_size", 12)
 		button.pressed.connect(Callable(self, "_on_slot_pressed").bind(index))
@@ -803,7 +826,7 @@ func _layout_grouped_card_slots() -> void:
 	var gap := float(VisualStyle.SPACE_4)
 	var columns := _grouped_card_columns()
 	var card_width := floorf((_stage.size.x - gap * float(columns - 1)) / float(columns))
-	var minimum_card_height := VisualStyle.TOUCH_TARGET * (1.75 if _small_screen_mode else 2.25)
+	var minimum_card_height := 106.0 if _at_counter else VisualStyle.TOUCH_TARGET * (1.75 if _small_screen_mode else 2.25)
 	var maximum_card_height := VisualStyle.TOUCH_TARGET * (2.05 if _small_screen_mode else 2.6)
 	var row_count := maxi(1, int(ceil(float(_slot_models.size()) / float(columns))))
 	var card_height := maxf(minimum_card_height, minf(maximum_card_height, (_stage.size.y - gap * float(row_count - 1)) / float(row_count)))
@@ -828,13 +851,17 @@ func _layout_grouped_card_slots() -> void:
 		badge_host.position = Vector2(pad, pad + VisualStyle.TYPE_CAPTION + VisualStyle.SPACE_2)
 		badge_host.size = Vector2(maxf(1.0, button.size.x - pad * 2.0), 18.0)
 		var icon := _slot_icons[index] as TextureRect
-		var icon_side := minf(38.0, button.size.y * 0.30)
+		var icon_side := minf(42.0, button.size.y * 0.40) if _at_counter else minf(38.0, button.size.y * 0.30)
 		icon.size = Vector2(icon_side, icon_side)
 		icon.position = Vector2(pad, badge_host.position.y + badge_host.size.y + VisualStyle.SPACE_2)
 		var name_label := _slot_name_labels[index] as Label
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_label.position = Vector2(icon.position.x + icon.size.x + VisualStyle.SPACE_2, icon.position.y)
 		name_label.size = Vector2(maxf(1.0, button.size.x - name_label.position.x - pad), 24.0)
+		if _at_counter:
+			name_label.add_theme_font_size_override("font_size", 13)
+			name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			name_label.size.y = maxf(24, button.size.y - name_label.position.y - 10)
 		var description_label := _slot_description_labels[index] as Label
 		description_label.position = Vector2(name_label.position.x, name_label.position.y + name_label.size.y)
 		description_label.size = Vector2(name_label.size.x, maxf(1.0, button.size.y - description_label.position.y - pad * 2.0))
@@ -883,7 +910,15 @@ func _apply_slot_styles() -> void:
 				fill = Color(accent, 0.24)
 			elif focused or hovered:
 				fill = Color(accent, 0.16)
-			style = VisualStyle.pixel_box(fill, accent, VisualStyle.BORDER_FOCUS if selected else VisualStyle.BORDER_STANDARD)
+			if _at_counter:
+				var edge := Counter.CREAM if selected else Counter.GOLD if focused or hovered else Counter.EDGE
+				fill = Counter.Ticket.BLUE if selected else Counter.Ticket.GREEN if hovered or focused else Counter.FELT
+				var face := Counter.plate(fill, edge, 0)
+				face.set_border_width_all(2 if selected or focused else 1)
+				style = face
+				accent = accent.lerp(Counter.CREAM, 0.45)
+			else:
+				style = VisualStyle.pixel_box(fill, accent, VisualStyle.BORDER_FOCUS if selected else VisualStyle.BORDER_STANDARD)
 		else:
 			style = StyleBoxEmpty.new()
 			match cue:
@@ -901,7 +936,7 @@ func _apply_slot_styles() -> void:
 		if grouped:
 			FoundationWidgets.set_control_font_color(_slot_group_labels[index] as Label, accent)
 			FoundationWidgets.set_control_font_color(_slot_count_labels[index] as Label, accent)
-			FoundationWidgets.set_control_font_color(_slot_name_labels[index] as Label, VisualStyle.role("text_primary"))
+			FoundationWidgets.set_control_font_color(_slot_name_labels[index] as Label, Counter.CREAM if _at_counter else VisualStyle.role("text_primary"))
 		var disabled_reason := str(slot.get("disabled_reason", "")).strip_edges()
 		icon.modulate = Color(VisualStyle.WHITE, 0.55) if not disabled_reason.is_empty() and not selected else Color.WHITE
 		icon.scale = Vector2.ONE
@@ -1151,7 +1186,7 @@ func _grouped_card_columns(area_size: Vector2 = Vector2.ZERO) -> int:
 		area_size = _stage.size
 	if area_size.x <= 0.0:
 		return 1
-	var minimum_width := VisualStyle.TOUCH_TARGET * (2.7 if _small_screen_mode else 3.2)
+	var minimum_width := 160.0 if _at_counter else VisualStyle.TOUCH_TARGET * (2.7 if _small_screen_mode else 3.2)
 	return maxi(1, int(floor((area_size.x + float(VisualStyle.SPACE_4)) / (minimum_width + float(VisualStyle.SPACE_4)))))
 
 
@@ -1160,7 +1195,7 @@ func _grouped_card_page_size() -> int:
 	if area_size.y <= 0.0:
 		return 8 if _small_screen_mode else 12
 	var columns := _grouped_card_columns(area_size)
-	var minimum_height := VisualStyle.TOUCH_TARGET * (1.75 if _small_screen_mode else 2.25)
+	var minimum_height := 106.0 if _at_counter else VisualStyle.TOUCH_TARGET * (1.75 if _small_screen_mode else 2.25)
 	var rows := maxi(1, int(floor((area_size.y + float(VisualStyle.SPACE_4)) / (minimum_height + float(VisualStyle.SPACE_4)))))
 	return maxi(1, columns * rows)
 

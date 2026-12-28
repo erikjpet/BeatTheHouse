@@ -62,6 +62,41 @@ func show_meta_popup(title: String, summary: String, popup_type: String) -> void
 	present_event_choice_popup()
 
 
+# Build before presenting so keyboard focus, wrapping and the deal animation
+# all see the same set of actions. These choices never submit a run event.
+func home_ticket(title: String, summary: String, kind: String) -> void:
+	_new_ticket()
+	focus_choice_id = ""
+	pending_snapshot = {
+		"visible": true, "blocking": false, "dismissible": true,
+		"popup_type": kind, "interaction_kind": kind,
+		"summary": summary, "choices": [],
+	}
+	decision.present(kind, title, summary)
+
+
+func home_action(label: String, callback: Callable, detail := "", dye := 0) -> void:
+	var id := str(decision.actions.get_child_count())
+	var tab := decision.add_tab(label if detail.is_empty() else label + "\n" + detail)
+	tab.dye = tab.DYES[dye]
+	tab.set_meta("choice_id", id)
+	connect_choice(tab, _choose_home.bind(id, callback), "", "")
+	var scale := app.ui_style.accessibility_font_scale()
+	app.ui_style.apply_accessibility_to_node(tab, scale, app.ui_style.accessibility_control_scale())
+	if not detail.is_empty():
+		tab.detail_size = roundi(14 * scale)
+
+
+func finish_home_ticket() -> void:
+	home_action("Back", hide_event_choice_popup, "", 1)
+	present_event_choice_popup()
+
+
+func _choose_home(id: String, callback: Callable) -> void:
+	animate_decision_exit(id)
+	callback.call()
+
+
 func add_meta_close_card() -> void:
 	add_meta_action_card("Back", "Return to the room.", hide_event_choice_popup, "Back", false)
 
@@ -571,6 +606,8 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if escort != null:
 		escort.close()
 		escort = null
+	elif decision != null and pending_snapshot.get("dismissible", false):
+		animate_decision_exit("back")
 	elif decision != null:
 		decision.hide()
 		decision.queue_free()

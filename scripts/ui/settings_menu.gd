@@ -11,6 +11,7 @@ signal game_library_requested
 signal environment_library_requested
 signal booster_box_requested(series: String)
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const TicketSeries := preload("res://scripts/core/scratch_pack_series.gd")
 const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 const SupportDiagnosticsScript := preload("res://scripts/ui/diagnostics/support_diagnostics.gd")
@@ -75,10 +76,10 @@ var responsive_labels: Array[Label] = []
 var action_row: BoxContainer
 
 
-func setup(p_settings: UserSettings) -> void:
+func setup(p_settings: UserSettings, counter: Counter = null) -> void:
 	settings = p_settings
 	draft = UserSettingsScript.new()
-	_build()
+	_build(counter)
 
 
 func open() -> void:
@@ -91,15 +92,13 @@ func open() -> void:
 	call_deferred("_focus_first_setting")
 
 
-func _build() -> void:
+func _build(counter: Counter) -> void:
 	add_theme_constant_override("separation", 12)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-	var heading := Label.new()
-	heading.text = "Settings"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(heading)
+	var heading := Counter.label("Settings", 22, Counter.INK if counter != null else Counter.CREAM, true)
+	add_child(counter.heading(heading) if counter != null else heading)
 
 	body_scroll = ScrollContainer.new()
 	body_scroll.custom_minimum_size = Vector2.ZERO
@@ -332,15 +331,15 @@ func discard_draft() -> void:
 
 
 func _section(parent: Control, text: String) -> void:
-	parent.add_child(HSeparator.new())
-	var label := Label.new()
-	label.text = text
-	parent.add_child(label)
+	var strip := Counter.panel(Counter.PAPER, 7)
+	strip.add_child(Counter.label(text, 17, Counter.INK, true))
+	parent.add_child(strip)
 
 
 func _option(parent: Control, label_text: String, items: Array) -> OptionButton:
 	var row := _row(parent, label_text)
 	var option := OptionButton.new()
+	Counter.selector(option)
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for item in items:
 		option.add_item(str(item))
@@ -350,6 +349,8 @@ func _option(parent: Control, label_text: String, items: Array) -> OptionButton:
 
 func _check(parent: Control, text: String) -> CheckBox:
 	var check := CheckBox.new()
+	Counter.dress(check)
+	check.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	check.set_meta(CHECK_LABEL_META, text)
 	check.text = "[ ] %s" % text
 	check.custom_minimum_size = Vector2(0, 44)
@@ -382,6 +383,7 @@ func _slider(parent: Control, label_text: String, min_value: float = 0, max_valu
 	var row := _row(parent, label_text)
 
 	var slider := HSlider.new()
+	Counter.slider(slider)
 	slider.min_value = min_value
 	slider.max_value = max_value
 	slider.step = step
@@ -431,7 +433,7 @@ func apply_viewport_layout(viewport_size: Vector2) -> void:
 		if control is BaseButton or control is HSlider:
 			control.custom_minimum_size.y = ceilf(control.custom_minimum_size.y)
 		if control is Button:
-			control.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
+			control.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow or control is CheckBox or control is Counter.Tab else TextServer.AUTOWRAP_OFF
 		if control is OptionButton:
 			control.fit_to_longest_item = not narrow
 	if action_row != null:
@@ -439,8 +441,8 @@ func apply_viewport_layout(viewport_size: Vector2) -> void:
 
 
 func _button(text: String) -> Button:
-	var button := Button.new()
-	button.text = text
+	var button := Counter.Tab.new(text, 1 if text == "Back" else 2 if text == "Restore Defaults" else 0)
+	button.add_theme_font_size_override("font_size", 15)
 	button.custom_minimum_size = Vector2(0, 44)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return button

@@ -3,6 +3,7 @@ extends VBoxContainer
 
 signal close_requested
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const CareerStatsViewModelScript := preload("res://scripts/ui/reports/career_stats_view_model.gd")
 const FoundationWidgetsScript := preload("res://scripts/ui/foundation_widgets.gd")
 
@@ -74,28 +75,28 @@ func _ensure_built() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", VisualStyle.SPACE_4)
-	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(header)
-	var title := FoundationWidgetsScript.label("Career Ledger", VisualStyle.TYPE_TITLE)
-	FoundationWidgetsScript.set_control_font_color(title, VisualStyle.role("focus"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	var close_button := FoundationWidgetsScript.variant_button("Back", Callable(self, "_on_close_pressed"))
-	close_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 3.0, VisualStyle.TOUCH_TARGET)
-	header.add_child(close_button)
-
-	var subtitle := FoundationWidgetsScript.muted_label("Your permanent ledger fills in as runs end: routes, streaks, money, and scars.", VisualStyle.TYPE_BODY)
-	subtitle.max_lines_visible = 2
-	add_child(subtitle)
+	var counter := Counter.new()
+	counter.size_flags_vertical = SIZE_EXPAND_FILL
+	add_child(counter)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 10)
+	counter.add_child(stack)
+	var title := Counter.label("Career ledger", 23, Counter.INK, true)
+	var subtitle := Counter.label("Routes, streaks and money from every finished night.", 14, Counter.INK)
+	var close_button := Counter.tab("Back", _on_close_pressed, 1)
+	close_button.custom_minimum_size.x = 106
+	close_button.size_flags_horizontal = SIZE_SHRINK_END
+	close_button.size_flags_vertical = SIZE_SHRINK_CENTER
+	stack.add_child(counter.heading(title, subtitle, close_button))
+	visibility_changed.connect(func():
+		if is_visible_in_tree(): counter.deal("gold_history", reduce_motion))
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
+	stack.add_child(scroll)
 
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", VisualStyle.SPACE_5)
@@ -292,13 +293,12 @@ func _stat_card(label_text: String, value_text: String, detail_text: String, acc
 
 
 func _section_heading(text: String) -> Label:
-	var heading := FoundationWidgetsScript.label(text, VisualStyle.TYPE_SUBHEAD)
-	FoundationWidgetsScript.set_control_font_color(heading, VisualStyle.role("focus"))
-	return heading
+	return Counter.label(text, 18, Counter.GOLD, true)
 
 
-func _panel(fill: Color, border: Color) -> PanelContainer:
-	var panel := FoundationWidgetsScript.panel_container(fill, border)
+func _panel(_fill: Color, border: Color) -> PanelContainer:
+	var panel := Counter.panel()
+	panel.add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, border.lerp(Counter.EDGE, 0.74)))
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return panel
 

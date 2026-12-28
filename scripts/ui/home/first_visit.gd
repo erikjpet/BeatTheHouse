@@ -2,6 +2,7 @@ extends Control
 
 # The card lesson already points at the chosen bag. Once it is open the
 # next step waits for the player to open their first sealed bag, then leave.
+const Counter := preload("res://scripts/ui/home/counter.gd")
 var app: FoundationMain
 var stage := ""
 var target := ""
@@ -16,18 +17,20 @@ func setup(host: FoundationMain) -> void:
 	host.environment_canvas.add_child(self)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	frame.mouse_filter = MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color.TRANSPARENT, VisualStyle.YELLOW, 3))
+	frame.add_theme_stylebox_override("panel", Counter.plate(Color.TRANSPARENT, Counter.GOLD, 0))
 	add_child(frame)
-	strip.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("151827"), VisualStyle.AMBER, 2))
+	strip.add_theme_stylebox_override("panel", Counter.plate(Counter.PAPER, Counter.EDGE, 8))
 	add_child(strip)
 	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	words.add_theme_color_override("font_color", Counter.INK)
 	strip.add_child(line)
 	words.add_theme_font_size_override("font_size", 14)
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.custom_minimum_size.x = 286
 	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(words)
-	var skip := FoundationWidgets.button("Skip", advance.bind("skip"))
+	var skip := Counter.tab("Skip", advance.bind("skip"), 1, 14)
 	skip.custom_minimum_size = Vector2(72, 44)
 	line.add_child(skip)
 	hide()
@@ -36,6 +39,7 @@ func setup(host: FoundationMain) -> void:
 func resume_visit() -> void:
 	stage = str(app.meta_collection_service.presentation_snapshot().get("tour", ""))
 	visible = stage in ["card", "bags", "pack", "door"]
+	Counter.turn_page(strip, app._reduce_motion_enabled())
 	match stage:
 		"bags":
 			target = "meta_bags:all"

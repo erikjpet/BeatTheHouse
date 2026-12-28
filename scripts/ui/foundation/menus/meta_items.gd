@@ -115,8 +115,9 @@ func _meta_store_save_recovered() -> void:
 	if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) == "meta_upgrade":
 		var summary := str(app.pending_event_choice_popup_snapshot.get("summary", "")).replace("\n" + STORE_SAVE_PENDING_MESSAGE, "")
 		app.pending_event_choice_popup_snapshot["summary"] = summary
-		if app.event_choice_popup_summary_label != null:
-			app.event_choice_popup_summary_label.text = summary
+		if app.popup_choices.decision != null:
+			app.popup_choices.decision.ticket.summary.text = summary
+			app.popup_choices.position_event_choice_popup()
 	refresh_meta_item_interaction()
 	app.report_view.refresh_environment_result_feedback()
 
@@ -368,9 +369,9 @@ func last_night() -> void:
 	if not history.is_empty():
 		var last: Dictionary = history[0]
 		text = "%s  ·  Day %d  ·  $%d left" % ["You won" if last.outcome == "victory" else "The house won", last.day_count, last.final_bankroll]
-	app.popup_choices.show_meta_popup("Last night", text, "last_night")
-	app.popup_choices.add_meta_action_card("Career Ledger", "Look back over every night.", _ledger, "Open ledger", true)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_ticket("Last night", text, "last_night")
+	app.popup_choices.home_action("Open ledger", _ledger, "Look back over every night.")
+	app.popup_choices.finish_home_ticket()
 
 
 func _ledger() -> void:
@@ -394,11 +395,11 @@ func front_door() -> void:
 	var containers := service.containers()
 	var bag_name := "Pockets" if containers.is_empty() else str(containers[0].item_id).capitalize()
 	var text := "%s   ·   Carrying %d of %d\n%s" % [bag_name, service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
-	app.popup_choices.show_meta_popup("Front door", text, "home_door")
-	app.popup_choices.add_meta_action_card("A new night", "Only packed items come with you.", _new_night, "Start a night", true)
-	app.popup_choices.add_meta_action_card("Change loadout", "Choose a bag, take items or store them here.", _pack_at_door, "Pack bag", false)
-	app.popup_choices.add_meta_action_card("Sal’s Pawn Shop", "Buy or repair gear. Sell it for gold permanently.", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Visit Sal", false)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_ticket("Front door", text, "home_door")
+	app.popup_choices.home_action("Start a night", _new_night, "Only packed items come with you.")
+	app.popup_choices.home_action("Pack bag", _pack_at_door, "Choose a bag or change what you carry.", 1)
+	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "Buy, repair or sell gear for gold.", 2)
+	app.popup_choices.finish_home_ticket()
 
 
 func _pack_at_door() -> void:
@@ -418,18 +419,18 @@ func show_letter(read_only := false) -> void:
 		_show_meta_notice("Deed", "You own this home.", "meta_upgrade")
 		return
 	var current := service.housing_definition()
-	var summary := "%s costs %d gold. You have %d.\nStorage grows from %d to %d. Display spaces grow from %d to %d." % [
+	var summary := "%s  ·  %d gold  ·  You have %d\nStorage   %d to %d slots\nOn display   %d to %d items" % [
 		upgrade.display_name, upgrade.price, service.snapshot().gold_balance,
 		current.storage_slots, upgrade.storage_slots, current.display_slots, upgrade.display_slots]
-	summary += "\nWaiting items grow from %d to %d." % [current.waiting_items, upgrade.waiting_items]
-	if upgrade.bed and not current.bed: summary += " A bed, coffee and TV."
-	if upgrade.trade_up and not current.trade_up: summary += " A trade-up bench."
-	if upgrade.trophy_wall: summary += " A trophy wall."
-	if read_only: summary += " Move after the night."
-	app.popup_choices.show_meta_popup("A new home", summary, "meta_upgrade")
+	summary += "\nWaiting items   %d to %d" % [current.waiting_items, upgrade.waiting_items]
+	if upgrade.bed and not current.bed: summary += "\nIncludes a bed, coffee and TV."
+	if upgrade.trade_up and not current.trade_up: summary += "\nIncludes a trade-up bench."
+	if upgrade.trophy_wall: summary += "\nIncludes a trophy wall."
+	if read_only: summary += "\nYou can move after the night."
+	app.popup_choices.home_ticket("A new home", summary, "meta_upgrade")
 	if upgrade.affordable and not read_only:
-		app.popup_choices.add_meta_action_card("Move to " + str(upgrade.display_name), "Take everything with you.", buy_meta_home_upgrade, "Buy for %d gold" % upgrade.price, true)
-	app.popup_choices.add_meta_close_card()
+		app.popup_choices.home_action("Buy for %d gold" % upgrade.price, buy_meta_home_upgrade, "Take everything with you.")
+	app.popup_choices.finish_home_ticket()
 
 
 func buy_meta_home_upgrade() -> void:
@@ -454,8 +455,8 @@ func buy_meta_home_upgrade() -> void:
 
 
 func _show_meta_notice(title: String, message: String, popup_type: String) -> void:
-	app.popup_choices.show_meta_popup(title, message, popup_type)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_ticket(title, message, popup_type)
+	app.popup_choices.finish_home_ticket()
 
 
 func _finish_counter_transaction(result: Dictionary, title: String, popup_type: String, action: String) -> bool:
@@ -487,24 +488,24 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	var price := int(row.asking_price)
 	var wear := roundi((1.0 - float(item.get("usage", 1.0))) * 100)
 	var summary := "%d gold   ·   You have %d\n%s   ·   %s   ·   %d%% worn" % [price, row.gold_balance, row.collection_display_name, str(row.tier).capitalize(), wear]
-	app.popup_choices.show_meta_popup(str(words.name), summary, "meta_sal_shelf")
-	app.popup_choices.add_meta_action_card("Take home", "\n".join(words.lines), show_meta_sal_purchase_confirm.bind(slot_index), "Buy for %d gold" % price, true)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_ticket(str(words.name), summary + "\n" + "\n".join(words.lines), "meta_sal_shelf")
+	app.popup_choices.home_action("Buy for %d gold" % price, show_meta_sal_purchase_confirm.bind(slot_index))
+	app.popup_choices.finish_home_ticket()
 
 
 func containers_for_sale() -> void:
 	if not app._is_meta_session(): return
 	var service := app.meta_collection_service
-	app.popup_choices.show_meta_popup("Sal’s luggage", "You have %d gold. Loans are available during a night." % service.snapshot().gold_balance, "containers")
+	app.popup_choices.home_ticket("Sal’s luggage", "You have %d gold. Loans are available during a night." % service.snapshot().gold_balance, "containers")
 	for id in MetaCollectionService.Carry.config().container_prices:
 		var price := int(MetaCollectionService.Carry.config().container_prices[id])
 		var count := MetaCollectionService.Carry.size_of(id)
-		app.popup_choices.add_meta_action_card(str(id).capitalize(), "Holds %d more items." % count, _buy_container.bind(id), "Buy for %d gold" % price, true)
+		app.popup_choices.home_action("%s  ·  %d gold" % [str(id).capitalize(), price], _buy_container.bind(id), "Buy  ·  Holds %d more items" % count)
 	for row in service.containers():
 		var quote := service.sale_quote("container", row.instance_id)
 		if quote.ok:
-			app.popup_choices.add_meta_action_card(row.item_id.capitalize(), quote.reason, _show_meta_sale_confirm.bind("container", row.instance_id), "Sell for %d gold" % quote.price, false)
-	app.popup_choices.add_meta_close_card()
+			app.popup_choices.home_action("Sell %s  ·  %d gold" % [row.item_id.capitalize(), quote.price], _show_meta_sale_confirm.bind("container", row.instance_id), quote.reason, 2)
+	app.popup_choices.finish_home_ticket()
 
 
 func _buy_container(id: String) -> void:
@@ -521,10 +522,10 @@ func gold_history(page := 0) -> void:
 	var lines := []
 	for entry in history.slice(page, page + 6):
 		lines.append("%+d    %s    ·    %d left" % [entry.amount, entry.reason, entry.balance])
-	app.popup_choices.show_meta_popup("%d gold" % snapshot.gold_balance, "\n".join(lines) if not lines.is_empty() else "No gold has changed hands yet.", "gold_history")
-	if page > 0: app.popup_choices.add_meta_action_card("More recent", "", gold_history.bind(page - 6), "Newer", false)
-	if page + 6 < history.size(): app.popup_choices.add_meta_action_card("Earlier", "", gold_history.bind(page + 6), "Older", false)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_ticket("%d gold" % snapshot.gold_balance, "\n".join(lines) if not lines.is_empty() else "No gold has changed hands yet.", "gold_history")
+	if page > 0: app.popup_choices.home_action("Newer", gold_history.bind(page - 6))
+	if page + 6 < history.size(): app.popup_choices.home_action("Older", gold_history.bind(page + 6))
+	app.popup_choices.finish_home_ticket()
 
 
 func _repair(id: int) -> void:
@@ -542,13 +543,13 @@ func show_meta_sal_purchase_confirm(slot_index: int) -> void:
 	if not bool(quote.get("ok", false)):
 		_show_meta_notice("Sal's Shelf", str(quote.get("message", "Purchase unavailable.")), "meta_sal_shelf")
 		return
-	app.popup_choices.show_meta_popup(
+	app.popup_choices.home_ticket(
 		"Confirm Purchase",
-		"Buy %s for %d gold?" % [str(quote.get("display_name", "collection item")), int(quote.get("asking_price", 0))],
+		"Buy %s for %d gold? It will leave Sal’s shelf." % [str(quote.get("display_name", "collection item")), int(quote.get("asking_price", 0))],
 		"meta_sal_shelf"
 	)
-	app.popup_choices.add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", confirm_meta_sal_purchase.bind(str(quote.get("token", ""))), "Confirm", true)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_action("Confirm purchase", confirm_meta_sal_purchase.bind(str(quote.get("token", ""))))
+	app.popup_choices.finish_home_ticket()
 
 
 func confirm_meta_sal_purchase(token: String) -> void:
@@ -776,9 +777,9 @@ func _arm_meta_trade_up(instance_ids: Array) -> void:
 		return
 	var options := CollectionItemResolver.new().item_definitions_for_collection_tier(result.collection_id, result.next_tier)
 	var names := options.map(func(item): return str(item.display_name))
-	app.popup_choices.show_meta_popup("Trade five items?", str(result.message) + "\nYou could get " + ", ".join(names) + ".", "meta_trade_up")
-	app.popup_choices.add_meta_action_card("Confirm", "This consumes the five listed items.", confirm_meta_trade_up.bind(str(result.get("token", ""))), "Confirm", true)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_ticket("Trade five items?", str(result.message) + "\nYou could get " + ", ".join(names) + ".\nYou’ll give up all five items.", "meta_trade_up")
+	app.popup_choices.home_action("Trade all five", confirm_meta_trade_up.bind(str(result.get("token", ""))), "", 2)
+	app.popup_choices.finish_home_ticket()
 
 
 func confirm_meta_trade_up(token: String) -> void:
@@ -801,9 +802,9 @@ func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 		_show_meta_notice("Sell Counter", str(quote.get("message", "Sale unavailable.")), "meta_pawn_counter")
 		return
 	var label := str(quote.get("display_name", "Item"))
-	app.popup_choices.show_meta_popup("Confirm Sale", "Sell %s for %d gold? %s" % [label, int(quote.get("price", 0)), quote.get("reason", "")], "meta_pawn_counter")
-	app.popup_choices.add_meta_action_card("Confirm Sale", "This sale is final. You cannot redeem the item later.", confirm_meta_sale.bind(str(quote.get("token", ""))), "Sell for %d gold" % int(quote.get("price", 0)), true)
-	app.popup_choices.add_meta_close_card()
+	app.popup_choices.home_ticket("Confirm Sale", "Sell %s for %d gold? %s\nThis sale is final. You can’t buy it back." % [label, int(quote.get("price", 0)), quote.get("reason", "")], "meta_pawn_counter")
+	app.popup_choices.home_action("Sell for %d gold" % int(quote.get("price", 0)), confirm_meta_sale.bind(str(quote.get("token", ""))), "", 2)
+	app.popup_choices.finish_home_ticket()
 
 
 func _refresh_item_leases() -> void:

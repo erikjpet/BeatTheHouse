@@ -1,6 +1,7 @@
 class_name EnvironmentHeader
 extends PanelContainer
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const CONFIG_PATH := "res://data/ui/environment_ui.json"
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const MIN_TEXT_TITLE_SIZE := 14
@@ -30,7 +31,16 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 	var archetype_id := str(environment.get("archetype_id", environment.get("kind", ""))).strip_edges()
 	var display_name := str(environment.get("display_name", archetype_id.replace("_", " ").capitalize()))
 	var config := _config_for(archetype_id)
-	var text_title := str(config.get("title_mode", "art")) == "text"
+	var home := archetype_id in ["back_alley", "motel_room", "apartment", "house", "pawn_shop"]
+	var text_title := home or str(config.get("title_mode", "art")) == "text"
+	if current_archetype_id != archetype_id:
+		add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5) if home else VisualStyle.state_box("normal"))
+		if home:
+			accessible_title.add_theme_font_override("font", Counter.DISPLAY)
+			accessible_title.add_theme_color_override("font_color", Counter.GOLD)
+		else:
+			accessible_title.remove_theme_font_override("font")
+			accessible_title.add_theme_color_override("font_color", VisualStyle.YELLOW)
 	var layer_id := str(environment.get("current_layer_id", "")).strip_edges()
 	var layer_blurbs := _dict(config.get("layer_blurbs", {}))
 	var layer_options := _dict(config.get("layer_options", {}))

@@ -30,6 +30,8 @@ func _init(packed: PackedScene) -> void:
 		if key.ends_with("Center"):
 			var room := key.trim_suffix("Center").capitalize()
 			var tab := Button.new()
+			Counter.dress(tab)
+			tab.add_theme_font_override("font", Counter.DISPLAY)
 			tab.text = room
 			tab.accessibility_name = room
 			tab.custom_minimum_size = Vector2(118, 44)

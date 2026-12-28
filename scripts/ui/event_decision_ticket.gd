@@ -43,6 +43,27 @@ func set_event(id: String, heading: String, prompt: String) -> void:
 	title.text = heading
 	summary.text = prompt
 	match id:
+		"home_door":
+			section = "LEAVING HOME"
+			dye = BLUE
+		"last_night":
+			section = "NIGHT REPORT"
+			dye = BLUE
+		"home_trophies":
+			section = "COLLECTION"
+			dye = WINE
+		"meta_upgrade":
+			section = "PROPERTY DEED"
+			dye = GREEN
+		"meta_trade_up":
+			section = "TRADE BENCH"
+			dye = WINE
+		"meta_sal_shelf", "meta_pawn_counter", "containers", "gold_history":
+			section = "SAL’S PAWN SHOP"
+			dye = WINE if id in ["meta_sal_shelf", "meta_pawn_counter"] else GREEN
+		"packing":
+			section = "STORAGE"
+			dye = GREEN
 		"eye_in_the_sky", "pit_boss_sweep":
 			section = "HOUSE SECURITY"
 			dye = WINE
