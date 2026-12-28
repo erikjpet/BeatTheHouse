@@ -185,17 +185,6 @@ static func interactable_object_view_list(run_state: RunState, library: ContentL
 	var counter_host_id := str(lottery_counter.get("host_object_id", "")).strip_edges()
 	var counter_staff_label := str(lottery_counter.get("staff_label", "Counter Staff")).strip_edges()
 	var counter_sale_game_ids := JsonCoerceScript._string_array(lottery_counter.get("sale_game_ids", []))
-	var physical_manifest_ids: Dictionary = {}
-	for row_value in JsonCoerceScript._copy_array(
-		JsonCoerceScript._copy_dict(run_state.current_environment.get("object_manifest", {})).get("rows", [])
-	):
-		var row := JsonCoerceScript._copy_dict(row_value)
-		if not bool(row.get("active", false)) or not bool(row.get("physical", false)):
-			continue
-		for field in ["instance_object_id", "presentation_object_id", "object_id"]:
-			var physical_id := str(row.get(field, "")).strip_edges()
-			if not physical_id.is_empty():
-				physical_manifest_ids[physical_id] = true
 	var game_layout_index := 0
 	for source_value in data.get("game_sources", []):
 		if typeof(source_value) != TYPE_DICTIONARY:
@@ -210,7 +199,9 @@ static func interactable_object_view_list(run_state: RunState, library: ContentL
 			runtime_state[runtime_key] = (object_state.get("runtime_state", {}) as Dictionary)[runtime_key]
 		var enabled := not definition.is_empty() and not failed
 		var counter_merchandise := not counter_host_id.is_empty() and counter_sale_game_ids.has(game_id)
-		var physical_counter_merchandise := counter_merchandise and physical_manifest_ids.has("game:%s" % game_id)
+		var physical_counter_merchandise := counter_merchandise and _has_physical_object(
+			run_state.current_environment.get("object_manifest"), "game:%s" % game_id
+		)
 		var attached_counter_merchandise := counter_merchandise and not physical_counter_merchandise
 		var fixture_count := 1 if attached_counter_merchandise else maxi(1, int(game_fixture_counts.get(game_id, 1)))
 		for fixture_index in range(fixture_count):
@@ -432,6 +423,18 @@ static func interactable_object_view_list(run_state: RunState, library: ContentL
 	if bool(data.get("closing_time_locked", false)):
 		objects = objects_with_closing_time_lock(objects, str(data.get("closing_time_reason", "")))
 	return filter_unique_objects(objects)
+
+
+static func _has_physical_object(manifest: Variant, object_id: String) -> bool:
+	if manifest is not Dictionary or manifest.get("rows") is not Array:
+		return false
+	for row in manifest.rows:
+		if row is not Dictionary or not bool(row.get("active", false)) or not bool(row.get("physical", false)):
+			continue
+		for field in ["instance_object_id", "presentation_object_id", "object_id"]:
+			if str(row.get(field, "")).strip_edges() == object_id:
+				return true
+	return false
 
 
 static func game_risk_summary(definition: Dictionary, token_heat_preview: Dictionary = {}) -> String:

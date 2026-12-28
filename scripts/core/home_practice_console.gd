@@ -1,7 +1,6 @@
 extends RefCounted
 
 const OBJECT_ID := "home_console:tv"
-const OBJECT_TYPE := "home_console"
 const SLOT_ID := "fixed.home_console"
 const PROFILE := "home_practice_console_v1"
 const ROOM_RECTS := {
@@ -19,21 +18,6 @@ static func eligible(environment: Dictionary) -> bool:
 
 static func profile_id(environment: Dictionary) -> String:
 	return PROFILE if eligible(environment) else ""
-
-
-static func interactable_record(focus_rect: Rect2 = Rect2()) -> Dictionary:
-	return {
-		"object_id": OBJECT_ID, "object_type": OBJECT_TYPE, "visual_type": OBJECT_TYPE,
-		"source_id": "tv", "label": "Practice Console",
-		"short_description": "An old television and game console. Practice any game.",
-		"presence": "fixture", "interactive": true, "enabled": true,
-		"action_summary": "Turn on Beat the House.",
-		"effect_summary": "Practice uses its own money, time and game state.",
-		"visual_key": OBJECT_TYPE, "prop": "crt_console", "surface": "floor",
-		"placement_class": "floor_fixture", "icon_key": "game",
-		"available_actions": [{"id": "open_practice_console", "label": "Play"}],
-		"confirm_action_id": "open_practice_console", "focus_rect": focus_rect,
-	}
 
 
 static func surface_map(environment: Dictionary, base: Dictionary) -> Dictionary:
