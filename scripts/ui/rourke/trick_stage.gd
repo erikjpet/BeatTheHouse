@@ -4,12 +4,9 @@ extends Control
 ## Each host owns its own scoring, navigation and lifetime.
 const SideGame := preload("res://scripts/ui/rourke/side_game.gd")
 const PanelUI := preload("res://scripts/ui/event_decision_panel.gd")
-const HOLD_PEEK_PATH := "res://scripts/ui/rourke/hold_peek.gd"
-const HoldPeek := preload(HOLD_PEEK_PATH)
-const Special := preload("res://scripts/ui/rourke/special.gd")
 # The title reaches this catalog through both hosts. Only load a board's table code when dealt.
 const TRICKS := {
-	"peek": [HOLD_PEEK_PATH, "Blackjack   ·   Hold Peek", [4.8, 3.6, 3.0], "Retry Peek"],
+	"peek": ["res://scripts/ui/rourke/hold_peek.gd", "Blackjack   ·   Hold Peek", [4.8, 3.6, 3.0], "Retry Peek"],
 	"count": ["res://scripts/ui/rourke/count_cards.gd", "Blackjack   ·   Card counting", [5.0, 4.0, 3.5], "Count shown"],
 	"swap": ["res://scripts/ui/rourke/holdout.gd", "Video Poker   ·   Holdout", [4.0, 3.0, 2.0], "Swap marked"],
 	"nudge": ["res://scripts/ui/rourke/coin_nudge.gd", "Slots   ·   Coin nudge", [4.6, 3.8, 3.4], "Slow coin"],
@@ -269,8 +266,8 @@ func _clear_game() -> void:
 
 func _pause_and_meter(paused: bool) -> void:
 	if game != null:
-		if paused and not game.paused and game is Special:
-			game.cancel_contact()
+		if paused and not game.paused and game.has_method(&"cancel_contact"):
+			game.call(&"cancel_contact")
 		game.paused = paused or retrying or game.expired or (app.event_choice_resolution_pending and result.is_empty())
 		rush_audio.pause_all(paused or (app.event_choice_resolution_pending and result.is_empty()))
 		if game.duration > 0:
@@ -278,5 +275,5 @@ func _pause_and_meter(paused: bool) -> void:
 			header.meter = game.remaining / game.duration
 			if before > 1.0 and game.remaining <= 1.0 and result.is_empty() and not retrying:
 				rush_audio.cue(RushAudio.CLICK)
-		if paused and game is HoldPeek:
-			game.cancel_peek()
+		if paused and game.has_method(&"cancel_peek"):
+			game.call(&"cancel_peek")
