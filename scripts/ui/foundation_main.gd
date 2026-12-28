@@ -187,6 +187,7 @@ const CharacterRosterScript := preload("res://scripts/core/characters/character_
 
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
+	"RoomFocusStage": "res://scripts/ui/rooms/room_focus_stage.gd",
 	"TicketDeskScript": "res://scripts/ui/tickets/scratch_ticket_desk.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
@@ -219,6 +220,7 @@ const RUN_UI_SCRIPT_PATHS := {
 const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart the game and try again."
 
 var GameSurfaceCanvasScript: Script
+var RoomFocusStage: Script
 var TicketDeskScript: Script
 var WorldMapCanvasScript: Script
 var RunInventoryScreenScript: Script
@@ -657,8 +659,7 @@ var action_panel_container: PanelContainer
 var action_heading_label: Label
 var action_hint_label: Label
 var actions_list: VBoxContainer
-const RoomFocusStage := preload("res://scripts/ui/rooms/room_focus_stage.gd")
-var room_focus_stage: RoomFocusStage
+var room_focus_stage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas
 var run_layout_dirty := true
