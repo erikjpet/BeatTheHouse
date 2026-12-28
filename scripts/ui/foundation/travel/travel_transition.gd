@@ -244,7 +244,15 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 							next_stage = stage
 		3:
 			label = "room_catalog_sources"
-			if bool(app.travel_destination_preparation.get("catalog_sources_ready", false)):
+			if bool(app.travel_destination_preparation.get("catalog_sources_ready", false)) and not drain \
+					and should_use_atomic_web_travel_transition() and not app.travel_destination_preparation.has("catalog_inputs"):
+				# Populate the normal route cache before gathering the room's
+				# actions. The catalog still validates it against the live state.
+				label = "room_travel_choices"
+				app._with_presentation_reads(app._travel_choice_view_list)
+				app.travel_destination_preparation["catalog_inputs"] = {}
+				next_stage = stage
+			elif bool(app.travel_destination_preparation.get("catalog_sources_ready", false)):
 				var inputs: Dictionary = app.travel_destination_preparation.get_or_add("catalog_inputs", {})
 				var advance: Callable = app.EnvironmentInteractionControllerScript.advance_catalog_inputs.bind(app, inputs)
 				while not app._with_presentation_reads(advance):

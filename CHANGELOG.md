@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Web arrivals prepare travel choices separately and measure inspection cards over several frames so the room can appear sooner.
+
 - On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
 
 - Practice tables keep the stakes you chose when the venue opens. The fifth $1 spin on the practice Roulette wheel no longer gets stuck on Retry.
