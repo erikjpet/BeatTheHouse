@@ -1355,57 +1355,46 @@ func _current_game_surface_input_time_msec() -> int:
 
 
 func _sealed_action_host_ledger(candidate: RunState, create: bool = true, reconcile_checkpoint: bool = true) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_ledger(candidate, create, reconcile_checkpoint)
 
 
 func _sealed_action_host_rollback_pending_delivery() -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_rollback_pending_delivery()
 
 
 func _sealed_action_host_rejection(error_code: String, message: String, request_key: String = "") -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_rejection(error_code, message, request_key)
 
 
 func _sealed_action_host_surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_surface_intent(surface_action, index, confirm_requested, surface_time_msec)
 
 
 func _sealed_action_host_pointer_intent(surface_action: String, index: int, phase: String, board_position: Vector2, ui_state: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_pointer_intent(surface_action, index, phase, board_position, ui_state)
 
 
 func _sealed_action_host_needs_auto_tick(surface_time_msec: int) -> bool:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_needs_auto_tick(surface_time_msec)
 
 
 func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_auto_intent(surface_time_msec)
 
 
 func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> int:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_preview_wager_cost(action_id, stake)
 
 
 func _sealed_action_host_cached_replay(delivery_claim: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_cached_replay(delivery_claim)
 
 
 func _sealed_action_host_present_cached_replay(result: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_present_cached_replay(result)
 
 
 func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_advance_environment_turn(candidate)
 
 
@@ -1419,7 +1408,6 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 				return _sealed_action_host.advance_rourke_owned_resolution(_rourke_resolution["authority"])
 			return _rourke_resolution.get("result", {})
 		return _sealed_action_host_rejection("stale_boundary", "Rourke result no longer matches its pending action.")
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_resolve_intent(action_id, stake, delivery_claim, prepared_claim)
 
 
