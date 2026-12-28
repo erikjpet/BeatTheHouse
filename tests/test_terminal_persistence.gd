@@ -46,6 +46,8 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_victory_checkout(app)
 	if failure.is_empty():
+		failure = _check_daily_checkout(app)
+	if failure.is_empty():
 		failure = _check_victory_payout_cues()
 	if failure.is_empty():
 		failure = _check_envelope_handoff()
@@ -559,6 +561,43 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 	drops.settle_missing_victory_prize(legacy, app.meta_collection_service)
 	if int(app.meta_collection_service.snapshot().gold_balance) != gold_before + 42 or int(legacy.narrative_flags.get(drops.HEIST_GOLD_FLAG, 0)) != 42:
 		return "An interrupted legacy heist payout did not recover exactly once."
+	return ""
+
+
+func _check_daily_checkout(app: FoundationMain) -> String:
+	var home := app.meta_collection_service
+	var packed := home.grant_instance({"itemdef_id": 1000, "usage": 1.0})
+	if not home.pack_instance(packed.instance_id).ok:
+		return "Could not pack gear before starting the daily."
+	var run := RunState.new()
+	var daily := RunState.daily_challenge("daily-test", "DAILY-CHECKOUT", true)
+	run.start_new(daily.seed_text, app.run_configuration.challenge_with_meta_home_for_run(daily.seed_text, daily))
+	app.run_state = run
+	app.autosave_slot_id = "daily-checkout"
+	app._apply_meta_collection_loadout_to_run(run)
+	if not run.inventory.is_empty() or run.meta_collection_enabled_for_run() or run.challenge_modifiers().has("meta_collection_loadout"):
+		return "The daily allowed a Home loadout."
+	run.add_item("ledger_pencil")
+	run.run_status = RunState.RUN_STATUS_ENDED
+	run.narrative_flags.merge({"demo_victory": true, "demo_victory_route": RunState.CREW_HEIST_ROUTE}, true)
+	run.crew_heist_state = {"status": "completed", "payout": 750}
+	var gold := int(home.snapshot().gold_balance)
+	if not app.run_ending._process_terminal_meta_bag_drops() or not app._terminal_reward_selection_pending() \
+			or run.pending_bag_markers().is_empty() or home.snapshot().gold_balance != gold + 75:
+		return "The daily victory did not offer a keepsake and pay the heist prize."
+	var offer := REPORT.build_take_home_item_reward(REPORT.snapshot_run(run), REPORT.catalog_by_id(app.library.items))
+	if not offer.pending or not offer.choices.any(func(item): return item.id == "ledger_pencil"):
+		return "The daily report omitted gear earned during the run."
+	if not app._persist_victory_container_claim("ledger_pencil").get("resolved", false):
+		return "Could not take the daily keepsake home."
+	var claim := home.terminal_container_claim(run.narrative_flags[CollectionDropService.SAL_STOCK_RECEIPT_FLAG])
+	if CollectionItemResolver.new().resolve_run_item(claim).get("id") != "ledger_pencil":
+		return "Home did not receive the chosen daily keepsake."
+	var settled := home.snapshot()
+	app.run_state = app.save_service.load_run(app.autosave_slot_id) as RunState
+	if app.run_state == null or not app.run_ending._process_terminal_meta_bag_drops() \
+			or app._terminal_reward_selection_pending() or home.snapshot() != settled:
+		return "Continuing a completed daily reopened or duplicated its rewards."
 	return ""
 
 

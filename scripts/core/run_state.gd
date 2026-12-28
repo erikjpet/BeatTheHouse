@@ -2066,6 +2066,9 @@ func meta_collection_enabled_for_run() -> bool:
 
 static func meta_collection_enabled_for_state(config: Dictionary, status: String, flags: Dictionary) -> bool:
 	var mode := str(config.get("mode", "standard")).strip_edges().to_lower()
+	if mode == "daily":
+		# Keep Home gear and ticket loans out of the daily until the victory checkout.
+		return status == RUN_STATUS_ENDED and bool(flags.get("demo_victory", false))
 	if mode != "standard":
 		return false
 	if not str(config.get("completion_flag", "")).strip_edges().is_empty():
