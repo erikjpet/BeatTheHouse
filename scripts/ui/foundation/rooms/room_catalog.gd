@@ -323,7 +323,9 @@ func publish_room_presentation_catalog() -> void:
 
 
 func publish_catalog_in_steps(frame_boundary: Signal) -> void:
-	var inputs: Dictionary = await app.EnvironmentInteractionControllerScript.begin_room_catalog_in_steps(app, frame_boundary)
+	var inputs := {}
+	while not app.EnvironmentInteractionControllerScript.advance_catalog_inputs(app, inputs):
+		if not frame_boundary.is_null(): await frame_boundary
 	if not frame_boundary.is_null(): await frame_boundary
 	var records: Array = app.EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
 		app.EnvironmentInteractionControllerScript.finish_room_catalog_at_boundary(app, inputs)

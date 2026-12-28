@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Web arrivals spread the work of matching room actions to their objects over several frames at the curb.
+
 - Table encounters on Web update the room and restore the table in smaller steps. The same choice finishes if you quit during the update.
 
 - The Web city map draws fewer distant scenery details and limits the inspection outline to the selected building. Venues, moving objects and 4× antialiasing stay in place.
