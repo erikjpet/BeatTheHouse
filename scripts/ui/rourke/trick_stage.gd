@@ -4,33 +4,35 @@ extends Control
 ## Each host owns its own scoring, navigation and lifetime.
 const SideGame := preload("res://scripts/ui/rourke/side_game.gd")
 const PanelUI := preload("res://scripts/ui/event_decision_panel.gd")
-const HoldPeek := preload("res://scripts/ui/rourke/hold_peek.gd")
+const HOLD_PEEK_PATH := "res://scripts/ui/rourke/hold_peek.gd"
+const HoldPeek := preload(HOLD_PEEK_PATH)
 const Special := preload("res://scripts/ui/rourke/special.gd")
+# The title reaches this catalog through both hosts. Only load a board's table code when dealt.
 const TRICKS := {
-	"peek": [HoldPeek, "Blackjack   ·   Hold Peek", [4.8, 3.6, 3.0], "Retry Peek"],
-	"count": [preload("res://scripts/ui/rourke/count_cards.gd"), "Blackjack   ·   Card counting", [5.0, 4.0, 3.5], "Count shown"],
-	"swap": [preload("res://scripts/ui/rourke/holdout.gd"), "Video Poker   ·   Holdout", [4.0, 3.0, 2.0], "Swap marked"],
-	"nudge": [preload("res://scripts/ui/rourke/coin_nudge.gd"), "Slots   ·   Coin nudge", [4.6, 3.8, 3.4], "Slow coin"],
-	"die": [preload("res://scripts/ui/rourke/loaded_die.gd"), "Loaded die", [3.4, 3.1, 2.9], "Roll shown"],
-	"ace": [preload("res://scripts/ui/rourke/marked_ace.gd"), "Marked ace", [4.0, 3.0, 2.0], "Ace marked"],
-	"sweep": [preload("res://scripts/ui/rourke/chip_sweep.gd"), "Chip sweep", [4.4, 3.7, 3.1], "Path shown"],
-	"tabs": [preload("res://scripts/ui/rourke/pull_rows.gd"), "Pull Tabs", [2.8, 2.1, 1.6], "Best row lit"],
-	"edge": [preload("res://scripts/ui/rourke/edge_sort.gd"), "Baccarat   ·   Edge Echo", [4.2, 3.7, 3.2], "Marks stay lit"],
-	"post": [preload("res://scripts/ui/rourke/past_post.gd"), "Roulette   ·   Late Money", [2.9, 2.0, 1.35], "Number lit"],
-	"golden_grab": [preload("res://scripts/ui/rourke/golden_grab.gd"), "Claw Machine   ·   Golden Grab", [5.7, 4.7, 4.0], "Wider grip"],
-	"bell_skip": [preload("res://scripts/ui/rourke/bell_skip.gd"), "Slots   ·   Bell Skip", [5.1, 4.7, 4.8], "Longer nudge"],
-	"silver_lining": [preload("res://scripts/ui/rourke/silver_lining.gd"), "Scratch Tickets   ·   Silver Lining", [4.3, 3.8, 3.3], "Thin foil"],
-	"stone_face": [preload("res://scripts/ui/rourke/stone_face.gd"), "Back-Room Hold’em   ·   Stone Face", [4.3, 4.7, 4.9], "Tell shown"],
-	"plus_one": [preload("res://scripts/ui/rourke/plus_one.gd"), "Blackjack   ·   Plus One", [4.9, 4.8, 4.7], "Low cards lit"],
-	"shoe_runner": [preload("res://scripts/ui/rourke/shoe_runner.gd"), "Baccarat   ·   Shoe Runner", [5.3, 5.1, 4.9], "Marks stay lit"],
-	"slip_it_in": [preload("res://scripts/ui/rourke/slip_it_in.gd"), "Video Poker   ·   Slip It In", [3.7, 3.1, 2.8], "Swap marked"],
-	"top_heavy": [preload("res://scripts/ui/rourke/top_heavy.gd"), "Quarter Falls   ·   Top Heavy", [4.6, 4.5, 4.5], "Softer tilt"],
-	"bank_shot": [preload("res://scripts/ui/rourke/bank_shot.gd"), "Craps   ·   Bank Shot", [4.1, 3.5, 3.0], "Wider ring"],
-	"gold_rush": [preload("res://scripts/ui/rourke/gold_rush.gd"), "Quarter Falls   ·   Gold Rush", [4.6, 4.0, 3.7], "Wider cup"],
-	"cup_switch": [preload("res://scripts/ui/rourke/cup_switch.gd"), "Craps   ·   Cup Switch", [3.7, 2.8, 2.1], "Star stays lit"],
-	"rotor_read": [preload("res://scripts/ui/rourke/rotor_read.gd"), "Roulette   ·   Rotor Read", [4.6, 4.1, 3.9], "Shorter trace"],
-	"pop_tabs": [preload("res://scripts/ui/rourke/pop_tabs.gd"), "Pull Tabs   ·   Pop the Tabs", [4.2, 3.7, 3.2], "Row marked"],
-	"steady_five": [preload("res://scripts/ui/rourke/steady_five.gd"), "Bar Dice   ·   Steady Five", [4.1, 3.7, 3.4], "Slower roll"],
+	"peek": [HOLD_PEEK_PATH, "Blackjack   ·   Hold Peek", [4.8, 3.6, 3.0], "Retry Peek"],
+	"count": ["res://scripts/ui/rourke/count_cards.gd", "Blackjack   ·   Card counting", [5.0, 4.0, 3.5], "Count shown"],
+	"swap": ["res://scripts/ui/rourke/holdout.gd", "Video Poker   ·   Holdout", [4.0, 3.0, 2.0], "Swap marked"],
+	"nudge": ["res://scripts/ui/rourke/coin_nudge.gd", "Slots   ·   Coin nudge", [4.6, 3.8, 3.4], "Slow coin"],
+	"die": ["res://scripts/ui/rourke/loaded_die.gd", "Loaded die", [3.4, 3.1, 2.9], "Roll shown"],
+	"ace": ["res://scripts/ui/rourke/marked_ace.gd", "Marked ace", [4.0, 3.0, 2.0], "Ace marked"],
+	"sweep": ["res://scripts/ui/rourke/chip_sweep.gd", "Chip sweep", [4.4, 3.7, 3.1], "Path shown"],
+	"tabs": ["res://scripts/ui/rourke/pull_rows.gd", "Pull Tabs", [2.8, 2.1, 1.6], "Best row lit"],
+	"edge": ["res://scripts/ui/rourke/edge_sort.gd", "Baccarat   ·   Edge Echo", [4.2, 3.7, 3.2], "Marks stay lit"],
+	"post": ["res://scripts/ui/rourke/past_post.gd", "Roulette   ·   Late Money", [2.9, 2.0, 1.35], "Number lit"],
+	"golden_grab": ["res://scripts/ui/rourke/golden_grab.gd", "Claw Machine   ·   Golden Grab", [5.7, 4.7, 4.0], "Wider grip"],
+	"bell_skip": ["res://scripts/ui/rourke/bell_skip.gd", "Slots   ·   Bell Skip", [5.1, 4.7, 4.8], "Longer nudge"],
+	"silver_lining": ["res://scripts/ui/rourke/silver_lining.gd", "Scratch Tickets   ·   Silver Lining", [4.3, 3.8, 3.3], "Thin foil"],
+	"stone_face": ["res://scripts/ui/rourke/stone_face.gd", "Back-Room Hold’em   ·   Stone Face", [4.3, 4.7, 4.9], "Tell shown"],
+	"plus_one": ["res://scripts/ui/rourke/plus_one.gd", "Blackjack   ·   Plus One", [4.9, 4.8, 4.7], "Low cards lit"],
+	"shoe_runner": ["res://scripts/ui/rourke/shoe_runner.gd", "Baccarat   ·   Shoe Runner", [5.3, 5.1, 4.9], "Marks stay lit"],
+	"slip_it_in": ["res://scripts/ui/rourke/slip_it_in.gd", "Video Poker   ·   Slip It In", [3.7, 3.1, 2.8], "Swap marked"],
+	"top_heavy": ["res://scripts/ui/rourke/top_heavy.gd", "Quarter Falls   ·   Top Heavy", [4.6, 4.5, 4.5], "Softer tilt"],
+	"bank_shot": ["res://scripts/ui/rourke/bank_shot.gd", "Craps   ·   Bank Shot", [4.1, 3.5, 3.0], "Wider ring"],
+	"gold_rush": ["res://scripts/ui/rourke/gold_rush.gd", "Quarter Falls   ·   Gold Rush", [4.6, 4.0, 3.7], "Wider cup"],
+	"cup_switch": ["res://scripts/ui/rourke/cup_switch.gd", "Craps   ·   Cup Switch", [3.7, 2.8, 2.1], "Star stays lit"],
+	"rotor_read": ["res://scripts/ui/rourke/rotor_read.gd", "Roulette   ·   Rotor Read", [4.6, 4.1, 3.9], "Shorter trace"],
+	"pop_tabs": ["res://scripts/ui/rourke/pop_tabs.gd", "Pull Tabs   ·   Pop the Tabs", [4.2, 3.7, 3.2], "Row marked"],
+	"steady_five": ["res://scripts/ui/rourke/steady_five.gd", "Bar Dice   ·   Steady Five", [4.1, 3.7, 3.4], "Slower roll"],
 }
 const PRIMARY := Color("#20604e")
 const WAIT := Color("#314e72")
@@ -54,6 +56,7 @@ var context := HBoxContainer.new()
 var hint := Label.new()
 var edit: PanelUI.Tab
 var game: SideGame
+var _board_scripts: Dictionary[String, Script] = {}
 var rush_audio := RushAudio.new()
 var trick := ""
 var reduced := false
@@ -138,7 +141,9 @@ func _play_board(key: String, level: int, tool: String, board_seed: int) -> void
 	trick = key
 	header.show()
 	panel.ticket.hide()
-	game = TRICKS[trick][0].new()
+	if not _board_scripts.has(trick):
+		_board_scripts[trick] = load(TRICKS[trick][0])
+	game = _board_scripts[trick].new()
 	stage.custom_minimum_size.y = 267
 	game.size = Vector2(720, 240)
 	game.scale = stage.custom_minimum_size / game.size

@@ -2,6 +2,10 @@
 
 All notable public release changes for Beat the House are recorded here.
 
+## Unreleased
+
+- The title room uses less memory by waiting to load most Rush games until you play them.
+
 ## 0.7.2
 
 - The light-blue Nudge outlines now follow the bonus tiles as they move into place on every slot machine.
