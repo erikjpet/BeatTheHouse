@@ -455,6 +455,7 @@ func _sync() -> void:
 	if developer_placement_mode != null:
 		developer_placement_mode.button_pressed = draft.developer_placement_mode
 		developer_slot_placement_mode.button_pressed = draft.developer_slot_placement_mode
+	if crystal_ball_debug != null:
 		crystal_ball_debug.button_pressed = draft.crystal_ball_debug
 	_labels()
 	_apply_accessibility_settings()

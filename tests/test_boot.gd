@@ -118,6 +118,17 @@ func _check_next_practice() -> bool:
 	if not lan_tools_correct:
 		push_error("Placement tools must be restricted to the secure private LAN NEXT origin and matching build path.")
 		return false
+	# Headless has no browser origin. Build just the controls that LAN NEXT adds.
+	var menu := SettingsMenu.new()
+	menu.setup(UserSettings.new())
+	menu._build_developer_controls(menu)
+	menu.draft.developer_slot_placement_mode = true
+	menu._sync()
+	var placement_only := menu.developer_slot_placement_mode.button_pressed and menu.crystal_ball_debug == null
+	menu.free()
+	if not placement_only:
+		push_error("LAN NEXT must sync placement settings without enabling Crystal Ball debug.")
+		return false
 	if not (archive_gated and mismatched_source_gated and launched):
 		push_error("NEXT must expose both practice fixtures only at the matching Web build path.")
 		return false
