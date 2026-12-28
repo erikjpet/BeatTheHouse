@@ -117,11 +117,14 @@ func focus_selection(selection_key: String, emit_intent: bool = true) -> void:
 	_active_container_index = next_container_index
 	_selected_key = clean_key
 	_model["selected_key"] = _selected_key
-	if changed_container or _small_screen_mode:
+	var button := _button_for_key(clean_key)
+	if changed_container or (_small_screen_mode and button == null):
 		_render_active_container()
+		button = _button_for_key(clean_key)
 	else:
 		_apply_slot_styles()
-	_focus_button_for_key(_selected_key)
+	if button != null and button.is_inside_tree() and button.is_visible_in_tree():
+		button.grab_focus()
 	if emit_intent:
 		slot_selected.emit(_selected_key)
 
@@ -1182,13 +1185,11 @@ func _selection_location(selection_key: String) -> Dictionary:
 	return {}
 
 
-func _focus_button_for_key(selection_key: String) -> void:
+func _button_for_key(selection_key: String) -> Button:
 	for index in range(_slot_models.size()):
 		if str((_slot_models[index] as Dictionary).get("selection_key", "")) == selection_key:
-			var button := _slot_buttons[index] as Button
-			if button.is_inside_tree() and button.is_visible_in_tree():
-				button.grab_focus()
-			return
+			return _slot_buttons[index] as Button
+	return null
 
 
 func _active_container() -> Dictionary:
