@@ -3724,7 +3724,10 @@ func surface_motion_signature(surface, surface_state: Dictionary) -> Dictionary:
 func _patron_active_action_event(surface, surface_state: Dictionary, patron_index: int) -> Dictionary:
 	if not surface.surface_animation_active(DEAL_ANIMATION_CHANNEL):
 		return {}
-	for event_value in _patron_action_event_array(surface_state.get("patron_action_events", [])):
+	# _hand_timeline normalizes the events once for all seats, including replays.
+	for event_value in _draw_array_view(surface_state.get("patron_action_events", [])):
+		if event_value is not Dictionary:
+			continue
 		var event: Dictionary = event_value
 		if int(event.get("patron_index", -1)) != patron_index:
 			continue
@@ -3733,8 +3736,7 @@ func _patron_active_action_event(surface, surface_state: Dictionary, patron_inde
 		if surface.surface_passed(DEAL_ANIMATION_CHANNEL, start) and not surface.surface_passed(DEAL_ANIMATION_CHANNEL, start + duration, true):
 			var elapsed_msec := float(surface.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000.0
 			var progress := clampf((elapsed_msec - start) / maxf(1.0, duration), 0.0, 1.0)
-			event["progress"] = progress
-			return event
+			return event.merged({"progress": progress}, true)
 	return {}
 
 
