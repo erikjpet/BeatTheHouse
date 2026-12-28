@@ -509,13 +509,9 @@ static func build_run_screen(host: Variant) -> void:
 	hud_row.add_child(host.structured_hud)
 	host.top_menu_button = host._hud_nav_button("Menu", Callable(host, "open_run_menu"))
 	host.top_menu_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 2.0 + VisualStyle.SPACE_4, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	Counter.dress(host.top_menu_button, 13)
-	host.top_menu_button.add_theme_font_override("font", Counter.DISPLAY)
 	hud_row.add_child(host.top_menu_button)
 	host.top_settings_button = host._hud_nav_button("Settings", Callable(host, "open_settings_menu"))
 	host.top_settings_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 2.0 + VisualStyle.SPACE_5, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	Counter.dress(host.top_settings_button, 13)
-	host.top_settings_button.add_theme_font_override("font", Counter.DISPLAY)
 	hud_row.add_child(host.top_settings_button)
 	host.top_inventory_button = host._hud_nav_button("Inventory", Callable(host, "open_run_inventory"))
 	host.top_inventory_button.custom_minimum_size = Vector2(VisualStyle.SPACE_9 * 2.0 + VisualStyle.SPACE_7, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
@@ -545,6 +541,9 @@ static func build_run_screen(host: Variant) -> void:
 	host.delivery_action_button.custom_minimum_size.x = 84
 	host.delivery_action_button.visible = false
 	hud_row.add_child(host.delivery_action_button)
+	for button: Button in [host.top_menu_button, host.top_settings_button, host.top_inventory_button, host.active_item_button, host.delivery_action_button]:
+		Counter.dress(button, 13)
+		button.add_theme_font_override("font", Counter.DISPLAY)
 
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", VisualStyle.SPACE_4)

@@ -939,6 +939,7 @@ func show_item_found_popups(result: Dictionary, inventory_before: Dictionary) ->
 		var asset_path := str(definition.get("asset_path", "")).strip_edges()
 		definition = definition.duplicate()
 		definition.offer_swap = RunState.ItemGrants.CarryRules.size_of(item_id) > RunState.ItemGrants.CarryRules.size_of(RunState.ItemGrants.CarryRules.chosen(app.run_state))
+		app.item_found_popup.reduced_motion = app._reduce_motion_enabled()
 		app.item_found_popup.show_item(definition, app._run_item_texture_for_asset_path(asset_path, item_id))
 
 

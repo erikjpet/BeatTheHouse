@@ -27,7 +27,7 @@ func _draw() -> void:
 	Decision.draw_mat(self, Rect2(Vector2.ZERO, size))
 
 
-func heading(title: Label, summary: Label = null, action: Button = null) -> PanelContainer:
+func heading(title: Label, summary: Label = null, action: Control = null) -> PanelContainer:
 	var strip := panel(PAPER, 6)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)

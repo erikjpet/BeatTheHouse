@@ -76,7 +76,7 @@ var _clock_explanation := "Open the day/night schedule."
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", VisualStyle.state_box("normal"))
+	add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5))
 	_build()
 	visibility_changed.connect(_on_hud_visibility_changed)
 	resized.connect(_position_money_feedback)
@@ -351,6 +351,8 @@ func _build() -> void:
 	status_tray.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	status_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_button = FoundationWidgets.variant_button("Info", _on_details_pressed)
+	Counter.dress(status_button, 13)
+	status_button.add_theme_font_override("font", Counter.DISPLAY)
 	status_button.name = "RunDetails"
 	status_button.custom_minimum_size = Vector2(64, 40)
 	status_button.clip_text = true
@@ -367,6 +369,7 @@ func _build() -> void:
 	time_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_child(time_stack)
 	time_button = FoundationWidgets.variant_button("", _on_time_pressed)
+	Counter.dress(time_button, 13)
 	time_button.custom_minimum_size = Vector2(HUD_CLOCK_WIDTH, 40)
 	time_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	time_button.accessibility_name = "Clock and run details"
@@ -392,12 +395,14 @@ func _build() -> void:
 	time_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	time_row.add_child(time_copy)
 	time_day_label = FoundationWidgets.muted_label("DAY 1", VisualStyle.TYPE_MICRO)
+	FoundationWidgets.set_control_font_color(time_day_label, Counter.GOLD)
 	time_day_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	time_day_label.clip_text = true
 	time_day_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	time_day_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	time_copy.add_child(time_day_label)
 	time_exact_label = FoundationWidgets.label("12:00 AM", VisualStyle.TYPE_BODY_LARGE)
+	FoundationWidgets.set_control_font_color(time_exact_label, Counter.CREAM)
 	time_exact_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	time_exact_label.clip_text = true
 	time_exact_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -492,7 +497,6 @@ func _set_meta_mode(enabled: bool) -> void:
 		run_bar.visible = not enabled
 	if meta_bar != null and meta_bar.visible != enabled:
 		meta_bar.visible = enabled
-		add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5) if enabled else VisualStyle.state_box("normal"))
 	call_deferred("_position_money_feedback")
 
 
@@ -528,11 +532,13 @@ func _value_chip(icon_id: String, title: String) -> HBoxContainer:
 	stack.add_theme_constant_override("separation", VisualStyle.SPACE_1)
 	chip.add_child(stack)
 	var title_label := FoundationWidgets.muted_label(title, VisualStyle.TYPE_MICRO)
+	FoundationWidgets.set_control_font_color(title_label, Counter.GOLD)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_label.clip_text = true
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stack.add_child(title_label)
 	var value_label := FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE)
+	FoundationWidgets.set_control_font_color(value_label, Counter.CREAM)
 	value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	value_label.clip_text = true
 	value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -563,6 +569,7 @@ func _meter_group(icon_id: String, title: String) -> HBoxContainer:
 	heading_row.add_theme_constant_override("separation", VisualStyle.SPACE_2)
 	stack.add_child(heading_row)
 	var title_label := FoundationWidgets.muted_label(title, VisualStyle.TYPE_MICRO)
+	FoundationWidgets.set_control_font_color(title_label, Counter.GOLD)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_label.clip_text = true
 	title_label.custom_minimum_size.x = 42.0
