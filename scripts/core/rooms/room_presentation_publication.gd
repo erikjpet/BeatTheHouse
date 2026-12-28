@@ -404,7 +404,34 @@ static func _game_authority_input_view(environment: Dictionary) -> Dictionary:
 	return result
 
 
+# Most room snapshots contain just string keys and scalar data. Walk containers
+# only, leaving unusual values and deeply nested input to the codec.
+static func _has_only_plain_values(value: Variant, depth: int = 0) -> bool:
+	if depth > 12:
+		return false
+	if value is Dictionary:
+		if value.is_typed():
+			return false
+		for key in value:
+			if typeof(key) != TYPE_STRING:
+				return false
+		value = value.values()
+	elif not value is Array or value.get_typed_builtin() == TYPE_OBJECT:
+		return false
+	for item in value:
+		var kind := typeof(item)
+		# Variant types through TYPE_STRING are nil, bool, int, float and String.
+		if kind > TYPE_STRING:
+			if not _has_only_plain_values(item, depth + 1):
+				return false
+		elif kind == TYPE_FLOAT and not is_finite(item):
+			return false
+	return true
+
+
 static func _has_opaque_reference(value: Variant) -> bool:
+	if _has_only_plain_values(value):
+		return false
 	# Value encoding cannot recover object or callable identity.
 	var bytes := var_to_bytes(value)
 	return bytes.is_empty() or bytes_to_var(bytes) != value
