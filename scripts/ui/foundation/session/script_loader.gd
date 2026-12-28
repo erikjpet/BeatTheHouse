@@ -75,6 +75,10 @@ func poll_script_prewarm_worker() -> void:
 	if app.script_prewarm_stopping:
 		return
 	if OS.has_feature("web") and OS.has_feature("nothreads"):
+		# ResourceLoader compiles the entire dependency tree synchronously
+		# here. Background games can wait until we are back on the floor.
+		if app.run_ui_built and app.current_screen in [FoundationMain.SCREEN_TRAVEL, FoundationMain.SCREEN_GAME] and app._pending_player_map_travel.is_empty():
+			return
 		var frame := Engine.get_process_frames()
 		if _web_script_prewarm_frame == frame:
 			return

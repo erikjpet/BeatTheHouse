@@ -259,8 +259,8 @@ func queue_player_map_travel() -> void:
 		app.travel_transition.build_travel_cinematic_overlay()
 		app.travel_cinematic_overlay.city_map = app.world_map_nodes_layer
 		app.travel_transition.queue_departure_art(departure)
-	if not app.travel_transition.should_use_atomic_web_travel_transition():
-		app.game_module_script_prewarm_requests.clear()
+	# These are optional scripts for the room we are leaving.
+	app.game_module_script_prewarm_requests.clear()
 	app.world_map_confirm_button.text = "Preparing..."
 	app.world_map_confirm_button.disabled = true
 
