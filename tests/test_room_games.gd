@@ -264,6 +264,10 @@ func _check_coin_win(game: CoinPusherGame, variant_id: String, rng: RngStream) -
 	if run.bankroll - before != expected or view.coin_pusher_win.get("cash") != expected \
 			or view.coin_pusher_win.get("count") != 2 or sim.tray_ledger.size() != 1:
 		return "The displayed cascade must match the coins credited exactly once."
+	sim.tick += 600
+	game._cabinet_feedback(view, machine, machine.live_session, sim)
+	if not view.coin_pusher_win.is_empty() or view.coin_pusher_coins_paid != expected:
+		return "The meter should return to the session total after a cascade."
 	return ""
 
 
