@@ -505,11 +505,13 @@ class Working extends RefCounted:
 					return "click_blank_room"
 				return "wait 16"
 			return opening.room_object(view, "event:crew_planning_table", ["Lock The Count", "Watch the schedule", "Open"], ["Planning Table: Lock The Count", "Planning Table: Watch the schedule"])
-		if _room_object_visible(view, "event:side_door"):
-			return opening.room_object(view, "event:side_door", ["Try the word", "Open"], ["Side Door: Try the word"])
+		# Inside the casino, Side Door can still offer leads after the password
+		# has worked. Take the unlocked planning room first.
 		var back_room := opening.room_object(view, "environment_layer:back_room", ["Enter Room"], ["Crew Back Room: Enter Room"])
 		if _room_object_visible(view, "environment_layer:back_room") or back_room.begins_with("click"):
 			return back_room
+		if _room_object_visible(view, "event:side_door"):
+			return opening.room_object(view, "event:side_door", ["Try the word", "Open"], ["Side Door: Try the word"])
 		return opening.room_object(view, "environment_layer:casino", ["Enter Casino", "Enter Room"], ["Enter Casino: Enter Room", "Casino: Enter Room"])
 
 
