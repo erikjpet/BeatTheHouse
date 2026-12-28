@@ -11,6 +11,7 @@ var answer := ""
 var act := 0.0
 var arrival := 1.0
 var swing := 0.0
+static var _rosette: Array[PackedVector2Array] = []
 
 
 func _init() -> void:
@@ -32,17 +33,24 @@ func animate(progress: float, choice_id: String) -> void:
 	queue_redraw()
 
 
-func _draw() -> void:
-	if event_id.is_empty() or size.x < 1:
-		return
-	_pose(Vector2.ZERO, 0.33 * (1.0 - arrival))
-	_ring(0, 0, 58, BRASS, 1.2)
+static func _build_rosette() -> void:
 	for layer in 3:
 		var points := PackedVector2Array()
 		for i in 145:
 			var angle := TAU * i / 144.0
 			var radius := 58 * (0.86 + 0.105 * cos(12 * angle + layer * 1.9) - layer * 0.025)
 			points.append(Vector2.from_angle(angle) * radius)
+		_rosette.append(points)
+
+
+func _draw() -> void:
+	if event_id.is_empty() or size.x < 1:
+		return
+	_pose(Vector2.ZERO, 0.33 * (1.0 - arrival))
+	_ring(0, 0, 58, BRASS, 1.2)
+	if _rosette.is_empty():
+		_build_rosette()
+	for points in _rosette:
 		draw_polyline(points, BRASS, 0.9, true)
 	_disc(0, 0, 44, dye)
 	_ring(0, 0, 41, GOLD, 1)
