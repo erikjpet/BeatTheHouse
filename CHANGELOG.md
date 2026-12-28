@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- The Web game can draw and respond between scripts while it prepares the first room after Play.
+
 - Slot bonus pinballs and gold coins light up and land with a thud. A short windup warns you to get ready for the nudge bell.
 
 - Web arrivals prepare travel choices separately and measure inspection cards over several frames so the room can appear sooner.

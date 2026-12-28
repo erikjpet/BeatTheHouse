@@ -267,8 +267,14 @@ func cache_game_module_script(module_path: String, module_script: Script) -> voi
 
 
 func run_ui_stage_scripts_ready(stage_index: int) -> bool:
+	var stage_fields := _stage_fields(stage_index)
+	# Use the existing single-threaded queue before building the controls.
+	# A cold first stage otherwise compiles all fifteen scripts in one frame.
+	if OS.has_feature("web") and OS.has_feature("nothreads"):
+		for field: String in stage_fields:
+			if not app.get(field) is Script:
+				_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path(field))
 	poll_script_prewarm_worker()
-	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
 	for field_name_value in stage_fields:
 		var field_name := str(field_name_value)
 		if app.get(field_name) is Script:
@@ -281,14 +287,18 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 	return true
 
 
-func ensure_run_ui_stage_scripts(stage_index: int) -> bool:
+func _stage_fields(stage_index: int) -> Array:
 	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
 	if OS.has_feature("web"):
 		# Keep view models available for shortcuts and pending rewards.
 		# Compiling the hidden inventory and report controls can wait.
 		stage_fields = stage_fields.filter(func(field: String) -> bool:
 			return field not in ["RunReportScreenScript", "RunInventoryScreenScript", "MetaItemInteractionScreenScript", "BagOpenReelScript"])
-	return ensure_scripts(stage_fields)
+	return stage_fields
+
+
+func ensure_run_ui_stage_scripts(stage_index: int) -> bool:
+	return ensure_scripts(_stage_fields(stage_index))
 
 
 func ensure_scripts(stage_fields: Array) -> bool:
