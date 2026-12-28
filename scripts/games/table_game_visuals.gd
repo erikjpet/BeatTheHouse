@@ -89,63 +89,6 @@ static func draw_table(surface) -> void:
 		surface.draw_rect(Rect2(140, 308, 620, 2), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.14))
 
 
-static func dealer_station_occupied_rects(status_layout: Dictionary = {}) -> Array:
-	return [
-		_dealer_layout_rect(status_layout, "station", Rect2(352, 54, 196, 104)),
-		_dealer_layout_rect(status_layout, "attention_meter", Rect2(566, 92, 118, 9)),
-		_dealer_layout_rect(status_layout, "danger_meter", Rect2(566, 116, 118, 6)),
-		_dealer_layout_rect(status_layout, "status_panel", Rect2(566, 130, 122, 22)),
-	]
-
-
-static func draw_dealer_station(surface, state: Dictionary, label_override: String = "", status_layout: Dictionary = {}) -> Array:
-	var focus := dealer_focus_for_state(state)
-	var profile := _dict_view(state.get("dealer_profile", {}))
-	var looking_away := bool(focus.get("lookaway_active", false))
-	var peek_window := bool(focus.get("peek_window_open", looking_away))
-	var blink := bool(focus.get("blink", false))
-	var eye_offset := float(focus.get("eye_offset", 0.0))
-	var idle := _surface_clock(surface) + float(int(profile.get("blink_offset", 0))) / 1000.0
-	var attention_color := C_PINK if int(focus.get("peek_danger", 0)) >= 70 else C_YELLOW if int(focus.get("peek_danger", 0)) >= 42 else C_TEAL
-	var occupied_rects := dealer_station_occupied_rects(status_layout)
-	var station_rect: Rect2 = occupied_rects[0]
-	var attention_rect: Rect2 = occupied_rects[1]
-	var danger_rect: Rect2 = occupied_rects[2]
-	var panel_rect: Rect2 = occupied_rects[3]
-	var character_foot: Vector2 = status_layout.get("character_foot", Vector2(450, 156)) if typeof(status_layout.get("character_foot", Vector2(450, 156))) == TYPE_VECTOR2 else Vector2(450, 156)
-	var character_scale := clampf(float(status_layout.get("character_scale", 1.06)), 0.50, 1.40)
-	surface.draw_rect(station_rect, Color("#0b0d16"))
-	surface.draw_rect(station_rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.18), false, 1)
-	_draw_dealer_gaze(surface, focus, character_foot + Vector2(0, -65) * character_scale)
-	_draw_table_character(surface, {
-		"name": str(state.get("dealer_name", profile.get("name", "Dealer"))),
-		"skin": Color("#d8b18a"),
-		"hair": Color("#2a1a25"),
-		"jacket": Color("#1b2230"),
-		"accent": attention_color,
-		"role": "dealer",
-		"pose": "lookaway" if peek_window else "watching",
-		"eye_offset": eye_offset,
-		"blink": blink,
-		"holding_card": bool(state.get("dealer_holding_card", false)),
-		"uniform_accent": str(profile.get("uniform_accent", "")),
-	}, character_foot, character_scale, idle)
-	var meter := clampi(int(focus.get("attention_meter", 0)), 0, 100)
-	_draw_status_meter(surface, attention_rect, meter, "dealer %s" % str(focus.get("status", "watching")), C_PINK if meter >= 70 else C_YELLOW if meter >= 42 else C_TEAL)
-	_draw_status_meter(surface, danger_rect, int(focus.get("peek_danger", 0)), str(focus.get("gaze_phase", "read")).left(20), attention_color)
-	# Gaze phase must not change draw-command membership.
-	var panel_accent := C_TEAL if peek_window else C_SOFT
-	_draw_neon_panel(surface, panel_rect, panel_accent, 0.28 if peek_window else 0.05)
-	var focus_label := "PEEK %.1fs" % (float(int(focus.get("lookaway_remaining_msec", 0))) / 1000.0) if looking_away else "READ WINDOW" if peek_window else (label_override if not label_override.is_empty() else str(focus.get("body_language", focus.get("tell", ""))))
-	surface.surface_label_centered(focus_label.left(26), panel_rect.grow(-4.0), 11, panel_accent)
-	return occupied_rects
-
-
-static func _dealer_layout_rect(status_layout: Dictionary, key: String, fallback: Rect2) -> Rect2:
-	var value = status_layout.get(key, fallback)
-	return value if typeof(value) == TYPE_RECT2 and value.size.x > 0.0 and value.size.y > 0.0 else fallback
-
-
 static func draw_table_patrons(surface, state: Dictionary, positions: Array = []) -> void:
 	var patrons := _dictionary_array_view(state.get("patrons", []))
 	var seat_positions := positions if not positions.is_empty() else DEFAULT_PATRON_POSITIONS
@@ -310,22 +253,6 @@ static func dealer_focus_for_state(state: Dictionary) -> Dictionary:
 	}
 
 
-static func _draw_dealer_gaze(surface, focus: Dictionary, eye_origin: Vector2) -> void:
-	if bool(focus.get("peek_window_open", bool(focus.get("lookaway_active", false)))):
-		surface.draw_line(eye_origin + Vector2(-6, 0), eye_origin + Vector2(-70, 22), Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.34), 2.0)
-		return
-	var danger := clampi(int(focus.get("peek_danger", 0)), 0, 100)
-	var alpha := 0.06 + float(danger) / 100.0 * 0.14
-	var target := Vector2(450 + float(focus.get("eye_offset", 0.0)) * 9.0, 292)
-	var color := C_PINK if danger >= 70 else C_YELLOW if danger >= 42 else C_TEAL
-	surface.draw_polygon([
-		eye_origin + Vector2(-12, 3),
-		eye_origin + Vector2(12, 3),
-		target + Vector2(88, 0),
-		target + Vector2(-88, 0),
-	], [Color(color.r, color.g, color.b, alpha)])
-
-
 static func _draw_neon_panel(surface, rect: Rect2, accent: Color, alpha: float = 0.18) -> void:
 	surface.draw_rect(rect.grow(4), Color(accent.r, accent.g, accent.b, alpha * 0.22))
 	surface.draw_rect(rect, Color(0.01, 0.02, 0.05, 0.72))
@@ -366,15 +293,6 @@ static func _draw_watch_camera_surface(surface, pos: Vector2, accent: Color) -> 
 	surface.draw_rect(Rect2(pos + Vector2(-8, -5), Vector2(16, 10)), C_DARK_2)
 	surface.draw_rect(Rect2(pos + Vector2(-3, -3), Vector2(6, 6)), accent)
 	surface.draw_line(pos + Vector2(0, 8), Vector2(492, 190), Color(accent.r, accent.g, accent.b, 0.12), 1)
-
-
-static func _draw_status_meter(surface, rect: Rect2, value: int, label: String, accent: Color) -> void:
-	var clamped := clampi(value, 0, 100)
-	surface.draw_rect(rect, Color("#080a12"))
-	surface.draw_rect(Rect2(rect.position, Vector2(rect.size.x * float(clamped) / 100.0, rect.size.y)), accent)
-	surface.draw_rect(rect, Color(accent.r, accent.g, accent.b, 0.22), false, 1)
-	var label_limit := clampi(int(floor(rect.size.x / 6.0)), 4, 26)
-	surface.surface_label(label.left(label_limit), rect.position + Vector2(0, -4), 9, accent)
 
 
 static func closest_chip(value: int, denominations: Array) -> int:
