@@ -501,7 +501,7 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"action_summary": "See the price and condition." if occupied else "Nothing is listed here.",
 			"status_summary": "%s listing" % mode.replace("_", " ").capitalize() if occupied else "Empty",
 			"effect_summary": "Sal pays %d gold." % int(slot.get("quote_basis", {}).get("pawn_quote", 0)) if occupied else "A later victory may restock it.",
-			"cost_summary": "%d gold Â· You have %d" % [int(slot.get("asking_price", 0)), int(slot.get("gold_balance", 0))] if occupied else "",
+			"cost_summary": "%d gold · You have %d" % [int(slot.get("asking_price", 0)), int(slot.get("gold_balance", 0))] if occupied else "",
 			"runtime_state": {"slot": slot},
 			"visual_state": {"occupied": occupied, "listing_mode": mode, "tier": str(slot.get("tier", ""))},
 			"state_badge": str(slot.get("tier", "")).capitalize() if occupied else "EMPTY",
