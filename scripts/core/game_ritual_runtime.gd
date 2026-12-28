@@ -14,7 +14,9 @@ static func canonical_json_native(value: Variant) -> String:
 
 
 static func canonical_json_native_uncached(value: Variant) -> String:
-	if value is Dictionary and OS.get_thread_caller_id() == OS.get_main_thread_id():
+	# On single-threaded Web the interpreter crossing for each scalar costs
+	# more than sorting and encoding the entire JSON-shaped record in C++.
+	if value is Dictionary and not OS.has_feature("web") and OS.get_thread_caller_id() == OS.get_main_thread_id():
 		return _canonical_json_in_pieces(value, 3)
 	return _canonical_json_whole(value)
 

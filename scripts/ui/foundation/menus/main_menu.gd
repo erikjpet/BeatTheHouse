@@ -106,7 +106,10 @@ func confirm_first_lesson_start() -> void:
 	if app.first_lesson_choice == null or not app.first_lesson_choice.visible:
 		return
 	close_first_lesson_choice()
-	start_tutorial_run(true)
+	if OS.has_feature("web"):
+		app.run_start.queue_player_start(start_tutorial_run.bind(true))
+	else:
+		start_tutorial_run(true)
 
 
 func on_first_lesson_custom_action(action: StringName) -> void:
@@ -120,7 +123,10 @@ func confirm_first_lesson_skip() -> void:
 	close_first_lesson_choice()
 	if not app.run_ending.complete_tutorial_profile("Could not save the tutorial choice."):
 		return
-	start_generated_foundation_run_confirmed(true)
+	if OS.has_feature("web"):
+		app.run_start.queue_player_start(start_generated_foundation_run_confirmed.bind(true))
+	else:
+		start_generated_foundation_run_confirmed(true)
 
 
 func request_new_run_start(action: Callable, replace_live_run: bool = false) -> bool:
