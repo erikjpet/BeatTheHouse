@@ -384,6 +384,11 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 		_draw_delivery_targets(surface, state, apparatus, geometry, false)
 		_draw_interpolated_bodies(surface, state, colors, cabinet)
 		_draw_delivery_targets(surface, state, apparatus, geometry, true)
+		for fall: Dictionary in state.get("coin_pusher_front_falls", []):
+			var age := int(state.coin_pusher_tick) - int(fall.tick)
+			if age >= 0 and age < CoinPusherGame.EDGE_GLOW_TICKS:
+				var lip := _project(fall.x, tray_lip_y, payout_ramp_rise)
+				skin.front_drop(surface, lip, age, state.get("reduce_motion", false))
 
 
 func _draw_side_walls(surface, colors: Dictionary, back_y: int, height: int) -> void:
@@ -777,8 +782,9 @@ func _hardware_enabled_signature(bindings: Dictionary, hardware_catalog: Array) 
 
 
 func _hardware_cache_signature(state: Dictionary, hover_action: String, enabled_signature: int) -> String:
-	# Exclude coin-bed serials from static hardware cache keys.
-	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%s|%s|%d|%d|%d|%d|%d|%d" % [
+	# Refresh the meter on a credit and when the cascade ends, never on a lamp tick.
+	var win: Dictionary = state.get("coin_pusher_win", {})
+	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d" % [
 		str(state.get("coin_pusher_static_content_key", "")),
 		int(state.get("coin_pusher_carriage_x", 0)),
 		int(state.get("coin_pusher_selected_hole", 0)),
@@ -800,6 +806,8 @@ func _hardware_cache_signature(state: Dictionary, hover_action: String, enabled_
 		int(state.get("coin_pusher_drop_queue_total", 0)),
 		int(state.get("coin_pusher_margin", 0)),
 		int(state.get("coin_pusher_coins_paid", 0)),
+		int(win.get("count", 0)),
+		int(win.get("cash", 0)),
 	]
 
 
@@ -1160,6 +1168,7 @@ func _button(surface, state: Dictionary, rect: Rect2, action: String, title: Str
 
 
 func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
+	skin.control_shelf(surface)
 	var bindings: Dictionary = state.get("surface_action_bindings", {}) if typeof(state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
 	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
 	var layout := _entry_hardware_layout(state)
@@ -1196,7 +1205,7 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 	var count := int(state.get("coin_pusher_drop_payable_count", charging))
 	var subtitle := "Hold for more" if charging == 0 else "%d coins" % count
 	_button(surface, state, Cabinet.DROP, "coin_pusher_drop", _drop_control_label(state), subtitle, Cabinet.GOLD)
-	skin.tray(surface, state, _hardware_hovered(surface, state, "coin_pusher_collect"))
+	skin.tray(surface, state, _hardware_hovered(surface, state, "coin_pusher_collect"), _coin_texture)
 	var variant := str(state.get("coin_pusher_variation_id", ""))
 	if variant != "vault_drop":
 		var hint := "Slide to aim. Coins pay at the front. Press COLLECT for prizes."

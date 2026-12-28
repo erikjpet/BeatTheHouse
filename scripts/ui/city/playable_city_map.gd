@@ -131,6 +131,7 @@ var city_surface := CanvasTexture.new()
 var _software_city := false
 var _map_pixels := Vector2i(2, 2)
 var _ride_pixels := Vector2i(2, 2)
+var share_ride_view := OS.has_feature("web")
 var ride_view: SubViewport
 var ride_camera: Camera3D
 var ride_surface: CanvasTexture
@@ -1580,25 +1581,35 @@ func can_start_ride(receipt: Dictionary) -> bool:
 
 
 func prepare_ride_view(display_size: Vector2) -> void:
+	# Layout runs before departure, which can still be cancelled. Keep the
+	# map's size and camera until the ride actually takes over.
+	if share_ride_view and trip_elapsed < 0:
+		return
 	var pixels := Vector2i(display_size.round()).max(Vector2i(2, 2))
 	if ride_view == null:
-		ride_view = SubViewport.new()
-		ride_view.world_3d = city_view.world_3d
-		ride_view.msaa_3d = city_view.msaa_3d
-		ride_view.handle_input_locally = false
-		ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		add_child(ride_view)
+		# WebGL can run out of memory allocating a second multisampled city
+		# while loading the destination. The ride covers the map, so share it.
+		if share_ride_view:
+			ride_view = city_view
+			ride_surface = city_surface
+		else:
+			ride_view = SubViewport.new()
+			ride_view.world_3d = city_view.world_3d
+			ride_view.msaa_3d = city_view.msaa_3d
+			ride_view.handle_input_locally = false
+			ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			add_child(ride_view)
+			ride_surface = CanvasTexture.new()
+			ride_surface.diffuse_texture = ride_view.get_texture()
+			ride_surface.texture_filter = city_surface.texture_filter
 		ride_camera = Camera3D.new()
 		ride_camera.projection = camera.projection
 		# The ride header already shows the current street.
 		ride_camera.cull_mask &= ~StreetRoute.STREET_LABEL_LAYER
 		ride_camera.near = camera.near
 		ride_view.add_child(ride_camera)
-		ride_camera.current = true
-		ride_surface = CanvasTexture.new()
-		ride_surface.diffuse_texture = ride_view.get_texture()
-		ride_surface.texture_filter = city_surface.texture_filter
-	elif _ride_pixels == pixels:
+		ride_camera.current = ride_view != city_view
+	elif _ride_pixels == pixels and ride_view.size == _city_target_size(pixels):
 		return
 	_ride_pixels = pixels
 	ride_view.size = _city_target_size(pixels)
@@ -1618,7 +1629,10 @@ func start_ride(receipt: Dictionary, display_size: Vector2, focus_uv: Vector2) -
 	var legs := survey.route(from,to,trip_mode)
 	if legs.is_empty():
 		return null
+	trip_elapsed = 0
 	prepare_ride_view(display_size)
+	if ride_view == city_view:
+		ride_camera.make_current()
 	ride_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_stop_framing()
 	silhouette.hide()
@@ -1627,7 +1641,6 @@ func start_ride(receipt: Dictionary, display_size: Vector2, focus_uv: Vector2) -
 	browse_center = center
 	browse_span = span
 	last_selection = to
-	trip_elapsed = 0
 	_refresh_reveal()
 	trip_departure_minute = receipt.get("departed_game_clock_minutes", snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
 	trip_arrival_minute = receipt.get("arrived_game_clock_minutes", trip_departure_minute + int(receipt.get("base_minutes", 0)))
@@ -1728,7 +1741,10 @@ func finish_ride() -> void:
 		return
 	trip_elapsed = -1
 	_set_guidance_opacity(1.0)
-	ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if ride_view == city_view:
+		camera.make_current()
+	else:
+		ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	rider.hide()
 	center = browse_center
 	span = browse_span
