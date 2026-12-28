@@ -61,6 +61,11 @@ static func advance_environment_turns(run: RunState, amount: int = 1, profile_st
 
 
 static func advance_environment_turns_candidate(run: RunState, amount: int) -> Dictionary:
+	return advance_candidate_in_steps.call(run, amount, Signal())
+
+
+static func advance_candidate_in_steps(run: RunState, amount: int, frame_boundary: Signal) -> Dictionary:
+	var staged := not frame_boundary.is_null()
 	var safe_amount := maxi(0, amount)
 	var scenario_facts_active := run.scenario_sequence_present() and str(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
 	var uses_v2_expiry := safe_amount > 0 and ScenarioSession.sequence_uses_expiry_boundary(run, "town_action")
@@ -77,21 +82,24 @@ static func advance_environment_turns_candidate(run: RunState, amount: int) -> D
 		scenario_facts_active = str(post_expiry_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
 	forced_failure = _environment_turn_test_failure(run, "expiry")
 	if not forced_failure.is_empty(): return forced_failure
+	if staged: await frame_boundary
 	var town_before := run.town_state.public_snapshot() if run.town_state != null and scenario_facts_active else {}
 	var sweep_before := run.town_state.sweep_internal_status() if run.town_state != null and scenario_facts_active else {}
 	run._advance_global_boundary_start(safe_amount)
 	forced_failure = _environment_turn_test_failure(run, "global_start")
 	if not forced_failure.is_empty(): return forced_failure
+	if staged: await frame_boundary
 	var previous_turns := int(run.current_environment.get("turns", 0))
 	var next_turns := previous_turns + safe_amount
 	run.current_environment["turns"] = next_turns
 	_advance_published_turn_counter(run, previous_turns, next_turns)
 	_advance_environment_layer_ambient(run.current_environment, next_turns)
 	if ScenarioEngineScript.advance_environment(run.current_environment, safe_amount):
-		run.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(run.current_environment)
+		run.current_environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(run.current_environment, null, {}, frame_boundary)
 	_advance_travel_lock(run.current_environment, safe_amount)
 	forced_failure = _environment_turn_test_failure(run, "environment")
 	if not forced_failure.is_empty(): return forced_failure
+	if staged: await frame_boundary
 	TownGeneration.apply_sweep_generation_context(run, run.current_environment)
 	PoliceEncounter.check_police_sweep_boundary(run)
 	forced_failure = _environment_turn_test_failure(run, "town_sweep")
@@ -100,16 +108,19 @@ static func advance_environment_turns_candidate(run: RunState, amount: int) -> D
 	CasinoFloor.advance(run, safe_amount)
 	forced_failure = _environment_turn_test_failure(run, "encounter_and_rooms")
 	if not forced_failure.is_empty(): return forced_failure
+	if staged: await frame_boundary
 	run._advance_global_boundary_before_local_cooldown(safe_amount)
 	var decay_interval := maxi(1, RunState.LOCAL_RISK_TURN_DECAY_INTERVAL + int(run.challenge_modifiers().get("local_heat_turn_decay_interval_delta", 0)))
 	var previous_decay_step := int(floor(float(previous_turns) / float(decay_interval)))
 	var next_decay_step := int(floor(float(next_turns) / float(decay_interval)))
 	SecurityPressure.decrease_current_suspicion(run, next_decay_step - previous_decay_step)
 	SecurityPressure.advance_heat_cooldown(run, safe_amount)
+	if staged: await frame_boundary
 	if not run._advance_global_boundary_finish(safe_amount):
 		return {"ok": false, "applied": false, "errors": ["crew heist live-table membership reconciliation failed at the action boundary"]}
 	forced_failure = _environment_turn_test_failure(run, "crew_and_world_models")
 	if not forced_failure.is_empty(): return forced_failure
+	if staged: await frame_boundary
 	if run.town_state != null:
 		if scenario_facts_active:
 			var town_after := run.town_state.public_snapshot()
@@ -144,15 +155,17 @@ static func advance_environment_turns_candidate(run: RunState, amount: int) -> D
 		forced_failure = _environment_turn_test_failure(run, "world_fact")
 		if not forced_failure.is_empty(): return forced_failure
 		if scenario_facts_active and not bool(world_fact.get("inactive", false)):
-			var flushed := run.scenario_flush_facts(run._crew_action_index())
+			if staged: await frame_boundary
+			var flushed := await ScenarioSession.flush_facts_in_steps(run, run._crew_action_index(), frame_boundary)
 			if not bool(flushed.get("ok", false)):
 				return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(flushed.get("errors", []))}
 		forced_failure = _environment_turn_test_failure(run, "fact_flush")
 		if not forced_failure.is_empty(): return forced_failure
 	forced_failure = _environment_turn_test_failure(run, "legacy_expiry")
 	if not forced_failure.is_empty(): return forced_failure
+	if staged: await frame_boundary
 	if RoomMembership.sync_all_manifest_entries(run, run.current_environment):
-		run.reconcile_current_environment_object_manifest(true)
+		await RoomMembership.reconcile_manifest_in_steps(run, true, frame_boundary)
 	return {"ok": true, "applied": safe_amount > 0, "errors": []}
 
 
