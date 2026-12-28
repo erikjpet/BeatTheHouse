@@ -722,8 +722,13 @@ func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) 
 	var accepted := bool(result.get("ok", false))
 	if accepted and (authority == null or not bool(result.get(authority.HOST_COMMITTED_KEY, false))):
 		var started := Time.get_ticks_usec() if not timing.is_empty() else 0
-		if (background or not result.get("continues_paid_attempt", false)) and not app._advance_environment_turns_checked(1, timing):
+		# Local wagers already own a full pre-funding rollback. A compact
+		# token covers only the cabinet, so keep its detached turn path.
+		var owns_turn := authority == null and not settlement._fallback.is_empty() and not settlement._compact.get("supported", false)
+		if (background or not result.get("continues_paid_attempt", false)) and not app._advance_environment_turns_checked(1, timing, owns_turn):
 			settlement.rollback()
+			if owns_turn:
+				app.room_runtime.refresh_runtime_environment_views()
 			return false
 		_record_stage(timing, "host_advance_turn", started)
 		if bool(result.get("host_apply_result", false)):

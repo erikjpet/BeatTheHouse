@@ -1697,7 +1697,7 @@ func _simulate_spin(table: Dictionary, profile: Dictionary, rng: RngStream) -> D
 	# Consume at most once. The independent sealed replay always solves again.
 	var preview := _armed_solve
 	_armed_solve = {}
-	var matches := preview.get("launch") == launch and preview.profile == profile and preview.count == sequence.size()
+	var matches: bool = preview.get("launch") == launch and preview.profile == profile and preview.count == sequence.size()
 	var physics: Dictionary = preview.physics if matches else Dynamics.new().solve(launch, profile, sequence.size())
 	var trajectory: Array = physics.trajectory
 	physics.erase("trajectory")
