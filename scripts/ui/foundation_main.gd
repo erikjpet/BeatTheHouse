@@ -2245,9 +2245,11 @@ func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, pr
 
 
 func _travel_destination_preparation_ready_for_acknowledgement() -> bool:
-	# Atomic travel requests the room refresh on the next frame. A queued
-	# preparation still owns the transition until it publishes the room.
+	# The arrival fade must wait even before atomic travel requests the room.
+	# At the receipt, the completion handler can request a missing refresh.
+	var at_receipt: bool = is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.phase == "receipt"
 	return not room_catalog.travel_destination_preparation_is_current() \
+		or (at_receipt and not bool(travel_destination_preparation.get("requested", false))) \
 		or bool(travel_destination_preparation.get("ready", false))
 
 
