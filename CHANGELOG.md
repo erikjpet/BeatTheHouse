@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Calls and handwritten notes now identify who’s reaching you from outside the room, even before you open the conversation.
 - Check your loadout and change bags at the front door. Home now explains how to inspect or use an item, place storage, redeem a pawn ticket and file a scratch ticket in your binder.
 
 ## 0.7.2
