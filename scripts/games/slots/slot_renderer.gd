@@ -69,7 +69,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		if wheel:
 			s.surface_still("trophies",func() -> void: _trophies(s,active),feature)
 		else:
-			_drums(s,state,sig)
+			_drums(s,state,sig,ms)
 		s.surface_still("lightbox",func() -> void: _lightbox(s,state,active,sig),
 			[feature,ready,state.get("slot_autoplay_active",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),sig.visible_payout,
 			sig.buffalo_main_board_payload.get("visible_lock_count",0),s.surface_state_stamp("slot_bonus_total"),sig.plug,sig.tray.is_empty(),sig.get("encore",false)])
@@ -330,7 +330,7 @@ func _trophies(s, active: Dictionary) -> void:
 		s.surface_add_exact_hit(r,action,0)
 
 
-func _drums(s, state: Dictionary, sig: Dictionary) -> void:
+func _drums(s, state: Dictionary, sig: Dictionary, ms: int) -> void:
 	var cols := int(state.get("slot_reel_count",3))
 	var rows := int(state.get("slot_row_count",1))
 	var single := rows==1
@@ -358,6 +358,14 @@ func _drums(s, state: Dictionary, sig: Dictionary) -> void:
 			s.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-13),p+Vector2(-18*d,0),p+Vector2(0,13)]),Cabinet.RED)
 	if not board.is_empty():
 		_draw_buffalo_main_board_overlay(s,reels,Vector2i(cols,rows),Vector2(w,h),gap,cab.main,cab.second,WHITE,board)
+	var landings: Dictionary = state.get("slot_token_landings", {})
+	for at: int in landings:
+		var age := (ms - at) * 0.001
+		if age < 0.0 or (sig.result_reveal_ready and age >= 0.48):
+			continue
+		for cell: Vector2i in landings[at]:
+			var face := _reel_cell_rect(reels, cell.x, cell.y, gap, w, h)
+			Nudge.landing(s, cab, face, age, not sig.result_reveal_ready)
 
 
 func _drum(s, state: Dictionary, sig: Dictionary, col: int, motion: Dictionary, face: Vector2, wins: Dictionary, show: bool) -> void:

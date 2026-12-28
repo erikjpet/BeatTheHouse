@@ -9,6 +9,7 @@ const GOLD := Color("#ffb027")
 const RED := Color("#f12a49")
 const ICE := Color("#abdfff")
 const SIZE := 64
+const INSETS := [11, 5, 4, 10, 3, 3]
 const ANIMALS := {
 	# Half-portraits, mirrored at the nose. Horns, manes and ruffs differ.
 	"BUFFALO": [
@@ -55,14 +56,17 @@ func configure(definition: Dictionary, cabinet: int) -> void:
 		paints[entry.id] = [Color(colors[0]),Color(colors[1]),Color(colors[2])]
 
 
+func stamp_rect(cell: Rect2) -> Rect2:
+	return cell.grow(-1 - int(INSETS[model]))
+
+
 func draw_tile(s, id: String, cell: Rect2, velocity: float, phase := 0.0, full_cell := Rect2()) -> void:
 	if full_cell.has_area() and not is_equal_approx(cell.size.y, full_cell.size.y):
 		# Crop the moving face against the drum instead of scaling the sprite
 		# down into the visible sliver and back up on every revolution.
 		var paper := Color("#f9e7bd") if model == 0 else Color("#311c18") if model == 3 else INK
 		s.draw_rect(cell,paper)
-		var margin := [11,5,4,10,3,3][model] as int
-		draw(s,id,full_cell.grow(-1-margin),cell,1.0-velocity*0.21)
+		draw(s,id,stamp_rect(full_cell),cell,1.0-velocity*0.21)
 		return
 	if cell.size.y<13:
 		return
@@ -72,7 +76,6 @@ func draw_tile(s, id: String, cell: Rect2, velocity: float, phase := 0.0, full_c
 	var r := cell.grow(-1)
 	var c := r.get_center()
 	var back := Color(color,0.16)
-	var inset := 3.0
 	match model:
 		0: # Printed enamel medallions on a porcelain drum
 			s.draw_rect(r,Color("#f9e7bd"))
@@ -80,25 +83,21 @@ func draw_tile(s, id: String, cell: Rect2, velocity: float, phase := 0.0, full_c
 			for d in [-1,1]:
 				var y: float = c.y+d*(r.size.y*0.5-6)
 				s.draw_rect(Rect2(r.position.x+6,y,r.size.x-12,1),Color("#ab4c37"))
-			inset = 11
 		1: # Dot matrix glass, lit corners and dark inserts
 			s.draw_rect(r,Color("#03101e"))
 			s.draw_rect(r,back)
 			s.draw_rect(r,Color(trim,0.58),false,1)
 			for d in [-1,1]:
 				s.draw_rect(Rect2(c.x+d*(r.size.x*0.5-5)-2,c.y-2,4,4),trim)
-			inset = 5
 		2: # Black glass with clipped luminous outlines
 			var oct := _octagon(r,minf(r.size.y*0.21,10.0))
 			s.draw_colored_polygon(oct,Color(color,0.12))
 			s.live(func() -> void:
 				s.draw_polyline(oct,Color(trim,0.6+(0.5+0.48*sin(clock*6+phase))*0.29),1.4,true))
-			inset = 4
 		3: # Leather tooling and a brass animal plaque
 			s.draw_rect(r,Color("#311c18"))
 			s.draw_rect(r,Color(GOLD,0.48),false,2)
 			s.draw_rect(r.grow(-5),Color(GOLD,0.26),false,1)
-			inset = 10
 		4: # The paytable ranks are printed on actual ivory playing cards.
 			s.draw_rect(r,Color("#431729" if id in ANIMALS else "#201835",0.68))
 			s.draw_rect(r,Color(trim,0.5),false,1)
@@ -108,8 +107,7 @@ func draw_tile(s, id: String, cell: Rect2, velocity: float, phase := 0.0, full_c
 			s.draw_polyline(tray,Color("#b08344"),1)
 			for side in [-1,1]:
 				s.draw_circle(c+Vector2(side*(r.size.x*0.5-7),0),2,trim)
-			inset = 3
-	var stamp := r.grow(-inset)
+	var stamp := stamp_rect(cell)
 	if not stamp.has_area():
 		return
 	draw(s,id,stamp,r,1.0-velocity*0.21)
