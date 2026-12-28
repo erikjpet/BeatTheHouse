@@ -2,7 +2,7 @@ extends RefCounted
 
 const Rules := preload("res://scripts/games/craps/craps_rules.gd")
 const PASS_OPENING := ["7 or 11 wins", "2, 3 or 12 loses", "Other totals set the point.", "Roll it again before 7."]
-const DONT_OPENING := ["2 or 3 wins. 12 ties.", "7 or 11 loses.", "12 ties. After a point,", "you want 7 first."]
+const DONT_OPENING := ["2 or 3 wins.", "7 or 11 loses.", "12 ties. After a point,", "you want 7 first."]
 const QUICK_BETS := [
 	{"id": "pass_line", "label": "Pass Line", "risk": "LOW", "multiple": 1},
 	{"id": "field", "label": "Field", "risk": "MEDIUM", "multiple": 2},
