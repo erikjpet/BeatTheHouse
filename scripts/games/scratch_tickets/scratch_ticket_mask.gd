@@ -75,15 +75,17 @@ static func ensure(ticket: Dictionary) -> void:
 		return
 	var scratch: Dictionary = ticket.get("scratch", {}) if typeof(ticket.get("scratch", {})) == TYPE_DICTIONARY else {}
 	var mask: Array = ticket.get("latex_mask", []) if typeof(ticket.get("latex_mask", [])) == TYPE_ARRAY else []
-	var old_regions := JsonCoerceScript._dictionary_array(ticket.get("scratch_regions", []))
+	var old_regions: Array = ticket.get("scratch_regions", []) if typeof(ticket.get("scratch_regions")) == TYPE_ARRAY else []
 	var current := int(ticket.get("region_layout_version", 0)) == RegionModelScript.LAYOUT_VERSION
 	current = current and int(scratch.get("mask_columns", 0)) == MASK_COLUMNS and int(scratch.get("mask_rows", 0)) == MASK_ROWS
-	current = current and mask.size() == MASK_COLUMNS * MASK_ROWS and not old_regions.is_empty()
-	if current:
-		return
+	current = current and mask.size() == MASK_COLUMNS * MASK_ROWS
 	var progress_by_id: Dictionary = {}
-	for region_value in old_regions:
-		var old_region: Dictionary = region_value
+	for old_region in old_regions:
+		if not old_region is Dictionary:
+			continue
+		# A current mask only needs one valid region to pass this check on every stroke.
+		if current:
+			return
 		progress_by_id[str(old_region.get("id", ""))] = _region_progress(old_region)
 	var fallback_revealed := bool(ticket.get("result_ready", false))
 	var ticket_type := {"scratch": scratch}
@@ -251,13 +253,17 @@ static func compact_settled(ticket: Dictionary) -> Dictionary:
 
 
 static func ticket_complete(ticket: Dictionary) -> bool:
-	var regions := JsonCoerceScript._dictionary_array(ticket.get("scratch_regions", []))
-	if regions.is_empty():
+	var regions: Variant = ticket.get("scratch_regions")
+	if not regions is Array:
 		return false
-	for region_value in regions:
-		if not bool((region_value as Dictionary).get("revealed", false)):
+	var found := false
+	for region in regions:
+		if not region is Dictionary:
+			continue
+		if not bool(region.get("revealed", false)):
 			return false
-	return true
+		found = true
+	return found
 
 
 static func sections_from_regions(regions: Array) -> Array:
