@@ -126,7 +126,7 @@ func legacy_without_tutorial_state() -> bool:
 
 
 static func store_path() -> String:
-	var override := OS.get_environment(INVENTORY_PATH_ENV).strip_edges()
+	var override := "" if FirstNightDemo.enabled() else OS.get_environment(INVENTORY_PATH_ENV).strip_edges()
 	if not override.is_empty():
 		return override
 	return PersistencePathsScript.file_path(INVENTORY_PATH, "profile_inventory.json")

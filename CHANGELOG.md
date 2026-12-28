@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- The Steam demo follows the first night from the Gas Station to the Grand Casino door. Replay with a new seed and keep your full-game saves separate.
 - Calls and handwritten notes now identify who’s reaching you from outside the room, even before you open the conversation.
 - Check your loadout and change bags at the front door. Home now explains how to inspect or use an item, place storage, redeem a pawn ticket and file a scratch ticket in your binder.
 

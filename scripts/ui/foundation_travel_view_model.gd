@@ -506,6 +506,10 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		"route": route.duplicate(true),
 		"decision": JsonCoerceScript._copy_dict(route.get("decision", {})),
 	}
+	if FirstNightDemo.enabled() and target_id == FirstNightDemo.DOOR:
+		choice.merge({"label": "Grand Casino door", "description": "End the first night at the Grand.",
+			"cost": 0, "enabled": true, "open_now": true, "locked": false, "preview_lines": ["End the demo here."]}, true)
+		return choice
 	if route.has("cost"):
 		choice["cost"] = int(route.get("cost", 0))
 	if route.has("risk"):
@@ -646,6 +650,8 @@ static func decision_frame_choices(source_choices: Array) -> Array:
 static func travel_target_ids(host: Variant) -> Array:
 	if host.run_state == null:
 		return []
+	if FirstNightDemo.enabled():
+		return FirstNightDemo.targets(host.run_state.world_map)
 	if host._is_meta_session():
 		return host._meta_travel_target_ids()
 	var topology_key: String = host._travel_base_cache_key()

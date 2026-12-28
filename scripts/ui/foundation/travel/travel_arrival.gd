@@ -89,6 +89,11 @@ func _begin_trip(trip: Trip, prepare_for_player: bool) -> Dictionary:
 		if trip.present_failure:
 			app.scene_overlays.show_blocking_message("Travel is already in progress.")
 		return {"ok": false, "errors": ["Travel is already in progress."]}
+	if FirstNightDemo.enabled():
+		if trip.target_id == FirstNightDemo.DOOR:
+			return app.city_travel.finish_demo()
+		if not FirstNightDemo.allows_room(app.run_state.world_map, trip.target_id):
+			return _reject(trip, "That stop is outside the first night.")
 	app.script_loader.settle_script_prewarm_before_runtime()
 	trip.timed = app.perf_telemetry_overlay != null \
 		and app.perf_telemetry_overlay.travel_stage_timing_enabled(trip.target_id)

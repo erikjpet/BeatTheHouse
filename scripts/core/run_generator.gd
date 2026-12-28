@@ -881,6 +881,10 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if target_id.is_empty():
 		if had_source and restore_on_failure: _restore_travel_snapshot(run_state, rollback)
 		return EnvironmentInstance.from_dict(run_state.current_environment) if not run_state.current_environment.is_empty() else _legacy_next_environment(run_state, target_archetype_id, rng)
+	if FirstNightDemo.enabled() and not FirstNightDemo.allows_room(map_data, target_id):
+		_last_environment_install_errors = ["This destination is outside the first night."]
+		if had_source and restore_on_failure: _restore_travel_snapshot(run_state, rollback)
+		return EnvironmentInstance.from_dict(run_state.current_environment)
 	var node := WorldMap.node_by_id(map_data, target_id)
 	if node.is_empty():
 		_last_environment_install_errors = ["Travel destination node %s is missing from the active map." % target_id]

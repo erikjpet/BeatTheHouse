@@ -57,7 +57,7 @@ Include the in-game steps and what the player sees.
 
 ### 1.0 (Act 1)
 
-- Build a Steam demo of the first night that ends at the Grand Casino door with a wishlist card.
+- Connect the demo end card to the Steam wishlist and Discord invite when both links are available.
 
 ### Performance and reliability
 
