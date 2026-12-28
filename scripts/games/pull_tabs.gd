@@ -1713,29 +1713,26 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	var states_value: Variant = environment.get("game_states", {})
 	var game_states: Dictionary = states_value as Dictionary if typeof(states_value) == TYPE_DICTIONARY else {}
 	var existing_value: Variant = game_states.get(get_id(), {})
-	if typeof(existing_value) == TYPE_DICTIONARY and not (existing_value as Dictionary).is_empty():
-		var existing: Dictionary = existing_value as Dictionary if persist else (existing_value as Dictionary).duplicate(true)
-		if _machine_state_needs_normalization(existing):
+	var existing: Dictionary = existing_value if existing_value is Dictionary else {}
+	var normalize := _machine_state_needs_normalization(existing)
+	if not persist:
+		var preview := _machine_preview(run_state, environment, existing, normalize)
+		_restore_purchase_order(preview)
+		return preview
+	if not existing.is_empty():
+		if normalize:
 			existing = _normalize_machine_state(existing)
-			if persist:
-				var writable_states := game_states.duplicate(false)
-				writable_states[get_id()] = existing
-				environment["game_states"] = writable_states
-		if persist:
-			_sync_portable_ticket_state(run_state, environment, existing)
-		else:
-			_merge_portable_ticket_state_readonly(run_state, environment, existing)
+			var writable_states := game_states.duplicate(false)
+			writable_states[get_id()] = existing
+			environment["game_states"] = writable_states
+		_sync_portable_ticket_state(run_state, environment, existing)
 		_restore_purchase_order(existing)
 		return existing
 	var generated := _generate_machine_state(run_state, environment)
-	if persist:
-		_sync_portable_ticket_state(run_state, environment, generated)
-	else:
-		_merge_portable_ticket_state_readonly(run_state, environment, generated)
-	if persist:
-		var writable_states := game_states.duplicate(false)
-		writable_states[get_id()] = generated
-		environment["game_states"] = writable_states
+	_sync_portable_ticket_state(run_state, environment, generated)
+	var writable_states := game_states.duplicate(false)
+	writable_states[get_id()] = generated
+	environment["game_states"] = writable_states
 	_restore_purchase_order(generated)
 	return generated
 
