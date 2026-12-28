@@ -8,14 +8,16 @@ static func build(run: RunState, service: MetaCollectionService, between: bool) 
 	var owned := between or bool(run.home_state.get("owned", false))
 	var row: Dictionary = service.housing_definition(tier) if service != null else CollectionItemResolver.new().meta_home_config().housing.get(tier, {})
 	var collection: Dictionary = service.presentation_snapshot() if owned and service != null else {}
-	var containers := run.current_home_containers()
+	var containers: Array
 	if owned and service != null:
-		containers = service.carried_container_rows().slice(0, 3)
-		if not between:
-			var rows: Array = run.challenge_modifiers().get("meta_collection_containers", containers)
-			containers = rows.slice(0, 3).duplicate(true)
-			if not containers.is_empty():
-				containers[0].item_id = RunState._inventory_item_id(RunState.ItemGrants.CarryRules.chosen(run))
+		var rows: Variant = null if between else run.challenge_modifiers().get("meta_collection_containers")
+		if rows is not Array:
+			rows = service.carried_container_rows()
+		containers = rows.slice(0, 3)
+		if not between and not containers.is_empty():
+			containers[0].item_id = RunState._inventory_item_id(RunState.ItemGrants.CarryRules.chosen(run))
+	else:
+		containers = run.current_home_containers()
 	if not owned and not run.is_tutorial_run() and containers.is_empty():
 		containers.append({"id": "away", "item_id": "bag"})
 	var icons := {}
