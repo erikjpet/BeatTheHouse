@@ -52,8 +52,6 @@ Include the in-game steps and what the player sees.
 - Should we still shorten the Count? One early run took 389 actions. Recent automated wins
   take 240–290, inside the planned 150–350.
 - What should the scenario polish pass cover?
-- Should the layered room music on `test` ship? Compare the Gas Station Casino mix
-  with main and c06 through heat, showdown and a win. The Web music adds about 46 MB.
 
 ## Later
 
