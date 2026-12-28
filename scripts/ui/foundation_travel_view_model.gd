@@ -889,7 +889,8 @@ static func current_environment_archetype(host: Variant) -> Dictionary:
 	if host.run_state == null:
 		return {}
 	var archetype_id = str(host.run_state.current_environment.get("archetype_id", host.run_state.current_environment.get("world_node_id", ""))).strip_edges()
-	return host._environment_archetype(archetype_id)
+	# Only the room and closing-time checks read this definition.
+	return _environment_archetype_readonly(host, archetype_id)
 
 
 static func environment_open_status(host: Variant, archetype: Dictionary) -> Dictionary:
