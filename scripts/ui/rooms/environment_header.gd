@@ -37,6 +37,9 @@ func render(environment: Dictionary, goal_text: String, situation_text: String =
 		add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5) if home else VisualStyle.state_box("normal"))
 		blurb_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if home else TextServer.AUTOWRAP_OFF
 		blurb_label.max_lines_visible = 2 if home else 1
+		blurb_label.clip_text = not home
+		blurb_label.custom_minimum_size.y = 34 if home else 0
+		accessible_title.get_parent().size_flags_vertical = Control.SIZE_SHRINK_CENTER if home else Control.SIZE_FILL
 		accessible_title.custom_minimum_size.x = 218 if home else VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x
 		if home:
 			accessible_title.add_theme_font_override("font", Counter.DISPLAY)
