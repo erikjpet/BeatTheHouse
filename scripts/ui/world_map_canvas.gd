@@ -1300,7 +1300,8 @@ func _texture_for_path(path: String) -> Texture2D:
 		if image.load(path) != OK:
 			return null
 		return ImageTexture.create_from_image(image)
-	return ResourceLoader.load(path, "Texture2D", ResourceLoader.CACHE_MODE_IGNORE) as Texture2D
+	# The travel map and run report use the same read-only artwork.
+	return ResourceLoader.load(path, "Texture2D") as Texture2D
 
 
 static func _array_view(value: Variant) -> Array:
