@@ -154,7 +154,7 @@ static func seal_broken(run: RunState, bag: Dictionary) -> bool:
 	return bag.get("seal_broken",false) or run.broken_wrapper_seals.has(Paper.wrapper_key(bag))
 
 
-static func market_value(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func market_value(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1, print_averages := {}) -> int:
 	minute = Market.elapsed_minutes(run) if minute < 0 else mini(minute,Market.elapsed_minutes(run))
 	var pool := resolver.bag_definition(int(bag.bagdef_id))
 	if pool.is_empty(): return 0
@@ -163,15 +163,15 @@ static func market_value(run: RunState, bag: Dictionary, resolver: CollectionIte
 	var format := str(bag.get("product",""))
 	if format.is_empty(): return collectible
 	if not Paper.PRODUCTS.has(format): return 0
-	var spot := _wrapper_spot(run,bag,minute,collectible)
+	var spot := _wrapper_spot(run,bag,minute,collectible,print_averages)
 	var start := int(run.narrative_flags.get(Market.Factors.APPRECIATION_START,-1))
 	if format == "booster" and start >= 0 and minute > start:
-		var opening := _wrapper_spot(run,bag,start,collectible)
+		var opening := _wrapper_spot(run,bag,start,collectible,print_averages)
 		if Market.Exchange.slow_at(run, minute):
 			var handover := int(run.narrative_flags[Market.Exchange.SLOW_START])
 			var base := opening
 			if handover > start:
-				base = _wrapper_spot(run,bag,handover,collectible)
+				base = _wrapper_spot(run,bag,handover,collectible,print_averages)
 				opening = _box_mark(opening,base)
 			# Sealed boxes track one quarter of basket movement.
 			spot = opening * lerpf(1.0, spot / base, 0.25)
@@ -187,13 +187,21 @@ static func _box_mark(opening: float, spot: float) -> float:
 	return lerpf(opening,spot,exposure)
 
 
-static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectible: int) -> float:
+static func _average_print(run: RunState, series: String, minute: int) -> float:
 	var paper := 0
-	var titles := Paper.Series.titles(str(bag.get("series",Paper.Series.LEGACY)))
+	var titles := Paper.Series.titles(series)
 	for title: String in titles:
 		var definition := Paper.Series.definition(title)
 		paper += Market.quote_at(run, definition, minute, false)
-	var average_print := float(paper) / maxi(1,titles.size())
+	return float(paper) / maxi(1,titles.size())
+
+
+static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectible: int, print_averages: Dictionary) -> float:
+	var series := str(bag.get("series",Paper.Series.LEGACY))
+	var prices: Dictionary = print_averages.get_or_add(minute, {})
+	if not prices.has(series):
+		prices[series] = _average_print(run, series, minute)
+	var average_print: float = prices[series]
 	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0) * Market.Factors.level(run,"foil",minute)
 	var pack := Paper.Series.PACK_SIZE * (average_print + foil_premium / Paper.NATURAL_FOIL_ODDS)
 	var guarantee := foil_premium * (1.0-1.0/Paper.NATURAL_FOIL_ODDS)
