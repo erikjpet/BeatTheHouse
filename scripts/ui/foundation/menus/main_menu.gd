@@ -369,9 +369,9 @@ func _return_to_main_menu_after_save() -> bool:
 		app.career_stats_screen.visible = false
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
+	# Closing settings already refreshes the title and checks both saves.
 	app.settings.close_settings_menu()
 	app.run_configuration.restore_main_menu_surface_visibility()
-	app.run_configuration.refresh_start_screen()
 	return true
 
 
