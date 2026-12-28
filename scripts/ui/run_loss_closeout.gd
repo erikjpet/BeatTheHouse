@@ -2,7 +2,6 @@ extends "res://scripts/ui/reports/victory_cashout_art.gd"
 
 signal reveal_report
 
-const Foley := preload("res://scripts/ui/audio/roadside_material_audio.gd")
 const STAMP := preload("res://assets/art/victory/stamp.webp")
 const STEEL := Color("#25343b")
 const RIM := Color("#9c8b70")
@@ -20,7 +19,9 @@ var mark: Texture2D
 var outcome: Dictionary = {}
 var skip_area := Rect2()
 var skip_down := false
-var sound: Foley
+# The game surface loads these samples with the run UI, after the title.
+var Foley: Script = load("res://scripts/ui/audio/roadside_material_audio.gd")
+var sound: Node
 
 
 func _ready() -> void:

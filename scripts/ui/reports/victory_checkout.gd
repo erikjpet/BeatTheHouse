@@ -5,7 +5,6 @@ signal report_requested
 signal retry_requested
 signal payout_sound(cue: String, gain_db: float, profile_id: String)
 
-const Foley := preload("res://scripts/ui/audio/roadside_material_audio.gd")
 const PrintArt := preload("res://data/scratch_openings/after_hours_art.tres")
 enum Phase { OPEN, CHOOSE, SAVING, SEAL, RECEIPT, TEAR, DONE, PRIZE }
 const OPEN_TIME := 2.85
@@ -35,7 +34,9 @@ var message := ""
 var placed := 1.0
 var deal := 1.0
 var flight_from := Vector2.ZERO
-var sound: Foley
+# The game surface loads these samples with the run UI, after the title.
+var Foley: Script = load("res://scripts/ui/audio/roadside_material_audio.gd")
+var sound: Node
 var row := Rect2()
 var pocket := Rect2()
 var bond := Rect2()
