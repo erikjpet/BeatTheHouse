@@ -130,6 +130,14 @@ static func _masked_glaze(canvas, points: PackedVector2Array, uvs: PackedVector2
 	var gradient := _gradient(finish).gradient
 	var triangles := Geometry2D.triangulate_polygon(uvs)
 	var bands := gradient.offsets
+	# Each torn flap is a narrow slice. Project it onto the same axis as
+	# the light bands and leave a margin for polygon clipping precision.
+	var first := INF
+	var last := -INF
+	for uv in uvs:
+		var position := uv.x + 0.4 * uv.y
+		first = minf(first, position - 0.001)
+		last = maxf(last, position + 0.001)
 	for i in range(0, triangles.size(), 3):
 		var a := triangles[i]
 		var b := triangles[i+1]
@@ -141,6 +149,8 @@ static func _masked_glaze(canvas, points: PackedVector2Array, uvs: PackedVector2
 		for j in range(bands.size()-1):
 			var lo := light + (bands[j]-0.5) / 1.62 + 0.2
 			var hi := light + (bands[j+1]-0.5) / 1.62 + 0.2
+			if hi < first: continue
+			if lo > last: break
 			var strip := PackedVector2Array([Vector2(lo+0.4,-1),Vector2(hi+0.4,-1),Vector2(hi-0.8,2),Vector2(lo-0.8,2)])
 			for clipped: PackedVector2Array in Geometry2D.intersect_polygons(tri, strip):
 				if clipped.size() < 3: continue
