@@ -651,10 +651,11 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 	if surface_action != BACCARAT_SQUEEZE_ACTION:
 		return {"handled": false}
 	var session := ui_state.duplicate(true)
-	var table := _table_state_preview(run_state, environment)
-	var last_result := _copy_dict(table.get("last_result", {}))
-	var elapsed := _baccarat_elapsed_msec(last_result, GameModule.deterministic_time_msec(run_state, session))
-	if _baccarat_ritual_phase(last_result, elapsed) != "squeeze_reveal" or _baccarat_squeeze_state(last_result).is_empty():
+	# Each drag sample only checks the settled hand. Keep legacy table normalization on fallback.
+	var table := _peek_table_state(environment)
+	if not _table_state_is_current(table):
+		table = _table_state_preview(run_state, environment)
+	if not _can_squeeze(table, run_state, session):
 		return _message_command(session, "The card is not in the squeeze window; nothing changes.")
 	if phase == "begin":
 		if not BACCARAT_SQUEEZE_REGION.has_point(board_position):
@@ -1172,10 +1173,14 @@ func _baccarat_squeeze_state(last_result: Dictionary) -> Dictionary:
 	return {}
 
 
-func _squeeze_command(session: Dictionary, table: Dictionary, run_state: RunState, complete: bool = false) -> Dictionary:
-	var last_result := _copy_dict(table.get("last_result", {}))
+func _can_squeeze(table: Dictionary, run_state: RunState, session: Dictionary) -> bool:
+	var last_result := _draw_dict_view(table.get("last_result", {}))
 	var elapsed_msec := _baccarat_elapsed_msec(last_result, GameModule.deterministic_time_msec(run_state, session))
-	if _baccarat_ritual_phase(last_result, elapsed_msec) != "squeeze_reveal" or _baccarat_squeeze_state(last_result).is_empty():
+	return _baccarat_ritual_phase(last_result, elapsed_msec) == "squeeze_reveal" and not _baccarat_squeeze_state(last_result).is_empty()
+
+
+func _squeeze_command(session: Dictionary, table: Dictionary, run_state: RunState, complete: bool = false) -> Dictionary:
+	if not _can_squeeze(table, run_state, session):
 		return _message_command(session, "The card is not in the squeeze window; no card or wager changes.")
 	var progress := 1.0 if complete or bool(session.get("reduce_motion", false)) else clampf(float(session.get("baccarat_squeeze_progress", 0.0)) + 0.25, 0.0, 1.0)
 	session["baccarat_squeeze_progress"] = progress
@@ -2468,7 +2473,7 @@ func _default_table_rng(table: Dictionary, suffix: String) -> RngStream:
 
 
 static func _draw_dict_view(value: Variant) -> Dictionary:
-	# Borrow normalized state for rendering only.
+	# Read only during this call. The table owns the nested records.
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
