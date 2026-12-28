@@ -2373,6 +2373,8 @@ func _run_lb3_plan() -> void:
 		var game_id := str(game_id_value)
 		await _measure_lb3_game_open(game_id, true)
 		await _measure_lb3_game_open(game_id, false)
+	# Leaving the table returns to practice, where autosaves are disabled.
+	app.close_game_test_menu()
 	await _measure_lb3_save_stall()
 	dump_report()
 	await _quit_after_report_flush()
@@ -2392,8 +2394,33 @@ func _measure_lb3_game_open(game_id: String, first_open: bool) -> void:
 	await _wait_frames(8)
 
 
+func _measure_lb3_autosave(prefix: String, status: String) -> bool:
+	var started_usec := Time.get_ticks_usec()
+	var accepted := app._autosave_foundation_run(status, false)
+	mark_event(prefix + "_request", {
+		"accepted": accepted,
+		"duration_ms": _duration_ms_since(started_usec),
+		"pending": app.pending_autosave,
+	})
+	if not accepted:
+		return false
+	# Keep the direct save timing separate from the debounced background write.
+	var generation := app.autosave_dirty_generation
+	var drained := await _wait_for_low_end(func() -> bool:
+		return not app.pending_autosave and not app.save_service.async_save_in_flight(), 30000)
+	var completed := drained and app.autosave_completed_generation >= generation
+	mark_event(prefix + "_after_flush", {
+		"pending": app.pending_autosave,
+		"completed": completed,
+		"total_ms": _duration_ms_since(started_usec),
+	})
+	return completed
+
+
 func _measure_lb3_save_stall() -> void:
-	app.start_foundation_run("LB3-SAVE-STALL")
+	if not app.start_foundation_run("LB3-SAVE-STALL"):
+		mark_event("lb3_save_unavailable")
+		return
 	await _wait_frames(8)
 	var refresh_started_usec := Time.get_ticks_usec()
 	app.call("_refresh")
@@ -2401,21 +2428,12 @@ func _measure_lb3_save_stall() -> void:
 		"duration_ms": _duration_ms_since(refresh_started_usec),
 	})
 	_measure_lb3_refresh_phases("fresh")
-	var autosave_started_usec := Time.get_ticks_usec()
-	var autosave_accepted := bool(app.call("_autosave_foundation_run", "LB3 Autosave.", false))
-	mark_event("lb3_autosave_request", {
-		"duration_ms": _duration_ms_since(autosave_started_usec),
-		"accepted": autosave_accepted,
-		"pending": bool(app.get("pending_autosave")),
-	})
-	await _wait_frames(4)
-	mark_event("lb3_autosave_after_flush", {
-		"pending": bool(app.get("pending_autosave")),
-	})
 	var save_service: SaveService = app.get("save_service") as SaveService
 	var run_state: RunState = app.get("run_state") as RunState
 	if save_service == null or run_state == null:
 		mark_event("lb3_save_unavailable")
+		return
+	if not await _measure_lb3_autosave("lb3_autosave", "LB3 Autosave."):
 		return
 	var save_started_usec := Time.get_ticks_usec()
 	var save_error := save_service.save_run(run_state, "lb3_direct_save_probe")
@@ -2431,14 +2449,8 @@ func _measure_lb3_save_stall() -> void:
 		"story_entries": run_state.story_log.size(),
 		"environment_history_entries": run_state.environment_history.size(),
 	})
-	var late_request_started_usec := Time.get_ticks_usec()
-	var late_request_accepted := bool(app.call("_autosave_foundation_run", "LB3 late-run autosave.", false))
-	mark_event("lb3_late_run_autosave_request", {
-		"duration_ms": _duration_ms_since(late_request_started_usec),
-		"accepted": late_request_accepted,
-		"pending": bool(app.get("pending_autosave")),
-	})
-	await _wait_frames(4)
+	if not await _measure_lb3_autosave("lb3_late_run_autosave", "LB3 late-run autosave."):
+		return
 	var late_save_started_usec := Time.get_ticks_usec()
 	var late_save_error := save_service.save_run(run_state, "lb3_late_run_save_probe")
 	mark_event("lb3_late_run_save_direct", {
