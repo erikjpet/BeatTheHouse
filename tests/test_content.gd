@@ -19,7 +19,7 @@ func _run() -> void:
 	_check_item_cards(library, failures)
 	_check_alternate_item_icons(library, failures)
 	_check_crew_escort(library, failures)
-	_check_practice_back_room(library, failures)
+	await _check_practice_back_room(library, failures)
 	_check_practice_wheel_limits(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
 	_check_rourke_stakes(library, failures)
@@ -649,6 +649,16 @@ func _check_practice_back_room(library: ContentLibrary, failures: Array[String])
 	if not room.get("ok", false) or player.crew_reputation() != threshold or player.crew_trust("crew_rook") != 0:
 		failures.append("Environment practice did not give the player the Crew Back Room's shared reputation threshold.")
 		return
+	# The side door charges the turn before entry. Allowing frames during
+	# room preparation must produce the same save as immediate entry.
+	var staged := RunState.new()
+	staged.from_dict(player.to_dict())
+	var immediate := RunState.new()
+	immediate.from_dict(player.to_dict())
+	var entered := await generator.enter_layer_in_steps(staged, "casino", false, process_frame)
+	var direct := generator.enter_environment_layer(immediate, "casino", false)
+	if not entered.get("ok", false) or entered != direct or staged.to_dict() != immediate.to_dict():
+		failures.append("Preparing the Punchline basement across frames changed the room or the saved run.")
 	var casino := generator.enter_environment_layer(player, "casino")
 	var back_room := generator.enter_environment_layer(player, "back_room")
 	if not casino.get("ok", false) or not back_room.get("ok", false) or back_room.get("access_method") != "crew_rank":

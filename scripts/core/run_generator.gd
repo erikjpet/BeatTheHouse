@@ -614,6 +614,10 @@ func _grand_casino_room_install_errors(environment: Dictionary, target_id: Strin
 
 # Changes floors inside one layered venue without world travel or route cost.
 func enter_environment_layer(run_state: RunState, target_layer_id: String, advance_action: bool = true) -> Dictionary:
+	return enter_layer_in_steps.call(run_state, target_layer_id, advance_action, Signal())
+
+
+func enter_layer_in_steps(run_state: RunState, target_layer_id: String, advance_action: bool, step: Signal) -> Dictionary:
 	if run_state == null or not run_state.is_layered_environment():
 		return {"ok": false, "message": "This venue has no interior layers."}
 	var target_id := target_layer_id.strip_edges()
@@ -660,7 +664,11 @@ func enter_environment_layer(run_state: RunState, target_layer_id: String, advan
 	var stored_game_states: Variant = layer_state.get("game_states", null)
 	if typeof(stored_game_states) != TYPE_DICTIONARY or (stored_game_states as Dictionary).is_empty() and not JsonCoerceScript._copy_array(layer_state.get("game_ids", [])).is_empty():
 		var game_rng := run_state.create_rng("environment_layer_games:%s:%s" % [str(run_state.current_environment.get("world_node_id", run_state.current_environment.get("archetype_id", ""))), target_id])
+		if not step.is_null():
+			await step
 		layer_state["game_states"] = _generated_game_states(run_state, layer_state, game_rng)
+		if not step.is_null():
+			await step
 	if run_state.has_world_map():
 		_apply_world_travel_targets(layer_state, run_state, run_state.world_map, run_state.current_world_node_id())
 	layer_state["layout"] = EnvironmentInstance.ensure_generated_layout(layer_state, library)
@@ -672,21 +680,29 @@ func enter_environment_layer(run_state: RunState, target_layer_id: String, advan
 	if not run_state.install_environment_layer_state(target_id, layer_state, library):
 		_restore_travel_snapshot(run_state, rollback)
 		return {"ok": false, "message": "The room could not be entered."}
+	if not step.is_null():
+		await step
 	var crew_membership := _prepare_layer_crew_membership(run_state)
 	if not bool(crew_membership.get("ok", false)):
 		_restore_travel_snapshot(run_state, rollback)
 		var membership_errors := JsonCoerceScript._copy_array(crew_membership.get("errors", []))
 		return {"ok": false, "message": str(membership_errors[0]) if not membership_errors.is_empty() else "The room's Crew presence could not be prepared safely."}
+	if not step.is_null():
+		await step
 	var layer_finalized := run_state.scenario_finalize_installed_environment(library)
 	if not bool(layer_finalized.get("ok", false)):
 		_restore_travel_snapshot(run_state, rollback)
 		var layer_errors := JsonCoerceScript._copy_array(layer_finalized.get("errors", []))
 		return {"ok": false, "message": str(layer_errors[0]) if not layer_errors.is_empty() else "The room semantic contract could not be finalized."}
+	if not step.is_null():
+		await step
 	var final_membership := _prepare_layer_crew_membership(run_state)
 	if not bool(final_membership.get("ok", false)):
 		_restore_travel_snapshot(run_state, rollback)
 		var final_membership_errors := JsonCoerceScript._copy_array(final_membership.get("errors", []))
 		return {"ok": false, "message": str(final_membership_errors[0]) if not final_membership_errors.is_empty() else "The room's final Crew presence could not be prepared safely."}
+	if not step.is_null():
+		await step
 	var publication := run_state.publish_room_presentation()
 	if not bool(publication.get("ok", false)):
 		_restore_travel_snapshot(run_state, rollback)
