@@ -461,6 +461,7 @@ func _item_matches_browser(item: Dictionary) -> bool:
 	var item_class := str(item.get("item_class", item.get("item_type", "item"))).strip_edges().to_lower()
 	var domain := str(item.get("domain", "global")).strip_edges().to_lower()
 	var active := bool(item.get("active_item", false))
+	var affinity := ""
 	match _filter_mode:
 		"active":
 			if not active:
@@ -472,8 +473,8 @@ func _item_matches_browser(item: Dictionary) -> bool:
 			if item_class != "consumable":
 				return false
 		"game":
-			var affinity := str(ItemCardViewModelScript.build(item).get("affinity_label", "All")).strip_edges().to_lower()
-			if domain != "games" and affinity in ["", "all", "general"]:
+			affinity = AttributeBadges.item_game_affinity_label(item)
+			if domain != "games" and affinity.strip_edges().to_lower() in ["", "all", "general"]:
 				return false
 		"contraband":
 			if item_class != "contraband":
@@ -495,7 +496,7 @@ func _item_matches_browser(item: Dictionary) -> bool:
 		item_class,
 		domain,
 		_item_location_label(item),
-		str(ItemCardViewModelScript.build(item).get("affinity_label", "")),
+		affinity if _filter_mode == "game" else AttributeBadges.item_game_affinity_label(item),
 	]
 	for effect_line in JsonCoerceScript._copy_array(item.get("effect_lines", [])):
 		search_parts.append(str(effect_line))
