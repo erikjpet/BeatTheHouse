@@ -498,7 +498,7 @@ static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boun
 			run._room_presentation_publication.retain_verified_empty_flush(definition, target, unchanged)
 			return unchanged
 	if not frame_boundary.is_null(): await frame_boundary
-	var result := ScenarioEngineScript._commit_sequence_candidate(candidate, prepared["candidate"], prepared["definition"], prepared["result"])
+	var result := await ScenarioEngineScript.commit_sequence_candidate_in_steps(candidate, prepared["candidate"], prepared["definition"], prepared["result"], frame_boundary)
 	if not frame_boundary.is_null(): await frame_boundary
 	var published := await RunState.RoomMembership.publish_scenario_candidate_in_steps(run, candidate, result, "fact flush", frame_boundary)
 	if bool(published.get("ok", false)) and run._room_presentation_publication != null:

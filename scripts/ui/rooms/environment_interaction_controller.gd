@@ -101,6 +101,10 @@ static func prepare_room_catalog_at_boundary(host: Variant) -> Array:
 
 
 static func begin_room_catalog_at_boundary(host: Variant) -> Dictionary:
+	return begin_room_catalog_in_steps.call(host, Signal())
+
+
+static func begin_room_catalog_in_steps(host: Variant, frame_boundary: Signal) -> Dictionary:
 	if host.run_state == null or host.library == null:
 		return {"records": []}
 	if host._is_meta_session():
@@ -110,7 +114,10 @@ static func begin_room_catalog_at_boundary(host: Variant) -> Dictionary:
 		return {"records": _fail_closed_room_records([], "Room presentation awaits its state boundary.")}
 	var environment := _dict(publication.get("environment", {}))
 	var proof := _dict(publication.get("proof", {}))
-	var live := _join_object_manifest(_gather_live_records(host), environment, true, proof)
+	if not frame_boundary.is_null(): await frame_boundary
+	var records := _gather_live_records(host)
+	if not frame_boundary.is_null(): await frame_boundary
+	var live := _join_object_manifest(records, environment, true, proof)
 	live = _attach_delivery_handoff_to_contact(host, live)
 	live = _attach_action_only_records(live, _dict(EnvironmentPlacementScript.surface_map(environment).get("scenario_instance_action_host_ids", {})))
 	return {"environment": environment, "proof": proof, "live": live, "finalized": publication.get("finalized", {})}

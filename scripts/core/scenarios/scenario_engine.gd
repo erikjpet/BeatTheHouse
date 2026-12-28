@@ -956,6 +956,10 @@ static func _clear_environment_sequence(environment: Dictionary) -> void:
 
 
 static func _commit_sequence_candidate(environment: Dictionary, candidate_value: Dictionary, definition: Dictionary, result_value: Dictionary) -> Dictionary:
+	return commit_sequence_candidate_in_steps.call(environment, candidate_value, definition, result_value, Signal())
+
+
+static func commit_sequence_candidate_in_steps(environment: Dictionary, candidate_value: Dictionary, definition: Dictionary, result_value: Dictionary, frame_boundary: Signal) -> Dictionary:
 	var result := result_value.duplicate(false)
 	if not bool(result.get("ok", false)):
 		return result
@@ -965,6 +969,7 @@ static func _commit_sequence_candidate(environment: Dictionary, candidate_value:
 		return _sequence_candidate_failure(environment, result, ["Scenario operation produced no authoritative next state."])
 	candidate["scenario_sequence_state"] = next
 	candidate[TRUSTED_STATE_REFERENCE_KEY] = SequenceRuntimeScript.content_fingerprint(next)
+	if not frame_boundary.is_null(): await frame_boundary
 	var projection := SequenceRuntimeScript.public_projection(next, definition, true)
 	if projection.is_empty():
 		return _sequence_candidate_failure(environment, result, ["Scenario operation produced no public projection."])
@@ -972,24 +977,29 @@ static func _commit_sequence_candidate(environment: Dictionary, candidate_value:
 		return _sequence_candidate_failure(environment, result, ["Scenario post-operation layout requires finalized semantic records."])
 	if typeof(candidate.get("scenario_layout_base_records")) != TYPE_ARRAY or typeof(candidate.get("scenario_layout_context", {})) != TYPE_DICTIONARY:
 		return _sequence_candidate_failure(environment, result, ["Scenario post-operation layout authority inputs are missing."])
+	if not frame_boundary.is_null(): await frame_boundary
 	var passive_commit := _commit_passive_sequence_candidate(environment, candidate, next, projection, result)
 	if not passive_commit.is_empty():
 		return passive_commit
 	var layout_input_digest := _sequence_layout_input_digest(candidate, projection)
+	if not frame_boundary.is_null(): await frame_boundary
 	var reused_commit := _commit_reused_sequence_layout(environment, candidate, next, projection, result, layout_input_digest)
 	if not reused_commit.is_empty():
 		return reused_commit
+	if not frame_boundary.is_null(): await frame_boundary
 	var layout_environment := candidate.duplicate(false)
 	var layout_context := JsonCoerceScript._copy_dict(candidate.get("scenario_layout_context", {}))
 	if not layout_context.is_empty():
 		layout_environment["_scenario_layout_context"] = layout_context
-	var layout_result := ScenarioLayoutResolverScript.resolve(JsonCoerceScript._copy_array(candidate.get("scenario_layout_base_records", [])), projection, layout_environment)
+	var layout_result := await ScenarioLayoutResolverScript.resolve_in_steps(JsonCoerceScript._copy_array(candidate.get("scenario_layout_base_records", [])), projection, layout_environment, frame_boundary)
 	if not bool(layout_result.get("ok", false)):
 		return _sequence_candidate_failure(environment, result, JsonCoerceScript._copy_array(layout_result.get("errors", ["Scenario post-operation layout validation failed closed."])))
+	if not frame_boundary.is_null(): await frame_boundary
 	var sealed_projection := JsonCoerceScript._copy_dict(layout_result.get("projection", {}))
 	var renderer_snapshot := ScenarioLayoutResolverScript.sealed_renderer_snapshot(layout_result)
 	if not bool(renderer_snapshot.get("ok", false)):
 		return _sequence_candidate_failure(environment, result, JsonCoerceScript._copy_array(renderer_snapshot.get("errors", ["Scenario post-operation renderer validation failed closed."])))
+	if not frame_boundary.is_null(): await frame_boundary
 	var authority_digest := str(layout_result.get("layout_authority_digest", ""))
 	if authority_digest.is_empty() or str(renderer_snapshot.get("layout_authority_digest", "")) != authority_digest:
 		return _sequence_candidate_failure(environment, result, ["Scenario post-operation renderer authority diverged from sealed layout geometry."])
