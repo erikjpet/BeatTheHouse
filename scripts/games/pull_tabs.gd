@@ -1580,10 +1580,22 @@ func _pull_tab_glimmer_surface_time_msec(ui_state: Dictionary) -> int:
 	return int(ui_state.get("surface_time_msec", Time.get_ticks_msec()))
 
 
+# Navigation needs the order and reveal counts. Only the filing animation
+# keeps a ticket, so it takes its own normalized copy of the selected one.
+func _stack_tickets(machine: Dictionary) -> Array:
+	return _array_view(machine.get("ticket_stack", [])).filter(func(ticket): return ticket is Dictionary)
+
+
+func _ticket_opened(ticket: Dictionary, reveals: Dictionary) -> bool:
+	var count := _array_size(ticket.get("rows", []))
+	var saved := clampi(int(ticket.get("revealed_count", 0)), 0, count)
+	return maxi(saved, int(reveals.get(str(ticket.get("id", "")), 0))) >= count
+
+
 func _reveal_next_command(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
 	var next_state := ui_state.duplicate(true)
 	var reveals := _copy_dict(next_state.get("pull_tab_reveals", {}))
-	var tickets := _ticket_array(machine.get("ticket_stack", []))
+	var tickets := _stack_tickets(machine)
 	if tickets.is_empty():
 		return {"handled": true, "message": "The tray is empty."}
 	var ticket_index := _find_stack_ticket(tickets, ui_state, reveals, false)
@@ -1611,13 +1623,13 @@ func _reveal_next_command(machine: Dictionary, ui_state: Dictionary) -> Dictiona
 func _file_ticket_command(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
 	var next_state := ui_state.duplicate(true)
 	var reveals := _copy_dict(next_state.get("pull_tab_reveals", {}))
-	var tickets := _ticket_array(machine.get("ticket_stack", []))
+	var tickets := _stack_tickets(machine)
 	if tickets.is_empty():
 		return {"handled": true, "message": "No opened pull-tab is ready to file."}
 	var ticket_index := _find_stack_ticket(tickets, ui_state, reveals, true)
 	if ticket_index < 0:
 		return {"handled": true, "message": "Peel a ticket before filing it."}
-	var ticket: Dictionary = tickets[ticket_index]
+	var ticket := _ticket_dict(tickets[ticket_index])
 	var ticket_id := str(ticket.get("id", ""))
 	var payout := int(ticket.get("payout", 0))
 	var pile_name := "winner_pile" if payout > 0 else "loser_pile"
@@ -1625,7 +1637,7 @@ func _file_ticket_command(machine: Dictionary, ui_state: Dictionary) -> Dictiona
 	next_state["pull_tab_stack_cursor"] = clampi(ticket_index, 0, maxi(0, tickets.size() - 2))
 	next_state["pull_tab_sort_ticket_id"] = ticket_id
 	next_state["pull_tab_file_animation_id"] = animation_id
-	next_state["pull_tab_file_animation_ticket"] = ticket.duplicate(true)
+	next_state["pull_tab_file_animation_ticket"] = ticket
 	next_state["pull_tab_file_animation_pile"] = pile_name
 	var message := "%s %s is filed into the loser pile." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", ""))]
 	if payout > 0:
@@ -1654,18 +1666,13 @@ func _find_stack_ticket(tickets: Array, ui_state: Dictionary, reveals: Dictionar
 		if ticket_index < 0 or ticket_index >= tickets.size():
 			continue
 		var ticket: Dictionary = tickets[ticket_index]
-		var ticket_id := str(ticket.get("id", ""))
-		if ticket_id.is_empty():
-			continue
-		var row_count := _array_size(ticket.get("rows", []))
-		var revealed := maxi(int(ticket.get("revealed_count", 0)), int(reveals.get(ticket_id, 0)))
-		if (revealed >= row_count) == opened:
+		if not str(ticket.get("id", "")).is_empty() and _ticket_opened(ticket, reveals) == opened:
 			return ticket_index
 	return -1
 
 
 func _stack_navigation_command(machine: Dictionary, ui_state: Dictionary, direction: int) -> Dictionary:
-	var tickets := _ticket_array(machine.get("ticket_stack", []))
+	var tickets := _stack_tickets(machine)
 	if tickets.is_empty():
 		return {"handled": true, "message": "The tray is empty."}
 	var next_state := ui_state.duplicate(true)
@@ -1681,7 +1688,7 @@ func _stack_navigation_command(machine: Dictionary, ui_state: Dictionary, direct
 
 
 func _stack_cursor_command(machine: Dictionary, ui_state: Dictionary, cursor: int) -> Dictionary:
-	var tickets := _ticket_array(machine.get("ticket_stack", []))
+	var tickets := _stack_tickets(machine)
 	if tickets.is_empty():
 		return {"handled": true, "message": "The tray is empty."}
 	var next_state := ui_state.duplicate(true)
@@ -1694,17 +1701,14 @@ func _stack_cursor_command(machine: Dictionary, ui_state: Dictionary, cursor: in
 
 
 func _next_unopened_command(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
-	var tickets := _ticket_array(machine.get("ticket_stack", []))
+	var tickets := _stack_tickets(machine)
 	if tickets.is_empty():
 		return {"handled": true, "message": "The tray is empty."}
 	var reveals := _copy_dict(ui_state.get("pull_tab_reveals", {}))
 	var cursor := _stack_cursor(ui_state, tickets.size())
 	for offset in range(1, tickets.size() + 1):
 		var index := (cursor + offset) % tickets.size()
-		var ticket: Dictionary = tickets[index]
-		var ticket_id := str(ticket.get("id", ""))
-		var rows := _copy_array(ticket.get("rows", []))
-		if maxi(int(ticket.get("revealed_count", 0)), int(reveals.get(ticket_id, 0))) < rows.size():
+		if not _ticket_opened(tickets[index], reveals):
 			return _stack_cursor_command(machine, ui_state, index)
 	return {"handled": true, "message": "Every ticket in the stack has been opened."}
 
