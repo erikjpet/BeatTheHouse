@@ -64,9 +64,7 @@ func use_service_hook(service_id: String) -> bool:
 	app._show_message(str(result.get("message", "")))
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
-	if app._apply_post_action_environment_interrupt("service"):
-		app._refresh()
-		return true
+	app._apply_post_action_environment_interrupt("service")
 	app._refresh()
 	return true
 
@@ -143,9 +141,7 @@ func use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_i
 	app._show_message(str(result.get("message", "")))
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
-	if app._apply_post_action_environment_interrupt("lender"):
-		app._refresh()
-		return true
+	app._apply_post_action_environment_interrupt("lender")
 	app._refresh()
 	return true
 
@@ -284,9 +280,8 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 		app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._show_message(str(result.get("message", "")))
 	app.autosaves.save_run("Autosaved.")
-	if bool(result.get("ok", false)) and app._apply_post_action_environment_interrupt("game_hook"):
-		app._refresh()
-		return true
+	if bool(result.get("ok", false)):
+		app._apply_post_action_environment_interrupt("game_hook")
 	app._refresh()
 	return true
 
