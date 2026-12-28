@@ -234,13 +234,14 @@ static func scan_for_negative_zero(pending: Array, max_nodes: int) -> bool:
 		if pending.is_empty():
 			return false
 		var item: Variant = pending.pop_back()
-		if typeof(item) == TYPE_FLOAT:
+		if item is float:
 			if item == 0.0 and _bits(item) < 0:
 				return true
-		elif typeof(item) == TYPE_DICTIONARY:
-			for key in item:
-				pending.append(item[key])
-		elif typeof(item) in [TYPE_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY]:
+		elif item is Dictionary:
+			pending.append_array(item.values())
+		elif item is Array:
+			pending.append_array(item)
+		elif item is PackedFloat32Array or item is PackedFloat64Array:
 			for child in item:
 				pending.append(child)
 	return false

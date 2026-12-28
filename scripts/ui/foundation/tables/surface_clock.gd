@@ -117,7 +117,7 @@ func _augment_game_surface_realtime_patch(patch: Dictionary, ui_state: Dictionar
 	patch["selected_action_id"] = app.selected_action_id
 	patch["selected_action_kind"] = app.selected_action_kind
 	patch["selected_action_label"] = app.selected_action_label
-	patch["selected_stake"] = int(ui_state.get("selected_stake", app._current_selected_stake()))
+	patch["selected_stake"] = int(ui_state["selected_stake"]) if ui_state.has("selected_stake") else app._current_selected_stake()
 
 
 func checkpoint_current_game_surface_ui_state() -> void:
