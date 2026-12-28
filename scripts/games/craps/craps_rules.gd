@@ -709,7 +709,7 @@ static func wager_accounting(results: Array) -> Dictionary:
 				winnings += int(wager.get("profit", 0))
 			"win_working":
 				winnings += int(wager.get("profit", 0))
-			"push", "refund":
+			"push", "refund", "off":
 				returned_stake += stake
 			"loss":
 				lost += stake

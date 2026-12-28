@@ -241,8 +241,9 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 				text = "Won %d / %d still on felt" % [profit, stake]
 				described[_wager_label(label)] = true
 			"off":
-				text = "Off this roll / %d stays" % stake
-				described[_wager_label(label)] = true
+				# The base bet resolved, so its inactive odds came back.
+				outcome = "refund"
+				text = "Odds off / %d returned" % stake
 			_:
 				if outcome.begins_with("moved_"):
 					var number := outcome.trim_prefix("moved_")
