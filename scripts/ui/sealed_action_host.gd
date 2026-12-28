@@ -15,7 +15,7 @@ func _init(foundation: Object) -> void:
 func surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
 	if _foundation == null:
 		return {"ok": false, "error_code": "missing_host", "message": "Sealed action host is unavailable."}
-	return _sealed_action_host_surface_intent_impl(surface_action, index, confirm_requested, surface_time_msec)
+	return surface_intent_in_steps.call(surface_action, index, confirm_requested, surface_time_msec, Signal())
 
 
 func _sealed_action_host_table_binding(environment: Dictionary = {}) -> String:
@@ -386,7 +386,7 @@ func _sealed_action_host_surface_intent(surface_action: String, index: int, conf
 	return surface_intent(surface_action, index, confirm_requested, surface_time_msec)
 
 
-func _sealed_action_host_surface_intent_impl(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
+func surface_intent_in_steps(surface_action: String, index: int, confirm_requested: bool, surface_time_msec: int, step: Signal) -> Dictionary:
 	if not _foundation._current_game_uses_action_authority() or _foundation.run_state == null or surface_action.is_empty():
 		return _sealed_action_host_rejection("invalid_intent", "Blackjack action intent is unavailable.")
 	if _sealed_action_host_in_place_session_intent_allowed(surface_action):
@@ -442,6 +442,7 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 					"message_params": cancel_message_params,
 				})
 			return _sealed_action_host_rejection("pending_delivery", "Retry or cancel the pending Blackjack action before changing the table.", str(pending.get("request_key", "")))
+	if not step.is_null(): await step
 	var recovery_session: Dictionary = ledger.get("session", {})
 	var session := recovery_session.duplicate(true)
 	if surface_time_msec >= 0:
@@ -464,6 +465,7 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 			and not _foundation.game_surface_canvas.surface_animation_active_id("slot_spin").is_empty():
 		input_state = session.duplicate(false)
 		input_state["surface_runtime_status"] = _foundation.game_surface_canvas.surface_realtime_ui_status()
+	if not step.is_null(): await step
 	var command: Dictionary = _foundation.current_game.surface_action_command(surface_action, index, confirm_requested, input_state, candidate, candidate.current_environment)
 	command.erase("_sealed_action_host_prepared")
 	if bool(command.get("handled", false)):
@@ -473,6 +475,7 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 			_sealed_action_host_store_ledger(candidate, ledger)
 			var action_id := str(command.get("action_id", ""))
 			var delivery_stake := _sealed_action_host_delivery_stake(command, next_session)
+			if not step.is_null(): await step
 			var trusted_context := _sealed_action_host_trusted_context(candidate, delivery_stake, action_id)
 			var issued: Dictionary = _foundation.ActionAuthorityScript.issue_delivery_cow(ledger, action_id, trusted_context, delivery_stake, recovery_session)
 			if not bool(issued.get("ok", false)):
@@ -482,6 +485,7 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 			command[_foundation.ActionAuthorityScript.HOST_REQUEST_KEY] = str(delivery.get("request_key", ""))
 			command[_foundation.ActionAuthorityScript.HOST_BOUNDARY_ORDINAL_KEY] = int(delivery.get("boundary_ordinal", 0))
 			command["_sealed_action_host_delivery"] = delivery.duplicate(true)
+	if not step.is_null(): await step
 	_sealed_action_host_store_ledger(candidate, ledger)
 	if not _sealed_action_host_publish(candidate, surface_action):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack host could not publish the staged action.")
@@ -751,7 +755,7 @@ func _sealed_action_host_proposal_valid(proposal: Dictionary, proposal_input: Di
 	return canonical_output_fingerprint == provided_output_fingerprint
 
 
-func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_id: String, stake: int, base_candidate: RunState, input_ledger: Dictionary, proposal_input: Dictionary, proposal_input_fingerprint: String, session: Dictionary, use_base_candidate: bool = false, compact_evidence: bool = false, fingerprint_output: bool = true) -> Dictionary:
+func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_id: String, stake: int, base_candidate: RunState, input_ledger: Dictionary, proposal_input: Dictionary, proposal_input_fingerprint: String, session: Dictionary, use_base_candidate: bool = false, compact_evidence: bool = false, fingerprint_output: bool = true, step: Signal = Signal()) -> Dictionary:
 	if base_candidate == null or resolve_method.is_empty() or not _foundation.current_game.has_method(resolve_method):
 		return {}
 	var proposal_candidate := base_candidate
@@ -766,7 +770,13 @@ func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_i
 	_sealed_action_host_store_ledger(proposal_candidate, input_ledger)
 	var proposal_rng := RngStream.new()
 	proposal_rng.restore(proposal_input.get("rng_snapshot", {}))
-	var result: Dictionary = _foundation.current_game.call(resolve_method, action_id, stake, proposal_candidate, proposal_rng, session)
+	var result: Dictionary
+	var staged_method := StringName(str(resolve_method) + "_in_steps")
+	if not step.is_null() and _foundation.current_game.has_method(staged_method):
+		result = await _foundation.current_game.call(staged_method, action_id, stake, proposal_candidate, proposal_rng, session, step)
+		await step
+	else:
+		result = _foundation.current_game.call(resolve_method, action_id, stake, proposal_candidate, proposal_rng, session)
 	var authority_evidence := _sealed_action_host_compact_evidence(proposal_candidate, action_id, stake, session) if compact_evidence else {}
 	if compact_evidence and authority_evidence.is_empty():
 		return {}
@@ -994,11 +1004,11 @@ func resolve_intent_in_steps(action_id: String, stake: int, delivery_claim: Dict
 		else:
 			replay_source = candidate.detached_host_resolution_candidate(_sealed_action_host_state_key(), shallow_machine_detach) if uses_compact_authority_evidence else candidate
 		if not step.is_null(): await step
-		var first_bundle := _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, first_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence)
+		var first_bundle := await _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, first_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence, true, step)
 		if has_runtime_checkpoint and not bool(_foundation.current_game.call(runtime_restore_method, runtime_checkpoint)):
 			return _sealed_action_host_rejection("invalid_proposal", "Game runtime could not be restored for sealed replay.", request_key)
 		if not step.is_null(): await step
-		var replay_bundle := _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, replay_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence, not structural_replay_match)
+		var replay_bundle := await _sealed_action_host_candidate_proposal(candidate_resolve_method, action_id, stake, replay_source, compact_input_ledger, compact_proposal_input, compact_input_fingerprint, session, direct_full_candidate, uses_compact_authority_evidence, not structural_replay_match, step)
 		compact_proposal = first_bundle.get("proposal", {})
 		var replay_proposal: Dictionary = replay_bundle.get("proposal", {})
 		var replay_authority_evidence: Dictionary = replay_bundle.get("authority_evidence", {}) if typeof(replay_bundle.get("authority_evidence", {})) == TYPE_DICTIONARY else {}
@@ -1026,7 +1036,7 @@ func resolve_intent_in_steps(action_id: String, stake: int, delivery_claim: Dict
 		if not _sealed_action_host_proposal_valid(compact_proposal, compact_proposal_input):
 			return _sealed_action_host_rejection("invalid_proposal", "Blackjack game proposal failed closed validation.", request_key)
 	if not step.is_null(): await step
-	return _sealed_action_host_commit_resolution(context, {"compact_proposal": compact_proposal, "trusted_proposed_candidate": trusted_proposed_candidate, "compact_authority_evidence": compact_authority_evidence, "compact_component_fingerprints": compact_component_fingerprints, "has_runtime_checkpoint": has_runtime_checkpoint, "runtime_restore_method": runtime_restore_method, "runtime_checkpoint": runtime_checkpoint, "accepted_runtime_checkpoint": accepted_runtime_checkpoint})
+	return await _sealed_action_host_commit_resolution(context, {"compact_proposal": compact_proposal, "trusted_proposed_candidate": trusted_proposed_candidate, "compact_authority_evidence": compact_authority_evidence, "compact_component_fingerprints": compact_component_fingerprints, "has_runtime_checkpoint": has_runtime_checkpoint, "runtime_restore_method": runtime_restore_method, "runtime_checkpoint": runtime_checkpoint, "accepted_runtime_checkpoint": accepted_runtime_checkpoint}, step)
 
 
 func begin_rourke_owned_resolution(action_id: String, stake: int, delivery: Dictionary, prepared: Dictionary) -> Dictionary:
@@ -1063,11 +1073,11 @@ func advance_rourke_owned_resolution(context: Dictionary) -> Dictionary:
 				"authority_evidence": evidence, "rng_snapshot": proposal_input.get("rng_snapshot", {}), "ui_state": session})
 			context["replay_source"] = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		1:
-			context["first_bundle"] = _sealed_action_host_candidate_proposal(resolve_method, action_id, stake, candidate,
+			context["first_bundle"] = _sealed_action_host_candidate_proposal.call(resolve_method, action_id, stake, candidate,
 				input_ledger, proposal_input, str(context["input_fingerprint"]), session, true, true)
 		2:
 			var replay: RunState = context["replay_source"]
-			var replay_bundle := _sealed_action_host_candidate_proposal(resolve_method, action_id, stake, replay,
+			var replay_bundle: Dictionary = _sealed_action_host_candidate_proposal.call(resolve_method, action_id, stake, replay,
 				input_ledger, proposal_input, str(context["input_fingerprint"]), session, true, true, false)
 			var first: Dictionary = context["first_bundle"]
 			if not _sealed_action_host_candidate_proposals_match(first.get("proposal", {}), replay_bundle.get("proposal", {}),
@@ -1078,7 +1088,7 @@ func advance_rourke_owned_resolution(context: Dictionary) -> Dictionary:
 				"has_runtime_checkpoint": false, "runtime_restore_method": &"", "runtime_checkpoint": {}, "accepted_runtime_checkpoint": {}}
 		3:
 			context["owned_step"] = 4
-			return _sealed_action_host_commit_resolution(context, context["proposal_state"])
+			return _sealed_action_host_commit_resolution.call(context, context["proposal_state"], Signal())
 		_:
 			return _sealed_action_host_rejection("stale_boundary", "Rourke resolution was already consumed.")
 	context["owned_step"] = int(context["owned_step"]) + 1
@@ -1208,7 +1218,7 @@ func _sealed_action_host_prepare_resolution_context(action_id: String, stake: in
 	return {"action_id": action_id, "stake": stake, "candidate": candidate, "delivery": delivery, "request_key": request_key, "commits_in_place": commits_in_place, "session": session, "provider_contract": provider_contract, "resolve_method": resolve_method, "candidate_resolve_method": candidate_resolve_method, "uses_trusted_candidate_provider": uses_trusted_candidate_provider, "uses_compact_authority_evidence": uses_compact_authority_evidence, "full_compact_replay": full_compact_replay, "first_proposal_owns_transaction": first_proposal_owns_transaction, "funded_ledger": funded_ledger, "proposal_input": proposal_input, "compact_input_ledger": compact_input_ledger, "compact_proposal_input": compact_proposal_input, "wager_cost": wager_cost, "funding_preview": funding_preview}
 
 
-func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: Dictionary) -> Dictionary:
+func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: Dictionary, step: Signal) -> Dictionary:
 	var wager_cost: int = context["wager_cost"]
 	var funding_preview: Dictionary = context["funding_preview"]
 	var action_id: String = context["action_id"]
@@ -1331,7 +1341,13 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 	proposed_ledger["checkpoint_fingerprint"] = proposed_candidate.action_authority_checkpoint_fingerprint()
 	_sealed_action_host_store_ledger(proposed_candidate, proposed_ledger)
 	if not bool(result.get("defer_bankroll_zero_failure", false)) and not skip_environment_turn:
-		var turn_result := _foundation.call("_sealed_action_host_advance_environment_turn", proposed_candidate) as Dictionary
+		var turn_result: Dictionary
+		if not step.is_null() and proposed_candidate != _foundation.run_state:
+			await step
+			turn_result = await proposed_candidate.advance_owned_turn_in_steps(1, step)
+			await step
+		else:
+			turn_result = _foundation.call("_sealed_action_host_advance_environment_turn", proposed_candidate) as Dictionary
 		if not bool(turn_result.get("ok", false)):
 			return _sealed_action_host_rejection(str(turn_result.get("error_code", "environment_turn_failed")), "Blackjack transaction could not cross the environment boundary.", request_key)
 	var suspicion_after := proposed_candidate.suspicion_level_for_environment_id(environment_id)
