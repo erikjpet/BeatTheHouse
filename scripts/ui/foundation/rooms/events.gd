@@ -96,6 +96,27 @@ func _present_event_resolution_failure(result: Dictionary) -> void:
 	app._show_environment_action_acknowledgement(message)
 
 
+func submit_triggered_choice(event_id: String, choice_id: String) -> void:
+	if not OS.has_feature("web") or app.current_game == null or app.run_state == null or app.run_state.is_tutorial_run():
+		resolve_event_choice(event_id, choice_id)
+		return
+	stage_table_choice(event_id, choice_id)
+
+
+func stage_table_choice(event_id: String, choice_id: String) -> void:
+	if app.event_choice_resolution_pending or not app.input_policy.event_choice_popup_allows_event_resolution(event_id) \
+			or app.pending_event_choice_popup_snapshot.get("popup_type") != "triggered_event":
+		return
+	# Keep the table locked through model commit, its redraw and the exit drain.
+	app.event_choice_resolution_pending = true
+	_event_response_generation += 1
+	app._event_response_transaction = {
+		"step": 0, "generation": _event_response_generation, "event_id": event_id,
+		"choice_id": choice_id, "triggered_table": true,
+	}
+	app.get_tree().process_frame.connect(Callable(app, "_advance_event_response_transaction").bind(true, _event_response_generation), CONNECT_ONE_SHOT)
+
+
 func resolve_event_choice(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> Dictionary:
 	if not app._event_response_transaction.is_empty():
 		return {"ok": false, "errors": ["An event response is already completing."]}
@@ -675,7 +696,7 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 	app._event_response_dispatch_active = true
 	match int(transaction["step"]):
 		0:
-			var rollback := _begin_event_choice_action(str(transaction["event_id"]), str(transaction["choice_id"]), transaction.get("caller_rollback", {}))
+			var rollback := app.ui_recovery.capture() if transaction.get("triggered_table", false) else _begin_event_choice_action(str(transaction["event_id"]), str(transaction["choice_id"]), transaction.get("caller_rollback", {}))
 			if rollback.is_empty():
 				_end_event_response_transaction()
 				return

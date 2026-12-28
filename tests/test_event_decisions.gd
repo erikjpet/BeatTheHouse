@@ -153,7 +153,11 @@ func _blackout(choice: String) -> void:
 	if not _offer("lights_out"):
 		return
 	if choice == "freeze":
-		await _press(choice)
+		app.events.stage_table_choice("lights_out", choice)
+		app.events.stage_table_choice("lights_out", "move")
+		_expect(app.event_choice_resolution_pending, "A table reply must lock out a second choice")
+		app.events.drain_event_response_before_exit()
+		_expect(not app.event_choice_resolution_pending, "A drained table reply must unlock input")
 		_expect(app.current_game != null and not app._event_choice_popup_is_visible() \
 			and run.active_heat_cooldown_actions() == 4 and run.active_heat_cooldown_per_action() == 3, "Staying still failed to resume and cool play")
 		return

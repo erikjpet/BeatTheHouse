@@ -120,6 +120,7 @@ var playback := WheelPlayback.new()
 # A captured press is transient. Only a completed strike belongs in a save.
 var charge_spin_id := ""
 var charge_age := -1
+var _armed_solve: Dictionary = {}
 
 
 func sealed_action_authority_script() -> Script:
@@ -134,6 +135,7 @@ func sealed_action_authority_contract() -> Dictionary:
 		"trusted_candidate_resolve_method": &"_table_game_resolve_candidate",
 		"trusted_candidate_wager_method": &"_table_game_wager_cost_candidate",
 		"trusted_candidate_first_proposal_owns_transaction": true,
+		"lightweight_resolution_candidate": true,
 		"compact_authority_evidence_method": &"_table_game_authority_evidence",
 		"trusted_candidate_structural_replay_match": true,
 		"host_auto_tick_method": &"_table_game_host_needs_auto_tick",
@@ -1674,13 +1676,29 @@ func _apply_physics_modifier(profile: Dictionary, modifier: Dictionary) -> Dicti
 	return _normalize_physics_profile(result)
 
 
-func _simulate_spin(table: Dictionary, profile: Dictionary, rng: RngStream) -> Dictionary:
-	var sequence := _wheel_sequence(table)
+func _spin_launch(profile: Dictionary, rng: RngStream) -> Dictionary:
 	var launch := _sample_launch_conditions(profile, rng)
 	# Retain the draw count and order of the existing seeded wheel.
 	launch["scatter"] = deg_to_rad(_rng_float(rng, -1.0, 1.0) * float(profile.diamond_scatter_degrees))
 	launch["micro"] = _rng_float(rng, -1.0, 1.0)
-	var physics := Dynamics.new().solve(launch, profile, sequence.size())
+	return launch
+
+
+func _warm_armed_spin(profile: Dictionary, count: int, rng: RngStream) -> void:
+	# Use a private RNG. A different seed, modifier or wheel invalidates the preview.
+	var launch := _spin_launch(profile, rng)
+	_armed_solve = {"profile": profile, "count": count, "launch": launch,
+		"physics": Dynamics.new().solve(launch, profile, count)}
+
+
+func _simulate_spin(table: Dictionary, profile: Dictionary, rng: RngStream) -> Dictionary:
+	var sequence := _wheel_sequence(table)
+	var launch := _spin_launch(profile, rng)
+	# Consume at most once. The independent sealed replay always solves again.
+	var preview := _armed_solve
+	_armed_solve = {}
+	var matches := preview.get("launch") == launch and preview.profile == profile and preview.count == sequence.size()
+	var physics: Dictionary = preview.physics if matches else Dynamics.new().solve(launch, profile, sequence.size())
 	var trajectory: Array = physics.trajectory
 	physics.erase("trajectory")
 	physics["profile"] = profile.duplicate(true)
@@ -2432,6 +2450,9 @@ func _spin_command(state: Dictionary, table: Dictionary, run_state: RunState, en
 	state["roulette_sit_out"] = sit_out
 	var resolving := confirm_requested or bool(state.get("roulette_spin_armed", false))
 	state["roulette_spin_armed"] = not resolving
+	if not resolving and OS.has_feature("web"):
+		var profile := _effective_physics_profile(table, _physics_modifiers(run_state, environment, table))
+		_warm_armed_spin.call_deferred(profile, _wheel_sequence(table).size(), run_state.create_rng())
 	return GameModule.surface_command({
 		"handled": true,
 		"ui_state": state,

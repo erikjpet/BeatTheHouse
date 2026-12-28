@@ -1302,16 +1302,18 @@ static func _dictionary_or_empty(value: Variant) -> Dictionary:
 
 
 func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dictionary, cycle: Dictionary, old_cycle: Dictionary, record: Dictionary) -> Dictionary:
-	var source := run_state.current_environment.duplicate(true)
+	var source := run_state.current_environment
 	var archetype_id := str(source.get("archetype_id", ""))
 	var node_id := str(source.get("world_node_id", archetype_id))
 	var current_layer := str(source.get("current_layer_id", "room"))
-	var rooms := JsonCoerceScript._copy_dict(source.get("layer_states", {}))
-	var current_body := source.duplicate(true); current_body.erase("layer_states")
+	var rooms := _dictionary_or_empty(source.get("layer_states", {})).duplicate(false)
+	var current_body := source.duplicate(false)
+	current_body.erase("layer_states")
 	rooms[current_layer] = current_body
 	var history := JsonCoerceScript._copy_dict(record.get("history", {}))
 	var profiles := JsonCoerceScript._copy_dict(record.get("base_profiles", {}))
 	var base_rooms: Dictionary = {}
+	var layer_archetypes := {}
 	var layer_keys := rooms.keys(); layer_keys.sort()
 	for layer_value in layer_keys:
 		var layer := str(layer_value)
@@ -1337,6 +1339,7 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 				return {"ok": false, "errors": ["Venue retirement journal conflicts with accepted scenario history."]}
 			if not history.has(history_key): history[history_key] = retirement
 		var flat := EnvironmentInstance._archetype_for_layer(archetype, layer) if layer != "room" else archetype
+		layer_archetypes[layer] = flat
 		var tutorial_layer := _prepare_legacy_tutorial_layer_for_cycle(run_state, room, flat)
 		if not bool(tutorial_layer.get("ok", false)): return tutorial_layer
 		var base := ScenarioVenueCycleScript.clear_scenario(room, flat, JsonCoerceScript._copy_dict(profiles.get(layer, {})))
@@ -1365,8 +1368,8 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 	var finished: Dictionary = {}
 	for layer_value in layer_keys:
 		var layer := str(layer_value)
-		var room := JsonCoerceScript._copy_dict(base_rooms[layer])
-		var flat := EnvironmentInstance._archetype_for_layer(archetype, layer) if layer != "room" else archetype
+		var room: Dictionary = base_rooms[layer]
+		var flat: Dictionary = layer_archetypes[layer]
 		ScenarioVenueCycleScript.attach(room, selected, flat)
 		if bool(room.get("world_map_travel", false)):
 			_apply_world_travel_targets(room, run_state, run_state.world_map, node_id)

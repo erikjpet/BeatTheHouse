@@ -224,7 +224,7 @@ func select_world_map_node(node_id: String) -> bool:
 		return false
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, clean_id)
 	var current_node_id := app.run_state.current_world_node_id() if app.run_state != null else ""
-	var visible_node_ids := _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app))
+	var visible_node_ids := _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app, true))
 	if not choice.is_empty() and not visible_node_ids.has(clean_id):
 		visible_node_ids.append(clean_id)
 	var result: Dictionary = app.world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible_node_ids, choice)
