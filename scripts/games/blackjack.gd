@@ -4508,11 +4508,7 @@ func _dealer_focus_for_surface_state(surface, surface_state: Dictionary) -> Dict
 	if start > 0 or not cover.is_empty():
 		var active := start > 0 and now >= start and now <= start + int(runtime.get("dealer_lookaway_duration_msec", 0))
 		var distraction := int(runtime.get("dealer_distraction_cover", 0)) if active else 0
-		pressure = 0
-		for patron in surface_state.get("patrons", []):
-			var entry: Dictionary = cover.get(str(patron.get("id", "")), {})
-			if patron.get("watching", true) and not _cover_active_at(entry, now):
-				pressure += _uncovered_patron_risk(patron, distraction)
+		pressure = _watching_patron_risk(surface_state.get("patrons", []), cover, now, distraction)
 	return _sample_dealer_focus(profile, runtime, now, base_attention, heat, count_pressure, strategy_pressure, peek_window_percent, pressure)
 
 
@@ -8770,7 +8766,23 @@ func _patron_snitch_risk_from_patrons(patrons: Array) -> int:
 
 
 func _patron_snitch_risk(table: Dictionary, session: Dictionary) -> int:
-	return _patron_snitch_risk_from_patrons(_patrons_for_surface(table, session))
+	var patrons := _draw_array_view(table.get("patrons", []))
+	var cover := _draw_dict_view(session.get("patron_cover", {}))
+	var distraction := _active_distraction_cover(session)
+	return _watching_patron_risk(patrons, cover, _session_time_msec(session), distraction)
+
+
+# The beam and the verdict need the same pressure at each sample. Covered
+# patrons contribute nothing, regardless of the risk shown on their card.
+func _watching_patron_risk(patrons: Array, cover: Dictionary, now: int, distraction: int) -> int:
+	var total := 0
+	for patron in patrons:
+		if patron is not Dictionary or not bool(patron.get("watching", true)):
+			continue
+		var entry := _draw_dict_view(cover.get(str(patron.get("id", "")), {}))
+		if not _cover_active_at(entry, now):
+			total += _uncovered_patron_risk(patron, distraction)
+	return total
 
 
 func _chip_stack_for_stake(stake: int, chip_values: Array) -> Array:
