@@ -4697,6 +4697,10 @@ func _debt_index(debt_id: String) -> int:
 
 
 func resolve_event(event_id: String, profile_stages: bool = false, next_archetype_additions: Array = []) -> Dictionary:
+	return resolve_event_in_steps.call(event_id, profile_stages, next_archetype_additions, Signal())
+
+
+func resolve_event_in_steps(event_id: String, profile_stages: bool, next_archetype_additions: Array, frame_boundary: Signal) -> Dictionary:
 	if current_environment.is_empty() or event_id.is_empty():
 		return {}
 	var resolved: Array = current_environment.get("resolved_event_ids", [])
@@ -4713,6 +4717,11 @@ func resolve_event(event_id: String, profile_stages: bool = false, next_archetyp
 			layer_state["resolved_event_ids"] = layer_resolved
 			layer_states[layer_id_value] = layer_state
 		current_environment["layer_states"] = layer_states
+	# Layered rooms and the Grand Casino publish the full room on resolution.
+	# Use the same staged path as travel while the response owns the table.
+	if not frame_boundary.is_null() and (is_layered_environment() or _is_grand_casino_environment(current_environment)):
+		await frame_boundary
+		return await prepare_current_environment_membership_in_steps(false, frame_boundary)
 	return prepare_resolved_event_membership_for_publication(event_id, profile_stages, next_archetype_additions)
 
 
