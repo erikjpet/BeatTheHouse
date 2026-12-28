@@ -145,6 +145,9 @@ function Invoke-WebExportWithTravelCompression([string]$GodotPath, [string]$Expo
     try {
         & $python.Source $helper stage $root $project
         if ($LASTEXITCODE -ne 0) { throw "Could not prepare the isolated Web import project." }
+        $club = Join-Path $root "tools/stage_web_club.gd"
+        $clubExit = Invoke-TypedConsoleProcess -FilePath $GodotPath -ArgumentList @("--headless", "--path", $project, "--script", $club)
+        if ($clubExit -ne 0) { throw "Could not stage the Web club artwork." }
         [IO.File]::WriteAllText((Join-Path $project "build_manifest.json"), ($Manifest | ConvertTo-Json -Depth 12), [Text.UTF8Encoding]::new($false))
         $importExit = Invoke-TypedConsoleProcess -FilePath $GodotPath -ArgumentList @("--headless", "--path", $project, "--import")
         if ($importExit -ne 0) { throw "Isolated Web texture import failed with exit $importExit." }

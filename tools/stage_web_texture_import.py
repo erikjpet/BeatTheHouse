@@ -1,4 +1,5 @@
 """Make a disposable Web export project with an independent Godot import cache."""
+import json
 import re
 import shutil
 import subprocess
@@ -53,7 +54,26 @@ def stage(source: Path, destination: Path) -> None:
     shutil.copytree(source / extension, destination / extension,
                     ignore=shutil.ignore_patterns(".git", ".godot", "*.pdb"))
     configure_travel_texture_imports(destination)
+    stage_table_prints(destination)
     compact_web_content_json(destination)
+
+
+def table_prints(project: Path):
+    layers = project / "assets/art/scratch_tickets/layers"
+    for source in sorted(layers.glob("**/*")):
+        if source.suffix in {".png", ".webp"} and "table" not in source.relative_to(layers).parts:
+            yield source, layers / "table" / source.relative_to(layers)
+
+
+def stage_table_prints(project: Path) -> None:
+    # The swap table displays many different prints together, each at most
+    # 47 table units long. Let Godot scale copies at import, before WebGL upload.
+    for source, preview in table_prints(project):
+        preview.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, preview)
+        Path(str(preview) + ".import").write_text(
+            '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n'
+            '[params]\n\nprocess/size_limit=128\n', encoding="utf-8")
 
 
 def configure_travel_texture_imports(destination: Path) -> None:
@@ -101,15 +121,29 @@ def compact_web_content_json(destination: Path) -> int:
     return removed_bytes
 
 
+def imported_settings(destination: Path, source: Path) -> str:
+    sidecar = Path(str(source) + ".import")
+    content = sidecar.read_text(encoding="utf-8")
+    imported = re.search(r'^path="res://(\.godot/imported/[^"]+\.ctex)"$', content, re.M)
+    if not imported or not (destination / imported[1]).is_file():
+        raise ValueError(f"Missing imported Web texture: {source}")
+    return content
+
+
 def verify(destination: Path) -> None:
+    index = destination / "data/environments/punchline_interiors.json"
+    room = json.loads(index.read_text(encoding="utf-8"))["punchline_club"]
+    for sheet in {layer["sheet"] for layer in room["layers"]}:
+        imported_settings(destination, destination / "assets/art/environments" / f"{sheet}.png")
+    for _, preview in table_prints(destination):
+        settings = imported_settings(destination, preview)
+        if not re.search(r"^process/size_limit=128$", settings, re.M):
+            raise ValueError(f"Missing Web table print size limit: {preview}")
     for png in travel_illustrations(destination):
-        sidecar = png.with_suffix(".png.import")
-        content = sidecar.read_text(encoding="utf-8")
-        imported = re.search(r'^path="res://(\.godot/imported/[^"]+\.ctex)"$', content, re.M)
-        if (not imported or not (destination / imported[1]).is_file()
-                or not re.search(r"^compress/mode=1$", content, re.M)
+        content = imported_settings(destination, png)
+        if (not re.search(r"^compress/mode=1$", content, re.M)
                 or not re.search(r"^compress/lossy_quality=0\.93$", content, re.M)):
-            raise ValueError(f"Web texture import did not produce the requested compression: {sidecar}")
+            raise ValueError(f"Web texture import did not produce the requested compression: {png}")
 
 
 if __name__ == "__main__":

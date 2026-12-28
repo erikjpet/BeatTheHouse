@@ -1758,6 +1758,10 @@ func finish_ride() -> void:
 	view_key = ""
 	_browse_ride_restore_pending = true
 	_restore_browse_view_after_ride()
+	if ride_view == city_view and _browse_ride_restore_pending:
+		# The exterior has replaced the last ride frame. Release its full-size
+		# WebGL targets until the map restores its own size on the next open.
+		city_view.size = Vector2i(2, 2)
 
 
 func _restore_browse_view_after_ride() -> void:

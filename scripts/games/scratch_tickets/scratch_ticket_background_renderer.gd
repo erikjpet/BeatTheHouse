@@ -68,10 +68,21 @@ static func texture_for(type_id: String, edition: String = Edition.NORMAL) -> Te
 	return _backgrounds.get(type_id) as Texture2D
 
 
-static func draw_print(surface, ticket: Dictionary, art_frame: Rect2, tint := Color.WHITE) -> void:
+static func _table_texture(type_id: String, edition: String) -> Texture2D:
+	var paths := plate_paths(type_id, edition)
+	if not paths.is_empty():
+		var preview := paths[-1].replace("/layers/", "/layers/table/")
+		if not _backgrounds.has(preview):
+			_backgrounds[preview] = load(preview) if ResourceLoader.exists(preview) else null
+		if _backgrounds[preview] != null:
+			return _backgrounds[preview]
+	return texture_for(type_id, edition)
+
+
+static func draw_print(surface, ticket: Dictionary, art_frame: Rect2, tint := Color.WHITE, on_table := false) -> void:
 	var type_id := str(ticket.get("type_id", ""))
 	var edition := Edition.of(ticket)
-	var background := texture_for(type_id, edition)
+	var background := _table_texture(type_id, edition) if on_table and OS.has_feature("web") else texture_for(type_id, edition)
 	if background == null:
 		return
 	surface.draw_texture_rect(background, art_frame, false, tint)
