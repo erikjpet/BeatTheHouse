@@ -137,6 +137,14 @@ func matches_environment(environment: Dictionary) -> bool:
 			and _game_authority_input_view(environment) == _authority_game_inputs
 
 
+# A repeated publish must also account for the authored placement surface,
+# which can change independently of the live room during a layout edit.
+func can_republish(environment: Dictionary) -> bool:
+	return bool(_proof.get("ok", false)) and matches_environment(environment) \
+		and not _surface_input_bytes.is_empty() \
+		and var_to_bytes(EnvironmentPlacementScript.surface_map(environment)) == _surface_input_bytes
+
+
 func proof_for_live_environment(environment: Dictionary) -> Dictionary:
 	if not bool(_proof.get("ok", false)) or not matches_environment(environment):
 		return {}

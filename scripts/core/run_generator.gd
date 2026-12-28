@@ -1379,7 +1379,7 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 			_apply_world_travel_targets(room, run_state, run_state.world_map, node_id)
 		_apply_scenario_sequence_travel_targets(room, selected)
 		run_state.current_environment = room
-		run_state.reconcile_current_environment_object_manifest(true)
+		RunState.RoomMembership.reconcile_manifest_in_steps.call(run_state, true, Signal(), true)
 		var membership_errors := EnvironmentInstance.object_manifest_errors(run_state.current_environment)
 		if not membership_errors.is_empty(): return {"ok": false, "errors": membership_errors}
 		var finalized := run_state.scenario_finalize_installed_environment(library)
