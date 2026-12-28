@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Web arrivals prepare travel choices separately and measure inspection cards over several frames so the room can appear sooner.
+
 - On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
 
 - At Home, selecting an item only inspects it. Use Take to pack it or Store to leave it at Home. The first visit shows where your reward goes and what you’ll carry next night.
