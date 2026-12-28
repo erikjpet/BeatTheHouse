@@ -241,7 +241,9 @@ static func _sweep_column(s) -> int:
 static func _key_press(s, state: Dictionary, column: int) -> float:
 	if not s.surface_animation_active(Spec.PULL_TAB_DISPENSE_CHANNEL): return 0.0
 	for event in state.pull_tab_dispense_events:
-		if event.deal_index != column or s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, int(event.start_msec) + int(event.drop_start_msec)): continue
+		if event.deal_index != column: continue
+		if not s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, int(event.start_msec)): continue
+		if s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, int(event.start_msec) + int(event.drop_start_msec)): continue
 		var now := float(s.surface_elapsed(Spec.PULL_TAB_DISPENSE_CHANNEL)) * 1000.0
 		var phase := (now - float(event.start_msec)) / maxf(1.0, float(event.drop_start_msec))
 		if phase >= 0 and phase < 1: return sin(phase * PI)
