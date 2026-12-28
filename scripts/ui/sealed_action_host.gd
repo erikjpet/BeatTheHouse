@@ -12,11 +12,6 @@ func _init(foundation: Object) -> void:
 	_foundation = foundation
 
 
-func bind(foundation: Object) -> SealedActionHost:
-	_foundation = foundation
-	return self
-
-
 func surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
 	if _foundation == null:
 		return {"ok": false, "error_code": "missing_host", "message": "Sealed action host is unavailable."}

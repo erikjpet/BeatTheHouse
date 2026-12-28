@@ -640,7 +640,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 			# between phases, but no new input or save may see a partial wager.
 			spin_pending = true
 			await spin_step
-			settlement.result = await app._sealed_action_host.bind(app).resolve_intent_in_steps(
+			settlement.result = await app._sealed_action_host.resolve_intent_in_steps(
 				action_id, wager.stake, authority_delivery, authority_prepared, spin_step)
 			spin_pending = false
 		else:

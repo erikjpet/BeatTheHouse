@@ -187,6 +187,7 @@ const CharacterRosterScript := preload("res://scripts/core/characters/character_
 
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
+	"TicketDeskScript": "res://scripts/ui/tickets/scratch_ticket_desk.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
 	"MetaItemInteractionScreenScript": "res://scripts/ui/collection/meta_item_interaction_screen.gd",
@@ -218,6 +219,7 @@ const RUN_UI_SCRIPT_PATHS := {
 const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart the game and try again."
 
 var GameSurfaceCanvasScript: Script
+var TicketDeskScript: Script
 var WorldMapCanvasScript: Script
 var RunInventoryScreenScript: Script
 var MetaItemInteractionScreenScript: Script
@@ -1353,57 +1355,46 @@ func _current_game_surface_input_time_msec() -> int:
 
 
 func _sealed_action_host_ledger(candidate: RunState, create: bool = true, reconcile_checkpoint: bool = true) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_ledger(candidate, create, reconcile_checkpoint)
 
 
 func _sealed_action_host_rollback_pending_delivery() -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_rollback_pending_delivery()
 
 
 func _sealed_action_host_rejection(error_code: String, message: String, request_key: String = "") -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_rejection(error_code, message, request_key)
 
 
 func _sealed_action_host_surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_surface_intent(surface_action, index, confirm_requested, surface_time_msec)
 
 
 func _sealed_action_host_pointer_intent(surface_action: String, index: int, phase: String, board_position: Vector2, ui_state: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_pointer_intent(surface_action, index, phase, board_position, ui_state)
 
 
 func _sealed_action_host_needs_auto_tick(surface_time_msec: int) -> bool:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_needs_auto_tick(surface_time_msec)
 
 
 func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_auto_intent(surface_time_msec)
 
 
 func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> int:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_preview_wager_cost(action_id, stake)
 
 
 func _sealed_action_host_cached_replay(delivery_claim: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_cached_replay(delivery_claim)
 
 
 func _sealed_action_host_present_cached_replay(result: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_present_cached_replay(result)
 
 
 func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictionary:
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_advance_environment_turn(candidate)
 
 
@@ -1417,7 +1408,6 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 				return _sealed_action_host.advance_rourke_owned_resolution(_rourke_resolution["authority"])
 			return _rourke_resolution.get("result", {})
 		return _sealed_action_host_rejection("stale_boundary", "Rourke result no longer matches its pending action.")
-	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_resolve_intent(action_id, stake, delivery_claim, prepared_claim)
 
 
