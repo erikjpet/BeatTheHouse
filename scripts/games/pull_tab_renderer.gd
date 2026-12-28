@@ -45,13 +45,15 @@ static func _cabinet(s, state: Dictionary) -> void:
 	var indices: Array = offer.indices
 	var penlight: Dictionary = state.pull_tab_item_state.penlight
 	var preview_set := bool(s.surface_region_hovered("pull_tab_buy_all"))
+	# The lights pulse continuously, but the printed panel changes only at column boundaries.
+	var sweep := _sweep_column(s)
 	for i in range(state.pull_tab_deals.size()):
-		s.surface_still(["column", i], _column.bind(s, state, state.pull_tab_deals[i], i, preview_set and i in indices))
+		s.surface_still(["column", i], _column.bind(s, state, state.pull_tab_deals[i], i, preview_set and i in indices, sweep), sweep)
 	s.surface_still("panel", func() -> void:
 		var price := Money.format_currency_amount(state.wager_currency, offer.cost)
 		var text := "ALL 4" if indices.size() == 4 else "BUY %d" % indices.size()
 		_price_key(s, Rect2(569, 256, 82, 31), "pull_tab_buy_all", 0, text, price, Trim.GOLD, not indices.is_empty() and penlight.is_empty(), preview_set, not penlight.is_empty())
-		_scanner(s, state))
+		_scanner(s, state, sweep), sweep)
 	var fx: Dictionary = state.pull_tab_item_state.penlight_fx
 	var now := int(s.surface_simulation_time_msec())
 	if not penlight.is_empty():
@@ -149,12 +151,11 @@ static func _price_key(s, box: Rect2, action: String, index: int, title: String,
 		s.surface_add_exact_invisible_hit(box.grow(3), action, index)
 
 
-static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool) -> void:
+static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool, sweep: int) -> void:
 	var x := 234 + COLUMN_STEP * i
 	var accent := Color(str(deal.palette.get("accent", "#ff4fb3"))).lerp(Trim.IVORY, 0.20)
 	var paper := Color(str(deal.palette.get("paper", "#fff0d8")))
 	var hot := in_set or bool(s.surface_region_hovered("pull_tab_buy", i))
-	var sweep := _sweep_column(s)
 	var hint := bool(deal.tab_detector_highlight) and sweep < 0
 	var moving := sweep == i
 	var mark: Dictionary = deal.xray_target
@@ -247,11 +248,10 @@ static func _key_press(s, state: Dictionary, column: int) -> float:
 	return 0.0
 
 
-static func _scanner(s, state: Dictionary) -> void:
+static func _scanner(s, state: Dictionary, sweep: int) -> void:
 	var item: Dictionary = state.pull_tab_item_state
 	var scan := bool(item.tab_detector_available)
 	var active := bool(item.tab_detector_active)
-	var sweep := _sweep_column(s)
 	var torch: Dictionary = item.penlight.get("light", {})
 	var armed := not torch.is_empty()
 	var target: Dictionary = item.tab_detector_target
