@@ -615,6 +615,10 @@ func _ticket_set_offer(deals: Array, capacity: int) -> Dictionary:
 	return {"indices": indices, "cost": cost}
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["pull_tab_detector_scan", TAB_DETECTOR_ITEM_ID]
+
+
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var deals := _deal_array(machine.get("deals", []))
@@ -1846,7 +1850,7 @@ func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState, envi
 	var item_state := _pull_tab_item_state(machine)
 	var tutorial_reveal_item := run_state.tutorial_pull_tab_reveal_item() if run_state != null else ""
 	var tutorial_reveal_available := run_state != null and run_state.carries_item(tutorial_reveal_item)
-	var xray_available := _run_has_item(run_state, XRAY_GLASSES_ITEM_ID) or tutorial_reveal_available
+	var xray_available := _sees_through(run_state) or tutorial_reveal_available
 	var detector_available := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
 	var light: Dictionary = item_state.get("light", {})
 	var peek_highlight_index := int(item_state.get("tab_detector_peek_highlight_index", -1)) if not detector_available and light.is_empty() else -1
@@ -1895,6 +1899,10 @@ func _penlight(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine: Variant = environment.get("game_states", {}).get(get_id(), {})
 	var items: Variant = machine.get("item_state", {}) if machine is Dictionary else {}
 	return items.get("light", {}) if items is Dictionary else {}
+
+
+func _sees_through(run_state: RunState) -> bool:
+	return _run_has_item(run_state, XRAY_GLASSES_ITEM_ID) and not run_state.challenge_cheat_actions_disabled()
 
 
 func _run_has_item(run_state: RunState, item_id: String) -> bool:
@@ -2009,7 +2017,7 @@ func _apply_pull_tab_item_purchase_effects(machine: Dictionary, deal: Dictionary
 	var xray_consumed := _mark_xray_target_if_consumed(machine, deal_index, ticket)
 	var detector_heat := _tab_detector_purchase_heat(machine, ticket, run_state)
 	if not tarot_applied:
-		if xray_consumed and _run_has_item(run_state, XRAY_GLASSES_ITEM_ID):
+		if xray_consumed and _sees_through(run_state):
 			ticket["read_mark"] = "X-RAY"
 		elif xray_consumed and run_state.carries_item(run_state.tutorial_pull_tab_reveal_item()):
 			ticket["read_mark"] = "BALL"

@@ -741,7 +741,7 @@ func _delivery_contact_label(node: Dictionary) -> String:
 
 func _delivery_add_inventory_cargo() -> void:
 	if str(active_delivery_run.get("cargo_id", "")) == "crew_package":
-		_run.add_item("crew_package")
+		RunState.ItemGrants.grant(_run, "crew_package", "story")
 
 
 func _delivery_remove_inventory_cargo() -> void:

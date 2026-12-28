@@ -170,6 +170,9 @@ func _check_distribution_access(app: Node) -> bool:
 	if not app.start_game_test_session("slot").ok:
 		push_error("The Home TV could not start a practice game.")
 		return false
+	if app.events.apply_closing_time_clock_boundary() or app.run_state.closing_time_active():
+		push_error("Closing time interrupted a practice game.")
+		return false
 	if not app.use_active_item_slot() or app.pending_active_item_id != "cumquat_sandwich":
 		push_error("Slot practice did not start with the Cumquat Sandwich equipped.")
 		return false

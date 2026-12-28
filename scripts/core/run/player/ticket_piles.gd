@@ -159,7 +159,7 @@ static func sync_inventory_markers(run: RunState) -> void:
 					count += _state_count(kind, state_value as Dictionary)
 		if count > 0:
 			if not run.inventory.has(item_id):
-				run.inventory.append(item_id)
+				RunState.ItemGrants.grant(run, item_id, "story")
 		elif run.inventory.has(item_id):
 			run.inventory.erase(item_id)
 			if run.active_item_id == item_id:

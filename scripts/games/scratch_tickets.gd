@@ -218,7 +218,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_collection_complete": collection_complete,
 		"scratch_collection_status": "FULL SET FOUND" if collection_complete else "%d/%d PRINTS FOUND" % [discovered.size(), COLLECTION_TOTAL],
 		"scratch_held_ticket_type": "",
-		"scratch_xray_peeks": _dictionary_array(active_ticket.get("xray_peeks", [])) if result_ready else [],
+		"scratch_xray_peeks": _dictionary_array(active_ticket.get("xray_peeks", [])) if not result_ready and run_state != null and not run_state.challenge_cheat_actions_disabled() else [],
 		"scratch_fortune": str(active_ticket.get("fortune_tier", "")) if result_ready else "",
 		"scratch_penalty_shields": int(machine.get("penalty_shields_remaining", 0)),
 		"scratch_rules": "%s Winners wait for the sales counter." % _ticket_play_label(str(active_ticket.get("type_id", ""))) if not active_ticket.is_empty() else _machine_empty_rules(machine, stock),
@@ -739,7 +739,8 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		return _scratch_empty_result(BUY_ACTION, environment, "That ticket type is unavailable.")
 	var first_purchase_number := int(machine.get("purchased_count", 0)) + 1
 	var luck := run_state.effective_luck() if run_state != null else 0
-	var xray_capacity := maxi(0, run_state.item_effect_total("scratch_peek_cells", get_family()) if run_state != null else 0)
+	var sees_through := run_state != null and not run_state.challenge_cheat_actions_disabled()
+	var xray_capacity := maxi(0, run_state.item_effect_total("scratch_peek_cells", get_family()) if sees_through else 0)
 	var tarot_strength := maxi(0, run_state.item_effect_total("scratch_fortune_hint", get_family()) if run_state != null else 0)
 	var shield_capacity := maxi(0, run_state.item_effect_total("scratch_penalty_shields", get_family()) if run_state != null else 0)
 	var tray := _dictionary_array(machine.get("tray_stack", []))

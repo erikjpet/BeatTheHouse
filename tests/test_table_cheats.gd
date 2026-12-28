@@ -29,6 +29,8 @@ func _run() -> void:
 			await call("_cheat_" + id)
 	if chosen.is_empty() or "slot" in chosen:
 		await _cheat_second_cabinet()
+	if chosen.is_empty() or "refused" in chosen:
+		await _refuse_every_cheat()
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	for frame in 5:
@@ -174,15 +176,9 @@ func _balance() -> int:
 	return app.run_state.wager_balance_for_game(app.test_game, app.run_state.current_environment)
 
 
-func _cheat_blackjack() -> void:
-	const GAME := "blackjack"
-	if not await _open(GAME):
-		return
+# Deals until a Blackjack hand is still open after the opening cards.
+func _deal_open_hand() -> void:
 	var canvas: Control = app.game_surface_canvas
-	var game = app.current_game
-	for i in 3:
-		await _click("blackjack_stack", 1)
-	# Deal until a hand is still open after the opening cards.
 	while not canvas.state.chip_view.live:
 		await _click("blackjack_deal")
 		for i in 6:
@@ -191,6 +187,107 @@ func _cheat_blackjack() -> void:
 			await _click("blackjack_settle")
 			for i in 6:
 				await _tick()
+
+
+# With cheating off, no control may change the table, the hand or the Heat.
+func _refuse_every_cheat() -> void:
+	const CONTROLS := {
+		"bar_dice": [["bar_dice_load", 0], ["bar_dice_palm", 6]],
+		"craps": [["craps_setting", 0], ["craps_palm", 6]],
+		"blackjack": [["blackjack_stack", 1], ["blackjack_peek", 0], ["blackjack_count_toggle", 0]],
+		"baccarat": [["baccarat_follow", 0]],
+		"roulette": [["roulette_read_wheel", 0]],
+		"crew_draw_poker": [["poker_nick", 0]],
+		"video_poker": [["video_poker_mark", 0]],
+		"slot": [["slot_plug", 0]],
+		"pull_tabs": [["pull_tab_detector_scan", 0]],
+	}
+	const ITEMS := {"slot": "payday_plug", "pull_tabs": "tab_detector"}
+	for id: String in CONTROLS:
+		if not await _open(id, ["pocket_die_6", "payday_plug", "tab_detector"]):
+			continue
+		if id == "blackjack":
+			await _deal_open_hand()
+		elif id in ["bar_dice", "video_poker"]:
+			await _click({"bar_dice": "bar_dice_roll", "video_poker": "video_poker_deal"}[id])
+		elif id == "craps":
+			await _click("craps_quick_bet", 0)
+		var rules: Dictionary = app.run_state.challenge_modifiers()
+		rules.disable_cheat_actions = true
+		app.run_state.challenge_config.modifiers = rules
+		if id == "slot":
+			app._refresh_table()
+			if not app.game_surface_canvas.state.get("slot_plug_ready", false):
+				_fail(id, "A carried plug must still let the player ask why it can't be used")
+		for control: Array in CONTROLS[id] + ([[ITEMS[id], -1]] if id in ITEMS else []):
+			app.game_surface_canvas.refusal = {}
+			var before := [app.game_surface_ui_state.duplicate(true), app.run_state.current_environment.game_states.duplicate(true), app.run_state.suspicion_level(), app.run_state.inventory.duplicate()]
+			if control[1] < 0:
+				app.run_state.set_active_item(control[0])
+				if not app.use_active_item_slot() or app.popup_choices.event_choice_focus_controls().is_empty():
+					_fail(id, "The active item did not offer confirmation")
+					continue
+				var confirm := app.popup_choices.event_choice_focus_controls().front() as Button
+				confirm.button_down.emit()
+				confirm.pressed.emit()
+				if not confirm.is_inside_tree() or confirm.is_visible_in_tree() or app.popup_choices.finish_event_choice_popup_button_press():
+					_fail(id, "Confirmation must close once and keep the input target attached through release")
+			else:
+				await _act(control[0], control[1])
+			if app.game_surface_canvas.refusal.is_empty():
+				_fail(id, "%s did not explain why cheating is off" % control[0])
+			if [app.game_surface_ui_state, app.run_state.current_environment.game_states, app.run_state.suspicion_level(), app.run_state.inventory] != before:
+				_fail(id, "%s must do nothing when cheating is off: %s" % [control[0], _message()])
+	# X-Ray Glasses see through a ticket only while cheating is allowed.
+	for allowed: bool in [true, false]:
+		for id: String in ["pull_tabs", "scratch_tickets"]:
+			if not await _open(id, ["xray_glasses"]):
+				continue
+			var rules: Dictionary = app.run_state.challenge_modifiers()
+			rules.disable_cheat_actions = not allowed
+			app.run_state.challenge_config.modifiers = rules
+			app._refresh_table()
+			var heat := app.run_state.suspicion_level()
+			if id == "scratch_tickets":
+				await _click("scratch_buy", 0)
+				if not app.last_game_result.has("scratch_ticket"):
+					_fail(id, "could not buy a ticket: " + _message())
+			var seen: Array = app.last_game_result.get("scratch_xray_peeks", []) if id == "scratch_tickets" else app.game_surface_canvas.state.get("pull_tab_item_state", {}).get("xray_targets", [])
+			if id == "scratch_tickets" and allowed:
+				var heat_cost := app.run_state.suspicion_level() - heat
+				if heat_cost != 6 or seen.size() not in [2, 3]:
+					_fail(id, "X-Ray Glasses revealed %d spots for %d Heat" % [seen.size(), heat_cost])
+			if seen.is_empty() == allowed or (app.run_state.suspicion_level() > heat and not allowed):
+				_fail(id, "X-Ray Glasses with cheats %s saw %d marks and moved Heat by %d" % ["on" if allowed else "off", seen.size(), app.run_state.suspicion_level() - heat])
+			if id == "scratch_tickets":
+				app.current_game.call("advance_line", app.run_state, app.run_state.current_environment, 10.0, true, app.test_time)
+				await _click("scratch_collect_tray")
+				await _click("open_inventory_scratch")
+				var mat = app.ticket_desk.mat
+				if mat == null or mat.ids.is_empty():
+					_fail(id, "The purchased ticket never reached the scratch mat")
+					continue
+				mat._select(0)
+				var view: Dictionary = mat.surface.state
+				if view.scratch_xray_peeks != seen or not ScratchTicketsGame._ticket_is_unscratched(view.scratch_ticket):
+					_fail(id, "The mat must show exactly the purchased peeks without disturbing the foil")
+				mat._put_away()
+
+
+func _cheat_blackjack() -> void:
+	const GAME := "blackjack"
+	if not await _open(GAME):
+		return
+	var canvas: Control = app.game_surface_canvas
+	var game = app.current_game
+	for i in 3:
+		await _click("blackjack_stack", 1)
+	await _deal_open_hand()
+	for step in 100:
+		var beam: Dictionary = game.DealerSight.project(step / 100.0, 29, 29, 100, {}, 0)
+		if game.DealerSight.on_wager(beam) and beam.depth < game.DealerSight.WAGER.y - 13.0 - game.DealerSight.EYES.y:
+			_fail(GAME, "light that stops short of the chips must not catch them")
+			return
 	var stake := int(canvas.state.chip_view.amount)
 	var cash := _balance()
 	var sight := func(lit: bool) -> bool:

@@ -1900,6 +1900,15 @@ func _blackjack_table_motion_active(table: Dictionary, now_msec: int, animation_
 	return _blackjack_animation_active(now_msec, payout_started, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 
 
+# The bet stack is only a cheat once the cards are out. Rourke's showdown is
+# fought with tricks, so his duel keeps its Peek.
+func is_cheat_control(action: String, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
+	if _is_rourke_duel(run_state, environment):
+		return false
+	return action in ["blackjack_peek", Peek.LIFT, Peek.RELEASE, "blackjack_count", "blackjack_count_toggle"] \
+		or action == "blackjack_stack" and _has_dealt_hand(ui_state)
+
+
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	if _is_rourke_duel(run_state, environment):
 		return _rourke_duel_surface_action_command(surface_action, index, confirm_requested, ui_state, run_state, environment)
@@ -1979,7 +1988,8 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 	var clicked_icons: Array = count_challenge.get("clicked_icons", []) if typeof(count_challenge.get("clicked_icons", [])) == TYPE_ARRAY else []
 	var surface_action_anchors: Array = []
 	var table := _table_state_preview(run_state, environment)
-	var hand_active := _has_dealt_hand(ui_state)
+	# Continue restores a dealt hand into the table session, not the surface UI state.
+	var hand_active := _has_dealt_hand(_normalized_session(run_state, environment, ui_state, table))
 	var hands_played := int(table.get("hands_played", 0))
 	var previous_wager := int(_copy_dict(table.get("last_result", {})).get("main_stake", 0))
 	var pending_wager := _effective_table_stake(int(ui_state.get("selected_stake", 1)), ui_state, run_state, environment)

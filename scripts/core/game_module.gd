@@ -256,6 +256,11 @@ func surface_moving_state() -> PackedStringArray:
 	return []
 
 
+## True for a control or carried item that begins a cheat. A no-cheating challenge turns it away.
+func is_cheat_control(_action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return false
+
+
 func surface_action_uses_lightweight_ui_state(_surface_action: String) -> bool:
 	return false
 
@@ -1074,6 +1079,10 @@ static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream
 			str(result.get(KeysScript.MESSAGE, "Game result was rejected.")),
 			{"result": result.duplicate(true)}
 		)
+	if result.get("action_id") == "buy_item":
+		var space := RunState.ItemGrants.CarryRules.can_take(run_state, result.get("item_id", ""), "purchase")
+		if not space.ok:
+			return IoResultScript.failed(FAILED, "carry_full", space.message)
 	var result_game_id := str(result.get("game_id", result.get("source_id", "")))
 	if (result_game_id == "blackjack" \
 			or bool(result.get("table_game_authoritative", false)) \
@@ -1195,7 +1204,12 @@ static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream
 		if typeof(debt_change) == TYPE_DICTIONARY:
 			run_state.add_debt(debt_change)
 	for item_id in deltas.get("inventory_add", []):
-		run_state.add_item(str(item_id))
+		var reason := "prize" if result.has("game_id") else "story"
+		if result.get("action_id") == "buy_item" and item_id == result.get("item_id"):
+			reason = "pickup" if result.get("pickup", false) else "purchase"
+		elif result.get("action_id") == "repair_item":
+			reason = "returned"
+		RunState.ItemGrants.grant(run_state, item_id, reason)
 	for item_id in deltas.get("inventory_remove", []):
 		run_state.remove_item(str(item_id))
 	for bag_marker_value in deltas.get("pending_bags", []):

@@ -15,6 +15,8 @@ func _run() -> void:
 	library.load()
 	for failure in library.validation_errors:
 		failures.append(str(failure))
+	_check_item_abilities(library, failures)
+	_check_item_cards(library, failures)
 	_check_alternate_item_icons(library, failures)
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
@@ -23,6 +25,7 @@ func _run() -> void:
 	_check_cashless_cage_redemption(library, failures)
 	_check_count_keeps_its_live_table(library, failures)
 	_check_peek_lesson(library, failures)
+	_check_split_route_recovery(library, failures)
 	_check_scene_souvenir_luck(library, failures)
 	_check_scenario_dispatch(failures)
 	_check_shelter_signage(library, failures)
@@ -33,6 +36,7 @@ func _run() -> void:
 	_check_music_state_priority(failures)
 	_check_music_state_notes(failures)
 	_check_calm_music_mix(failures)
+	_check_practice_console_music(failures)
 	_check_music_arrangement_handoff(failures)
 	_check_music_send_routing(failures)
 	_check_music_mix_loop_return(failures)
@@ -46,6 +50,24 @@ func _run() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_split_route_recovery(library: ContentLibrary, failures: Array[String]) -> void:
+	# Continue during the first Underground hand leaves the untaken Gas Station branch open.
+	var coach := CoachOverlay.new()
+	coach.set_lessons(library.tutorial_lessons)
+	for lesson: Dictionary in library.tutorial_lessons:
+		coach.seen[str(lesson.get("id", ""))] = true
+		if lesson.get("id") == "tutorial_route_choice":
+			break
+	coach.seen["tutorial_underground_table"] = true
+	coach.seen["tutorial_blackjack_clean_deal"] = true
+	coach._queue_frontier_guardrail({"screen": "ENVIRONMENT", "environment_archetype": "small_underground_casino", "run": {"tutorial": true}})
+	var queued: Dictionary = coach.queued_lessons[0].get("lesson", {}) if not coach.queued_lessons.is_empty() else {}
+	if queued.get("recovery_target_lesson_id") != "tutorial_blackjack_clean_finish" \
+			or queued.get("anchor", {}).get("id") != "game:blackjack":
+		failures.append("Continue in the Underground pointed the tutorial at %s instead of the Blackjack hand." % queued.get("id", "nothing"))
+	coach.free()
 
 
 func _check_peek_lesson(library: ContentLibrary, failures: Array[String]) -> void:
@@ -150,6 +172,55 @@ func _check_talk_dock_scenario_clearance(failures: Array[String]) -> void:
 	if not choice_rect.has_area() or not actor_rect.has_area() or protected != [choice_rect, actor_rect]:
 		failures.append("Talk clearance changed the visible scenario choice and actor geometry.")
 	canvas.free()
+
+
+func _check_item_abilities(library: ContentLibrary, failures: Array[String]) -> void:
+	const Abilities := preload("res://scripts/core/items/item_abilities.gd")
+	var resolver := CollectionItemResolver.new()
+	var rolled := resolver.item_definitions().filter(func(item): return item.get("item_class", "collection") == "collection")
+	if library.items.size() != 96 or rolled.size() != 28 or not Abilities.catalog_errors().is_empty():
+		failures.append("The item catalog dropped a run or Home definition.")
+	for invalid in [
+		{"effect": {"unknown_bonus": 1}},
+		{"effect": {"families": {"wheel": {"win_bonus": 1}}}},
+		{"effect": {"synergies": [{"families": {"cards": {"unknown_bonus": 1}}}]}},
+		{"effect": {"slot_first_bonus_bonus_percent": 10}},
+		{"float_bindings": {"resonance": {"effect_key": "unknown_bonus"}}},
+		{"abilities": ["trip_plug"]},
+	]:
+		if Abilities.errors_for(invalid).is_empty():
+			failures.append("An unused item ability passed validation: %s" % [invalid])
+
+
+func _check_item_cards(library: ContentLibrary, failures: Array[String]) -> void:
+	const Text := preload("res://scripts/core/items/item_text.gd")
+	for item: Dictionary in library.items:
+		var words := Text.describe(item)
+		if words.summary.is_empty() or words.lines.is_empty() or words.games.is_empty():
+			failures.append("Missing ability details for %s." % item.id)
+		if item.id == "sleeve_rig" and words.synergies.size() != 2:
+			failures.append("Missing combinations for %s." % item.id)
+	var resolver := CollectionItemResolver.new()
+	for item: Dictionary in resolver.item_definitions():
+		if not item.has("float_bindings"):
+			continue
+		var instance := resolver.roll_instance(item.itemdef_id, "ITEM-CARD")
+		var home := Text.describe(item, {"effect": resolver.resolved_effect(item, instance), "home": true})
+		var carried := Text.describe(resolver.resolve_run_item(instance))
+		if home.lines.is_empty() or home.lines != carried.lines or home.games != carried.games:
+			failures.append("The roll for %s changed between Home and the bag." % item.id)
+	var run := RunState.new()
+	run.start_new("ITEM-CARD")
+	run.current_environment = {"item_offers": [{"id": "foil_sleeve", "price": 3}]}
+	var actions := RunActionService.new()
+	actions.setup(library, run)
+	var offer := actions.item_offer("foil_sleeve")
+	var detail := actions.inventory_item_detail("foil_sleeve")
+	if offer.is_empty() or offer.get("effect_lines") != detail.get("effect_lines") or "roulette" not in detail.games:
+		failures.append("The shop and bag disagree on Foil Sleeve coverage.")
+	var sleeve := Text.describe(library.item("foil_sleeve"))
+	if "slot" not in sleeve.games or "roulette" not in sleeve.games or "rourke" not in sleeve.games:
+		failures.append("Foil Sleeve is missing a table or a showdown use.")
 
 
 func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String]) -> void:
@@ -284,6 +355,22 @@ func _check_calm_music_mix(failures: Array[String]) -> void:
 		player._music_state_role_live[role] = 1.0
 	if original != player._music_role_volume_db_map(vector) or not MusicStateLayers.pull_back("calm").is_empty():
 		failures.append("Calm music changed the song's role map.")
+	player.free()
+
+
+func _check_practice_console_music(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var vector := player._neutral_music_mix_vector()
+	var menu := player._music_profile_from_environment(player.main_menu_theme_environment(), 0)
+	player._set_live_mix_profile(menu)
+	var original := player._music_role_volume_db_map(vector)
+	player._set_live_mix_profile(player._music_profile_from_environment(player.crt_practice_theme_environment(), 0))
+	var console := player._music_role_volume_db_map(vector)
+	if console.pad != -6.0:
+		failures.append("The practice console title track should play at -6 dB.")
+	player._set_live_mix_profile(menu)
+	if player._music_role_volume_db_map(vector) != original:
+		failures.append("Leaving the practice console changed the main menu mix.")
 	player.free()
 
 

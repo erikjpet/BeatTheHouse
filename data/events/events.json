@@ -198,7 +198,7 @@
   },
   {
     "id": "rourke_scouting_cameo",
-    "display_name": "Rourke Scouting",
+    "display_name": "Rourke's Matchbook",
     "type": "social",
     "interaction_mode": "triggered",
     "presentation": "talk",
@@ -233,12 +233,12 @@
       ]
     },
     "payload": {
-      "summary": "Rourke reviews the room like a ledger.",
+      "summary": "Rourke left word for you.",
       "choices": [
         {
           "id": "read_his_route",
-          "label": "Watch Rourke",
-          "text": "Rourke's routine becomes clear.",
+          "label": "Keep it quiet",
+          "text": "You pocket the matchbook and give him nothing to write about.",
           "effects_hidden": true,
           "consequences": {
             "flags": {
@@ -249,8 +249,8 @@
         },
         {
           "id": "flash_the_edge",
-          "label": "Show off",
-          "text": "Your face is noted.",
+          "label": "Strike a match",
+          "text": "You light one where everyone can see. Word gets back to him.",
           "effects_hidden": true,
           "consequences": {
             "flags": {
@@ -3315,7 +3315,7 @@
   },
   {
     "id": "pit_boss_heat_warning",
-    "display_name": "Pit Boss",
+    "display_name": "Rourke's Warning",
     "type": "security",
     "interaction_mode": "triggered",
     "presentation": "talk",
@@ -3349,6 +3349,10 @@
           "id": "walk_now",
           "label": "Walk away",
           "text": "You step away before Rourke checks the sum.",
+          "note": {
+            "label": "Lie low",
+            "text": "You close the matchbook and ease off for a while."
+          },
           "consequence_summary": "Heat -10",
           "consequences": {
             "suspicion_delta": -10,
@@ -3362,6 +3366,10 @@
           "id": "bluff",
           "label": "Bluff it",
           "text": "The win is presented as manners and noise.",
+          "note": {
+            "label": "Write back",
+            "text": "You pencil a polite lie under his and send it back."
+          },
           "consequence_summary": "60% heat -8; miss heat +8",
           "consequences": {
             "check": {
@@ -3383,6 +3391,10 @@
           "id": "slip_bribe",
           "label": "Slip a bribe",
           "text": "Cash provides a few quiet breaths.",
+          "note": {
+            "label": "Send cash back",
+            "text": "You fold the cash inside the cover and send it back."
+          },
           "consequence_summary": "$ -30, heat -14",
           "consequences": {
             "bankroll_delta": -30,

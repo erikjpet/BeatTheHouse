@@ -143,6 +143,9 @@ static func for_item(item: Dictionary) -> Array:
 	var source := item
 	var badges: Array = []
 	var item_class := str(source.get("item_class", source.get("class", source.get("item_type", "")))).strip_edges().to_lower()
+	# Instant Coffee is classified as a consumable but has no use action.
+	if item_class == "consumable" and not _definition_effect(source).get("active_item", false):
+		item_class = "permanent"
 	badges.append(class_badge("item", item_class))
 	_add_badge(badges, _item_game_affinity_badge(source))
 	if bool(source.get("pickup", false)):
@@ -167,6 +170,10 @@ static func for_item(item: Dictionary) -> Array:
 static func item_game_affinity_id(item: Dictionary) -> String:
 	var config := _item_game_affinity_config()
 	var default_game := str(config.get("default_game", "global")).strip_edges()
+	if item.has("games"):
+		var games: Array = item.games.duplicate()
+		games.erase("rourke")
+		return str(games[0]) if games.size() == 1 else default_game
 	var aliases: Dictionary = config.get("domain_aliases", {}) if typeof(config.get("domain_aliases", {})) == TYPE_DICTIONARY else {}
 	var effect := _definition_effect(item)
 	var candidates: Array[String] = []
@@ -320,8 +327,8 @@ static func _append_effect_badges(badges: Array, effect: Dictionary) -> void:
 
 
 static func _append_family_effect_badges(badges: Array, effect: Dictionary) -> void:
-	_add_delta_badge(badges, "win_chance", int(effect.get("win_chance", effect.get("slot_reel_win_weight_percent", 0))), "Family win weight")
-	_add_delta_badge(badges, "win_bonus", int(effect.get("win_bonus", effect.get("slot_feature_weight_bonus_percent", 0))), "Family payout or feature weight")
+	_add_delta_badge(badges, "win_chance", int(effect.get("win_chance", 0)), "Chance of a lucky result")
+	_add_delta_badge(badges, "win_bonus", int(effect.get("win_bonus", 0)), "Extra payout on wins")
 
 
 static func _item_game_affinity_badge(item: Dictionary) -> Dictionary:

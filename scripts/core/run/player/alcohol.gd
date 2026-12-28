@@ -107,7 +107,7 @@ static func set_drunk_level(run: RunState, next_level: int) -> void:
 
 static func _publish_tutorial_drunk_coffee_intervention(run: RunState, previous_level: int, current_level: int) -> void:
 	var already_owned := run.inventory.has(RunState.TUTORIAL_DRUNK_COFFEE_ITEM_ID)
-	run.add_item(RunState.TUTORIAL_DRUNK_COFFEE_ITEM_ID)
+	RunState.ItemGrants.grant(run, RunState.TUTORIAL_DRUNK_COFFEE_ITEM_ID, "story")
 	var serial := int(run.narrative_flags.get("tutorial_drunk_coffee_intervention_serial", 0)) + 1
 	run.narrative_flags["tutorial_drunk_coffee_intervention_serial"] = serial
 	var pending: Array = JsonCoerceScript._copy_array(run.narrative_flags.get(RunState.TUTORIAL_DRUNK_COFFEE_PENDING_FLAG, []))

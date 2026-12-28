@@ -399,23 +399,23 @@ func _check_apartment_visit(canvas: Control) -> bool:
 		"confirm_action_id": "home_sleep", "available_actions": [{"id": "home_sleep", "label": "Sleep"}]}
 	var visit := {"id": "apartment", "environment_visit_id": "home-1", "interactable_objects": [bed]}
 	canvas.render_environment_snapshot(visit)
-	var home = canvas.apartment
-	if home == null or not canvas._apartment_bed_hidden(bed.object_id):
+	var home = canvas.interior
+	if home == null or not canvas._fixture_hidden(bed.object_id):
 		push_error("The bedroom should start closed on arrival.")
 		return false
 	var doorway: Vector2 = home.DOORS["Bedroom"].get_center()
 	home.update_pointer(doorway)
-	if home.art.door_hint != "Bedroom" or not canvas._apartment_bed_hidden(bed.object_id):
+	if home.art.door_hint != "Bedroom" or not canvas._fixture_hidden(bed.object_id):
 		push_error("Hovering a door should preview it without entering the bedroom.")
 		return false
 	home.interact(doorway, false)
 	canvas.set_selected_object(bed.object_id)
 	canvas.render_environment_snapshot(visit)
-	if canvas.apartment != home or canvas._apartment_bed_hidden(bed.object_id) or canvas.selected_object_id != bed.object_id:
+	if canvas.interior != home or canvas._fixture_hidden(bed.object_id) or canvas.selected_object_id != bed.object_id:
 		push_error("Refreshing the apartment lost the open bedroom or sleep action.")
 		return false
 	home.tabs["Bathroom"].pressed.emit()
-	if not canvas._apartment_bed_hidden(bed.object_id) or not canvas.selected_object_id.is_empty():
+	if not canvas._fixture_hidden(bed.object_id) or not canvas.selected_object_id.is_empty():
 		push_error("The bathroom retained a sleep action through a closed bedroom wall.")
 		return false
 	home.art.bath_reveal = 1.0
@@ -436,7 +436,7 @@ func _check_apartment_visit(canvas: Control) -> bool:
 		push_error("Tapping a fixture should work without a mouse.")
 		return false
 	canvas.render_environment_snapshot({"id": "corner_store", "environment_visit_id": "away"})
-	if canvas.apartment != null or canvas._panorama_active():
+	if canvas.interior != null or canvas._panorama_active():
 		push_error("Leaving home kept the apartment controls in the next venue.")
 		return false
 	return true

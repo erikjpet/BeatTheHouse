@@ -419,7 +419,7 @@ func close_talk_without_effect(event_id: String) -> bool:
 func apply_closing_time_action_boundary(_source: String) -> bool:
 	if app.run_state == null or app.library == null or app.run_state.current_environment.is_empty():
 		return false
-	if app.dev_game_test_mode and CrapsGame.is_table_practice(app.run_state.current_environment):
+	if app.practice.keeps_no_hours():
 		return false
 	var current_archetype: Dictionary = app.FoundationTravelViewModelScript.current_environment_archetype(app)
 	var open_status := app._environment_open_status(current_archetype)
@@ -468,7 +468,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 func apply_closing_time_clock_boundary() -> bool:
 	if app.run_state == null or app.library == null or app.run_state.current_environment.is_empty():
 		return false
-	if app.dev_game_test_mode and CrapsGame.is_table_practice(app.run_state.current_environment):
+	if app.practice.keeps_no_hours():
 		return false
 	var open_status := app._environment_open_status(app.FoundationTravelViewModelScript.current_environment_archetype(app))
 	var closing_matches_current := app.input_policy.closing_time_state_matches_current_environment()

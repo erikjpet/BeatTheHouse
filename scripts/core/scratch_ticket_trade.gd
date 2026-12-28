@@ -410,6 +410,8 @@ static func _deliver(run: RunState, binder: Dictionary, ticket: Dictionary, id: 
 
 # One look under one spot. The player must be able to pay if Vince sees it.
 static func peek_offer(run: RunState, ticket: Dictionary, price: int) -> Dictionary:
+	if run.challenge_cheat_actions_disabled():
+		return {}
 	var fine := ceili(price * PEEK_FINE)
 	return {"ticket": ticket, "spots": ticket.get("peeked", []), "fine": fine, "funded": price > 0 and run.bankroll >= fine,
 		"tries": int(run.narrative_flags.get("vince_peeks", 0))}

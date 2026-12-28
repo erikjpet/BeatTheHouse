@@ -287,7 +287,7 @@ func _ticket_detail(id: String, in_box: bool, loaned: bool) -> void:
 		var state := Paper.slot_state(shelf,slot)
 		if state != "Unscratched" and not Paper.set_for_print(copy).is_empty():
 			desk._button(actions,"Replace scratched copy" if state == "Scratched" else "File in master set",desk._file_shelf_copy.bind(id))
-		desk._button(actions,"Confirm retirement" if desk.retire_id==id else "Retire copy",desk._retire.bind(id))
+		desk._button(actions,"Discard for good" if desk.retire_id==id else "Discard copy",desk._retire.bind(id))
 		if desk.retire_id==id: desk._button(actions,"Keep copy",desk._cancel_retirement)
 
 

@@ -17,6 +17,7 @@ signal sell_requested(item_id: String)
 signal repair_requested(item_id: String)
 signal pawn_requested(lender_id: String, item_id: String)
 signal redeem_pawn_requested(lender_id: String, debt_id: String)
+signal swap_container_requested(item_id: String)
 signal place_container_requested(item_id: String)
 signal store_item_requested(container_id: String, item_id: String)
 signal take_item_requested(container_id: String, item_id: String)
@@ -739,7 +740,7 @@ func _add_collection_float_rows(item: Dictionary) -> void:
 	var floats: Dictionary = meta_collection.get("floats", {}) if typeof(meta_collection.get("floats", {})) == TYPE_DICTIONARY else {}
 	if floats.is_empty():
 		return
-	FoundationWidgets.add_detail_row(_detail_box, "Floats", "P %.1f%%  C %.1f%%  R %.1f%%  U %.1f%%" % [float(floats.get("potency", 0.0)) * 100.0, float(floats.get("condition", 0.0)) * 100.0, float(floats.get("resonance", 0.0)) * 100.0, float(floats.get("usage", 0.0)) * 100.0])
+	FoundationWidgets.add_detail_row(_detail_box, "Wear", "%d%% worn" % roundi(100 * (1.0 - float(floats.get("usage", 1.0)))))
 	FoundationWidgets.add_detail_row(_detail_box, "Condition", str(meta_collection.get("condition_band", "unknown")).replace("_", " ").capitalize())
 
 
@@ -822,6 +823,8 @@ func _render_run_sale_breakdown(item: Dictionary) -> void:
 
 func _render_inventory_actions(item: Dictionary) -> void:
 	_add_section_header("Actions", "What you can do with this inventory item right now.")
+	if RunState.ItemGrants.CarryRules.size_of(item) > 0:
+		FoundationWidgets.add_card_button(_detail_box, "Use this one", func(): swap_container_requested.emit(str(item.id)))
 	if str(item.get("id", "")) == "crystal_ball" and str(item.get("storage_source", "carried")) == "carried":
 		FoundationWidgets.add_card_button(_detail_box, "Gaze", func(): gaze_requested.emit("crystal_ball"))
 		return

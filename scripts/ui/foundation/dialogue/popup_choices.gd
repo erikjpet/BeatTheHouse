@@ -41,6 +41,8 @@ func begin(title: String, summary: String, snapshot: Dictionary, initial_focus: 
 	if app.event_choice_popup_title_label != null:
 		app.event_choice_popup_title_label.text = title
 	if app.event_choice_popup_summary_label != null:
+		var full: bool = snapshot.get("popup_type", "") in ["home_door", "meta_upgrade", "meta_trade_up", "gold_history", "home_trophies", "meta_pawn_counter"]
+		app.event_choice_popup_summary_label.max_lines_visible = -1 if full else FoundationMain.EVENT_CHOICE_SUMMARY_MAX_LINES
 		app.event_choice_popup_summary_label.text = summary
 	clear_event_choice_popup_choices()
 
@@ -592,8 +594,10 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 func clear_event_choice_popup_choices() -> void:
 	clear_event_choice_popup_button_press()
 	if app.event_choice_popup_choices_list != null:
-		for child in app.event_choice_popup_choices_list.get_children():
-			app.event_choice_popup_choices_list.remove_child(child)
+		# Touch dispatch can still visit the pressed button after its callback.
+		# Hide old cards immediately, but keep them in the tree until dispatch ends.
+		for child: Control in app.event_choice_popup_choices_list.get_children():
+			child.hide()
 			child.queue_free()
 	if app.event_choice_popup_scroll != null:
 		app.event_choice_popup_scroll.scroll_vertical = 0

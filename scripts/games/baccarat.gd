@@ -570,6 +570,10 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 	return command
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["baccarat_mark", "baccarat_follow", "baccarat_cut"]
+
+
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var table := _table_state(run_state, environment)
 	var session := _normalized_session(run_state, environment, ui_state, table)

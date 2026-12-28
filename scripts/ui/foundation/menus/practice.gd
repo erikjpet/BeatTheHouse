@@ -440,3 +440,9 @@ func deep_merge_dict(target: Dictionary, overrides: Dictionary) -> void:
 			target[key] = nested
 		else:
 			target[key] = override_value
+
+
+## Practice starts at noon in a lounge that opens at one, so venue hours don't
+## apply. The room workshop still follows them.
+func keeps_no_hours() -> bool:
+	return app.dev_game_test_mode and not app.dev_environment_test_mode

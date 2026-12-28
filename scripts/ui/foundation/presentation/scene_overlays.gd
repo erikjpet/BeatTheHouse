@@ -93,6 +93,7 @@ func build_talk_dock() -> void:
 
 func build_item_found_popup() -> void:
 	app.item_found_popup = app.ItemFoundPopupScript.new()
+	app.item_found_popup.use_container.connect(app.inventory_ui.swap_container)
 	app.item_found_popup.display_started.connect(Callable(app, "_on_item_found_display_started"))
 	app.item_found_popup.display_finished.connect(Callable(app, "_on_item_found_display_finished"))
 	app.add_child(app.item_found_popup)

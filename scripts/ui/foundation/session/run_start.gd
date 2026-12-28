@@ -155,13 +155,7 @@ func apply_meta_collection_loadout_to_run(target: RunState) -> void:
 		var item_id := str(item.get("id", "")).strip_edges()
 		if item_id.is_empty():
 			continue
-		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
-			if item_id == "creased_luck_card" and not target.carries_item(item_id):
-				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
-			target.add_item(item_id)
-		elif not target.inventory.has(item):
-			target.inventory.append(item.duplicate(true))
-	target.invalidate_inventory_effect_cache()
+		RunState.ItemGrants.grant(target, item, "from_home")
 
 
 func reset_run_runtime() -> void:
@@ -265,7 +259,7 @@ func _check_out_packed_items() -> bool:
 	var shelf: Dictionary = collection.ticket_shelf()
 	if shelf.packed.is_empty() and shelf.container_packed.is_empty():
 		return true
-	var free_slots := collection.carry_capacity() - collection.carried_instance_ids().size()
+	var free_slots := collection.carry_capacity() - collection.carried_count(false)
 	MetaCollectionService.TicketCollection.check_out(shelf, run, maxi(0, free_slots))
 	var flags := run.narrative_flags
 	MetaCollectionService.ContainerCarry.check_out(collection, run, free_slots - int(flags.scratch_loans.size()))

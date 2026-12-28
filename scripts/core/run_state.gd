@@ -1,6 +1,8 @@
 class_name RunState
 extends RefCounted
 
+const ItemGrants := preload("res://scripts/core/run/player/item_grants.gd")
+
 # State, signals and public commands stay on the run. Domain rules take it as an argument.
 const Alcohol := preload("res://scripts/core/run/player/alcohol.gd")
 const CasinoFinance := preload("res://scripts/core/run/casino/casino_finance.gd")
@@ -1033,7 +1035,7 @@ func home_is_active() -> bool:
 
 
 func is_current_home_environment() -> bool:
-	if current_environment.is_empty() or str(current_environment.get("kind", "")) != "home":
+	if current_environment.is_empty() or (current_environment.get("kind") != "home" and not home_state.get("owned", false)):
 		return false
 	if not home_is_active():
 		return false
@@ -3062,11 +3064,7 @@ func scene_item_acquisition_luck(item_id: String) -> int:
 
 
 func add_item(item_id: String) -> void:
-	if item_id.is_empty():
-		return
-	if not inventory.has(item_id):
-		inventory.append(item_id)
-		invalidate_inventory_effect_cache()
+	ItemGrants.grant(self, item_id, "story")
 
 
 func remove_item(item_id: String) -> void:

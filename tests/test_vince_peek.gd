@@ -36,6 +36,8 @@ func _run() -> void:
 		await _peek(run, caught)
 	run.bankroll = 1
 	check(not Trade.peek_offer(run, {}, 10).funded, "Vince let a broke player risk a peek")
+	run.challenge_config.modifiers = {"disable_cheat_actions": true}
+	check(Trade.peek_offer(run, {}, 10).is_empty(), "Vince offered a peek with cheating off")
 	quit(mini(failures, 1))
 
 

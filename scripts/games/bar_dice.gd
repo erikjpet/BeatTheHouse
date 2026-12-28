@@ -339,6 +339,10 @@ func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) 
 	return true
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["bar_dice_load", "bar_dice_palm"]
+
+
 func surface_action_command(action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	if action not in TABLE_INPUTS:
 		return {"handled": false}

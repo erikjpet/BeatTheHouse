@@ -1,4 +1,11 @@
 extends Node2D
+
+const Keepsakes := preload("res://scripts/ui/home/room_props.gd")
+var possessions := []
+var sealed := 0
+var bench_open := false
+var bench_hold := 0.0
+var fold := 0.0
 ## Luke's Apartment.gd, adapted for direct interaction in Beat the House.
 ## Positions use his 2320 x 720 apartment coordinates throughout.
 const ROOM_DROP := 30.0
@@ -124,7 +131,9 @@ func _process(dt: float) -> void:
 	fridge_open = move_toward(fridge_open,1.0 if FRIDGE_HIT.has_point(cursor) or FRIDGE_HIT.has_point(tap_zone) else 0.0,dt*2.8)
 	bin_open = move_toward(bin_open,1.0 if BIN_HIT.has_point(cursor) or BIN_HIT.has_point(tap_zone) else 0.0,dt*5.0)
 	table_hold = 0.55 if storage_open or STASH_HIT.has_point(cursor) else maxf(0.0, table_hold-dt)
-	table_lift = move_toward(table_lift,float(table_hold>0),dt*3.0)
+	table_lift = move_toward(table_lift,float(table_hold>0),transition*3.0)
+	bench_hold = maxf(0.0, bench_hold - dt)
+	fold = move_toward(fold, float(bench_open or bench_hold > 0), transition * 4.0)
 	var push := clampf((cursor.x-1573)/40,-1.0,1.0) if Rect2(1519,342,115,115).has_point(cursor) else 0.0
 	sway = lerpf(sway,push,minf(dt*7,1))
 	if absf(sway-push) < 0.0005: sway = push
@@ -169,6 +178,7 @@ func _draw_bedroom_details() -> void:
 	ink.still("nightstand", [_drawers_open([Vector2(384.9,370), Vector2(384.9,397)]), bedside_rock, bedroom_light], _draw_nightstand)
 	ink.still("bedroom window", [pan_x, game_hour], _draw_bedroom_window)
 	ink.still("dresser", furniture_open.get(DRESSER_HIT.position, 0.0), _draw_bedroom_dresser)
+	ink.still("dresser display", possessions, _possessions.bind(true))
 	_draw_bedroom_lighting()
 
 
@@ -321,6 +331,9 @@ func _draw_lounge() -> void:
 		ink.still("shelf", null, _draw_treasure_shelves)
 	ink.still("coffee table", table_lift, _draw_coffee_table)
 	ink.still("tv", tv_on, _draw_tv_prop)
+	ink.still("things", possessions, _possessions.bind(false))
+	ink.still("worktop", fold, _bench)
+	ink.still("sealed", [sealed, table_lift], _bags)
 	_draw_tv_light()
 	if living_light < 1.0:
 		ink.still("lamp off", [living_light, _daylight()], _mood_pool.bind(Vector2(1470,320),Vector2(460,395),Color(0.04,0.05,0.15),0.6*(1.0-living_light)*(1.0-0.75*_daylight())))
@@ -780,3 +793,36 @@ func _draw_bedroom_dresser() -> void:
 	_draw_sliding_drawer(8, 65, width - 16, 23, 0.0)
 	_draw_sliding_drawer(8, 39, width - 16, 23, 0.0)
 	_draw_sliding_drawer(8, 13, width - 16, 23, furniture_open.get(DRESSER_HIT.position, 0.0))
+
+
+func _reset_props() -> void:
+	ink.draw_set_transform(Vector2(0, ROOM_DROP) / pixel_size, 0, Vector2.ONE / pixel_size)
+
+
+func _possessions(bedroom: bool) -> void:
+	_reset_props()
+	for prop in possessions:
+		var area: Rect2 = prop.area
+		if (area.position.x < 600) != bedroom: continue
+		var point := Vector2(area.get_center().x, area.end.y).snapped(Vector2(2, 2))
+		if prop.bag: Keepsakes.luggage(ink, point, prop.item)
+		else: Keepsakes.keepsake(ink, point, prop.item)
+
+
+func _bench() -> void:
+	if fold <= 0: return
+	_reset_props()
+	var width := roundf(54 * fold)
+	rect(1016, 332, 56 + width, 8, "48313b")
+	rect(1016, 328, 56 + width, 6, "c6997c")
+	rect(1020, 329, 46 + width, 3, "875654")
+	for i in 5: rect(1021 + i * (9 + width / 5), 326, 7, 4, "e6be89")
+	ink.draw_line(Vector2(1069, 358), Vector2(1069 + width, 340), Color("70505a"), 4)
+
+
+func _bags() -> void:
+	_reset_props()
+	for i in mini(sealed, 3):
+		Keepsakes.bundle(ink, Vector2(1248 + 49 * i, 464 - lid_height()), i)
+	if sealed > 3:
+		Keepsakes.number(ink, Vector2(1366, 440 - lid_height()), sealed)

@@ -16,9 +16,9 @@ The implementation sources are `data/environments/archetypes.json`,
 The Grand Casino is Act 1's boss destination. The honest route asks the player
 to sustain low-heat winning, climb Linda's Bronze/Silver/Gold Players Card
 ladder, and deliberately claim Gold at the Cage. The cheat route asks the
-player to read a living floor, act while Rourke is elsewhere, survive the walk
-and pat-down, answer three run-specific questions, and play a five-hand
-heads-up blackjack duel against him.
+player to read a living floor, act while Rourke is elsewhere, answer his
+summons, play or skip five quick tricks, get through the search, and play a
+five-hand heads-up blackjack duel against him.
 
 Both routes are terminal Act 1 outcomes. A Gold-card victory records a door
 into Act 2, but the current game does not make Act 2 playable.
@@ -244,13 +244,15 @@ The search classifies the items still in the player's pocket.
 
 ### Five quick cheats
 
-Deal five distinct games from ten. Give Cooler's Cufflinks and X-Ray
-Glasses their matching games first. Fill the remaining slots with other
-matches, then random tricks, and shuffle the five. Use only one available
-tool per trick. A tool that fits two tricks helps only one. Locked or
-reserved items are ineligible. Save the deal
-before any tool is spent. Entering the Back Room and loading a save preserve
-the lineup, the practice hands and the difficulty order.
+Deal five distinct tricks from the 24 in `scripts/core/casino/trick_deal.gd`.
+Cooler's Cufflinks and X-Ray Glasses get first pick for their matching tricks.
+Fill the remaining slots with other gear matches, then draw from tables still
+missing from the lineup. Shuffle the five before play.
+
+Each trick can use one tool, and each tool can help only once. Locked or
+reserved items are ineligible. Save the deal before spending any gear.
+Entering the Back Room and loading a save preserve the lineup, the practice
+hands and the difficulty order.
 
 Each set mixes Easy, Fast and Wild. The fuse burns only while the player
 can act. It pauses during rolls, shuffles and previews. Assisted games get
@@ -261,29 +263,42 @@ throughout memory games. Practice hands leave the real shoe and Heat alone.
 | Trick | Action | Example gear |
 | --- | --- | --- |
 | Hold Peek | Hold to lift the card and release when the eye closes. Watch for false glances. | Cooler's Cufflinks give one retry after a miss or timeout. |
-| Count Cards | Drag each card to its chip or tap the chip. Count +1 for 2 through 6, zero for 7 through 9 and −1 for 10 through ace. | Counter's Notes show the sign. |
+| Card counting | Drag each card to its chip or tap the chip. Count +1 for 2 through 6, zero for 7 through 9 and −1 for 10 through ace. | Counter's Notes show the sign. |
 | Holdout | Swap one card to make three of a kind, one suit or the specified run. | Foil Sleeve marks the card to replace. |
 | Coin Nudge | Catch one to three coins inside the ring. | Coin-Return Shim doubles the catch window. |
 | Marked Ace | Follow the ace through one to three swaps. | Marked Cards keep the crown visible. |
 | Loaded Die | Match the gold die or roll higher or lower for up to three rolls. | Weighted Keyring marks the winning side. |
 | Chip Sweep | Drag through the gold chips or pick top and bottom, avoiding the red traps. | Chip-Slide Wax traces the route. |
 | Pull Tabs | Spot the highest of four prizes before the rows seal. On Wild, similar amounts flash by quickly. Pick once. | X-Ray Glasses reveal the prizes and mark the best one until the pick. |
-| Edge Sort | Remember the lit symbol on each of two to four cards. When the cards turn over, tap the same marks. Baccarat marks 10 through ace high, 7 through 9 in the middle and 2 through 6 low. | Edge Sort Loupe keeps the marks visible. |
-| Past Post | Wait for the roulette ball to settle. Slide a chip onto the winning number or tap its square before the payout closes. | Chip-Slide Wax lights the winning number. |
+| Edge Echo | Remember the lit symbol on each of two to four cards. When the cards turn over, tap the same marks. Baccarat marks 10 through ace high, 7 through 9 in the middle and 2 through 6 low. | Edge-Sort Loupe keeps the marks visible. |
+| Late Money | Wait for the roulette ball to settle. Slide a chip onto the winning number or tap its square before the payout closes. | Chip-Slide Wax lights the winning number. |
+| Golden Grab | Hold when the claw is over the gold bear and keep holding through the lift. | Timing Bracelet widens the grip. |
+| Bell Skip | Nudge as the last bell crosses the line. | Split-Reel Note gives you more time to nudge. |
+| Silver Lining | Rub the foil off the star. | Lucky Penny thins the foil. |
+| Stone Face | Bluff on 7–2 and stay quiet on pairs. | Cheap Sunglasses show the tell. |
+| Plus One | Tap 2 through 6 as they enter the box. | Counter's Notes light the low cards. |
+| Shoe Runner | Hold to deal, then pick the mark that appeared most. | Shoe-Cut Marker keeps the marks lit. |
+| Slip It In | Swap the odd suit. On Wild, keep both pairs and replace the single card. | Holdout Wax marks the swap. |
+| Top Heavy | Slide the base toward the lean to keep the stack up. | Cold Quarters soften the tilt. |
+| Bank Shot | Throw the dice into the ring. | Dice Calipers widen the ring. |
+| Gold Rush | Drop two to four coins into the moving cup before the second spill. | Jackpot Magnet widens the cup. |
+| Cup Switch | Follow the cup with the star, then hide the dice under it. | False-Bottom Cup keeps the star lit. |
+| Rotor Read | Trace the arrows, then bet on the side the wheel favors. | Odds Notebook shortens the trace. |
+| Pop the Tabs | Find the longest row of stars and rip across it. | Tab Detector marks the row. |
+| Steady Five | Hold the big die and release on the matching face. | Mags' Loaded Dice slow the roll. |
 
 A win adds four starting chips for the player. A miss adds three for Rourke.
-The existing score action settles the tool and the chips together. A retry
-spends neither until it resolves. The saved walk step holds the gear offer,
-the pat-down step hosts the first trick and the interrogation step hosts
-the other four. Older saves keep the original draw, any search costs and
-earned bonuses. A recorded legacy answer leads straight to the table.
+The game spends the tool and awards the chips together, after any retry.
+Older saves keep their original draw, search costs and earned bonuses.
+Players who already completed the old sequence go straight to the table.
 
 ### Endless Rush
 
-On the Home practice console, Endless Rush uses the same ten games and
+On the Home practice console, Endless Rush uses the same 24 games and
 controls. No items, attempts, chips or results carry between practice and the
-story. The first round is Easy. Shuffle each group of ten without repeats
-across the boundary and increase the share of Wild games in later groups.
+story. The first two games are Easy and the third is Fast. Each shuffle deals
+all 24 tricks once. The last trick of one shuffle cannot open the next.
+Wild games grow more common, and after 24 wins only Fast and Wild remain.
 The first miss or timeout ends play. Show the streak and the best streak
 for this session, with controls to play again or return to the console.
 Entering a custom console seed makes the starting sequence repeatable.

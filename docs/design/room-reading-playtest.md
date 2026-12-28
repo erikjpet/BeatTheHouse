@@ -1,36 +1,28 @@
-# First visit to the House
+# First visit Home
 
-**Facilitator copy · Five minutes per player · Five people who have never played.** Give the player only the game link. Run each person separately.
+**Facilitator copy for five new players.** Run each session separately on the same build. Use fresh saves. Include both mouse and touch, and leave room guides at their defaults. Let each player finish First Night. Start observing the moment the Back Alley appears. Keep this sheet out of sight.
 
-## Before each session
+## Ask the player
 
-Use the same private Web build for all five people. Duplicate the Web preset and remove the `distribution_build` feature from that copy before exporting. Append `?room_trial=1` to its URL. Player builds ignore the trial flag. Keep this exact URL for the whole group. Use a fresh private browser session for each person on a device that can reach the playtest server. Reloading the trial opens a fresh copy of the same House. Leave room guides at their default and close this sheet before handing over the device.
+“Think aloud as you look around. What can you do here? What are you unsure about?”
 
-Wait until the House appears. Park the pointer in the header. The facilitator should see a loose Bag and a way out. Keep the player out of Settings and the tutorial until the session ends.
+1. “Where would you go to leave? What do you think is on the other side?” Let them point before trying it.
+2. “Find the card you earned. What will come with you tonight?”
+3. “Open your reward and bring what you found with you. What tells you it’s packed?”
+4. “Find Sal. Then come back and start a night.” Ask what they expect to keep, what they can use during a night and how they know.
 
-## Say this to the player
+Let the player try before you help. Avoid naming controls or pointing. Allow them to skip the guide. If they stall for thirty seconds, ask what they would try next, then offer a hint. Record the player’s own words.
 
-“You’ve just arrived here for the first time. Think aloud. I’m interested in what the room tells you and where it leaves you guessing.”
+## Record the first attempt
 
-1. “Before touching anything, where would you go to leave? Where do you think it leads?” Ask them to point, without taking the exit yet.
-2. “What’s one thing you think you could do here? What’s one thing you think you could only learn about right now?” Get both predictions before they try anything. Then let them explore and check one. If the room changes early, note what they did.
-3. “Pick up the loose bag.” Once the bag is in hand, pause. “What, if anything, can you do here now that you couldn’t before? Show me.” If they already picked it up, go straight to the second prompt.
-4. “Now leave the room the way you expected.” Finish with “What did you want to know before you clicked?”
+Use U for unaided, H for a hint and M for missed. Record whether they skipped and where they looked first. Pay attention to whether they can tell a sealed reward from the container they carry.
 
-Avoid naming controls, colors, symbols, the storage furniture, or the Names toggle. If they ask for help, first ask “What would you try?” After 30 seconds stuck on a task, mark it as assisted before giving help. A prompted discovery counts as assisted even if the next click succeeds.
+| Player and input | Door | Card | Open reward | Pack item | Visit Sal and leave | First target, skipped steps and confusing words |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | | | | | | |
+| 2 | | | | | | |
+| 3 | | | | | | |
+| 4 | | | | | | |
+| 5 | | | | | | |
 
-## Record while they play
-
-Use one row per person. In each task cell enter **U** for correct unaided, **H** for correct after a hint, or **M** for missed. For the initial read, separately score the usable and inspection-only predictions. For the change, require them to identify the newly available object and demonstrate its action. A guess after opening several cards is different from spotting the change. Record that distinction.
-
-| Player / input | Exit and destination | Usable | Inspect only | Change after pickup | First target, time to first correct choice, exploratory selections, exact confusing words |
-| --- | --- | --- | --- | --- | --- |
-| 1 | | | | | |
-| 2 | | | | | |
-| 3 | | | | | |
-| 4 | | | | | |
-| 5 | | | | | |
-
-**Private answer key.** The practice exit opens the Night Bus Terminal, where the player can choose another room. The loose Bag can be picked up. The Storage Spot initially offers a description and requires a carried container. Taking the Bag enables Place at that same spot. Accept another genuine usable or inspection-only object for the initial two predictions. Note whether a participant finds the Names control, points at the signs, or selects objects to identify them.
-
-Aim for four of five unaided on **each** task. Record first-glance recognition separately from success after exploration. If two people miss the same step, use their first choices and words to decide which label or cue to revise.
+Afterward, show the Apartment between runs and during a night. Ask what changed and what they would do with a full bag. Note any place that seemed usable but did not respond.

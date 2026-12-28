@@ -523,6 +523,8 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 			var instance := meta.terminal_container_claim(receipt)
 			if CollectionItemResolver.new().resolve_run_item(instance).get("id") != "creased_luck_card":
 				return "Carried gear lost its original playable identity."
+			if not meta.pack_instance(instance.instance_id).ok:
+				return "Could not pack the keepsake for the next night."
 			var next_run := RunState.new()
 			next_run.start_new("packed-keepsake", {"mode": "standard", "modifiers": meta.normal_run_start_modifiers()})
 			app._apply_meta_collection_loadout_to_run(next_run)

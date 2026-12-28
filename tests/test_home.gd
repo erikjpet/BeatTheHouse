@@ -1,0 +1,145 @@
+extends SceneTree
+
+var failed := false
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func check(value: bool, message: String) -> void:
+	if not value:
+		failed = true
+		push_error(message)
+
+
+func _run() -> void:
+	var library := ContentLibrary.new()
+	library.load()
+	_owned_homes(library)
+	_wear()
+	_price()
+	_away()
+	_carry()
+	_set_reward()
+	_moving()
+	_old_save()
+	quit(1 if failed else 0)
+
+
+func _owned_homes(library: ContentLibrary) -> void:
+	var service := MetaCollectionService.new()
+	service.add_gold(1000)
+	for tier in ["back_alley", "motel_room", "apartment", "house"]:
+		if service.housing_tier() != tier:
+			check(service.purchase_housing_upgrade().ok, "Cannot buy " + tier)
+		var modifiers := service.normal_run_start_modifiers()
+		modifiers.owned = true
+		var run := RunState.new()
+		run.start_new("HOME", {"mode": "standard", "modifiers": modifiers})
+		run.begin_act(1)
+		RunGenerator.new(library).next_environment(run)
+		check(run.bankroll == 100 and run.home_state.get("owned", false), "Wrong start at " + tier)
+		RunState.HomeManagement.advance_day_rollovers(run, 1, 31)
+		check(not run.lose_home().ok and run.home_is_active() and run.home_state.tenure.is_empty(), "Lost " + tier)
+
+
+func _wear() -> void:
+	var service := MetaCollectionService.new()
+	var item := service.grant_instance({"itemdef_id": 1000, "condition": 0.7, "usage": 1.0})
+	var card := service.mint_players_card({})
+	var usage := 1.0
+	for loss in 30:
+		service.apply_failure_decay([item.instance_id, card.instance_id], str(loss))
+		var owned := service.owned_instances()
+		check(owned.size() == 1 and owned[0].instance_id == item.instance_id, "Only the Players Card burns")
+		var remaining := float(owned[0].usage)
+		check(is_equal_approx(owned[0].condition, 0.7) and remaining >= maxf(0.0, usage - 0.07501) and remaining <= maxf(0.0, usage - 0.01999), "Incorrect wear")
+		usage = remaining
+
+
+func _price() -> void:
+	var service := MetaCollectionService.new()
+	var previous := 0
+	for step in 101:
+		var quote := service.ordinary_collection_price_breakdown({"itemdef_id": 1000, "usage": step / 100.0})
+		check(quote.price >= previous and (step > 0 or quote.price == 1), "Wear increased a quote")
+		previous = quote.price
+
+
+func _away() -> void:
+	var service := MetaCollectionService.new()
+	var item := service.grant_instance({"itemdef_id": 1000, "usage": 1.0})
+	service.pack_instance(item.instance_id)
+	var sale := service.arm_sale("item", item.instance_id)
+	var saved := RunState.new()
+	saved.start_new("AWAY", {"mode": "standard", "modifiers": service.normal_run_start_modifiers()})
+	service.bind_saved_run(saved)
+	check(not service.confirm_sale(sale.token).ok and not service.pack_instance(item.instance_id).ok, "Sold or repacked a borrowed item")
+	service.bind_saved_run(null)
+	check(service.sale_quote("item", item.instance_id).ok, "Replacing a run did not release its items")
+
+
+func _carry() -> void:
+	var service := MetaCollectionService.new()
+	var trunk := service.grant_container("trunk")
+	check(service.carry_capacity() == 7 and service.storage_slots() == 14, "Spare containers stay home")
+	var run := RunState.new()
+	run.start_new("CARRY", {"mode": "standard", "modifiers": service.normal_run_start_modifiers()})
+	for id in ["bag", "backpack", "a", "b", "c", "d", "e"]:
+		check(RunState.ItemGrants.grant(run, id, "pickup").ok, "Could not fill bag")
+	for id in RunState.ItemGrants.CarryRules.config().carry_exempt:
+		check(RunState.ItemGrants.grant(run, id, "pickup").ok, "Charged for an exempt item")
+	check(not RunState.ItemGrants.grant(run, "extra", "purchase").ok, "Overfilled a bag")
+	check(RunState.ItemGrants.grant(run, "reward", "prize").ok, "Lost a prize")
+	check(RunState.ItemGrants.CarryRules.swap(run, 1).ok and not RunState.ItemGrants.CarryRules.swap(run, 0).ok, "Invalid container swap")
+	check(service.choose_container(trunk.instance_id).ok and service.carry_capacity() == 14, "Could not choose trunk")
+
+
+func _set_reward() -> void:
+	var service := MetaCollectionService.new()
+	var shelf := service.ticket_shelf()
+	var paper := MetaCollectionService.TicketCollection
+	for title in paper.Series.titles("roadside"):
+		for edition in paper.Trade.EDITIONS:
+			for foil in [false, true]:
+				var id := paper.slot_key(title, edition, foil)
+				var copy := {"id": id, "copy_id": id, "type_id": title, "edition": edition, "foil": foil, "serial": 1}
+				paper.remember(shelf, id, copy)
+				shelf.binder_slots[id] = id
+	service._award_set("roadside")
+	var saved := service.snapshot()
+	var restored := MetaCollectionService.new()
+	restored._replace_store(restored._normalize_store(saved))
+	restored._award_set("roadside")
+	check(restored.unopened_bag_count() == 1 and restored.ticket_shelf().trophies.has("roadside"), "Set reward missing or repeated")
+
+
+func _moving() -> void:
+	var service := MetaCollectionService.new()
+	service.add_gold(1000)
+	var item := service.grant_instance({"itemdef_id": 1000, "usage": 0.73})
+	service.grant_container("backpack")
+	service.grant_bag(9000, "MOVE")
+	var before := service.snapshot()
+	for i in 3: check(service.purchase_housing_upgrade().ok, "Could not move")
+	var after := service.snapshot()
+	check(before.owned_instances == after.owned_instances and before.owned_containers == after.owned_containers and before.unopened_bags == after.unopened_bags and after.owned_instances.has(item), "Moving changed an owned item")
+
+
+func _old_save() -> void:
+	var service := MetaCollectionService.new()
+	var trunk := service.grant_container("trunk")
+	service.grant_container("suitcase")
+	var packed := []
+	for i in 22:
+		packed.append(service.grant_instance({"itemdef_id": 1000, "usage": 0.64}).instance_id)
+	var old := service.snapshot()
+	old.schema_version = 3
+	old.housing_tier = "apartment"
+	old.erase("chosen_container")
+	old.loadout = packed
+	var converted := service._normalize_store(old)
+	check(converted.owned_instances == old.owned_instances and converted.loadout.size() == 14 and converted.chosen_container == trunk.instance_id and converted.get("packing_notice", false), "Old loadout lost items or chose the wrong bag")
+	var reloaded := service._normalize_store(JSON.parse_string(JSON.stringify(converted)))
+	check(typeof(reloaded.chosen_container) == TYPE_INT and service._normalize_store(converted) == converted and service._normalize_store(old) == converted, "Migration changed a second time")

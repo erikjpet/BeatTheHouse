@@ -152,7 +152,11 @@ func challenge_with_meta_home_for_run(seed_text: String, config: Dictionary) -> 
 		return normalized
 	app.store_saves.ensure_meta_collection()
 	var modifiers := FoundationMain.JsonCoerceScript._copy_dict(normalized.get("modifiers", {}))
+	if app.save_service != null:
+		app.meta_collection_service.bind_saved_run(app.save_service.load_run(app.autosave_slot_id))
 	var meta_modifiers: Dictionary = app.meta_collection_service.normal_run_start_modifiers()
+	var selected := str(modifiers.get("home_archetype_id", "")).strip_edges()
+	modifiers["owned"] = selected.is_empty() or selected == str(meta_modifiers.home_archetype_id)
 	for key in meta_modifiers.keys():
 		if str(key) == "home_archetype_id" and not str(modifiers.get("home_archetype_id", "")).strip_edges().is_empty():
 			continue
@@ -446,7 +450,7 @@ func _refresh_home_type_controls() -> void:
 
 
 func home_type_options() -> Array:
-	var options: Array = [{"id": RunState.HOME_SELECTION_RANDOM, "label": "Random"}]
+	var options: Array = [{"id": RunState.HOME_SELECTION_RANDOM, "label": "Your home"}]
 	if app.library == null:
 		return options
 	for archetype_value in app.library.environment_archetypes:

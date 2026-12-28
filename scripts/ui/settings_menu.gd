@@ -167,7 +167,6 @@ func _build() -> void:
 	drunk_effect.item_selected.connect(_on_drunk_effect)
 	reduce_motion = _check(box, "Reduce Motion")
 	reduce_motion.toggled.connect(_on_reduce_motion)
-	_note(box, UserSettingsScript.HAPTICS_CUT_REASON)
 
 	_section(box, "Support")
 	_note(box, "Version %s" % BuildIdentity.display_version())

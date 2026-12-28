@@ -571,6 +571,10 @@ func _animation_bundle_live(animation: Dictionary, now_msec: int, reduce_motion:
 	return now_msec < started + longest
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["poker_nick"]
+
+
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, _run_state: RunState, environment: Dictionary) -> Dictionary:
 	var next := ui_state.duplicate(true)
 	if surface_action == "poker_study":

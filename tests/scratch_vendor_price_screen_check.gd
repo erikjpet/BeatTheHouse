@@ -32,6 +32,9 @@ func _run() -> void:
 	app.back_to_environment()
 	app._refresh()
 	var desk = app.ticket_desk
+	# Vince sits at the far left of the wide room. The TV clicks need him in view.
+	app.environment_canvas._set_bar_pan(0.0)
+	for i in 150: await process_frame
 	desk.open_table()
 	var fixture = desk.table_view
 	var screen = app.room_focus_stage.price_screen
