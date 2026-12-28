@@ -4,6 +4,8 @@ extends RefCounted
 const LEGACY_KEY := "back_alley_bar_typical_v1"
 const STANDARD_KEY := "standard_travel_typical_v1"
 const MODES := ["walk", "bus", "taxi", "night_cab"]
+# Keep the first bus ride ready even when the practice station is unavailable.
+const BUS_ART := preload("res://assets/art/travel/back_alley_bar/bus_arrival.png")
 const BUS_CONTRACT := "res://data/art/travel_back_alley_bar.json"
 const VEHICLE_CONTRACT := "res://data/art/travel_standard_vehicles.json"
 const STAGE_SIZE := Vector2(1152.0, 500.0)
@@ -129,7 +131,7 @@ static func _vehicle_contract(mode: String) -> Dictionary:
 	if mode == "bus":
 		var old := _read_dictionary(BUS_CONTRACT)
 		if old.is_empty(): return {}
-		return validated_vehicle_contract({"texture": "res://assets/art/travel/back_alley_bar/bus_arrival.png",
+		return validated_vehicle_contract({"texture": BUS_ART.resource_path,
 			"interior_texture": old.get("bus_interior_texture", ""), "interior_reference_size": old.get("bus_interior_reference_size", []),
 			"reference_size": old.get("reference_size", []), "source_px": old.get("bus_source_px", []),
 			"door_rect_uv": old.get("bus_door_rect_uv", []), "wheels": old.get("bus_wheels", []),
