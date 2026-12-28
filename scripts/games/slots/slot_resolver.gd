@@ -96,7 +96,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var active_bonus: Dictionary = {}
 	var headline_payout := 0
 	if not feature_triggered:
-		headline_payout = _grid_payout_for_family(family, grid, stake, stake_cost, machine, definition, entry)
+		headline_payout = maxi(0, int(family.grid_payout_for_entry(grid, stake, stake_cost, machine, definition, entry)))
 	var spring := {}
 	if (classification == "near_miss" or feature_triggered) and headline_payout == 0 and not free_spin \
 			and include_presentation_payload and not audit_metrics_mode and not entry.has("preserve_active_bonus") \
@@ -550,15 +550,6 @@ func _finalize_bonus_completion_state(machine: Dictionary, active_before: Dictio
 	machine.erase("slot_bonus_watchdog_since_msec")
 	step["active_bonus"] = completed_active.duplicate(true)
 	return completed_active
-
-
-func _grid_payout_for_family(family, grid: Array, stake: int, stake_cost: int, machine: Dictionary, definition: Dictionary, entry: Dictionary) -> int:
-	# Each family attributes wins through its own payout rules.
-	if family != null and family.has_method("grid_payout_for_entry"):
-		return maxi(0, int(family.grid_payout_for_entry(grid, stake, stake_cost, machine, definition, entry)))
-	if family != null and family.has_method("grid_payout"):
-		return maxi(0, int(family.grid_payout(grid, stake, stake_cost, machine, definition)))
-	return maxi(0, int(family.payout_for(entry, stake, stake_cost, machine, definition)))
 
 
 func _select_entry(machine: Dictionary, family, definition: Dictionary, rng: RngStream, free_spin: bool, item_effects: Dictionary = {}) -> Dictionary:
