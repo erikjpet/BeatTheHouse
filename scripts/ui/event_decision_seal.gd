@@ -56,6 +56,16 @@ func _draw() -> void:
 	_ring(0, 0, 41, GOLD, 1)
 	_pose()
 	match event_id:
+		"settings": _dials()
+		"home_door": _house_key()
+		"meta_upgrade": _deed()
+		"packing", "meta_container", "containers": _luggage()
+		"gold_history": _book()
+		"last_night": _moon()
+		"meta_sale", "meta_sal_shelf", "meta_pawn_counter": _price_tag()
+		"home_trophies": _cup()
+		"meta_trade", "meta_trade_up": _exchange()
+		"meta_bags": _parcel()
 		"eye_in_the_sky": _camera()
 		"eye_in_the_sky_destination": _cards()
 		"health_inspector", "inspector_return": _clipboard()
@@ -317,3 +327,115 @@ func _chips() -> void:
 		draw_line(Vector2(9,-4) + dir * 15, Vector2(9,-4) + dir * 22, dye, 5, true)
 	_ring(9, -4, 13, GOLD, 1.5)
 	_poly(GOLD, [9,-14, 16,-4, 9,6, 2,-4])
+
+
+func _house_key() -> void:
+	_pose(Vector2.ZERO, -0.68 + 0.8 * (1.0 - arrival) + 0.6 * act)
+	_box(-14, -4, 45, 8, GOLD)
+	_box(17, 1, 6, 10, GOLD)
+	_box(26, 1, 5, 13, LIGHT)
+	_line(-7, -2, 29, -2, LIGHT)
+	_disc(-17, 0, 16, GOLD)
+	_ring(-17, 0, 13, LIGHT, 2)
+	_disc(-20, 0, 6, dye)
+	_disc(-12, 0, 3, dye)
+
+
+func _deed() -> void:
+	_box(-21, -7, 42, 30, LIGHT)
+	_box(12, -23, 6, 16, GOLD)
+	_box(-15, 1, 10, 11, dye)
+	_line(-10, 1, -10, 12, LIGHT)
+	_line(-15, 6, -5, 6, LIGHT)
+	_box(3, 1, 12, 22, dye)
+	_disc(6, 12, 1.5, GOLD)
+	_pose(Vector2(0, -8 * (1.0 - arrival) - 3 * swing))
+	_poly(GOLD, [-30,-5, 0,-29, 30,-5, 24,-1, 0,-20, -24,-1])
+
+
+func _luggage() -> void:
+	_pose(Vector2(0, -10 * swing), 0.12 * swing)
+	draw_rect(Rect2(-10, -23, 20, 14), LIGHT, false, 4)
+	_box(-29, -15, 58, 36, GOLD)
+	_box(-26, -12, 52, 30, dye)
+	_box(-26, -3, 52, 2, GOLD)
+	for x in [-18, 12]:
+		_box(x, -15, 6, 36, LIGHT)
+		_box(x - 2, -6, 10, 8, BRASS)
+		_box(x, -4, 6, 4, LIGHT)
+	_disc(0, 7, 3, GOLD)
+
+
+func _book() -> void:
+	_pose(Vector2(0, -5 * swing), -0.14)
+	_box(-23, -26, 39, 52, GOLD)
+	_box(-16, -23, 29, 43, dye)
+	_box(-20, 20, 36, 4, LIGHT)
+	for y in [-15, -9, -3]:
+		_line(-11, y, 8, y, LIGHT, 1.5)
+	_pose(Vector2(16, 12 - 29 * (1.0 - arrival)))
+	_disc(0, 0, 15, dye)
+	_disc(0, 0, 13, GOLD)
+	_ring(0, 0, 10, LIGHT, 1.5)
+	_poly(dye, [0,-7, 5,0, 0,7, -5,0])
+
+
+func _moon() -> void:
+	_pose(Vector2(0, 8 * (1.0 - arrival)))
+	_disc(-5, -2, 23, LIGHT)
+	_disc(4, -10, 21, dye)
+	for point in [Vector2(3, -7), Vector2(20, 6), Vector2(15, -21)]:
+		_pose(point, 0, Vector2.ONE * (0.4 + arrival * 0.55 + swing * 0.32))
+		_poly(GOLD, [0,-8, 2,-2, 7,0, 2,2, 0,8, -2,2, -7,0, -2,-2])
+
+
+func _price_tag() -> void:
+	_pose(Vector2.ZERO, -0.64 + 0.52 * swing)
+	_ring(-25, 0, 10, LIGHT, 2)
+	_poly(GOLD, [-25,0, -11,-18, 28,-18, 28,18, -11,18])
+	_disc(-16, 0, 4, dye)
+	_line(-6, -14, -6, 14, dye, 1)
+	_disc(10, 0, 12, dye)
+	_poly(LIGHT, [10,-9, 16,0, 10,9, 4,0])
+
+
+func _cup() -> void:
+	_ring(-19, -11, 11, GOLD, 4)
+	_ring(19, -11, 11, GOLD, 4)
+	_box(-4, 0, 8, 23, LIGHT)
+	_poly(GOLD, [-20,-24, 20,-24, 15,-1, 6,9, -6,9, -15,-1])
+	_box(-22, -26, 44, 5, LIGHT)
+	_box(-15, 21, 30, 5, GOLD)
+	_pose(Vector2(0, -8), PI * arrival)
+	_poly(dye, [0,-10, 7,0, 0,10, -7,0])
+
+
+func _exchange() -> void:
+	for i in 5:
+		var angle := i * TAU / 5 - PI / 2 + (1.0 - arrival) * 0.74
+		_pose(Vector2.from_angle(angle) * (25 - act * 16), angle + PI / 2)
+		_box(-7, -9, 14, 18, LIGHT)
+		_box(-5, -7, 10, 14, dye)
+		_disc(0, 0, 3, GOLD)
+	_pose(Vector2.ZERO, 0, Vector2.ONE * (1.0 + swing * 0.32))
+	_poly(GOLD, [0,-12, 9,0, 0,12, -9,0])
+
+
+func _parcel() -> void:
+	_box(-24, -6, 48, 31, GOLD)
+	_box(-5, -6, 10, 31, LIGHT)
+	_pose(Vector2(0, -7 * swing), -0.12 * swing)
+	for x in [-10, 10]:
+		_ring(x, -20, 8, LIGHT, 4)
+	_box(-28, -17, 56, 9, GOLD)
+	_box(-5, -17, 10, 9, LIGHT)
+
+
+func _dials() -> void:
+	for i in 3:
+		var y := i * 16 - 16
+		_line(-26, y, 26, y, LIGHT, 3)
+		var x := lerpf(-16, 16, arrival) * (-1 if i == 1 else 1)
+		_disc(x, y, 8, dye)
+		_disc(x, y, 6, GOLD)
+		_disc(x - 1, y - 1, 3, LIGHT)

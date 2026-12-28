@@ -1,0 +1,158 @@
+extends PanelContainer
+
+# The larger browsers keep their own focus scopes, but use the same counter,
+# seals and action tabs as the short decisions.
+const Decision := preload("res://scripts/ui/event_decision_panel.gd")
+const Ticket := Decision.Ticket
+const Tab := Decision.Tab
+const FELT := Color("#152e29")
+const EDGE := Color("#90784f")
+const GOLD := Tab.GOLD
+const CREAM := Tab.CREAM
+const PAPER := Ticket.PAPER
+const INK := Ticket.INK
+const DISPLAY := Ticket.DISPLAY
+var seal: Ticket.Seal
+var motion: Tween
+
+
+func _init() -> void:
+	var inset := StyleBoxEmpty.new()
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		inset.set_content_margin(side, Decision.EDGE)
+	add_theme_stylebox_override("panel", inset)
+
+
+func _draw() -> void:
+	Decision.draw_mat(self, Rect2(Vector2.ZERO, size))
+
+
+func heading(title: Label, summary: Label = null, action: Control = null) -> PanelContainer:
+	var strip := panel(PAPER, 6)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	strip.add_child(row)
+	seal = Ticket.Seal.new()
+	seal.custom_minimum_size = Vector2(66, 66)
+	seal.size_flags_vertical = SIZE_SHRINK_CENTER
+	row.add_child(seal)
+	var captions := VBoxContainer.new()
+	captions.alignment = BoxContainer.ALIGNMENT_CENTER
+	captions.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(captions)
+	captions.add_child(title)
+	if summary != null:
+		captions.add_child(summary)
+	if action != null:
+		row.add_child(action)
+	return strip
+
+
+func deal(id: String, reduced: bool) -> void:
+	if motion != null:
+		motion.kill()
+	if seal != null:
+		seal.set_event(id, Ticket.WINE if id in ["meta_trade", "meta_sale"] else Ticket.GREEN)
+	if reduced:
+		_pose(1)
+		return
+	_pose(0)
+	motion = create_tween()
+	motion.tween_method(_pose, 0.0, 1.0, 0.43)
+
+
+func _pose(t: float) -> void:
+	pivot_offset = size * 0.5
+	scale = Vector2.ONE * lerpf(0.955, 1, ease(t, 0.32))
+	modulate.a = smoothstep(0, 0.42, t)
+	if seal != null:
+		seal.animate(t, "")
+
+
+static func tab(caption: String, callback: Callable, dye := 0, points := 16, height := 46) -> Tab:
+	var button := Tab.new(caption, dye)
+	button.add_theme_font_size_override("font_size", points)
+	button.custom_minimum_size.y = height
+	button.pressed.connect(callback)
+	return button
+
+
+static func plate(fill: Color, edge: Color, padding := 9) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = edge
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(3)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		box.set_content_margin(side, padding)
+	return box
+
+
+static func panel(fill := FELT, padding := 9) -> PanelContainer:
+	var host := PanelContainer.new()
+	host.add_theme_stylebox_override("panel", plate(fill, EDGE, padding))
+	return host
+
+
+static func label(copy: String, points: int, color: Color, heading := false) -> Label:
+	var text := Label.new()
+	text.text = copy
+	text.add_theme_font_size_override("font_size", points)
+	if heading:
+		text.add_theme_font_override("font", DISPLAY)
+	text.add_theme_color_override("font_color", color)
+	text.add_theme_constant_override("outline_size", 0)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text.size_flags_horizontal = SIZE_EXPAND_FILL
+	return text
+
+
+# Native selectors and icon toggles keep their own arrows, text and icons.
+static func dress(control: Button, points := 14) -> void:
+	control.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	control.add_theme_font_size_override("font_size", points)
+	control.add_theme_constant_override("outline_size", 0)
+	control.add_theme_constant_override("h_separation", 8)
+	var colors := {"normal": FELT, "hover": Ticket.GREEN, "pressed": Ticket.BLUE, "hover_pressed": Ticket.BLUE.lightened(0.08)}
+	for state: String in colors:
+		var box := plate(colors[state], EDGE if state == "normal" else GOLD, 7)
+		box.border_width_bottom = 3
+		control.add_theme_stylebox_override(state, box)
+		control.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", CREAM)
+	var focus := plate(Color.TRANSPARENT, GOLD)
+	focus.set_border_width_all(2)
+	control.add_theme_stylebox_override("focus", focus)
+	control.add_theme_color_override("font_focus_color", CREAM)
+
+
+static func field(control: LineEdit) -> void:
+	control.add_theme_font_size_override("font_size", 15)
+	control.add_theme_stylebox_override("normal", plate(FELT, EDGE))
+	control.add_theme_stylebox_override("focus", plate(Ticket.GREEN, CREAM))
+	control.add_theme_color_override("font_color", CREAM)
+	control.add_theme_color_override("font_placeholder_color", Color("#d6c9ab"))
+	control.add_theme_color_override("caret_color", GOLD)
+
+
+static func selector(control: OptionButton) -> void:
+	dress(control)
+	var popup := control.get_popup()
+	popup.add_theme_stylebox_override("panel", plate(PAPER, EDGE))
+	popup.add_theme_stylebox_override("hover", plate(Ticket.GREEN, GOLD))
+	popup.add_theme_color_override("font_color", INK)
+	popup.add_theme_color_override("font_hover_color", CREAM)
+	popup.add_theme_constant_override("v_separation", 12)
+	popup.max_size = Vector2i(400, 380)
+
+
+static func slider(control: HSlider) -> void:
+	control.add_theme_stylebox_override("slider", plate(FELT, EDGE, 3))
+	control.add_theme_stylebox_override("grabber_area", plate(Ticket.GREEN, GOLD, 3))
+	control.add_theme_stylebox_override("grabber_area_highlight", plate(Ticket.BLUE, CREAM, 3))
+
+
+static func turn_page(page: Control, reduced: bool) -> void:
+	if reduced or not page.is_visible_in_tree():
+		return
+	page.create_tween().tween_property(page, "modulate:a", 1.0, 0.18).from(0.45)

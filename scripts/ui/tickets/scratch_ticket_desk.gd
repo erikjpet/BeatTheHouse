@@ -1,5 +1,7 @@
 extends AcceptDialog
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
+const Mount := preload("res://scripts/ui/tickets/scratch_print_mount.gd")
 const MasterBinder := preload("res://scripts/ui/tickets/scratch_master_binder.gd")
 const CollectionStyle := preload("res://scripts/ui/tickets/scratch_collection_style.gd")
 const WallDisplay := preload("res://scripts/ui/tickets/scratch_wall_display.gd")
@@ -9,7 +11,7 @@ var wall: WallDisplay
 var home_bar := HFlowContainer.new()
 var shelf_scroll := ScrollContainer.new()
 var standard_panel: StyleBoxFlat
-var collection_panel: StyleBoxFlat
+var collection_panel := StyleBoxTexture.new()
 
 const Collection := preload("res://scripts/core/scratch_ticket_collection.gd")
 const SalPrints := preload("res://scripts/core/tickets/sal_ticket_stock.gd")
@@ -36,7 +38,7 @@ var reviewing_pile := false
 var page := 0
 var away := false
 var host
-var entry := Button.new()
+var entry := Counter.Tab.new("", 0)
 var rows := VBoxContainer.new()
 var notice := Label.new()
 var resolver := CollectionItemResolver.new()
@@ -70,6 +72,7 @@ func install(app, header: HBoxContainer) -> void:
 	header.add_child(entry)
 	entry.hide()
 	entry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	entry.size_flags_horizontal = Control.SIZE_SHRINK_END
 	entry.tooltip_text = "Inspect tickets"
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color("#161820")
@@ -79,11 +82,16 @@ func install(app, header: HBoxContainer) -> void:
 		panel.set_content_margin(side, 15)
 	add_theme_stylebox_override("panel", panel)
 	standard_panel = panel
-	collection_panel = panel.duplicate() as StyleBoxFlat
-	collection_panel.bg_color = Color("#19271f")
-	collection_panel.border_color = Color("#9e8659")
+	collection_panel.texture = Counter.Decision.MAT
+	collection_panel.modulate_color = Color("#b4c4b7")
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		collection_panel.set_content_margin(side, 17)
+	shelf_scroll.follow_focus = true
+	notice.add_theme_color_override("font_color", Counter.CREAM)
 	add_theme_stylebox_override("embedded_border", panel)
 	add_theme_color_override("title_color", Color("#ffdb87"))
+	entry.custom_minimum_size = Vector2(142, 42)
+	entry.add_theme_font_size_override("font_size", 14)
 	entry.pressed.connect(open)
 	get_ok_button().text = "Close"
 	var body := VBoxContainer.new()
@@ -136,6 +144,7 @@ func sync_entry() -> void:
 	else:
 		sal_clock.stop()
 	entry.text = mode
+	entry.accessibility_name = mode
 	entry.visible = not mode.is_empty() and mode not in ["Take tickets home","Swap Table","Scratch mat"]
 	if host.run_report_screen != null and host.run_report_screen.ticket_button != null:
 		host.run_report_screen.ticket_button.visible = mode == "Take tickets home"
@@ -307,6 +316,7 @@ func _open_desk(mode: String, binders := false) -> void:
 	var viewport_size: Vector2 = host.get_viewport_rect().size
 	var home := screen_mode == "Ticket Shelf"
 	popup_centered(Vector2i(minf(1140 if home else 700, viewport_size.x * 0.95), minf(660 if home else 510, viewport_size.y * 0.93)))
+	if _at_counter(): Counter.turn_page(rows, host._reduce_motion_enabled())
 
 
 func refresh() -> void:
@@ -375,14 +385,22 @@ func refresh() -> void:
 					_button(_actions(), "Redeem all %d winners for %d gold" % [offers.size(), total], _claim_gold.bind(offers))
 		"Sealed stock":
 			var shelf := service.ticket_shelf()
-			_line("Sal’s sealed stock · %d gold" % int(service.presentation_snapshot().gold_balance))
+			rows.add_child(Counter.label("Balance   ·   %d gold" % int(service.presentation_snapshot().gold_balance), 16, Counter.GOLD, true))
 			for series: String in Collection.Series.SETS:
-				_line("%s · %s" % [Collection.Series.name_of(series),Collection.lineup(series)])
+				rows.add_child(Counter.label("%s   ·   %s" % [Collection.Series.name_of(series), Collection.lineup(series)], 16, Counter.CREAM, true))
 				for product: String in Collection.PRODUCTS:
 					var spec: Dictionary = Collection.PRODUCTS[product]
 					var remaining := int(shelf.sal.get(series + "/" + product,0))
-					_line("%s · %s · %d left" % [spec.name,spec.contents,remaining])
-					_button(_actions(),"Buy · %d gold" % Collection.product_price(product, series),_buy.bind(product,series),remaining <= 0)
+					var slip := Counter.panel(Counter.PAPER, 8)
+					rows.add_child(slip)
+					var line := HBoxContainer.new()
+					slip.add_child(line)
+					var copy := VBoxContainer.new()
+					copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					line.add_child(copy)
+					copy.add_child(Counter.label("%s   ·   %d left" % [spec.name, remaining], 16, Counter.Ticket.WINE, true))
+					copy.add_child(Counter.label(spec.contents, 14, Counter.INK))
+					_button(line, "Buy  ·  %d gold" % Collection.product_price(product, series), _buy.bind(product, series), remaining <= 0)
 			for bag: Dictionary in service.unopened_bags():
 				if bag.has("product"):
 					var quote := service.sale_quote("bag", int(bag.instance_id))
@@ -439,9 +457,13 @@ func _actions() -> HFlowContainer:
 
 
 func _button(parent: Control, caption: String, callback: Callable, unavailable: bool = false) -> void:
-	if screen_mode == "Ticket Shelf":
-		var home_button := CollectionStyle.button(parent, caption, callback)
+	if _at_counter():
+		var dye := 2 if caption.begins_with("Sell") or caption == "Discard" else 1 if caption in ["Cancel", "Close", "Pack"] else 0
+		var home_button := Counter.tab(caption, callback, dye, 14, 40)
+		home_button.custom_minimum_size.x = minf(480, home_button.unwrapped_width())
+		home_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		home_button.disabled = unavailable
+		parent.add_child(home_button)
 		return
 	var button := Button.new()
 	button.text = caption
@@ -489,8 +511,12 @@ func play_paper(removing: bool) -> void:
 	host._play_environment_audio_cue("ticket_peel" if removing else "ticket_navigation", -13.0, "scratch_ticket_machine", {})
 
 
+func _at_counter() -> bool:
+	return screen_mode in ["Ticket Shelf", "Sealed stock", SAL_TICKET_COUNTER]
+
+
 func _home_chrome() -> void:
-	var home := screen_mode == "Ticket Shelf"
+	var home := _at_counter()
 	borderless = home
 	dialog_close_on_escape = not show_binders
 	add_theme_stylebox_override("panel", collection_panel if home else standard_panel)
@@ -501,23 +527,31 @@ func _home_chrome() -> void:
 	for child in home_bar.get_children():
 		home_bar.remove_child(child)
 		child.queue_free()
+	if screen_mode != "Ticket Shelf":
+		home_bar.add_child(Counter.label(title, 21, Counter.CREAM, true))
+		_button(home_bar, "Close", _close_collection)
+		return
 	if not filed_hand_copy.is_empty():
 		var space := Control.new()
 		space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		home_bar.add_child(space)
-		CollectionStyle.button(home_bar,"Back to scratch mat",_close_collection)
+		_button(home_bar,"Back to scratch mat",_close_collection)
 		return
 	if not host.meta_session_active:
-		CollectionStyle.button(home_bar, "Close", _close_collection)
+		_button(home_bar, "Close", _close_collection)
 		return
 	for section: String in ["Wall frame", "All tickets", "Master binders", "Collection album"]:
 		var active := section == ("All tickets" if ticket_index else "Master binders" if show_binders else "Collection album" if show_album else "Wall frame")
-		CollectionStyle.button(home_bar, section, _select_home.bind(section), "nav", active)
+		var tab := Counter.tab(section, _select_home.bind(section), 2 if active else 0, 14, 42)
+		tab.custom_minimum_size.x = tab.unwrapped_width()
+		tab.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		tab.accessibility_description = "Current page" if active else ""
+		home_bar.add_child(tab)
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_bar.add_child(space)
-	CollectionStyle.button(home_bar, "Scratch mat", _scratch_from_collection)
-	CollectionStyle.button(home_bar, "Close", _close_collection)
+	_button(home_bar, "Scratch mat", _scratch_from_collection)
+	_button(home_bar, "Close", _close_collection)
 
 
 func _scratch_from_collection() -> void:
@@ -542,6 +576,7 @@ func _show_home_section(section: String) -> void:
 	notice.text = ""
 	shelf_scroll.scroll_vertical = 0
 	refresh()
+	Counter.turn_page(rows, host._reduce_motion_enabled())
 	if show_binders:
 		var binder := rows.get_child(0) as MasterBinder
 		binder.play(true)
@@ -656,6 +691,7 @@ func _all_tickets(service: MetaCollectionService) -> void:
 		filter_by = filters[i]
 		refresh())
 	for option in [order, filter]:
+		Counter.selector(option)
 		option.custom_minimum_size = Vector2(160, 42)
 		bar.add_child(option)
 	if read_only:
@@ -675,13 +711,26 @@ func _all_tickets(service: MetaCollectionService) -> void:
 		if filter_by in filters and filter_by != filters[0] and filter_by not in row.fields: continue
 		var id: String = row.id
 		var copy: Dictionary = shelf.copies[id]
-		_line(Trade.label(copy) + "    ·    " + "  ·  ".join(row.fields))
+		var slip := Counter.panel(Counter.PAPER, 7)
+		rows.add_child(slip)
+		var line := HBoxContainer.new()
+		slip.add_child(line)
+		var mount := Mount.new()
+		mount.custom_minimum_size = Vector2(76, 70)
+		line.add_child(mount)
+		mount.configure(copy, true, true, false, host._reduce_motion_enabled())
+		var body := VBoxContainer.new()
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(body)
+		body.add_child(Counter.label(Trade.label(copy) + "   ·   " + "  ·  ".join(row.fields), 15, Counter.INK, true))
 		if read_only: continue
 		if shelf.leases.has(id):
-			_line("Continue and finish the saved night to bring it back.")
-			_loan_row("ticket", id, _actions())
+			body.add_child(Counter.label("Continue and finish the saved night to bring it back.", 14, Counter.INK))
+		var actions := HFlowContainer.new()
+		body.add_child(actions)
+		if shelf.leases.has(id):
+			_loan_row("ticket", id, actions)
 			continue
-		var actions := _actions()
 		var targets := ["Box", "Binder"] if Collection.marked(copy) else ["Shelf", "Frame", "Packed", "Binder"]
 		if not copy.get("settled", false) and not copy.get("paid", false): targets.append("Hand")
 		for target in targets:
@@ -722,10 +771,14 @@ func _album(service: MetaCollectionService) -> void:
 	for definition: Dictionary in definitions:
 		if seen.has(str(definition.itemdefid)):
 			discovered += 1
-	_line("%d discoveries · %d at home · %d checked out" % [discovered, inventory.assets.size(), inventory.reservations.size()])
+	rows.add_child(Counter.label("%d discoveries  ·  %d at home  ·  %d checked out" % [discovered, inventory.assets.size(), inventory.reservations.size()], 20, Counter.CREAM, true))
 	_line("Current print sets · three editions, each with a foil")
 	for series: String in Collection.Series.SETS:
-		_line(Collection.Series.name_of(series))
+		var page := Counter.panel(Counter.PAPER, 12)
+		rows.add_child(page)
+		var album := VBoxContainer.new()
+		page.add_child(album)
+		album.add_child(Counter.label(Collection.Series.name_of(series), 18, Counter.Ticket.WINE, true))
 		for id: String in Collection.Series.titles(series):
 			var title := Collection.Series.definition(id)
 			var parts: Array[String] = []
@@ -734,7 +787,7 @@ func _album(service: MetaCollectionService) -> void:
 				var plain := seen.has(str(base))
 				var foil := seen.has(str(base + 1))
 				parts.append("%s %d/2" % [edition, int(plain) + int(foil)])
-			_line("%s · %s" % [title.display_name, " · ".join(parts)])
+			album.add_child(Counter.label("%s    ·    %s" % [title.display_name, "    ·    ".join(parts)], 14, Counter.INK))
 	_line("Discovered inventory")
 	for definition: Dictionary in definitions:
 		if seen.has(str(definition.itemdefid)):

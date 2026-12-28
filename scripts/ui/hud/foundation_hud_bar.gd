@@ -3,6 +3,7 @@ extends PanelContainer
 
 signal time_requested
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const SegmentedMeterScript := preload("res://scripts/ui/segmented_meter.gd")
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const HudTimeWatchScript := preload("res://scripts/ui/hud/hud_time_watch.gd")
@@ -64,7 +65,8 @@ var _save_warning_notice_timer: Timer
 var status_button: Button
 var meta_details_button: Button
 var details_overlay: Control
-var details_panel: PanelContainer
+var details_panel: Counter
+var details_title: Label
 var details_scroll: ScrollContainer
 var details_text: Label
 var details_close: Button
@@ -74,7 +76,7 @@ var _clock_explanation := "Open the day/night schedule."
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", VisualStyle.state_box("normal"))
+	add_theme_stylebox_override("panel", Counter.plate(Counter.FELT, Counter.EDGE, 5))
 	_build()
 	visibility_changed.connect(_on_hud_visibility_changed)
 	resized.connect(_position_money_feedback)
@@ -349,6 +351,8 @@ func _build() -> void:
 	status_tray.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	status_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_button = FoundationWidgets.variant_button("Info", _on_details_pressed)
+	Counter.dress(status_button, 13)
+	status_button.add_theme_font_override("font", Counter.DISPLAY)
 	status_button.name = "RunDetails"
 	status_button.custom_minimum_size = Vector2(64, 40)
 	status_button.clip_text = true
@@ -365,6 +369,7 @@ func _build() -> void:
 	time_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_child(time_stack)
 	time_button = FoundationWidgets.variant_button("", _on_time_pressed)
+	Counter.dress(time_button, 13)
 	time_button.custom_minimum_size = Vector2(HUD_CLOCK_WIDTH, 40)
 	time_button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	time_button.accessibility_name = "Clock and run details"
@@ -390,12 +395,14 @@ func _build() -> void:
 	time_copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	time_row.add_child(time_copy)
 	time_day_label = FoundationWidgets.muted_label("DAY 1", VisualStyle.TYPE_MICRO)
+	FoundationWidgets.set_control_font_color(time_day_label, Counter.GOLD)
 	time_day_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	time_day_label.clip_text = true
 	time_day_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	time_day_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	time_copy.add_child(time_day_label)
 	time_exact_label = FoundationWidgets.label("12:00 AM", VisualStyle.TYPE_BODY_LARGE)
+	FoundationWidgets.set_control_font_color(time_exact_label, Counter.CREAM)
 	time_exact_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	time_exact_label.clip_text = true
 	time_exact_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -422,8 +429,15 @@ func _build() -> void:
 	var goal_chip := _value_chip("luck", "Next tier")
 	meta_goal_value = goal_chip.get_meta("value_label") as Label
 	meta_bar.add_child(goal_chip)
-	meta_details_button = FoundationWidgets.variant_button("Info", _on_details_pressed)
-	meta_details_button.custom_minimum_size = Vector2(64, 40)
+	for chip: HBoxContainer in [location_chip, gold_chip, goal_chip]:
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var captions := chip.get_meta("value_stack") as Control
+		captions.get_child(0).add_theme_color_override("font_color", Counter.GOLD)
+		captions.get_child(1).add_theme_color_override("font_color", Counter.CREAM)
+		captions.get_child(1).add_theme_font_override("font", Counter.DISPLAY)
+	meta_details_button = Counter.tab("Info", _on_details_pressed, 1, 14)
+	meta_details_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	meta_details_button.custom_minimum_size = Vector2(90, 40)
 	meta_details_button.clip_text = true
 	meta_details_button.accessibility_name = "Home details and exact values"
 	meta_bar.add_child(meta_details_button)
@@ -518,11 +532,13 @@ func _value_chip(icon_id: String, title: String) -> HBoxContainer:
 	stack.add_theme_constant_override("separation", VisualStyle.SPACE_1)
 	chip.add_child(stack)
 	var title_label := FoundationWidgets.muted_label(title, VisualStyle.TYPE_MICRO)
+	FoundationWidgets.set_control_font_color(title_label, Counter.GOLD)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_label.clip_text = true
 	title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stack.add_child(title_label)
 	var value_label := FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE)
+	FoundationWidgets.set_control_font_color(value_label, Counter.CREAM)
 	value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	value_label.clip_text = true
 	value_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -553,6 +569,7 @@ func _meter_group(icon_id: String, title: String) -> HBoxContainer:
 	heading_row.add_theme_constant_override("separation", VisualStyle.SPACE_2)
 	stack.add_child(heading_row)
 	var title_label := FoundationWidgets.muted_label(title, VisualStyle.TYPE_MICRO)
+	FoundationWidgets.set_control_font_color(title_label, Counter.GOLD)
 	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title_label.clip_text = true
 	title_label.custom_minimum_size.x = 42.0
@@ -813,17 +830,14 @@ func _build_details_overlay() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.gui_input.connect(_on_details_shade_input)
 	details_overlay.add_child(shade)
-	details_panel = PanelContainer.new()
-	details_panel.add_theme_stylebox_override("panel", VisualStyle.state_box("normal"))
+	details_panel = Counter.new()
 	details_overlay.add_child(details_panel)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", VisualStyle.SPACE_5)
 	details_panel.add_child(stack)
-	var heading := FoundationWidgets.label("Run details", VisualStyle.TYPE_HEADING)
-	heading.name = "HudDetailsHeading"
-	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
-	heading.clip_text = true
-	stack.add_child(heading)
+	details_title = Counter.label("Run details", 22, Counter.INK, true)
+	details_title.name = "HudDetailsHeading"
+	stack.add_child(details_panel.heading(details_title))
 	details_scroll = ScrollContainer.new()
 	details_scroll.name = "HudDetailsScroll"
 	details_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -832,11 +846,11 @@ func _build_details_overlay() -> void:
 	details_scroll.focus_mode = Control.FOCUS_ALL
 	details_scroll.accessibility_name = "Exact values and status effects; scroll to read"
 	stack.add_child(details_scroll)
-	details_text = FoundationWidgets.label("", VisualStyle.TYPE_BODY_LARGE)
+	details_text = Counter.label("", 16, Counter.CREAM)
 	details_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details_scroll.add_child(details_text)
-	details_close = FoundationWidgets.variant_button("Close", close_details)
+	details_close = Counter.tab("Close", close_details, 1)
 	details_close.name = "CloseHudDetails"
 	details_close.custom_minimum_size.y = 52
 	stack.add_child(details_close)
@@ -852,6 +866,8 @@ func _open_details(opener: Control) -> void:
 	details_overlay.show()
 	details_overlay.move_to_front()
 	_layout_details()
+	details_title.text = "Home details" if meta_bar.visible else "Run details"
+	details_panel.deal("meta_upgrade" if meta_bar.visible else "last_night", reduce_motion)
 	details_scroll.scroll_vertical = 0
 	_details_focus_scope.push_scope(details_overlay, details_close, opener, [details_scroll, details_close])
 
@@ -873,7 +889,8 @@ func _layout_details() -> void:
 	var available := get_viewport_rect().size
 	details_overlay.global_position = Vector2.ZERO
 	details_overlay.size = available
-	var panel_size := Vector2(minf(600.0, maxf(1.0, available.x - 32.0)), minf(520.0, maxf(1.0, available.y - 32.0)))
+	details_panel.custom_minimum_size = Vector2.ZERO
+	var panel_size := Vector2(minf(600.0, maxf(1.0, available.x - 32.0)), minf(370.0 if meta_bar.visible else 520.0, maxf(1.0, available.y - 32.0)))
 	details_panel.position = (available - panel_size) * 0.5
 	details_panel.size = panel_size
 

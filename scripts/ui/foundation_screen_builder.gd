@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
 const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 
@@ -470,7 +471,7 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 
 
 static func build_run_screen(host: Variant) -> void:
-	host.run_hud_panel = host._panel(VisualStyle.DARK_2, VisualStyle.CYAN_2)
+	host.run_hud_panel = host._panel(Counter.FELT, Counter.EDGE)
 	host.run_hud_panel.clip_contents = true
 	host.run_hud_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.run_hud_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -540,6 +541,9 @@ static func build_run_screen(host: Variant) -> void:
 	host.delivery_action_button.custom_minimum_size.x = 84
 	host.delivery_action_button.visible = false
 	hud_row.add_child(host.delivery_action_button)
+	for button: Button in [host.top_menu_button, host.top_settings_button, host.top_inventory_button, host.active_item_button, host.delivery_action_button]:
+		Counter.dress(button, 13)
+		button.add_theme_font_override("font", Counter.DISPLAY)
 
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", VisualStyle.SPACE_4)
@@ -551,7 +555,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_row.add_child(host.title_label)
-	host.environment_result_panel = host._panel_container(Color(VisualStyle.role("surface_raised"), 0.96), VisualStyle.CYAN_2)
+	host.environment_result_panel = Counter.panel(Counter.FELT, 5)
 	host.environment_result_panel.custom_minimum_size = Vector2(host.RESULT_FEEDBACK_WIDTH, host.RESULT_FEEDBACK_HEIGHT)
 	host.environment_result_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	host.environment_result_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -639,6 +643,8 @@ static func build_run_screen(host: Variant) -> void:
 	host.room_focus_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	visual_stack.add_child(host.room_focus_stage)
 	host.environment_canvas.attach_room_header_buttons(compact_environment_row)
+	Counter.dress(host.environment_canvas.room_names_button, 14)
+	Counter.slider(host.environment_canvas.bar_pan_control)
 	host.ticket_desk = host.TicketDeskScript.new()
 	host.ticket_desk.install(host, compact_environment_row)
 	host.environment_canvas.ticket_desk_requested.connect(host.ticket_desk.open_from_fixture)

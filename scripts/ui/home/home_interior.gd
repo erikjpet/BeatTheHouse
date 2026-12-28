@@ -4,6 +4,7 @@ signal room_requested(room: String)
 
 const HIDDEN := Vector2(-1000, -1000)
 var viewport_art := SubViewport.new()
+const Counter := preload("res://scripts/ui/home/counter.gd")
 var tabs := {}
 var room_zoom := 1.0
 var hovered_fixture := ""

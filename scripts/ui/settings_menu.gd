@@ -11,6 +11,7 @@ signal game_library_requested
 signal environment_library_requested
 signal booster_box_requested(series: String)
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
 const TicketSeries := preload("res://scripts/core/scratch_pack_series.gd")
 const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 const SupportDiagnosticsScript := preload("res://scripts/ui/diagnostics/support_diagnostics.gd")
@@ -24,7 +25,6 @@ const DRUNK_EFFECT_LABELS := ["Wavy Distortion", "Classic Overlay"]
 const ACCESSIBILITY_BASE_FONT_META := "accessibility_base_font_size"
 const ACCESSIBILITY_BASE_MIN_SIZE_META := "accessibility_base_min_size"
 const ACCESSIBILITY_BASE_COLOR_META := "accessibility_base_font_color"
-const CHECK_LABEL_META := &"settings_check_label"
 const DEFAULT_SETTINGS_FONT_SIZE := 13
 
 var settings: UserSettings
@@ -75,10 +75,10 @@ var responsive_labels: Array[Label] = []
 var action_row: BoxContainer
 
 
-func setup(p_settings: UserSettings) -> void:
+func setup(p_settings: UserSettings, counter: Counter = null) -> void:
 	settings = p_settings
 	draft = UserSettingsScript.new()
-	_build()
+	_build(counter)
 
 
 func open() -> void:
@@ -91,15 +91,13 @@ func open() -> void:
 	call_deferred("_focus_first_setting")
 
 
-func _build() -> void:
+func _build(counter: Counter) -> void:
 	add_theme_constant_override("separation", 12)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-	var heading := Label.new()
-	heading.text = "Settings"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(heading)
+	var heading := Counter.label("Settings", 22, Counter.INK if counter != null else Counter.CREAM, true)
+	add_child(counter.heading(heading) if counter != null else heading)
 
 	body_scroll = ScrollContainer.new()
 	body_scroll.custom_minimum_size = Vector2.ZERO
@@ -295,6 +293,7 @@ func _cache_focus_controls() -> void:
 func _focus_first_setting() -> void:
 	if visible and not focus_controls.is_empty() and is_instance_valid(focus_controls[0]):
 		focus_controls[0].grab_focus()
+		body_scroll.set_deferred("scroll_vertical", 0)
 
 
 func _ensure_focused_control_visible(control: Control) -> void:
@@ -332,15 +331,15 @@ func discard_draft() -> void:
 
 
 func _section(parent: Control, text: String) -> void:
-	parent.add_child(HSeparator.new())
-	var label := Label.new()
-	label.text = text
-	parent.add_child(label)
+	var strip := Counter.panel(Counter.PAPER, 7)
+	strip.add_child(Counter.label(text, 17, Counter.INK, true))
+	parent.add_child(strip)
 
 
 func _option(parent: Control, label_text: String, items: Array) -> OptionButton:
 	var row := _row(parent, label_text)
 	var option := OptionButton.new()
+	Counter.selector(option)
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for item in items:
 		option.add_item(str(item))
@@ -350,24 +349,13 @@ func _option(parent: Control, label_text: String, items: Array) -> OptionButton:
 
 func _check(parent: Control, text: String) -> CheckBox:
 	var check := CheckBox.new()
-	check.set_meta(CHECK_LABEL_META, text)
-	check.text = "[ ] %s" % text
+	Counter.dress(check)
+	check.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	check.text = text
 	check.custom_minimum_size = Vector2(0, 44)
 	check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	check.toggled.connect(_on_check_visual_toggled.bind(check))
 	parent.add_child(check)
 	return check
-
-
-func _on_check_visual_toggled(enabled: bool, check: CheckBox) -> void:
-	_update_check_label(check, enabled)
-
-
-func _update_check_label(check: CheckBox, enabled: bool) -> void:
-	if check == null:
-		return
-	var label := str(check.get_meta(CHECK_LABEL_META, check.text))
-	check.text = "%s %s" % ["[X]" if enabled else "[ ]", label]
 
 
 func _note(parent: Control, text: String) -> void:
@@ -382,6 +370,7 @@ func _slider(parent: Control, label_text: String, min_value: float = 0, max_valu
 	var row := _row(parent, label_text)
 
 	var slider := HSlider.new()
+	Counter.slider(slider)
 	slider.min_value = min_value
 	slider.max_value = max_value
 	slider.step = step
@@ -431,7 +420,7 @@ func apply_viewport_layout(viewport_size: Vector2) -> void:
 		if control is BaseButton or control is HSlider:
 			control.custom_minimum_size.y = ceilf(control.custom_minimum_size.y)
 		if control is Button:
-			control.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
+			control.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow or control is CheckBox or control is Counter.Tab else TextServer.AUTOWRAP_OFF
 		if control is OptionButton:
 			control.fit_to_longest_item = not narrow
 	if action_row != null:
@@ -439,8 +428,8 @@ func apply_viewport_layout(viewport_size: Vector2) -> void:
 
 
 func _button(text: String) -> Button:
-	var button := Button.new()
-	button.text = text
+	var button := Counter.Tab.new(text, 1 if text == "Back" else 2 if text == "Restore Defaults" else 0)
+	button.add_theme_font_size_override("font_size", 15)
 	button.custom_minimum_size = Vector2(0, 44)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return button
@@ -467,9 +456,6 @@ func _sync() -> void:
 		developer_placement_mode.button_pressed = draft.developer_placement_mode
 		developer_slot_placement_mode.button_pressed = draft.developer_slot_placement_mode
 		crystal_ball_debug.button_pressed = draft.crystal_ball_debug
-	for check in [vsync, audio_calm, play_on_small_screen, coach_tips, object_labels_and_borders, high_contrast, reduce_motion, alternate_item_icons, developer_placement_mode, developer_slot_placement_mode, crystal_ball_debug]:
-		if check != null:
-			_update_check_label(check, check.button_pressed)
 	_labels()
 	_apply_accessibility_settings()
 
@@ -487,10 +473,8 @@ func sync_developer_slot_placement_mode(enabled: bool) -> void:
 			draft.developer_placement_mode = false
 	if developer_slot_placement_mode != null:
 		developer_slot_placement_mode.set_pressed_no_signal(enabled)
-		_update_check_label(developer_slot_placement_mode, enabled)
 	if enabled and developer_placement_mode != null:
 		developer_placement_mode.set_pressed_no_signal(false)
-		_update_check_label(developer_placement_mode, false)
 
 
 func _labels() -> void:
@@ -603,7 +587,6 @@ func _on_developer_placement_mode(enabled: bool) -> void:
 		draft.developer_slot_placement_mode = false
 		if developer_slot_placement_mode != null:
 			developer_slot_placement_mode.set_pressed_no_signal(false)
-			_update_check_label(developer_slot_placement_mode, false)
 
 
 func _on_developer_slot_placement_mode(enabled: bool) -> void:
@@ -612,7 +595,6 @@ func _on_developer_slot_placement_mode(enabled: bool) -> void:
 		draft.developer_placement_mode = false
 		if developer_placement_mode != null:
 			developer_placement_mode.set_pressed_no_signal(false)
-			_update_check_label(developer_placement_mode, false)
 
 
 func current_settings_snapshot() -> Dictionary:

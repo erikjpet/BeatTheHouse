@@ -21,6 +21,7 @@ func _run() -> void:
 	_price()
 	_away()
 	_carry()
+	_inspect_and_pack()
 	_set_reward()
 	_moving()
 	_old_save()
@@ -94,6 +95,43 @@ func _carry() -> void:
 	check(RunState.ItemGrants.grant(run, "reward", "prize").ok, "Lost a prize")
 	check(RunState.ItemGrants.CarryRules.swap(run, 1).ok and not RunState.ItemGrants.CarryRules.swap(run, 0).ok, "Invalid container swap")
 	check(service.choose_container(trunk.instance_id).ok and service.carry_capacity() == 14, "Could not choose trunk")
+
+
+func _inspect_and_pack() -> void:
+	const StorageModel := preload("res://scripts/ui/home/storage_model.gd")
+	var home := FoundationMain.new()
+	home.run_state = RunState.new()
+	home.run_state.narrative_flags["_meta_home_session"] = true
+	home.meta_session_active = true
+	var service := MetaCollectionService.new()
+	home.meta_collection_service = service
+	var card := service.mint_players_card({"starter_card": true, "tier_reached": "bronze"})
+	service.start_home_guide()
+	var model := StorageModel.build(home, "", -1, "")
+	check(model.selected_key == "meta:item:%d" % card.instance_id and model.rows.front().packed, "First visit should show the packed Players Card")
+
+	var reward := service.grant_instance({"itemdef_id": 1000, "usage": 1.0})
+	var key := "meta:item:%d" % reward.instance_id
+	var storage := preload("res://scripts/ui/home/storage_view.gd").new()
+	var moves := []
+	storage.action_requested.connect(func(action, args): moves.append([action, args]))
+	for taking in [true, false]:
+		# Opening a reward and moving it both leave the item selected.
+		model = StorageModel.build(home, key, -1, "")
+		storage.refresh(model, func(_path): return null)
+		var row: Dictionary = model.rows.back()
+		storage._select(row)
+		storage._select(row)
+		check(storage.selection == key and moves.is_empty(), "Inspecting an item moved it")
+		for control in storage.detail.get_children():
+			if control is Button and control.visible:
+				control.pressed.emit()
+				break
+		check(moves == [["move", {"id": reward.instance_id, "taking": taking}]], "Take or Store did not request exactly one transfer")
+		moves.clear()
+		if taking: service.pack_instance(reward.instance_id)
+	storage.free()
+	home.free()
 
 
 func _set_reward() -> void:

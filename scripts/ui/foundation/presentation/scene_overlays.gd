@@ -1,9 +1,11 @@
 extends RefCounted
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
+
 const CareerStatsScreenScript := preload("res://scripts/ui/reports/career_stats_screen.gd")
 
 var app: FoundationMain
-var run_menu_panel: PanelContainer
+var run_menu_panel: Counter
 var world_map_panel: PanelContainer
 
 
@@ -322,7 +324,7 @@ func _layout_centered_panel(panel: Control, overlay: Control, maximum_size: Vect
 
 
 func layout_run_menu_panel() -> void:
-	_layout_centered_panel(run_menu_panel, app.run_menu_overlay, Vector2(540, 430))
+	_layout_centered_panel(run_menu_panel, app.run_menu_overlay, Vector2(610, 536))
 
 
 func clamp_run_menu_action_visibility(action: Control) -> void:
@@ -425,41 +427,22 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	shade.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.84), VisualStyle.CYAN_2, 1))
 	app.run_menu_overlay.add_child(shade)
 
-	run_menu_panel = app._panel_container(Color("#080817", 0.98), VisualStyle.CYAN)
+	run_menu_panel = Counter.new()
 	run_menu_panel.custom_minimum_size = Vector2.ZERO
 	run_menu_panel.clip_contents = true
 	run_menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	app.run_menu_overlay.add_child(run_menu_panel)
 
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
-	run_menu_panel.add_child(margin)
-
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 10)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(stack)
-
-	var run_menu_header := VBoxContainer.new()
-	run_menu_header.add_theme_constant_override("separation", 6)
-	run_menu_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_child(run_menu_header)
-
-	var title := app._label("Run Menu", 24)
-	app._set_control_font_color(title, VisualStyle.YELLOW)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	run_menu_header.add_child(title)
-
-	app.run_menu_status_label = app._label("", 13)
-	app._set_control_font_color(app.run_menu_status_label, VisualStyle.CYAN_2)
-	app.run_menu_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	app.run_menu_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	app.run_menu_status_label.custom_minimum_size = Vector2(0, 50)
-	run_menu_header.add_child(app.run_menu_status_label)
+	stack.add_theme_constant_override("separation", 12)
+	run_menu_panel.add_child(stack)
+	var title := Counter.label("Run menu", 23, Counter.INK, true)
+	app.run_menu_status_label = Counter.label("", 14, Counter.INK)
+	stack.add_child(run_menu_panel.heading(title, app.run_menu_status_label))
+	app.run_menu_overlay.visibility_changed.connect(func():
+		if app.run_menu_overlay.visible:
+			title.text = "Menu" if app._is_meta_session() else "Run menu"
+			run_menu_panel.deal("home_door" if app._is_meta_session() else "last_night", app._reduce_motion_enabled()))
 
 	app.run_menu_scroll = ScrollContainer.new()
 	app.run_menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -474,8 +457,8 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	scroll_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.run_menu_scroll.add_child(scroll_stack)
 
-	var slot_note := app._label("Resume Slot: one local save. Save overwrites it; Load replaces this run from it.", 12)
-	app._set_control_font_color(slot_note, VisualStyle.SOFT)
+	var slot_note := app._label("You have one Resume Slot. Save overwrites it. Load replaces your current run.", 13)
+	app._set_control_font_color(slot_note, Counter.CREAM)
 	slot_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	slot_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -511,7 +494,7 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 
 
 func _add_run_menu_button(grid: GridContainer, title: String, action: Callable) -> Button:
-	var button := app._button(title, action)
+	var button := Counter.tab(title, action, 2 if title in ["Abandon Run", "Skip Lessons"] else grid.get_child_count() % 2)
 	button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
 	grid.add_child(button)
 	app.run_menu_action_controls.append(button)
@@ -520,7 +503,7 @@ func _add_run_menu_button(grid: GridContainer, title: String, action: Callable) 
 
 
 func _attribute_glyph_legend_panel() -> Control:
-	var panel := app._panel_container(VisualStyle.DARK_2, VisualStyle.CYAN_2)
+	var panel := Counter.panel(Counter.FELT, 3)
 	panel.custom_minimum_size = Vector2(0, 72)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var margin := MarginContainer.new()
@@ -533,8 +516,7 @@ func _attribute_glyph_legend_panel() -> Control:
 	stack.add_theme_constant_override("separation", 3)
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.add_child(stack)
-	var title := app._label("Glyph Legend", 11)
-	app._set_control_font_color(title, VisualStyle.CYAN)
+	var title := Counter.label("Glyph legend", 14, Counter.GOLD, true)
 	stack.add_child(title)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 36)

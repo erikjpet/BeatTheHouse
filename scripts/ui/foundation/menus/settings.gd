@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
+
 const SettingsMenuScript := preload("res://scripts/ui/settings_menu.gd")
 
 var app: FoundationMain
@@ -147,7 +149,7 @@ func build_settings_overlay(environment_requested: Callable, booster_requested: 
 	app.settings_margin.add_theme_constant_override("margin_bottom", 48)
 	app.settings_overlay.add_child(app.settings_margin)
 
-	var settings_panel := app._panel_container(Color("#080817", 0.98), VisualStyle.PINK)
+	var settings_panel := Counter.new()
 	settings_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	app.settings_margin.add_child(settings_panel)
@@ -156,7 +158,7 @@ func build_settings_overlay(environment_requested: Callable, booster_requested: 
 	app.settings_menu.visible = false
 	app.settings_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.settings_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	app.settings_menu.setup(app.user_settings)
+	app.settings_menu.setup(app.user_settings, settings_panel)
 	app.settings_menu.cancel_requested.connect(app.close_settings_menu)
 	app.settings_menu.settings_applied.connect(on_settings_applied)
 	app.settings_menu.reset_tips_requested.connect(app.coach_guidance.on_reset_coach_tips_requested)
@@ -167,6 +169,9 @@ func build_settings_overlay(environment_requested: Callable, booster_requested: 
 		app.settings_menu.environment_library_requested.connect(environment_requested)
 		app.settings_menu.booster_box_requested.connect(booster_requested)
 	settings_panel.add_child(app.settings_menu)
+	app.settings_overlay.visibility_changed.connect(func():
+		if app.settings_overlay.visible:
+			settings_panel.deal("settings", app._reduce_motion_enabled()))
 	app.scene_overlays.layout_settings_overlay()
 
 

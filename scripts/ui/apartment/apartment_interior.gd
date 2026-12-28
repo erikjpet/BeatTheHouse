@@ -91,6 +91,8 @@ func _init() -> void:
 	var group := ButtonGroup.new()
 	for room: String in CENTERS:
 		var button := Button.new()
+		Counter.dress(button, 13)
+		button.add_theme_font_override("font", Counter.DISPLAY)
 		button.icon = _room_icon(NAV_ICONS[tabs.size()])
 		button.accessibility_name = room
 		if DOORS.has(room):
@@ -99,10 +101,8 @@ func _init() -> void:
 		button.button_group = group
 		button.add_theme_font_size_override("font_size", 13)
 		button.add_theme_constant_override("h_separation", 6)
-		_style(button, "normal", Color("151d2b"), Color("d0c5b6"))
-		_style(button, "hover", Color("302837"), Color("ffcf88"))
-		_style(button, "pressed", Color("123236"), Color("83f2dd"))
-		_style(button, "hover_pressed", Color("123236"), Color("83f2dd"))
+		button.add_theme_color_override("icon_normal_color", Counter.GOLD)
+		button.add_theme_color_override("icon_pressed_color", Counter.CREAM)
 		button.pressed.connect(room_requested.emit.bind(room))
 		add_child(button)
 		tabs[room] = button
@@ -131,27 +131,10 @@ func _fit_tabs() -> void:
 	var width: float = get_parent().size.x
 	for room: String in tabs:
 		var tab: Button = tabs[room]
-		tab.text = room if width >= 504 else ""
+		tab.text = room if width >= 558 else ""
 		tab.tooltip_text = room if tab.text.is_empty() else ""
-		tab.custom_minimum_size = Vector2(clampf((width - 24) / 4.0, 44, 126), 42)
+		tab.custom_minimum_size = Vector2(clampf((width - 24) / 4.0, 44, 141), 42)
 		tab.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if tab.text.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
-
-
-func _style(button: Button, state: String, base: Color, ink: Color) -> void:
-	var surface := StyleBoxFlat.new()
-	# A short metal rail leaves the rest of the ceiling clear. Keep the full hit area.
-	surface.bg_color = base
-	surface.content_margin_left = 9
-	surface.content_margin_right = 6
-	surface.set_border_width_all(1)
-	surface.border_width_bottom = 2
-	surface.border_color = ink.darkened(0.25) if state != "normal" else Color("49414a")
-	surface.shadow_color = Color("0a0e19")
-	surface.shadow_offset = Vector2(0, 3)
-	surface.shadow_size = 1
-	button.add_theme_stylebox_override(state, surface)
-	button.add_theme_color_override("font_" + state + "_color" if state != "normal" else "font_color", ink)
-	button.add_theme_color_override("icon_" + state + "_color", ink if state != "normal" else Color("b8926b"))
 
 
 func _room_icon(rows: Array) -> Texture2D:

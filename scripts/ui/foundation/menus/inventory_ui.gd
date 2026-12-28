@@ -1,10 +1,13 @@
 extends RefCounted
 
+const Counter := preload("res://scripts/ui/home/counter.gd")
+
 const CrystalBallRevealScript := preload("res://scripts/ui/hud/crystal_ball_reveal.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
 var app: FoundationMain
 var _inventory_inspection_room_stamp := PackedInt64Array()
+var home_ledger: CareerStatsScreen
 var run_journal_header: Control
 var run_journal_close_button: Button
 var run_journal_summary_label: Label
@@ -653,7 +656,8 @@ func build_run_journal_overlay() -> void:
 	shade.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.78), VisualStyle.CYAN_2, 1))
 	app.run_journal_overlay.add_child(shade)
 
-	app.run_journal_panel = app._panel_container(Color("#080817", 0.98), VisualStyle.TEAL)
+	var journal := Counter.new()
+	app.run_journal_panel = journal
 	app.run_journal_panel.custom_minimum_size = Vector2.ZERO
 	app.run_journal_panel.clip_contents = true
 	app.run_journal_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -665,16 +669,12 @@ func build_run_journal_overlay() -> void:
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	app.run_journal_panel.add_child(stack)
 
-	run_journal_header = HBoxContainer.new()
-	run_journal_header.add_theme_constant_override("separation", 8)
+	run_journal_close_button = Counter.tab("Close", app.close_run_journal, 1)
+	run_journal_close_button.custom_minimum_size.x = 100
+	run_journal_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	run_journal_close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	run_journal_header = journal.heading(Counter.label("Run journal", 23, Counter.INK, true), null, run_journal_close_button)
 	stack.add_child(run_journal_header)
-	var title := app._label("Run Journal", 20)
-	app._set_control_font_color(title, VisualStyle.YELLOW)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	run_journal_header.add_child(title)
-	run_journal_close_button = app._button("Close", Callable(app, "close_run_journal"))
-	run_journal_close_button.custom_minimum_size = Vector2(96, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	run_journal_header.add_child(run_journal_close_button)
 
 	app.run_journal_scroll = ScrollContainer.new()
 	app.run_journal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -690,7 +690,7 @@ func build_run_journal_overlay() -> void:
 	app.run_journal_scroll.add_child(scroll_stack)
 
 	run_journal_summary_label = app._label("", 12)
-	app._set_control_font_color(run_journal_summary_label, VisualStyle.CYAN)
+	app._set_control_font_color(run_journal_summary_label, Counter.CREAM)
 	run_journal_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	scroll_stack.add_child(run_journal_summary_label)
 
@@ -772,6 +772,26 @@ func hide_run_inventory_popup() -> void:
 	app.selected_run_inventory_item_source = ""
 
 
+# Last night belongs to the room. Use the journal's existing modal input,
+# cancel and focus handling, leaving the lobby ledger on the title screen.
+func open_home_ledger() -> void:
+	if app.run_journal_overlay == null or app.run_journal_overlay.visible:
+		return
+	home_ledger = CareerStatsScreen.new()
+	home_ledger.close_requested.connect(app.close_run_journal)
+	app.run_journal_overlay.add_child(home_ledger)
+	home_ledger.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 30)
+	home_ledger.set_small_screen_mode(app.ui_style.is_small_screen())
+	home_ledger.set_reduce_motion(app._reduce_motion_enabled())
+	home_ledger.set_profile(app.profile_inventory)
+	app.run_journal_panel.hide()
+	app.run_journal_overlay.show()
+	app.run_journal_overlay.move_to_front()
+	app.coach_guidance.sync_coach_focus_visibility()
+	if app.modal_focus_scope != null:
+		app.modal_focus_scope.call("push_scope", app.run_journal_overlay, home_ledger.close_button)
+
+
 func _open_run_journal_popup() -> void:
 	if app.run_journal_overlay == null or app.run_journal_list == null:
 		return
@@ -782,6 +802,7 @@ func _open_run_journal_popup() -> void:
 	app.run_journal_overlay.move_to_front()
 	app.coach_guidance.sync_coach_focus_visibility()
 	app._position_run_journal_popup()
+	(app.run_journal_panel as Counter).deal("gold_history", app._reduce_motion_enabled())
 	if app.modal_focus_scope != null:
 		app.modal_focus_scope.call("push_scope", app.run_journal_overlay, run_journal_close_button)
 	app.call_deferred("_position_run_journal_popup")
@@ -796,7 +817,7 @@ func render_run_journal_contents() -> void:
 	if run_journal_summary_label != null:
 		run_journal_summary_label.text = _run_journal_summary_text(entries)
 	if entries.is_empty():
-		app.run_journal_list.add_child(app._muted_label("No journal entries yet.", 13))
+		app.run_journal_list.add_child(Counter.label("No journal entries yet.", 15, Counter.GOLD, true))
 		return
 	for entry_value in entries:
 		if typeof(entry_value) == TYPE_DICTIONARY:
@@ -812,7 +833,7 @@ func _add_run_journal_card(entry: Dictionary) -> void:
 	var entry_title := str(entry.get("title", "Story"))
 	var entry_body := str(entry.get("body", ""))
 	var detail_lines := FoundationMain.JsonCoerceScript._copy_array(entry.get("detail_lines", []))
-	var card := app._panel_container(VisualStyle.DARK_2, border)
+	var card := Counter.panel()
 	card.name = "RunJournalEntry%d" % entry_index
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.focus_mode = Control.FOCUS_ALL
@@ -834,35 +855,22 @@ func _add_run_journal_card(entry: Dictionary) -> void:
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_child(stack)
 
-	var heading := app._label("#%d %s" % [entry_index, entry_title], 14)
-	app._set_control_font_color(heading, border)
-	heading.clip_text = true
-	heading.max_lines_visible = 1
+	var heading := Counter.label("%d   ·   %s" % [entry_index, entry_title], 16, Counter.GOLD, true)
 	stack.add_child(heading)
 
-	var body := app._label(entry_body, 12)
-	app._set_control_font_color(body, VisualStyle.SOFT)
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.max_lines_visible = 3
+	var body := Counter.label(entry_body, 14, Counter.CREAM)
 	stack.add_child(body)
 
 	if detail_lines.is_empty():
 		return
-	var details := app._label(" | ".join(detail_lines), 10)
-	app._set_control_font_color(details, VisualStyle.CYAN_2)
-	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	details.max_lines_visible = 2
+	var details := Counter.label("  ·  ".join(detail_lines), 13, Counter.GOLD)
 	stack.add_child(details)
 
 
 func on_run_journal_card_focus_changed(card: PanelContainer, border: Color, focused: bool) -> void:
 	if not is_instance_valid(card):
 		return
-	card.add_theme_stylebox_override("panel", VisualStyle.pixel_box(
-		VisualStyle.DARK_2,
-		VisualStyle.YELLOW if focused else border,
-		3 if focused else VisualStyle.UI_BORDER_WIDTH
-	))
+	card.add_theme_stylebox_override("panel", Counter.plate(Counter.Ticket.GREEN if focused else Counter.FELT, border.lerp(Counter.CREAM, 0.6) if focused else Counter.EDGE))
 	if focused and app.run_journal_scroll != null:
 		app.run_journal_scroll.ensure_control_visible(card)
 
@@ -872,6 +880,11 @@ func hide_run_journal_popup() -> void:
 		if app.run_journal_overlay.visible and app.modal_focus_scope != null:
 			app.modal_focus_scope.call("pop_scope", app.run_journal_overlay)
 		app.run_journal_overlay.visible = false
+	if home_ledger != null:
+		home_ledger.hide()
+		home_ledger.queue_free()
+		home_ledger = null
+		app.run_journal_panel.show()
 	app.coach_guidance.sync_coach_focus_visibility()
 	if app.run_journal_list != null:
 		app._clear(app.run_journal_list)
@@ -926,6 +939,7 @@ func show_item_found_popups(result: Dictionary, inventory_before: Dictionary) ->
 		var asset_path := str(definition.get("asset_path", "")).strip_edges()
 		definition = definition.duplicate()
 		definition.offer_swap = RunState.ItemGrants.CarryRules.size_of(item_id) > RunState.ItemGrants.CarryRules.size_of(RunState.ItemGrants.CarryRules.chosen(app.run_state))
+		app.item_found_popup.reduced_motion = app._reduce_motion_enabled()
 		app.item_found_popup.show_item(definition, app._run_item_texture_for_asset_path(asset_path, item_id))
 
 

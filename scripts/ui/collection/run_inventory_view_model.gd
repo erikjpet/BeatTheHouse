@@ -388,7 +388,7 @@ static func _all_destinations_full(destinations: Array) -> bool:
 
 static func _summary_text(run_state: RunState, run_action_service: RunActionService, mode: String, container_id: String) -> String:
 	if mode == "merchant_sale":
-		return "Sellable run items can be sold here."
+		return "Choose an item to see the offer and repair price."
 	if mode == "pawn_counter":
 		return "Cash $%d. Pawn carried gear, redeem pawn tickets, or let Sal cash revealed lottery winners for 20%%." % (run_state.bankroll if run_state != null else 0)
 	if mode == "place_container":
@@ -411,7 +411,7 @@ static func _summary_text(run_state: RunState, run_action_service: RunActionServ
 	var count := 0
 	if run_action_service != null:
 		count = run_action_service.inventory_item_view_list().size()
-	return "Current run items: %d. Search by name, effect, or game; select an item for exact mechanics and usage." % count
+	return "%d item%s this run. Search by name, effect or game." % [count, "" if count == 1 else "s"]
 
 
 static func _title_text(run_state: RunState, mode: String, container_id: String) -> String:
