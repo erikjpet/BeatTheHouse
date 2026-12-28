@@ -186,8 +186,8 @@ static func stamp(s, verdict: Dictionary, center: Vector2, age: int, size: int =
 	var word := grade.to_upper()
 	var box := Rect2(center - Vector2(150, 20), Vector2(300, 40))
 	for shift: Vector2 in [Vector2(0, 3), Vector2(2, 2), Vector2(-2, 2)]:
-		s.surface_label_centered(word, Rect2(box.position + shift, box.size), roundi(size * pop), Color(0.03, 0.02, 0.06, 0.8 * fade))
-	s.surface_label_centered(word, box, roundi(size * pop), Color(paint, fade))
+		s.surface_label_centered_plain(word, Rect2(box.position + shift, box.size), roundi(size * pop), Color(0.03, 0.02, 0.06, 0.8 * fade))
+	s.surface_label_centered_plain(word, box, roundi(size * pop), Color(paint, fade))
 	var note := ""
 	var heat := int(verdict.get("heat", 0))
 	if grade != CLEAN and not str(verdict.get("by", "")).is_empty():
