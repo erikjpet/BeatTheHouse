@@ -194,7 +194,9 @@ func environment_result_feedback_view() -> Dictionary:
 		"interaction_kind": "informational_result",
 		"dismissible": true,
 		"title": "Result",
-		"text": _environment_result_feedback_text(message, bankroll_delta, 0 if not currency_lead.is_empty() else suspicion_delta),
+		"text": _environment_result_feedback_text(message,
+			0 if GameModule.travel_fare_covers_delta(result, bankroll_delta) else bankroll_delta,
+			0 if not currency_lead.is_empty() else suspicion_delta),
 		"message": message,
 		"bankroll_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
@@ -342,7 +344,7 @@ func _result_from_story_log(entries: Array) -> Dictionary:
 			"message": message,
 			"environment_id": str(story_entry.get("environment_id", "")),
 		})
-		var feedback_keys := ["currency", "currency_delta", "chips_delta", "settlement", "message_key", "message_params", "nominal_bankroll_delta"]
+		var feedback_keys := ["currency", "currency_delta", "chips_delta", "settlement", "message_key", "message_params", "nominal_bankroll_delta", "route_cost"]
 		var recorded_game := _recorded_result_game(story_entry)
 		if recorded_game != null:
 			feedback_keys.append_array(recorded_game.story_feedback_keys())

@@ -751,7 +751,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var effective_stake_ceiling := _max_table_stake_for_blackjack(session, table, run_state, environment)
 	var effective_floor := _surface_stake_floor(run_state, environment)
 	var wager_blocked := not dealt and not barred and not _is_rourke_duel(run_state, environment) and effective_stake_ceiling < effective_floor
-	var wager_blocked_reason := "Minimum wager $%d; $%d available." % [effective_floor, maxi(0, effective_stake_ceiling)] if wager_blocked else ""
+	var wager_blocked_reason := "Minimum wager %s. %s available." % [
+		PlayerTextScript.format_currency_amount(wager_currency, effective_floor),
+		PlayerTextScript.format_currency_amount(wager_currency, maxi(0, effective_stake_ceiling)),
+	] if wager_blocked else ""
 	if wager_blocked and last_result.is_empty() and not deal_animation_active and not payout_animation_active:
 		table_notice = wager_blocked_reason
 	if not dealt and not bool(session.get("locked_stake", false)):
@@ -822,7 +825,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"chip_verdict": _copy_dict(session.get("chip_verdict", {})),
 		"cheat_beat": _copy_dict(session.get("cheat_beat", {})),
 		"rules": rules_for_surface,
-		"table_rules_text": _table_rules_text_from_values(rules_for_surface, total_wager_cost, shoe_label_value, shoe_remaining_value),
+		"table_rules_text": _table_rules_text_from_values(rules_for_surface, total_wager_cost, shoe_label_value, shoe_remaining_value, wager_currency),
 		"dealer": dealer_view,
 		"dealer_cards": display_dealer_cards,
 		"crew_play_status": run_state.crew_play_active_status(get_id(), environment) if run_state != null else [],
@@ -2057,7 +2060,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var max_bet := _max_table_stake_for_blackjack(next_state, table, run_state, environment)
 			next_state["selected_stake"] = max_bet
 			next_state.erase("table_social_alignment")
-			return _wager_edit_command(next_state, index, max_bet, "Chips pushed to the edge of your bankroll.")
+			return _wager_edit_command(next_state, index, max_bet, "Maximum bet %s." % _wager_amount(run_state, environment, max_bet))
 		"blackjack_deal":
 			if _has_dealt_hand(next_state):
 				if not _all_hands_complete(next_state) and not _dealer_has_blackjack(_card_array(next_state.get("dealer_cards", []))):
@@ -2077,7 +2080,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var projected_cost: int = _wager_cost_from_session(selected_stake, dealt_state, table, run_state)
 			var wager_capacity := maxi(0, run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else projected_cost)
 			if projected_cost > wager_capacity:
-				return _message_command(next_state, "You do not have enough bankroll for those chips and side bets.")
+				return _message_command(next_state, "You need %s to cover the main bet and side bets." % _wager_amount(run_state, environment, projected_cost))
 			if run_state != null and projected_cost >= wager_capacity:
 				return GameModule.surface_command({
 					"handled": true,
@@ -2181,7 +2184,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 		"blackjack_count_bet":
 			return _count_bet_command(index, next_state, table, run_state, environment)
 		"blackjack_side_bet":
-			return _toggle_side_bet_command(index, next_state, table, run_state, ui_state)
+			return _toggle_side_bet_command(index, next_state, table, run_state, environment, ui_state)
 		"blackjack_peek", Peek.RELEASE:
 			if not _has_dealt_hand(next_state):
 				return _message_command(next_state, "Place your chips and deal before trying to read the hole card.")
@@ -2675,7 +2678,7 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 	if total_wager > maxi(0, run_state.wager_balance_for_game(get_id(), environment)):
 		var debited_wager := _session_debited_wager(session)
 		if total_wager - debited_wager > maxi(0, run_state.wager_balance_for_game(get_id(), environment)):
-			return _empty_result(action_id, stake, environment, "You do not have enough bankroll for that table action.")
+			return _empty_result(action_id, stake, environment, "This play requires %s." % _wager_amount(run_state, environment, total_wager - debited_wager))
 
 	session["dealer_hole_visible"] = true
 	var dealer_cards: Array = _dealer_final_cards(session, table)
@@ -2718,7 +2721,7 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 	var patron_action_events: Array = _patron_action_event_array(session.get("patron_action_events", []))
 	var actual_count_delta: int = _count_cards_delta(used_cards)
 	var count_record_delta: int = actual_count_delta if bool(session.get("count_answered", false)) else 0
-	var message := _blackjack_result_message(hand_results, side_results, main_delta, side_delta, cheat, item_adjustment, security_message)
+	var message := _blackjack_result_message(hand_results, side_results, main_delta, side_delta, cheat, item_adjustment, security_message, GameModule.presentation_currency_for_game(run_state, get_id(), environment))
 	if suspicion_delta > 0 and run_state.is_grand_casino_environment(environment) and bool(cheat.get("pit_boss_watched", false)) \
 			and message.find("Rourke") == -1 and message.find("Security") == -1 and message.find("staff") == -1:
 		message = "%s Rourke's floor staff marks the play." % message
@@ -2988,10 +2991,10 @@ func _resolve_place_bet(stake: int, run_state: RunState, environment: Dictionary
 		session["wager_debited"] = maxi(already_debited, total_wager)
 		return _place_bet_result(run_state, environment, rng, session, 0, "Blackjack wager is already on the felt.", incremental)
 	if debit > maxi(0, run_state.wager_balance_for_game(get_id(), environment) if run_state != null else debit):
-		return _empty_result("blackjack_place_bet", stake, environment, "You do not have enough bankroll for that table action.")
+		return _empty_result("blackjack_place_bet", stake, environment, "This play requires %s." % _wager_amount(run_state, environment, debit))
 	session["bankroll_wager_debited"] = true
 	session["wager_debited"] = already_debited + debit
-	var message := "Blackjack wager placed: $%d on the felt." % int(session.get("wager_debited", debit))
+	var message := "You have %s on the felt." % _wager_amount(run_state, environment, int(session.get("wager_debited", debit)))
 	return _place_bet_result(run_state, environment, rng, session, -debit, message, incremental)
 
 
@@ -3068,6 +3071,10 @@ func _count_advice(table: Dictionary, session: Dictionary, run_state: RunState, 
 	}
 
 
+func _wager_amount(run_state: RunState, environment: Dictionary, amount: int) -> String:
+	return PlayerTextScript.format_currency_amount(GameModule.presentation_currency_for_game(run_state, get_id(), environment), amount)
+
+
 func _count_bet_command(index: int, session: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	if _has_dealt_hand(session):
 		return _message_command(session, "The bet is locked. Move chips when the light is off them.")
@@ -3075,7 +3082,7 @@ func _count_bet_command(index: int, session: Dictionary, table: Dictionary, run_
 	_blackjack_push_wager_edit(session)
 	session["selected_stake"] = int(advice.target)
 	session.erase("table_social_alignment")
-	return _wager_edit_command(session, index, int(advice.target), "The count says %d unit%s. Bet $%d." % [advice.units, "" if int(advice.units) == 1 else "s", advice.target])
+	return _wager_edit_command(session, index, int(advice.target), "The count says %d unit%s. Bet %s." % [advice.units, "" if int(advice.units) == 1 else "s", _wager_amount(run_state, environment, advice.target)])
 
 
 # One stack, two jobs. Before the deal it is a bet. After it, it is a cheat.
@@ -3089,7 +3096,7 @@ func _chip_stack_command(direction: int, session: Dictionary, table: Dictionary,
 		_blackjack_push_wager_edit(session)
 		session["selected_stake"] = next
 		session.erase("table_social_alignment")
-		return _wager_edit_command(session, 0, next, "Bet $%d." % next)
+		return _wager_edit_command(session, 0, next, "Bet %s." % _wager_amount(run_state, environment, next))
 	if not _chip_swap_open(session, run_state, environment):
 		return _message_command(session, "This hand is finished. The chips stay where they are.")
 	session["chip_move"] = {"direction": signi(direction), "at": _session_time_msec(session)}
@@ -3147,7 +3154,7 @@ func _resolve_chip_swap(run_state: RunState, environment: Dictionary, rng: RngSt
 		session["locked_stake"] = next
 		session["selected_stake"] = next
 		session["wager_debited"] = cost
-	var text := "%s puts the stack back the way it was." % verdict.by if caught else "The bet reads $%d now." % next
+	var text := "%s puts the stack back the way it was." % verdict.by if caught else "Your bet is now %s." % _wager_amount(run_state, environment, next)
 	var result := Sleight.result(self, run_state, environment, CAP_ACTION_ID, 0, CAP_HEAT, verdict, text,
 		{"bankroll_delta": money, "story": {"bet_before": before, "bet_after": before if caught else next}})
 	session.erase("chip_move")
@@ -4633,7 +4640,7 @@ func _draw_casino_chip(surface, center: Vector2, value: int, radius: float, alph
 		_draw_chip_geometry(surface, center, radius, _chip_color(value), rim, alpha)
 	if radius >= 8.0:
 		var label_size := clampi(int(radius * 0.58), 6, 11)
-		surface.surface_label_centered("$%d" % value, Rect2(center - Vector2(radius * 0.62, radius * 0.34), Vector2(radius * 1.24, radius * 0.68)), label_size, C_WHITE)
+		surface.surface_label_centered(str(value), Rect2(center - Vector2(radius * 0.62, radius * 0.34), Vector2(radius * 1.24, radius * 0.68)), label_size, C_WHITE)
 
 
 func _draw_chip_geometry(surface, center: Vector2, radius: float, color: Color, rim: Color, alpha: float) -> void:
@@ -7328,7 +7335,7 @@ func _chip_bet_command(index: int, ui_state: Dictionary, table: Dictionary, run_
 	_blackjack_push_wager_edit(ui_state)
 	ui_state["selected_stake"] = next_stake
 	ui_state.erase("table_social_alignment")
-	return _wager_edit_command(ui_state, index, next_stake, "You slide a $%d chip forward. Bet $%d." % [chip_value, next_stake])
+	return _wager_edit_command(ui_state, index, next_stake, "Added %s. Bet %s." % [_wager_amount(run_state, environment, chip_value), _wager_amount(run_state, environment, next_stake)])
 
 
 func _correct_chip_bet_command(index: int, ui_state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -7345,7 +7352,7 @@ func _correct_chip_bet_command(index: int, ui_state: Dictionary, table: Dictiona
 	_blackjack_push_wager_edit(ui_state)
 	ui_state["selected_stake"] = corrected_stake
 	ui_state.erase("table_social_alignment")
-	return _wager_edit_command(ui_state, index, corrected_stake, "Main wager corrected to one $%d stack." % corrected_stake)
+	return _wager_edit_command(ui_state, index, corrected_stake, "Main wager corrected to %s." % _wager_amount(run_state, environment, corrected_stake))
 
 
 func _remove_chip_bet_command(index: int, ui_state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary, selected_stake: int) -> Dictionary:
@@ -7362,7 +7369,7 @@ func _remove_chip_bet_command(index: int, ui_state: Dictionary, table: Dictionar
 	_blackjack_push_wager_edit(ui_state)
 	ui_state["selected_stake"] = next_stake
 	ui_state.erase("table_social_alignment")
-	return _wager_edit_command(ui_state, index, next_stake, "You pull one $%d chip back. Bet $%d." % [chip_value, next_stake])
+	return _wager_edit_command(ui_state, index, next_stake, "Removed %s. Bet %s." % [_wager_amount(run_state, environment, chip_value), _wager_amount(run_state, environment, next_stake)])
 
 
 func _blackjack_push_wager_edit(ui_state: Dictionary) -> void:
@@ -7390,7 +7397,7 @@ func _undo_blackjack_wager_command(index: int, ui_state: Dictionary, table: Dict
 	ui_state["blackjack_side_bets"] = _valid_side_bet_ids_for_session(_string_array(previous.get("side_bets", [])), table, ui_state)
 	ui_state["blackjack_wager_history"] = history
 	ui_state.erase("table_social_alignment")
-	return _wager_edit_command(ui_state, index, restored_stake, "Last pending edit undone. Bet $%d." % restored_stake)
+	return _wager_edit_command(ui_state, index, restored_stake, "Last change undone. Bet %s." % _wager_amount(run_state, environment, restored_stake))
 
 
 func _repeat_blackjack_wager_command(index: int, ui_state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary, rebet: bool) -> Dictionary:
@@ -7413,7 +7420,7 @@ func _repeat_blackjack_wager_command(index: int, ui_state: Dictionary, table: Di
 	if repeated_cost > capacity:
 		return _undo_blackjack_wager_command(index, ui_state, table, run_state, environment)
 	ui_state.erase("table_social_alignment")
-	return _wager_edit_command(ui_state, index, repeated_stake, "%s wager staged: $%d total risk. Press Deal to confirm." % ["Resolved" if rebet else "Previous", repeated_cost])
+	return _wager_edit_command(ui_state, index, repeated_stake, "%s wager ready. Total risk %s. Press Deal to confirm." % ["Resolved" if rebet else "Previous", _wager_amount(run_state, environment, repeated_cost)])
 
 
 func _patron_bet_command(index: int, ui_state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -7461,7 +7468,7 @@ func _patron_bet_command(index: int, ui_state: Dictionary, table: Dictionary, ru
 		ui_state["selected_stake"] = target_stake
 		total_cost = _wager_cost_from_session(target_stake, ui_state, table, run_state)
 		if total_cost > run_state.wager_capacity_for_game(get_id(), environment):
-			return _message_command(ui_state, "You do not have the bankroll to take that blackjack table action.")
+			return _message_command(ui_state, "You need %s for that bet." % _wager_amount(run_state, environment, total_cost))
 	ui_state["table_social_alignment"] = {
 		"game": "blackjack",
 		"patron_id": str(patron.get("id", "patron_%d" % patron_index)),
@@ -7471,7 +7478,7 @@ func _patron_bet_command(index: int, ui_state: Dictionary, table: Dictionary, ru
 		"stake": target_stake,
 		"side_bets": ui_state["blackjack_side_bets"],
 	}
-	return _wager_edit_command(ui_state, patron_index, target_stake, "%s %s's blackjack posture. Main $%d, total risk $%d." % ["Fading" if fade else "Following", str(patron.get("name", "Patron")), target_stake, total_cost])
+	return _wager_edit_command(ui_state, patron_index, target_stake, "%s %s's blackjack posture. Main %s, total risk %s." % ["Fading" if fade else "Following", str(patron.get("name", "Patron")), _wager_amount(run_state, environment, target_stake), _wager_amount(run_state, environment, total_cost)])
 
 
 func _blackjack_patron_wager(patron: Dictionary, table: Dictionary) -> Dictionary:
@@ -7643,7 +7650,7 @@ func _cover_patron_command(index: int, ui_state: Dictionary, table: Dictionary) 
 	return _message_command(ui_state, "%s is busy watching your table talk." % str(patron.get("name", "Patron")))
 
 
-func _toggle_side_bet_command(index: int, ui_state: Dictionary, table: Dictionary, run_state: RunState, source_state: Dictionary) -> Dictionary:
+func _toggle_side_bet_command(index: int, ui_state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary, source_state: Dictionary) -> Dictionary:
 	var available: Array = _available_side_bets_for_session(table, ui_state)
 	if index < 0 or index >= available.size():
 		return _message_command(ui_state, "That side bet is not on this table.")
@@ -7673,7 +7680,7 @@ func _toggle_side_bet_command(index: int, ui_state: Dictionary, table: Dictionar
 	ui_state.erase("table_social_alignment")
 	if confirm_insurance:
 		return _additional_hand_wager_command(ui_state, index, "Insure this hand.")
-	return _message_command(ui_state, "%s %s. Total risk $%d." % [str(bet.get("label", bet_id)), "removed" if not active.has(bet_id) else "added", cost])
+	return _message_command(ui_state, "%s %s. Total risk %s." % [str(bet.get("label", bet_id)), "removed" if not active.has(bet_id) else "added", _wager_amount(run_state, environment, cost)])
 
 
 func _count_icon_duration_msec(run_state: RunState) -> int:
@@ -8550,18 +8557,19 @@ func _table_rules_text(surface_state: Dictionary) -> String:
 		rules,
 		int(surface_state.get("total_wager_cost", 0)),
 		str(surface_state.get("shoe_label", "shoe")),
-		int(surface_state.get("shoe_remaining", 0))
+		int(surface_state.get("shoe_remaining", 0)),
+		_blackjack_surface_currency(surface_state)
 	)
 
 
-func _table_rules_text_from_values(rules: Dictionary, total_wager_cost: int, shoe_label: String, shoe_remaining: int) -> String:
-	return "%s %s %s split%d%s Ins / Risk $%d / %s %d" % [
+func _table_rules_text_from_values(rules: Dictionary, total_wager_cost: int, shoe_label: String, shoe_remaining: int, currency: String) -> String:
+	return "%s %s %s split%d%s Ins / Risk %s / %s %d" % [
 		str(rules.get("blackjack_payout", BLACKJACK_PAYOUT_LABEL)),
 		"H17" if bool(rules.get("dealer_hits_soft_17", false)) else "S17",
 		"DAS" if bool(rules.get("double_after_split", true)) else "noDAS",
 		int(rules.get("max_split_hands", 4)),
 		" / LS" if bool(rules.get("late_surrender", true)) else "",
-		total_wager_cost,
+		PlayerTextScript.format_currency_amount(currency, total_wager_cost),
 		shoe_label,
 		shoe_remaining,
 	]
@@ -8860,13 +8868,13 @@ func _true_count_for_surface(table: Dictionary, session: Dictionary) -> int:
 	return int(table.get("running_count", 0)) + live_delta
 
 
-func _blackjack_result_message(hand_results: Array, side_results: Array, main_delta: int, side_delta: int, cheat: Dictionary, item_adjustment: Dictionary, security_message: String) -> String:
+func _blackjack_result_message(hand_results: Array, side_results: Array, main_delta: int, side_delta: int, cheat: Dictionary, item_adjustment: Dictionary, security_message: String, currency: String) -> String:
 	var hand_details: Array = []
 	var dealer_total := 0
 	for hand_value in hand_results:
 		var hand: Dictionary = hand_value
 		dealer_total = int(hand.get("dealer_total", dealer_total))
-		hand_details.append(_blackjack_hand_result_detail(hand, hand_details.size()))
+		hand_details.append(_blackjack_hand_result_detail(hand, hand_details.size(), currency))
 	var side_details: Array = []
 	for side_value in side_results:
 		var side: Dictionary = side_value
@@ -8894,7 +8902,7 @@ func _blackjack_result_message(hand_results: Array, side_results: Array, main_de
 	return message
 
 
-func _blackjack_hand_result_detail(hand: Dictionary, hand_index: int) -> String:
+func _blackjack_hand_result_detail(hand: Dictionary, hand_index: int, currency: String) -> String:
 	var outcome := str(hand.get("outcome", "push"))
 	var player_total := int(hand.get("player_total", 0))
 	var dealer_total := int(hand.get("dealer_total", 0))
@@ -8903,7 +8911,7 @@ func _blackjack_hand_result_detail(hand: Dictionary, hand_index: int) -> String:
 	var prefix := "H%d" % (hand_index + 1)
 	match outcome:
 		"blackjack":
-			return "%s blackjack pays %s on $%d (%+d)" % [prefix, BLACKJACK_PAYOUT_LABEL, wager, delta]
+			return "%s blackjack pays %s on %s (%+d)" % [prefix, BLACKJACK_PAYOUT_LABEL, PlayerTextScript.format_currency_amount(currency, wager), delta]
 		"dealer_blackjack":
 			return "%s dealer blackjack beats %d (%+d)" % [prefix, player_total, delta]
 		"bust":
@@ -8915,7 +8923,7 @@ func _blackjack_hand_result_detail(hand: Dictionary, hand_index: int) -> String:
 		"lose":
 			return "%s %d loses to %d (%+d)" % [prefix, player_total, dealer_total, delta]
 		"surrender":
-			return "%s late surrender returns half of $%d (%+d)" % [prefix, wager, delta]
+			return "%s late surrender returns half of %s (%+d)" % [prefix, PlayerTextScript.format_currency_amount(currency, wager), delta]
 		_:
 			return "%s push %d-%d (%+d)" % [prefix, player_total, dealer_total, delta]
 

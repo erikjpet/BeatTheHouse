@@ -800,6 +800,12 @@ static func presentation_currency_for_game(run_state: RunState, game_id: String,
 	return "cash"
 
 
+# The travel message itemizes the fare. Keep a separate net amount for
+# incidents that also change the wallet.
+static func travel_fare_covers_delta(result: Dictionary, delta: int) -> bool:
+	return result.get("type") == "travel" and delta < 0 and int(result.get("route_cost", 0)) == -delta
+
+
 static func finalize_routed_settlement(run_state: RunState, result: Dictionary, deltas: Dictionary, sync_persisted: bool = true) -> void:
 	var applied := applied_currency_settlement(result)
 	var cash_delta := int(applied.get("cash_delta", deltas.get("bankroll_delta", 0)))
@@ -815,7 +821,9 @@ static func finalize_routed_settlement(run_state: RunState, result: Dictionary, 
 		"message": settlement_message,
 	}
 	var authored_message := str(result.get("message", ""))
-	var player_message := _routed_settlement_message(authored_message, currency, delta, settlement_message)
+	var player_message := authored_message
+	if currency != "cash" or authored_message.is_empty() or not travel_fare_covers_delta(result, delta):
+		player_message = _routed_settlement_message(authored_message, currency, delta, settlement_message)
 	var player_messages := _merge_routed_settlement_messages(result, deltas, authored_message, player_message, settlement_message)
 	var message_key := "game.result.currency_settlement"
 	var message_params := {
