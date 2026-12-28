@@ -21,6 +21,8 @@ const TELEPHONE_SAMPLE_RATE := 4000
 const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
 const CheatSfx := preload("res://scripts/ui/audio/cheat_sfx.gd")
 const PRELOADED_STREAMS := {
+	"slot_token_thud": preload("res://assets/audio/slot_token_thud.wav"),
+	"slot_nudge_windup": preload("res://assets/audio/slot_nudge_windup.wav"),
 	"slot_nudge_bell": preload("res://assets/audio/slot_nudge_bell.wav"),
 	"slot_nudge_catch": preload("res://assets/audio/slot_nudge_catch.wav"),
 	"slot_nudge_miss": preload("res://assets/audio/slot_nudge_miss.wav"),
@@ -108,7 +110,7 @@ const WEB_PREWARM_SAMPLES_PER_FRAME := 32
 const NATIVE_PREWARM_BUDGET_USEC := 500
 const NATIVE_PREWARM_TIME_CHECK_INTERVAL := 8
 const WEB_CRITICAL_PREWARM_EVENTS := [
-	"slot_nudge_bell",
+	"slot_token_thud", "slot_nudge_windup", "slot_nudge_bell",
 	"slot_nudge_catch", "slot_nudge_miss",
 	"blackjack_card",
 	"blackjack_chip",
@@ -1396,7 +1398,7 @@ func _active_slot_audio_id(slot_state: Dictionary, feature_scene: Dictionary, ti
 func _sync_slot_audio_cues(active_id: String, cues: Array, elapsed: float, profile: Dictionary) -> void:
 	for cue in cues:
 		var phase := str(cue.get("phase", cue.get("id", "")))
-		if phase=="nudge_bell" and elapsed > float(cue.expires_sec):
+		if cue.has("expires_sec") and elapsed > float(cue.expires_sec):
 			continue
 		if phase in ["spin_start", "spin_loop", "reel_stop"]:
 			continue

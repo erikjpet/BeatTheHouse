@@ -45,12 +45,19 @@ func _check_nudge(machine: Dictionary) -> void:
 	var key := "video_feature" if machine.format_id == "video_feature" else "base"
 	var table: Array = game.slot_pinball_config.outcome_table if pinball else tables[key]
 	var original := table.duplicate(true)
+	var presentation := SlotPresentation.new()
+	var thud := func(cue: Dictionary) -> bool: return cue.cue_id == "slot_token_thud"
+	var windup := func(cue: Dictionary) -> bool: return cue.cue_id == "slot_nudge_windup"
 	for natural in [false,true]:
 		var id := ("bonus" if pinball else "free_games") if natural else "near_miss"
 		table.assign(original.filter(func(item): return item.id == id))
 		var paid := _spin(machine)
 		table.assign(original)
 		var rolled: Dictionary = paid.machine
+		var pending := presentation.surface_state(rolled, null, game)
+		var cues: Array = pending.slot_audio_cues
+		_require(cues.filter(thud).size() == (3 if natural else 2) and cues.filter(windup).size() == 1,
+			"Each landing needs an impact and the moving third reel needs one warning.")
 		var spring: Dictionary = rolled.slot_animation_plan.get("spring", {})
 		_require(not spring.is_empty() and paid.result.slot_feature_triggered == natural, "Untouched tease changed the natural result.")
 		if spring.is_empty():
@@ -62,12 +69,13 @@ func _check_nudge(machine: Dictionary) -> void:
 		var press := {"nudge_spin": rolled.slot_animation_id, "nudge_ms": crest}
 		_require(not _spin(rolled,Token.ACTION,{"nudge_spin": "old", "nudge_ms": crest}).result.ok, "Stale press changed another spin.")
 		var hit := _spin(rolled,Token.ACTION,press)
+		var caught: Array = presentation.surface_state(hit.machine, null, game).slot_audio_cues
+		_require(caught.filter(thud).size() == 1 and caught.filter(windup).is_empty(),
+			"Catching the third symbol replayed the lead-in or lost the final impact.")
 		var bonus: Dictionary = hit.machine.active_bonus
 		_require(hit.result.slot_feature_triggered and bonus.active and bonus.family == machine.type_id and bonus.stake == 2, "Catch did not start the cabinet bonus.")
 		if natural:
 			_require(bonus.mode == rolled.active_bonus.mode, "A catch rerolled a natural bonus.")
-			var presentation := SlotPresentation.new()
-			var pending := presentation.surface_state(rolled, null, game)
 			var spin := {"active_id": rolled.slot_animation_id, "elapsed": rolled.slot_animation_duration_msec * 0.001}
 			var shown := presentation.surface_state(rolled, null, game, {"surface_runtime_status": {"surface_animations": {"slot_spin": spin}}})
 			_require(SlotPresentation.bonus_event(pending.slot_active_bonus).is_empty() and
@@ -77,6 +85,8 @@ func _check_nudge(machine: Dictionary) -> void:
 		_require(hit.result.slot_stake_cost == 0 and hit.result.slot_net == 0 and hit.machine.spin_count == rolled.spin_count and hit.machine.coin_in == rolled.coin_in, "Nudge charged a second spin.")
 		_require(not _spin(hit.machine, Token.ACTION, press).result.ok, "Nudge could be repeated.")
 		var miss := _spin(rolled,Token.ACTION,{"nudge_spin": rolled.slot_animation_id, "nudge_ms": spring.start})
+		var missed: Array = presentation.surface_state(miss.machine, null, game).slot_audio_cues
+		_require(missed.filter(thud).is_empty() and missed.filter(windup).is_empty(), "A slipped token sounded like a landing.")
 		_require(not miss.machine.active_bonus.active and not miss.result.slot_feature_triggered and miss.machine.last_net == -2 and miss.result.slot_net == 0, "Miss failed to bust the original stake.")
 		_require(miss.machine.slot_animation_plan.nudge.busted == natural, "Lost natural bonus not identified.")
 		_require(miss.result.deltas.suspicion_delta > hit.result.deltas.suspicion_delta and hit.result.deltas.suspicion_delta > 0, "Nudge Heat did not reflect risk.")
