@@ -757,7 +757,8 @@ func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) 
 		var owns_turn: bool = authority == null and not settlement._fallback.is_empty() and not settlement._compact.get("supported", false)
 		if background or not result.get("continues_paid_attempt", false):
 			var advanced: bool
-			if owns_turn and not background and settlement.game.get_id() == "craps" and app.is_inside_tree():
+			if owns_turn and not background and settlement.game.get_id() == "craps" \
+					and not app.dev_game_test_mode and app.is_inside_tree():
 				spin_pending = true
 				await spin_step
 				var turn := await settlement.run.advance_owned_turn_in_steps(1, spin_step)
