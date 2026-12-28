@@ -209,6 +209,10 @@ func _resolve_prepared_event_choice(prepared: Dictionary) -> Dictionary:
 
 
 func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary) -> Dictionary:
+	return _complete_choice_in_steps.call(prepared, result, Signal())
+
+
+func _complete_choice_in_steps(prepared: Dictionary, result: Dictionary, step: Signal) -> Dictionary:
 	var event_id: String = prepared["event_id"]
 	var popup_rect: Rect2 = prepared["popup_rect"]
 	var had_event_popup: bool = prepared["had_event_popup"]
@@ -230,7 +234,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 	var entered_layer := false
 	var prepared_duel_surface: Dictionary = {}
 	if bool(result.get("ok", false)) and bool(layer_discovery.get("enter", false)) and not discovered_layer_id.is_empty():
-		var layer_entry := app.generator.enter_environment_layer(app.run_state, discovered_layer_id, false)
+		var layer_entry := await app.generator.enter_layer_in_steps(app.run_state, discovered_layer_id, false, step)
 		if not bool(layer_entry.get("ok", false)):
 			if not caller_owns_event_rollback:
 				app.ui_recovery.restore(event_rollback)
@@ -690,6 +694,11 @@ func _resolve_table_response(transaction: Dictionary, module: EventModule, prepa
 	transaction["step"] = 3
 
 
+func _finish_side_door(transaction: Dictionary) -> void:
+	transaction["entering"] = true
+	transaction["completed_result"] = await _complete_choice_in_steps(transaction["prepared"], transaction["result"], membership_step)
+
+
 func _drain_response_step(transaction: Dictionary, schedule_next: bool) -> void:
 	var current: int = transaction["step"]
 	var started := Time.get_ticks_usec()
@@ -787,14 +796,21 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				# applying the choice again or saving a partially updated room.
 				_drain_response_step(transaction, schedule_next)
 		3:
-			var result := _complete_event_choice_resolution(transaction["prepared"], transaction["result"])
-			if not bool(result.get("ok", false)):
-				_finish_event_choice_action(transaction["rollback"], result)
-				_end_event_response_transaction()
-				if bool(transaction.get("refresh_requested", false)): app._finish_foundation_refresh()
-				return
-			transaction["completed_result"] = result
-			transaction["step"] = 4
+			# Use the response's input lock and exit drain for a cold basement.
+			if transaction.has("entering"):
+				_drain_response_step(transaction, schedule_next)
+			elif schedule_next and OS.has_feature("web") and OS.has_feature("nothreads") and transaction["event_id"] == "side_door":
+				_finish_side_door(transaction)
+			else:
+				transaction["completed_result"] = _complete_event_choice_resolution(transaction["prepared"], transaction["result"])
+			if transaction.has("completed_result"):
+				var result: Dictionary = transaction["completed_result"]
+				if not bool(result.get("ok", false)):
+					_finish_event_choice_action(transaction["rollback"], result)
+					_end_event_response_transaction()
+					if bool(transaction.get("refresh_requested", false)): app._finish_foundation_refresh()
+					return
+				transaction["step"] = 4
 		4:
 			if transaction.has("drawing"):
 				_drain_response_step(transaction, schedule_next)

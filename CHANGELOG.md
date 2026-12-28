@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
+
 - Practice tables keep the stakes you chose when the venue opens. The fifth $1 spin on the practice Roulette wheel no longer gets stuck on Retry.
 
 - Room guides at the edge of the Gas Station now keep the Side Door and Loose ticket basket labels inside their backgrounds.
