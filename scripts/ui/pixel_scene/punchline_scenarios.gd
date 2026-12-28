@@ -31,6 +31,8 @@ const CLEAR_EXITS := [
 	"new_muscle_safe_exit", "raid_jitters_safe_exit",
 ]
 
+static var _rim := PackedVector2Array()
+
 var _canvas: PaintLayers
 var _origin: Vector2
 var _scale: float
@@ -134,11 +136,13 @@ func _line(x: float, y: float, x2: float, y2: float, ink: Color, width := 1.0) -
 
 
 func _oval(x: float, y: float, rx: float, ry: float, ink: Color) -> void:
-	var points := PackedVector2Array()
-	var center := _at(x, y)
-	for i in 16:
-		points.append(center + Vector2.from_angle(i * TAU / 16.0) * Vector2(rx, ry) * _scale)
-	_canvas.draw_colored_polygon(points, ink)
+	if _rim.is_empty():
+		for i in 16:
+			_rim.append(Vector2.from_angle(i * TAU / 16.0))
+	# Apply the radii before the slot scale to keep the same rounding.
+	var oval := Transform2D(Vector2(rx, 0), Vector2(0, ry), Vector2.ZERO) * _rim
+	var place := Transform2D(Vector2(_scale, 0), Vector2(0, _scale), _at(x, y))
+	_canvas.draw_colored_polygon(place * oval, ink)
 
 
 func _top(x: float, y: float, width: float, depth: float, bevel: float, ink: Color) -> void:
