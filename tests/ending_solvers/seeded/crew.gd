@@ -11,6 +11,7 @@ const STAKE := 8
 var path
 var run: RunState
 var error := ""
+var early_contacts := false
 
 
 func prepare_stop(route) -> String:
@@ -24,7 +25,41 @@ func prepare_stop(route) -> String:
 			path.record("Take the Crew loan", loan.message, {"lender": "the_crew", "reputation": run.crew_reputation()})
 	if not _recruit():
 		return error
+	# Revealing the Grand and the Punchline can push earlier stops off the
+	# map. On a retry, use the Crew marker to revisit the alley first.
+	if path.opening_profile != "riverboat_first" and not early_contacts \
+			and run.current_world_node_id() == "kitty_cat_lounge" and run.crew_reputation() > 0:
+		early_contacts = true
+		if not _revisit_alley():
+			return error
 	return ""
+
+
+func _revisit_alley() -> bool:
+	var visited := ["kitty_cat_lounge", "delta_queen", "beach"]
+	for hop in 4:
+		var targets: Array = path.host._travel_target_ids()
+		var best := ""
+		var shortest := 1000
+		for id in targets:
+			if id in visited:
+				continue
+			var choice: Dictionary = path.host._travel_choice(id, targets)
+			if not choice.get("enabled", false):
+				continue
+			var route := WorldMap.path_between(run.world_map, id, "back_alley")
+			var cost := route.size() * 100 + int(choice.cost)
+			if not route.is_empty() and cost < shortest:
+				shortest = cost
+				best = id
+		if best.is_empty():
+			break
+		visited.append(best)
+		if not _travel(best) or not _recruit():
+			return false
+		if best == "back_alley":
+			break
+	return true
 
 
 func solve(route) -> String:
@@ -41,7 +76,14 @@ func solve(route) -> String:
 	for choice in ["lock_the_count", "count_schedule"]:
 		if not _choose(PLANNING_TABLE, choice):
 			return error
-	if not _layer("casino") or not _travel(GRAND) or not _travel(CAGE):
+	# Some scenarios refuse to reopen the public floor after recruitment.
+	# The generator rolls a refused transition back. Use the Back Room's
+	# map exit only when the live room manifest offers it.
+	if not _layer("casino"):
+		if not path.Rooms._room_has_authorized_exit(run.current_environment):
+			return error
+		error = ""
+	if not _travel(GRAND) or not _travel(CAGE):
 		return error
 	var watch := run.delivery_apply_physical_action("wait", "solver:count:schedule")
 	if not watch.ok:
@@ -149,6 +191,7 @@ func _visit_contacts() -> bool:
 		return _travel(GRAND)
 	return true
 
+
 func _reach_table() -> bool:
 	if not _visit_contacts():
 		return false
@@ -159,8 +202,10 @@ func _reach_table() -> bool:
 			return false
 	if not _recruit():
 		return false
+	# The forecast only guides detours. Check actual standing after meeting
+	# everyone present before rejecting this opening.
 	if not run.crew_heist_planning_status().visible:
-		error = "Crew reputation %d insufficient for planning." % run.crew_reputation()
+		error = "The map cannot reach enough Crew contacts after the invitation."
 		return false
 	return _layer("back_room")
 

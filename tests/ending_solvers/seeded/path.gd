@@ -12,6 +12,7 @@ var run := RunState.new()
 var host := FoundationMain.new()
 var steps: Array[Dictionary] = []
 var error := ""
+var opening_profile := ""
 
 
 func _init(content: ContentLibrary, seed_text: String) -> void:
@@ -44,6 +45,7 @@ func record(action: String, detail: String = "", extra: Dictionary = {}) -> void
 
 
 func opening(profile: String, solver: RefCounted) -> String:
+	opening_profile = profile
 	var policy := Opening.new()
 	policy.opening_profile = profile
 	for hop in 16:
