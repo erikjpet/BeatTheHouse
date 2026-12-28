@@ -2457,7 +2457,9 @@ func _spin_command(state: Dictionary, table: Dictionary, run_state: RunState, en
 		"action_id": "spin_roulette",
 		"action_kind": "legal",
 		"resolve": resolving,
-		"skip_stake_validation": sit_out,
+		# As on a timed spin, validate the whole layout above. The selected
+		# chip is not the wager, and the room floor can change mid-session.
+		"skip_stake_validation": true,
 		"preserve_surface_ui_state": not resolving,
 		"message": "No wager down. Click again to sit out this spin." if sit_out and not resolving else "Spin selected. Click again to confirm the wheel." if not resolving else "No more bets. The ball is away.",
 	})

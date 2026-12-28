@@ -2017,6 +2017,15 @@ func _check_interrupted_roulette_confirmation() -> void:
 		_fail("roulette", "Retry changed the locked layout or settled before landing")
 		return
 
+	if not await _finish("roulette", {"spin_id": launch.spin_id}):
+		return
+	var retried: Dictionary = app.run_state.current_environment.game_states.roulette.last_result
+	var after_retry := _account()
+	if retried.spin_id != launch.spin_id or after_retry.entries != all_in.entries + 1 \
+			or after_retry.cash != all_in.cash or after_retry.chips != all_in.chips + retried.bankroll_delta:
+		_fail("roulette", "Retry did not settle the original chips exactly once")
+		return
+
 	var restored := SaveService.new().load_run(SLOT) as RunState
 	if restored == null:
 		_fail("roulette", "could not load the interrupted confirmation")
@@ -2028,8 +2037,13 @@ func _check_interrupted_roulette_confirmation() -> void:
 	if ledger.is_empty() or not (ledger.get("pending_delivery", {}) as Dictionary).is_empty():
 		_fail("roulette", "Continue left a sealed wager pending")
 		return
+	# A room change can raise the generic stake floor while the open
+	# wheel still accepts the chips already on its layout.
+	var original_floor := int(app.run_state.current_environment.economic_profile.stake_floor)
+	app.run_state.current_environment.economic_profile.stake_floor = cost + 1
 	await _click("roulette_spin")
 	await _click("roulette_spin")
+	app.run_state.current_environment.economic_profile.stake_floor = original_floor
 	var flight: Dictionary = app.game_surface_canvas.state.last_result
 	if not _incomplete() or not flight.get("landing_pending", false) or _account() != before or flight.bets.is_empty():
 		_fail("roulette", "recovered table did not reserve the stake for a live launch")

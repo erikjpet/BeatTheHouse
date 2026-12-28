@@ -17,7 +17,7 @@ static func travel_result(target_id: String, destination_name: String, route: Di
 	var message := "Traveled to %s." % destination_name
 	var detail_parts: Array = []
 	if cost > 0:
-		detail_parts.append("Route cost %d" % cost)
+		detail_parts.append("Fare $%d" % cost)
 	var travel_minutes := maxi(0, int(route.get("travel_minutes", 0)))
 	if travel_minutes > 0:
 		detail_parts.append("%d min" % travel_minutes)

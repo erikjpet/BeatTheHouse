@@ -20,6 +20,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Web players can reach the first room without loading the inventory, collection, bag opening and end-of-run screens. Each screen loads the first time it opens.
 
+- Manual and timed Roulette spins now check the same layout limits. Blackjack wagers show the table currency, and taxi arrivals list the fare once.
+
 - Web Roulette starts the wheel without blocking on a full physics calculation. Slot presses and table encounter returns also spread work across frames.
 
 - Windows software graphics use a smaller render buffer for the Drunk effect at the Blackjack table. The controls stay in place.
