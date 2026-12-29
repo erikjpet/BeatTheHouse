@@ -824,23 +824,22 @@ static func _ensure_loaded() -> void:
 
 
 static func _read_rooms(path: String) -> Dictionary:
-	var result := DurableStoreScript.read_json(
-		path,
-		func(payload: Dictionary) -> bool: return _placement_payload_valid(payload)
-	)
-	if not bool(result.get("ok", false)) or str(result.get("outcome", "")) != "loaded-primary":
-		# Prefer a recoverable primary over an older strict backup.
-		var raw_result := DurableStoreScript.read_json(path)
-		if bool(raw_result.get("ok", false)) \
-				and str(raw_result.get("outcome", "")) == "loaded-primary":
-			var recovered_payload := _payload_recovered_for_catalog(
-				_dict(raw_result.get("data", {}))
-			)
-			if not recovered_payload.is_empty() and _placement_payload_valid(recovered_payload):
-				return _dict(recovered_payload.get("rooms", {})).duplicate(true)
-	if not bool(result.get("ok", false)):
+	var result := DurableStoreScript.read_json(path)
+	if not result.ok:
 		return {}
-	return _dict(_dict(result.get("data", {})).get("rooms", {})).duplicate(true)
+	var payload: Dictionary = result.data
+	if _placement_payload_valid(payload):
+		return _dict(payload.get("rooms", {}))
+	# Only a primary may be recovered against the current slot catalog.
+	if result.outcome != DurableStoreScript.OUTCOME_PRIMARY:
+		return {}
+	var recovered := _payload_recovered_for_catalog(payload)
+	if not recovered.is_empty() and _placement_payload_valid(recovered):
+		return _dict(recovered.get("rooms", {}))
+	if not result.backup_loadable:
+		return {}
+	var strict := DurableStoreScript.read_json(path, _placement_payload_valid)
+	return _dict(strict.data.get("rooms", {})) if strict.ok else {}
 
 
 static func _payload_recovered_for_catalog(payload: Dictionary) -> Dictionary:
