@@ -846,7 +846,12 @@ func _project_roof(axes: Basis) -> Vector3:
 		var to_view := Transform3D(to_camera, Vector3.ZERO) * part.global_transform
 		var projected := to_view * vertices
 		for i in range(0, indices.size(), 3):
+			# Only triangles crossing the pin's vertical line can support it.
 			var a := projected[indices[i + 2]]
+			var bx := projected[indices[i]].x
+			var cx := projected[indices[i + 1]].x
+			if (a.x < middle and bx < middle and cx < middle) or (a.x > middle and bx > middle and cx > middle):
+				continue
 			for j in 3:
 				var b := projected[indices[i + j]]
 				var width := b.x-a.x
