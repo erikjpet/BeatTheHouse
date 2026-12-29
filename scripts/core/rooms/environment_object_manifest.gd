@@ -814,7 +814,13 @@ static func _manifest_matches(existing: Dictionary, environment: Dictionary, row
 		return false
 	if str(existing.get("source_digest", "")) != source_digest:
 		return false
-	return _fingerprint(existing.get("rows", [])) == _fingerprint(rows)
+	var saved: Array = existing["rows"]
+	if saved == rows:
+		var encoded := var_to_bytes(saved)
+		if not encoded.is_empty() and encoded == var_to_bytes(rows):
+			return true
+	# Restored numeric types and key order can differ without changing the room.
+	return _fingerprint(saved) == _fingerprint(rows)
 
 
 static func _valid_digest(value: String) -> bool:
