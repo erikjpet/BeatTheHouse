@@ -233,8 +233,8 @@ func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, _definit
 func apply_grid_side_effects(machine: Dictionary, grid: Array, stake: int, entry: Dictionary = {}, definition: Dictionary = {}) -> Dictionary:
 	var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
 	var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
-	var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
-	var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
+	var buckets := _dict_view(bonus_state.get("per_bet"))
+	var bucket := _dict_view(buckets.get(bet_id))
 	if bucket.is_empty():
 		bucket = {"gold_buffalo_heads": 0, "gold_buffalo_max_seen": 0, "must_hit_meter": 100, "must_hit_ready": false, "feature_completion_count": 0}
 	var placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
@@ -517,7 +517,9 @@ func base_grand_prize(stake: int, _bet_id: String = "bet_10") -> int:
 
 
 func current_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_10") -> int:
-	var bucket: Dictionary = _grand_prize_bucket(machine, bet_id)
+	var bonus_state := _dict_view(machine.get("bonus_state"))
+	var buckets := _dict_view(bonus_state.get("per_bet"))
+	var bucket := _dict_view(buckets.get(bet_id))
 	var stored := maxi(0, int(bucket.get(GRAND_PRIZE_STATE_KEY, 0)))
 	if stored > 0:
 		return stored
@@ -526,8 +528,8 @@ func current_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_
 
 func advance_grand_prize(machine: Dictionary, stake_cost: int, stake: int, bet_id: String = "bet_10") -> int:
 	var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
-	var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
-	var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
+	var buckets := _dict_view(bonus_state.get("per_bet"))
+	var bucket := _dict_view(buckets.get(bet_id))
 	var current := maxi(0, int(bucket.get(GRAND_PRIZE_STATE_KEY, 0)))
 	if current <= 0:
 		current = base_grand_prize(stake, bet_id)
@@ -546,8 +548,8 @@ func advance_grand_prize(machine: Dictionary, stake_cost: int, stake: int, bet_i
 
 func reset_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_10") -> void:
 	var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
-	var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
-	var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
+	var buckets := _dict_view(bonus_state.get("per_bet"))
+	var bucket := _dict_view(buckets.get(bet_id))
 	bucket[GRAND_PRIZE_STATE_KEY] = base_grand_prize(stake, bet_id)
 	bucket[GRAND_PRIZE_INITIAL_MULTIPLIER_KEY] = GRAND_PRIZE_BASE_MULTIPLIER
 	bucket[GRAND_PRIZE_SPINS_KEY] = 0
@@ -557,10 +559,9 @@ func reset_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_10
 	machine["bonus_state"] = bonus_state
 
 
-func _grand_prize_bucket(machine: Dictionary, bet_id: String) -> Dictionary:
-	var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
-	var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
-	return JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
+# Writers already own a deep copy of bonus_state, including its per-bet counters.
+func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 func _free_games_feature(machine: Dictionary, stake: int, feature_scale: float, scatter_count: int, step_bonus: int) -> Dictionary:
