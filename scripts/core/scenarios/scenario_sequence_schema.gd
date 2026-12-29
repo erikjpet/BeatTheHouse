@@ -921,13 +921,13 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 	for phase_value in _array(graph.get("phases", [])):
 		var phase_data := _dict(phase_value)
 		phase_index[str(phase_data.get("id", ""))] = phase_data
-	var pending: Array = [{"phase_id": str(graph.get("initial_phase", "")), "targets": _material_target_seed(authored, target_inventory), "visited": []}]
+	var base_targets := _material_target_seed(authored, target_inventory)
+	var pending: Array = [{"phase_id": str(graph.get("initial_phase", "")), "targets": base_targets, "visited": []}]
 	var outcomes: Dictionary = {}
 	var outcome_fingerprints: Dictionary = {}
 	var fingerprint_cache_enabled := true
 	var fingerprint_cache_bytes := 0
 	var path_count := 0
-	var base_targets := _material_target_seed(authored, target_inventory)
 	while not pending.is_empty() and path_count < 512:
 		path_count += 1
 		var item := _dict(pending.pop_front())
@@ -939,7 +939,8 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 			if not _contains_error(errors, "material path repeats phase %s" % phase_id): errors.append("sequence material path repeats phase %s; phase cycles are not permitted." % phase_id)
 			continue
 		visited.append(phase_id)
-		var targets := _dict(item.get("targets", {})).duplicate(true)
+		# Siblings share a finished phase until each takes its own working copy.
+		var targets: Dictionary = item.targets.duplicate(true)
 		for family in ["scene_ops", "interaction_ops", "actor_ops"]:
 			for operation_value in _array(phase_data.get(family, [])):
 				var operation := _dict(operation_value)
@@ -979,14 +980,15 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 					for path_value in paths:
 						if JSON.stringify(DefaultOperationRegistryScript.canonical_variant(path_value)) == terminal_fingerprint: duplicate = true
 				if not duplicate:
-					paths.append(targets.duplicate(true))
+					# Cleanup takes a private copy of each terminal path.
+					paths.append(targets)
 					if fingerprint_cache_enabled:
 						fingerprints[terminal_fingerprint] = true
 						outcome_fingerprints[outcome_id] = fingerprints
 						fingerprint_cache_bytes += fingerprint_charge
 				outcomes[outcome_id] = paths
 			elif phase_index.has(next_phase):
-				pending.append({"phase_id": next_phase, "targets": targets.duplicate(true), "visited": visited.duplicate(false)})
+				pending.append({"phase_id": next_phase, "targets": targets, "visited": visited})
 	if not pending.is_empty():
 		errors.append("sequence material path exploration exceeds the explicit 512-path limit.")
 	var terminal_obligations: Dictionary = {}
