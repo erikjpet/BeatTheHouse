@@ -7,6 +7,7 @@ const ROOMS := [
 	["kitty_cat_lounge", "", ["bar_dice", "roulette"]],
 	["grand_casino", "", ["slot", "video_poker", "coin_pusher", "blackjack", "craps"]],
 	["grand_casino_high_limit", "", ["baccarat"]],
+	["small_underground_casino", "club", []],
 	["small_underground_casino", "back_room", ["crew_draw_poker"]],
 	["corner_store", "", ["claw_machine"]],
 ]
@@ -54,6 +55,12 @@ func _run() -> void:
 			failures.append("Could not install the generated room " + venue)
 			continue
 		app._refresh()
+		if row[1] == "club":
+			var door := app._interactable_object("environment_layer:casino")
+			if not run.environment_layer_access_status("casino").get("hidden", false) \
+					or str(door.get("label", "")).is_empty() or str(door.get("short_description", "")).is_empty() \
+					or door.label == door.short_description or not door.get("available_actions", []).is_empty():
+				failures.append("The undiscovered Punchline door should explain why it's closed without offering entry.")
 		for game_id: String in row[2]:
 			var failure := await _open_and_leave(app, game_id)
 			if not failure.is_empty():

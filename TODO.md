@@ -46,8 +46,6 @@ Include the in-game steps and what the player sees.
   Counter’s Notes appear together, one pickup label covers part of the other.
 - Inspect Slot at the Gas Station Casino on Web at 1280×720. The risk advice
   stops at “keep your roll without” and leaves out “Heat”.
-- Inspect the closed side door beside Ox at the Punchline. The title and
-  description both say “Environment Layer”.
 
 ## Decide (Erik)
 

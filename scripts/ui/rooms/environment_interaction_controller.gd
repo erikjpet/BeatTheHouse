@@ -511,6 +511,15 @@ static func _join_object_manifest(records: Array, environment: Dictionary, synth
 				and str(row.get("source_kind", "")) != "scenario_projection" \
 				and (family != "scenario" or direct_delivery_contact):
 			var host := _manifest_host_record(row, manifest_object_id, presentation_id, family)
+			# A hidden transition still leaves an inspectable door in the room.
+			if family == "exit" and presentation_id.begins_with("environment_layer:"):
+				for value in _array(environment.get("layer_transitions")):
+					var transition := _dict(value)
+					if bool(transition.get("hidden_until_available", false)) \
+							and presentation_id == "environment_layer:" + str(transition.get("target_layer_id", "")):
+						host.label = str(transition.get("label", host.label))
+						host.short_description = str(transition.get("locked_reason", host.short_description))
+						break
 			result.append(host)
 			host_index = result.size() - 1
 			record_indices[presentation_id] = host_index

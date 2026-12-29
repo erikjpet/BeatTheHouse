@@ -16,6 +16,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
 
+- Inspecting the closed side door beside Ox at the Punchline now shows why it’s hard to spot.
+
 - Continue spends less time restoring rooms you’ve already visited.
 
 - The “Not saving” warning stays visible when scratch tickets restock.
