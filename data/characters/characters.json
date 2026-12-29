@@ -805,7 +805,7 @@
   {
     "id": "trio_mo_bass",
     "display_name": "Mo Avery",
-    "title": "Bassist",
+    "title": "Cellist",
     "role": "musician",
     "model": {
       "skin_color": "#4f342e",
@@ -836,7 +836,7 @@
   {
     "id": "trio_finch_keys",
     "display_name": "Finch Rowe",
-    "title": "Pianist",
+    "title": "Drummer",
     "role": "musician",
     "model": {
       "skin_color": "#d1a17d",
