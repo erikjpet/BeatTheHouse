@@ -12,44 +12,42 @@ func skin_for_machine(machine: Dictionary, definition: Dictionary) -> Dictionary
 	var format_id := str(machine.get("format_id", "classic_3_reel"))
 	var geometry: Dictionary = StateScript.canonical_geometry(definition, family_id, format_id)
 	var cabinet: Dictionary = variant_by_id(definition.get("slot_cabinet_variants", []), str(machine.get("cabinet_variant_id", "neon_magenta")))
-	var identity: Dictionary = _identity_for(family_id, format_id)
-	var reel_count := int(geometry.get("reel_count", 3))
-	var row_count := int(geometry.get("row_count", 1))
-	var window: Dictionary = JsonCoerceScript._copy_dict(identity.get("reel_window", _window_rect(reel_count, row_count)))
-	var base_palette: Dictionary = JsonCoerceScript._copy_dict(identity.get("palette", {}))
+	# Each cabinet builds fresh rectangles. Hand them directly to the skin.
+	var identity := _identity_for(family_id, format_id)
+	var base_palette: Dictionary = identity.palette
 	return {
 		"id": "%s:%s" % [family_id, format_id],
 		"family": family_id,
 		"format_id": format_id,
-		"cabinet_identity": str(identity.get("id", "%s_%s" % [family_id, format_id])),
-		"cabinet_title": str(identity.get("title", "%s %s" % [family_id, format_id])),
-		"feature_name": str(identity.get("feature_name", "")),
-		"era": str(identity.get("era", "")),
-		"material": str(identity.get("material", "")),
-		"topper_style": str(identity.get("topper_style", "")),
-		"motion_style": str(identity.get("motion_style", "")),
-		"background_path": str(identity.get("background_path", "")),
-		"reel_count": reel_count,
-		"row_count": row_count,
-		"pay_model": str(geometry.get("pay_model", "")),
-		"silhouette": JsonCoerceScript._copy_dict(identity.get("silhouette", {})),
-		"topper_rect": JsonCoerceScript._copy_dict(identity.get("topper_rect", {"x": 36, "y": 18, "w": 888, "h": 54})),
-		"reel_window": window,
-		"feature_panel": JsonCoerceScript._copy_dict(identity.get("feature_panel", {"x": 650, "y": 92, "w": 270, "h": 260})),
-		"tease_panel": JsonCoerceScript._copy_dict(identity.get("tease_panel", {"x": 40, "y": 92, "w": 190, "h": 260})),
-		"playfield_rect": JsonCoerceScript._copy_dict(identity.get("playfield_rect", {"x": 652, "y": 112, "w": 250, "h": 220})),
-		"belly_rect": JsonCoerceScript._copy_dict(identity.get("belly_rect", {"x": 42, "y": 356, "w": 876, "h": 68})),
-		"result_strip": JsonCoerceScript._copy_dict(identity.get("result_strip", {"x": 52, "y": 378, "w": 856, "h": 42})),
-		"controls": JsonCoerceScript._copy_dict(identity.get("controls", {"x": 42, "y": 432, "w": 876, "h": 84})),
-		"side_rails": JsonCoerceScript._copy_array(identity.get("side_rails", [])),
+		"cabinet_identity": identity.id,
+		"cabinet_title": identity.title,
+		"feature_name": identity.feature_name,
+		"era": identity.era,
+		"material": identity.material,
+		"topper_style": identity.topper_style,
+		"motion_style": identity.motion_style,
+		"background_path": identity.background_path,
+		"reel_count": geometry.reel_count,
+		"row_count": geometry.row_count,
+		"pay_model": geometry.pay_model,
+		"silhouette": identity.silhouette,
+		"topper_rect": identity.topper_rect,
+		"reel_window": identity.reel_window,
+		"feature_panel": identity.feature_panel,
+		"tease_panel": identity.tease_panel,
+		"playfield_rect": identity.playfield_rect,
+		"belly_rect": identity.belly_rect,
+		"result_strip": identity.result_strip,
+		"controls": identity.controls,
+		"side_rails": [],
 		"palette": {
-			"primary": str(cabinet.get("primary", base_palette.get("primary", "#24112f"))),
-			"secondary": str(cabinet.get("secondary", base_palette.get("secondary", "#090b13"))),
-			"accent": str(cabinet.get("accent", base_palette.get("accent", "#ff4fb3"))),
-			"light": str(cabinet.get("light", base_palette.get("light", "#35e0ff"))),
-			"trim": str(base_palette.get("trim", cabinet.get("accent", "#f7c845"))),
-			"glass": str(base_palette.get("glass", "#8ddcff")),
-			"shadow": str(base_palette.get("shadow", "#020308")),
+			"primary": str(cabinet.get("primary", base_palette.primary)),
+			"secondary": str(cabinet.get("secondary", base_palette.secondary)),
+			"accent": str(cabinet.get("accent", base_palette.accent)),
+			"light": str(cabinet.get("light", base_palette.light)),
+			"trim": base_palette.trim,
+			"glass": base_palette.glass,
+			"shadow": base_palette.shadow,
 		},
 	}
 
@@ -201,9 +199,3 @@ func _identity_for(family_id: String, format_id: String) -> Dictionary:
 				"controls": {"x": 48, "y": 434, "w": 864, "h": 74},
 				"palette": {"primary": "#25140d", "secondary": "#070504", "accent": "#ffb44f", "light": "#65f0ff", "trim": "#d94c26", "glass": "#ffd26a", "shadow": "#010100"},
 			}
-
-
-func _window_rect(reel_count: int, row_count: int) -> Dictionary:
-	var width := clampf(float(reel_count) * 86.0 + 28.0, 300.0, 590.0)
-	var height := clampf(float(row_count) * 58.0 + 26.0, 96.0, 270.0)
-	return {"x": 480.0 - width * 0.5, "y": 92.0, "w": width, "h": height}
