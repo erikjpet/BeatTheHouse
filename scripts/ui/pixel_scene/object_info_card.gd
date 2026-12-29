@@ -935,6 +935,8 @@ func cycle_action(direction: int) -> bool:
 
 
 func activate_authored_input(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		return false
 	# After navigating the list, let the canvas confirm the highlighted
 	# action. Otherwise keep the room's original confirm shortcut.
 	if _cycled_action and event.is_action_pressed("ui_accept"):
