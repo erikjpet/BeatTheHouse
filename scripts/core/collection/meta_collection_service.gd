@@ -134,8 +134,9 @@ func load() -> Dictionary:
 		if _backup_error != OK:
 			last_load_outcome["migration_save_error"] = _backup_error
 	var migration := _migrate_fixture_pollution(_normalize_store(data))
-	_replace_store(JsonCoerceScript._copy_dict(migration.get("store", {})))
-	if legacy or not data.has("chosen_container") or bool(migration.get("migrated", false)) or str(JsonCoerceScript._copy_dict(data.get("ticket_shelf", {})).get("profile_namespace", "")).is_empty():
+	_replace_store(migration.store)
+	var shelf: Variant = data.get("ticket_shelf")
+	if legacy or not data.has("chosen_container") or migration.migrated or not shelf is Dictionary or str(shelf.get("profile_namespace", "")).is_empty():
 		var migration_error := save()
 		if migration_error != OK:
 			last_load_outcome["migration_save_error"] = migration_error
@@ -2434,12 +2435,11 @@ func _bounded_unique_strings(values: Array, limit: int) -> Array:
 	return _bounded_array(result, limit)
 
 
-func _migrate_fixture_pollution(data: Dictionary) -> Dictionary:
-	var next := data.duplicate(true)
+# The caller transfers a freshly normalized store, separate from the load result.
+func _migrate_fixture_pollution(next: Dictionary) -> Dictionary:
 	var quarantined_bags: Array = []
 	var kept_bags: Array = []
-	for bag_value in JsonCoerceScript._copy_array(next.get("unopened_bags", [])):
-		var bag := JsonCoerceScript._copy_dict(bag_value)
+	for bag: Dictionary in next.unopened_bags:
 		if _record_has_fixture_provenance(bag):
 			quarantined_bags.append(bag)
 		else:
@@ -2447,8 +2447,7 @@ func _migrate_fixture_pollution(data: Dictionary) -> Dictionary:
 	var fixture_pollution_found := not quarantined_bags.is_empty()
 	var quarantined_instances: Array = []
 	var kept_instances: Array = []
-	for instance_value in JsonCoerceScript._copy_array(next.get("owned_instances", [])):
-		var instance := JsonCoerceScript._copy_dict(instance_value)
+	for instance: Dictionary in next.owned_instances:
 		if _record_has_fixture_provenance(instance) or (fixture_pollution_found and not _record_has_earned_provenance(instance)):
 			quarantined_instances.append(instance)
 		else:
