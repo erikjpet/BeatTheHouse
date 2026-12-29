@@ -1,15 +1,24 @@
 extends RefCounted
 
 const TRICK_SCRIPTS := ["RourkeEscortScript", "EndlessRushScript"]
-# The advice engine and observer each preload several policies. Compile
-# the larger branches on separate frames before building the Crystal Ball.
-const WEB_ADVICE_SCRIPTS := [
-	"res://scripts/core/run_solver/opening_policy.gd",
-	"res://scripts/core/run_solver/crew_brain.gd",
-	"res://scripts/core/run_solver/gold_brain.gd",
-	"res://scripts/core/run_solver/run_solver_engine.gd",
-	"res://scripts/core/run_solver/runtime_observer.gd",
-]
+# Compile the larger dependencies on separate frames before their controls.
+const WEB_UI_DEPENDENCIES := {
+	"RoomFocusStage": [
+		"res://scripts/ui/tickets/scratch_vendor_display.gd",
+		"res://scripts/ui/tickets/scratch_vendor_inspection.gd",
+	],
+	"TicketDeskScript": [
+		"res://scripts/ui/tickets/scratch_master_binder.gd",
+		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
+	],
+	"CrystalBallServiceScript": [
+		"res://scripts/core/run_solver/opening_policy.gd",
+		"res://scripts/core/run_solver/crew_brain.gd",
+		"res://scripts/core/run_solver/gold_brain.gd",
+		"res://scripts/core/run_solver/run_solver_engine.gd",
+		"res://scripts/core/run_solver/runtime_observer.gd",
+	],
+}
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "ApartmentInteriorScript", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "VictoryCheckoutScript", "LossCloseoutScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
 	1: ["TalkDockScript", "SealedActionHostScript"],
@@ -293,8 +302,8 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 		for field: String in stage_fields:
 			if app.get(field) is Script:
 				continue
-			if field == "CrystalBallServiceScript":
-				for path: String in WEB_ADVICE_SCRIPTS:
+			if WEB_UI_DEPENDENCIES.has(field):
+				for path: String in WEB_UI_DEPENDENCIES[field]:
 					if not ResourceLoader.has_cached(path):
 						_queue_script_prewarm_request(run_ui_script_prewarm_requests, path)
 			_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path(field))
