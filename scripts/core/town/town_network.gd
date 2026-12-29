@@ -98,23 +98,27 @@ func advance_to(next_action_index: int) -> void:
 	_prune_expired_incidents()
 
 
-func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
-	return {
+func snapshot(deep_copy_seeded_definitions: bool = true, immediate_restore: bool = false) -> Dictionary:
+	var state := {
 		"schema_version": SCHEMA_VERSION,
 		"seed_value": seed_value,
 		"action_index": action_index,
-		"node_metadata": node_metadata.duplicate(true),
-		"edges": edges.duplicate(true),
-		"itinerary_schedules": itinerary_schedules.duplicate(true),
-		"rumor_registry": rumor_registry.duplicate(true),
-		"heard_by_node": heard_by_node.duplicate(true),
-		"seeded_scenarios_by_node": seeded_scenarios_by_node.duplicate(true),
-		# Rollback may borrow immutable authored sequences.
-		"seeded_scenario_definitions_by_node": seeded_scenario_definitions_by_node.duplicate(deep_copy_seeded_definitions),
-		"reputation_incidents": reputation_incidents.duplicate(true),
-		"reputation_type_registry": reputation_type_registry.duplicate(true),
+		"node_metadata": node_metadata,
+		"edges": edges,
+		"itinerary_schedules": itinerary_schedules,
+		"rumor_registry": rumor_registry,
+		"heard_by_node": heard_by_node,
+		"seeded_scenarios_by_node": seeded_scenarios_by_node,
+		"seeded_scenario_definitions_by_node": {},
+		"reputation_incidents": reputation_incidents,
+		"reputation_type_registry": reputation_type_registry,
 		"reputation_sequence": reputation_sequence,
 	}
+	if not immediate_restore:
+		state = state.duplicate(true)
+	# Rollback can share authored sequences, but still owns the index.
+	state["seeded_scenario_definitions_by_node"] = seeded_scenario_definitions_by_node.duplicate(deep_copy_seeded_definitions)
+	return state
 
 
 # Scouting owns only scenario and rumor additions.

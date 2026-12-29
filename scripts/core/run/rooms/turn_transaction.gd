@@ -217,7 +217,8 @@ static func detached_environment_turn_candidate(run: RunState) -> RunState:
 	candidate._crew_job_host_capability = run._crew_job_host_capability
 	candidate._crew_recruitment_host_capability = run._crew_recruitment_host_capability
 	candidate._crew_heist_host_capability = run._crew_heist_host_capability
-	apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run), false)
+	# Restore synchronously. The town restore detaches its input before any turn can run.
+	apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run, true), false)
 	return candidate
 
 
@@ -357,7 +358,7 @@ static func environment_turn_publish_snapshot(run: RunState) -> Dictionary:
 	return snapshot
 
 
-static func environment_turn_snapshot(run: RunState) -> Dictionary:
+static func environment_turn_snapshot(run: RunState, immediate_restore: bool = false) -> Dictionary:
 	var snapshot: Dictionary = {}
 	for field_name in RunState.TURN_TRANSACTION_SCALAR_FIELDS:
 		snapshot[field_name] = run.get(field_name)
@@ -407,7 +408,7 @@ static func environment_turn_snapshot(run: RunState) -> Dictionary:
 			snapshot[field_name] = detached_collection_graph.get(field_name)
 	snapshot["town_state_object"] = {
 		"present": run.town_state != null,
-		"state": run.town_state.snapshot(false) if run.town_state != null else {},
+		"state": run.town_state.snapshot(false, immediate_restore) if run.town_state != null else {},
 		"conditions": run.town_state._conditions.duplicate(true) if run.town_state != null else {},
 	}
 	snapshot["numbers_state_object"] = {

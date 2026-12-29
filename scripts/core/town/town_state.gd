@@ -431,20 +431,23 @@ func status_line() -> String:
 	return "%s outside · %s" % [_display_name(_weather_id), _display_name(_day_type_id)]
 
 
-func snapshot(deep_copy_seeded_definitions: bool = true) -> Dictionary:
-	return {
+func snapshot(deep_copy_seeded_definitions: bool = true, immediate_restore: bool = false) -> Dictionary:
+	var state := {
 		"schema_version": SCHEMA_VERSION,
 		"seed_value": seed_value,
 		"action_index": action_index,
 		"turn_horizon": turn_horizon,
-		"weather_schedule": weather_schedule.duplicate(true),
-		"calendar_cycle": calendar_cycle.duplicate(true),
+		"weather_schedule": weather_schedule,
+		"calendar_cycle": calendar_cycle,
 		"calendar_offset_actions": calendar_offset_actions,
-		"happenings": happenings.duplicate(true),
-		"progressive_meters": progressive_meters.duplicate(true),
-		"living_world": living_world.snapshot(deep_copy_seeded_definitions) if living_world != null else {},
-		"police_sweep": police_sweep.snapshot() if police_sweep != null else {},
+		"happenings": happenings,
+		"progressive_meters": progressive_meters,
 	}
+	if not immediate_restore:
+		state = state.duplicate(true)
+	state["living_world"] = living_world.snapshot(deep_copy_seeded_definitions, immediate_restore) if living_world != null else {}
+	state["police_sweep"] = police_sweep.snapshot() if police_sweep != null else {}
+	return state
 
 
 # Scouting borrows immutable schedules and profiles.
