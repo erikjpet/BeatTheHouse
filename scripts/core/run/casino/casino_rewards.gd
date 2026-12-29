@@ -89,7 +89,10 @@ static func reconcile_invitation_uniqueness(run: RunState) -> void:
 	if not run.current_environment.is_empty():
 		var keep_current := not invitation_received and _is_invitation_table_win_environment(run, run.current_environment)
 		set_environment_event_presence(run.current_environment, RunState.GRAND_CASINO_INVITATION_EVENT_ID, keep_current)
-	var nodes := JsonCoerceScript._copy_array(run.world_map.get("nodes", []))
+	var raw_nodes: Variant = run.world_map.get("nodes")
+	if not raw_nodes is Array:
+		return
+	var nodes: Array = raw_nodes
 	var nodes_changed := false
 	for index in range(nodes.size()):
 		if typeof(nodes[index]) != TYPE_DICTIONARY:
@@ -100,10 +103,14 @@ static func reconcile_invitation_uniqueness(run: RunState) -> void:
 			continue
 		var stored: Dictionary = stored_value
 		var keep_stored := not invitation_received and _is_invitation_table_win_environment(run, stored)
-		if set_environment_event_presence(stored, RunState.GRAND_CASINO_INVITATION_EVENT_ID, keep_stored):
-			node["environment"] = stored
-			nodes[index] = node
+		if not nodes_changed:
+			# Probe just the event lists on a shallow copy. The setter replaces
+			# those lists and leaves the layout untouched with refresh disabled.
+			if not set_environment_event_presence(stored.duplicate(false), RunState.GRAND_CASINO_INVITATION_EVENT_ID, keep_stored, false):
+				continue
+			nodes = nodes.duplicate(true)
 			nodes_changed = true
+		set_environment_event_presence(nodes[index].environment, RunState.GRAND_CASINO_INVITATION_EVENT_ID, keep_stored)
 	if nodes_changed:
 		run.world_map["nodes"] = nodes
 
