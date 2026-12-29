@@ -54,7 +54,7 @@ func is_ready() -> bool:
 	return library != null and run_state != null
 
 
-func item_offer_view_list(selected_item_id: String = "") -> Array:
+func item_offer_view_list(selected_item_id: String = "", only_item_id: String = "") -> Array:
 	if not is_ready():
 		return []
 	var offers: Array = []
@@ -65,7 +65,7 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 			continue
 		var offer_data := offer as Dictionary
 		var item_id := str(offer_data.get("id", ""))
-		if item_id.is_empty():
+		if item_id.is_empty() or (not only_item_id.is_empty() and item_id != only_item_id):
 			continue
 		var item_definition := library.item(item_id)
 		if item_definition.is_empty():
@@ -111,7 +111,7 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 			"selected": item_id == selected_item_id,
 		})
 	if str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
-		for cage_offer_value in cage_gift_shop_offer_view_list():
+		for cage_offer_value in cage_gift_shop_offer_view_list(only_item_id):
 			if typeof(cage_offer_value) != TYPE_DICTIONARY:
 				continue
 			var cage_offer: Dictionary = cage_offer_value
@@ -126,7 +126,7 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 func item_offer(item_id: String, selected_item_id: String = "") -> Dictionary:
 	if item_id.is_empty():
 		return {}
-	for offer in item_offer_view_list(selected_item_id):
+	for offer in item_offer_view_list(selected_item_id, item_id):
 		if typeof(offer) == TYPE_DICTIONARY and str((offer as Dictionary).get("id", "")) == item_id:
 			return (offer as Dictionary).duplicate(true)
 	return {}
@@ -179,7 +179,7 @@ func buy_item_offer(item_id: String) -> Dictionary:
 	return _commit_money_transaction(price, "item", item_id)
 
 
-func cage_gift_shop_offer_view_list() -> Array:
+func cage_gift_shop_offer_view_list(only_item_id: String = "") -> Array:
 	if not is_ready() or str(run_state.current_environment.get("archetype_id", "")) != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		return []
 	var shop_state: Dictionary = run_state.current_environment.get("cage_gift_shop_state", {}) if typeof(run_state.current_environment.get("cage_gift_shop_state", {})) == TYPE_DICTIONARY else {}
@@ -191,6 +191,8 @@ func cage_gift_shop_offer_view_list() -> Array:
 			continue
 		var stock: Dictionary = stock_value
 		var item_id := str(stock.get("item_id", stock.get("id", "")))
+		if not only_item_id.is_empty() and item_id != only_item_id:
+			continue
 		var definition := library.item(item_id)
 		if definition.is_empty():
 			continue
@@ -238,7 +240,7 @@ func buy_cage_gift_shop_offer(item_id: String) -> Dictionary:
 	if not is_ready() or str(run_state.current_environment.get("archetype_id", "")) != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		return _service_error("The Grand Casino gift case is inside the Cage.")
 	var offer: Dictionary = {}
-	for offer_value in cage_gift_shop_offer_view_list():
+	for offer_value in cage_gift_shop_offer_view_list(item_id):
 		if typeof(offer_value) == TYPE_DICTIONARY and str((offer_value as Dictionary).get("item_id", "")) == item_id:
 			offer = (offer_value as Dictionary).duplicate(true)
 			break
@@ -322,7 +324,7 @@ func _commit_cage_gift_transaction(item_id: String, quoted_price: int) -> Dictio
 	if str(candidate.current_environment.get("archetype_id", "")) != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		return _service_error("The gift case changed before the purchase could commit.")
 	var candidate_offer: Dictionary = {}
-	for offer_value in candidate_service.cage_gift_shop_offer_view_list():
+	for offer_value in candidate_service.cage_gift_shop_offer_view_list(item_id):
 		if typeof(offer_value) == TYPE_DICTIONARY and str((offer_value as Dictionary).get("item_id", "")) == item_id:
 			candidate_offer = (offer_value as Dictionary).duplicate(true)
 			break
