@@ -639,25 +639,24 @@ static func _z85_encode_gdscript(source: PackedByteArray) -> String:
 	var group_count := int(ceil(float(source.size()) / 4.0))
 	var encoded := PackedByteArray()
 	encoded.resize(group_count * 5)
-	var size := source.size()
-	for group in range(group_count):
-		# A big-endian word becomes five digits. Only the last word can need padding.
-		var start := group * 4
-		var value := source[start] << 24
-		if start + 3 < size:
-			value |= (source[start + 1] << 16) | (source[start + 2] << 8) | source[start + 3]
-		else:
-			for offset in range(1, size - start):
-				value |= source[start + offset] << (24 - offset * 8)
-		var out := group * 5
-		encoded[out + 4] = alphabet[value % 85]
-		value /= 85
-		encoded[out + 3] = alphabet[value % 85]
-		value /= 85
-		encoded[out + 2] = alphabet[value % 85]
-		value /= 85
-		encoded[out + 1] = alphabet[value % 85]
-		encoded[out] = alphabet[value / 85]
+	# Convert bounded blocks to native words without changing the save buffer.
+	var out := 0
+	for start in range(0, source.size(), WEB_Z85_PART_BYTES):
+		var block := source.slice(start, start + WEB_Z85_PART_BYTES)
+		while block.size() % 4 != 0:
+			block.append(0)
+		block.bswap32()
+		for offset in range(0, block.size(), 4):
+			var value := block.decode_u32(offset)
+			encoded[out + 4] = alphabet[value % 85]
+			value /= 85
+			encoded[out + 3] = alphabet[value % 85]
+			value /= 85
+			encoded[out + 2] = alphabet[value % 85]
+			value /= 85
+			encoded[out + 1] = alphabet[value % 85]
+			encoded[out] = alphabet[value / 85]
+			out += 5
 	return encoded.get_string_from_ascii()
 
 
