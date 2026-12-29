@@ -549,7 +549,11 @@ static func _world_node_ids(run_state: RunState) -> Array:
 	var result: Array = []
 	if run_state == null:
 		return result
-	for value in _array(run_state.world_map.get("nodes", [])):
+	# Each node can hold an entire visited room. Only IDs leave this lookup.
+	var nodes: Variant = run_state.world_map.get("nodes", [])
+	if not nodes is Array:
+		return result
+	for value in nodes:
 		if typeof(value) != TYPE_DICTIONARY:
 			continue
 		var node_id := str((value as Dictionary).get("id", "")).strip_edges()
