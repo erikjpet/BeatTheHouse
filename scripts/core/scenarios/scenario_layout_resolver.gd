@@ -1650,10 +1650,15 @@ static func _overlap_count(authority: Dictionary, rect_key: String) -> int:
 	var count := 0
 	var identities := authority.keys()
 	identities.sort()
-	for left_index in range(identities.size()):
-		var left := _pixel_rect(_dict(_dict(authority.get(identities[left_index], {})).get(rect_key, {})))
-		for right_index in range(left_index + 1, identities.size()):
-			var right := _pixel_rect(_dict(_dict(authority.get(identities[right_index], {})).get(rect_key, {})))
+	var rects: Array[Rect2] = []
+	for identity in identities:
+		var record: Variant = authority[identity]
+		var bounds: Variant = record.get(rect_key) if record is Dictionary else null
+		rects.append(_pixel_rect(bounds) if bounds is Dictionary else Rect2())
+	for left_index in range(rects.size()):
+		var left := rects[left_index]
+		for right_index in range(left_index + 1, rects.size()):
+			var right := rects[right_index]
 			if left.intersects(right) and left.intersection(right).get_area() > 0.01:
 				count += 1
 	return count
