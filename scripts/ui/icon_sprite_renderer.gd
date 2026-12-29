@@ -96,11 +96,8 @@ static func _color(value: Variant, accent: Color) -> Color:
 
 
 static func _img_rect(image: Image, x: int, y: int, w: int, h: int, color: Color) -> void:
-	var first_y := maxi(0, y)
-	var last_y := mini(image.get_height(), y + h)
-	for px in range(maxi(0, x), mini(image.get_width(), x + w)):
-		for py in range(first_y, last_y):
-			image.set_pixel(px, py, color)
+	if w > 0 and h > 0:
+		image.fill_rect(Rect2i(x, y, w, h), color)
 
 
 static func _img_circle(image: Image, cx: int, cy: int, radius: int, color: Color) -> void:
