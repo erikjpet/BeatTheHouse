@@ -248,7 +248,7 @@ static func _validate_base_layout_authority_uncached(
 	var layout_value: Variant = environment.get("layout")
 	if typeof(layout_value) != TYPE_DICTIONARY:
 		return {"ok": false, "errors": ["Persisted base slot authority has no layout dictionary."]}
-	var layout := _dict(layout_value)
+	var layout := _dict_view(layout_value)
 	for key in BASE_LAYOUT_AUTHORITY_KEYS:
 		if not layout.has(key):
 			errors.append("Persisted base slot authority is missing %s." % key)
@@ -290,7 +290,7 @@ static func _validate_base_layout_authority_uncached(
 	var manifest_rows := _validated_manifest_rows_by_presentation(environment, errors)
 	var current_records_by_id: Dictionary = {}
 	for record_value in current_records:
-		var record := _dict(record_value)
+		var record := _dict_view(record_value)
 		var record_id := str(record.get("object_id", record.get("presentation_object_id", ""))).strip_edges()
 		if not record_id.is_empty() and not current_records_by_id.has(record_id):
 			current_records_by_id[record_id] = record
@@ -317,7 +317,7 @@ static func _validate_base_layout_authority_uncached(
 		if typeof(binding_value) != TYPE_DICTIONARY:
 			errors.append("Persisted base slot binding %s must be a dictionary." % identity)
 			continue
-		var binding := _dict(binding_value)
+		var binding := _dict_view(binding_value)
 		if not _closed_dictionary(binding, BASE_BINDING_KEYS):
 			errors.append("Persisted base slot binding %s is not closed." % identity)
 			continue
@@ -341,7 +341,7 @@ static func _validate_base_layout_authority_uncached(
 			errors.append("Persisted base slot binding %s has an invalid placement class." % identity)
 		var mode := str(binding.get("presentation_mode", ""))
 		var slot_id := str(binding.get("slot_id", ""))
-		var binding_slot := _dict(binding.get("slot", {}))
+		var binding_slot := _dict_view(binding.get("slot", {}))
 		if mode == PRESENTATION_OVERFLOW:
 			overflow_ids.append(identity)
 			if not slot_id.is_empty() or not binding_slot.is_empty() or object_rects.has(identity):
@@ -350,7 +350,7 @@ static func _validate_base_layout_authority_uncached(
 			var authored_slot := _dict_view(authored_slots.get(slot_id, {}))
 			var minimum_required := true
 			if current_records_by_id.has(identity):
-				minimum_required = bool(_dict(current_records_by_id.get(identity, {})).get("interactive", true))
+				minimum_required = bool(_dict_view(current_records_by_id.get(identity, {})).get("interactive", true))
 			if slot_id.is_empty() or authored_slot.is_empty() or JSON.stringify(binding_slot) != JSON.stringify(authored_slot):
 				errors.append("Persisted base room binding %s does not match its exact authored slot." % identity)
 			elif _slot_family(authored_slot) != slot_family or not slot_id.begins_with("%s." % slot_family):
@@ -369,7 +369,7 @@ static func _validate_base_layout_authority_uncached(
 			errors.append("Persisted base slot authority contains a non-string object_rect id.")
 			continue
 		var object_id := str(object_id_value)
-		var object_binding := _dict(bindings.get(object_id, {}))
+		var object_binding := _dict_view(bindings.get(object_id, {}))
 		if object_id.is_empty() or object_id != object_id.strip_edges() or str(object_binding.get("presentation_mode", "")) != PRESENTATION_ROOM:
 			errors.append("Persisted base object_rect %s has no exact room binding." % object_id)
 	var stored_overflow_value: Variant = layout.get("slot_overflow_ids")
@@ -392,11 +392,11 @@ static func _validate_base_layout_authority_uncached(
 	if not stored_overflow_valid or stored_overflow != sorted_stored or stored_overflow != overflow_ids:
 		errors.append("Persisted base slot authority overflow ids are not the exact sorted unique overflow binding set.")
 	for record_value in current_records:
-		var record := _dict(record_value)
+		var record := _dict_view(record_value)
 		var object_id := str(record.get("object_id", record.get("presentation_object_id", ""))).strip_edges()
 		if object_id.is_empty():
 			continue
-		var record_binding := _dict(bindings.get(object_id, {}))
+		var record_binding := _dict_view(bindings.get(object_id, {}))
 		var binding_source_id := str(record.get("slot_binding_source_id", "")).strip_edges()
 		var exact_host_id := str(exact_action_host_ids.get(object_id, "")).strip_edges()
 		var exact_hosted_action := not exact_host_id.is_empty() \
@@ -413,13 +413,13 @@ static func _validate_base_layout_authority_uncached(
 			continue
 		var closed_manifest_row: Dictionary = {}
 		if not record.has("placement_class") and not record.has("object_type"):
-			closed_manifest_row = _dict(manifest_rows.get(object_id, {}))
+			closed_manifest_row = _dict_view(manifest_rows.get(object_id, {}))
 		var replay_entry := _base_layout_policy_entry(environment, object_id)
 		for replay_key in record.keys():
 			replay_entry[replay_key] = record.get(replay_key)
 		var expected_family := str(closed_manifest_row.get("family", "")) if not closed_manifest_row.is_empty() else authored_entry_slot_family(surface_map, replay_entry, object_id)
 		var expected_class := ""
-		var class_override := str(_dict(surface_map.get("class_overrides", {})).get(object_id, ""))
+		var class_override := str(_dict_view(surface_map.get("class_overrides", {})).get(object_id, ""))
 		var exact_exit_class := _exact_authored_exit_class(record_binding, object_id)
 		if not closed_manifest_row.is_empty():
 			# Semantic interactions omit presentation heuristics.
@@ -485,7 +485,7 @@ static func _exact_authored_exit_class(binding: Dictionary, object_id: String) -
 			or object_id.begins_with("casino_door:")):
 		return ""
 	var slot_id := str(binding.get("slot_id", "")).strip_edges()
-	var slot := _dict(binding.get("slot", {}))
+	var slot := _dict_view(binding.get("slot", {}))
 	if slot_id.is_empty() or not slot_id.begins_with("exit.") \
 			or str(slot.get("id", "")) != slot_id \
 			or str(slot.get("kind", "")) != "exit":
@@ -503,7 +503,7 @@ static func _closed_semantic_placement_class(surface_map: Dictionary, record: Di
 	var object_type := str(parts[0])
 	if object_type not in ["game", "event", "service", "lender", "travel"]:
 		return ""
-	var class_override := str(_dict(surface_map.get("class_overrides", {})).get(object_id, ""))
+	var class_override := str(_dict_view(surface_map.get("class_overrides", {})).get(object_id, ""))
 	if class_override in EnvironmentPlacementScript.CLASSES:
 		return class_override
 	return EnvironmentPlacementScript.classify({}, object_type, object_id)
@@ -2019,8 +2019,8 @@ static func _validated_manifest_rows_by_presentation(environment: Dictionary, er
 		errors.append("Persisted base slot authority object manifest belongs to a different environment or layer.")
 		return {}
 	var result: Dictionary = {}
-	for row_value in _array(manifest.get("rows", [])):
-		var row := _dict(row_value)
+	for row_value in _array_view(manifest.get("rows", [])):
+		var row := _dict_view(row_value)
 		if not bool(row.get("active", false)) or not bool(row.get("physical", false)):
 			continue
 		var presentation_id := str(row.get("presentation_object_id", "")).strip_edges()
