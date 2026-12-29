@@ -183,22 +183,22 @@ func delivery_snapshot() -> Dictionary:
 func delivery_physical_interactions() -> Array:
 	if not delivery_has_active_run():
 		return []
-	var physical := JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {}))
-	var node_id = _run.current_world_node_id()
+	var view := delivery_snapshot()
+	var physical: Dictionary = view.get("physical", {})
+	var node_id: String = _run.current_world_node_id()
 	if node_id.is_empty() or node_id != str(physical.get("position_node_id", "")):
 		return []
+	# Offer the room fallback only at the exact destination.
+	var at_hold_target := str(view.get("mode", "")) == DeliveryRunModelScript.MODE_HOLD \
+		and not _delivery_target_room_blocked(view) \
+		and not _delivery_pending_target_at(node_id, view).is_empty()
 	var package_verbs: Array = []
 	var hold_verbs: Array = []
-	for verb_value in JsonCoerceScript._copy_array(physical.get("available_verbs", [])):
+	for verb_value in physical.get("available_verbs", []):
 		var verb := str(verb_value)
-		# Offer the room fallback only at the exact destination.
-		var target_hold_action := str(delivery_snapshot().get("mode", "")) == DeliveryRunModelScript.MODE_HOLD \
-			and not _delivery_target_room_blocked() \
-			and _delivery_pending_target_at(node_id).size() > 0 \
-			and verb in ["wait", "signal", "break_hold"]
 		if verb in ["pickup", "retrieve"]:
 			package_verbs.append(verb)
-		elif target_hold_action:
+		elif at_hold_target and verb in ["wait", "signal", "break_hold"]:
 			hold_verbs.append(verb)
 	var result: Array = []
 	if not package_verbs.is_empty():
@@ -245,16 +245,17 @@ func _delivery_physical_host(node_id: String, host_kind: String, verbs: Array) -
 func delivery_top_actions() -> Array:
 	if not delivery_has_active_run():
 		return []
-	var physical := JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {}))
+	var view := delivery_snapshot()
+	var physical: Dictionary = view.get("physical", {})
 	if _run.current_world_node_id() != str(physical.get("position_node_id", "")):
 		return []
-	var target_room_blocked := _delivery_target_room_blocked()
+	var target_room_blocked := _delivery_target_room_blocked(view)
 	var labels := {
 		"wait": "Hold Sightline", "duck": "Duck Cover", "stash": "Stash Package",
 		"ditch": "Ditch Package", "signal": "Send Signal", "break_hold": "Break Hold",
 	}
 	var result: Array = []
-	for verb_value in JsonCoerceScript._copy_array(physical.get("available_verbs", [])):
+	for verb_value in physical.get("available_verbs", []):
 		var verb := str(verb_value)
 		if not labels.has(verb):
 			continue
@@ -275,7 +276,7 @@ func delivery_apply_physical_action(verb: String, idempotency_key: String) -> Di
 	var physical := JsonCoerceScript._copy_dict(snapshot.get("physical", {}))
 	if not JsonCoerceScript._copy_array(physical.get("available_verbs", [])).has(action):
 		return {"ok": false, "message": "That street action is not available now."}
-	if action in ["wait", "signal"] and _delivery_target_room_blocked():
+	if action in ["wait", "signal"] and _delivery_target_room_blocked(snapshot):
 		return {"ok": false, "message": _delivery_required_room_message()}
 	var node_id = _run.current_world_node_id()
 	if node_id.is_empty() or node_id != str(physical.get("position_node_id", "")):
@@ -346,12 +347,13 @@ func _delivery_physical_action_message(verb: String) -> String:
 func delivery_arrival_interaction() -> Dictionary:
 	if not delivery_has_active_run():
 		return {}
-	if not bool(delivery_snapshot().get("carrying_contraband", false)):
+	var view := delivery_snapshot()
+	if not bool(view.get("carrying_contraband", false)):
 		return {}
 	var node_id = _run.current_world_node_id()
 	if node_id.is_empty() or node_id != str(active_delivery_run.get("handoff_pending_node_id", "")):
 		return {}
-	if _delivery_target_room_blocked():
+	if _delivery_target_room_blocked(view):
 		return {}
 	var available := CrewDeliveryScheduleScript.handoff_open(active_delivery_run, node_id)
 	return {
@@ -372,14 +374,15 @@ func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = n
 	if target_id.is_empty(): target_id = host_node_id
 	if host_node_id.is_empty() or target_id != host_node_id:
 		return {"ok": false, "message": "This is not the marked handoff."}
-	var target := _delivery_pending_target_at(target_id)
+	var view := delivery_snapshot()
+	var target := _delivery_pending_target_at(target_id, view)
 	if target.is_empty():
 		return {"ok": false, "message": "This is not the marked handoff."}
 	if not CrewDeliveryScheduleScript.handoff_open(active_delivery_run, target_id):
 		return {"ok": false, "message": "Recipient unavailable now. %s" % delivery_timing_text()}
-	if _delivery_target_room_blocked():
+	if _delivery_target_room_blocked(view):
 		return {"ok": false, "message": _delivery_required_room_message()}
-	var before := JSON.stringify(delivery_snapshot())
+	var before := JSON.stringify(view)
 	var rollback_run = _run.to_dict()
 	var receipt_key := "handoff:%s:%s:%d" % [str(active_delivery_run.get("run_id", "delivery")), str(target.get("id", "target")), maxi(0, _run._crew_action_index())]
 	active_delivery_run = DeliveryRunModelScript.apply_host_action(
@@ -408,9 +411,8 @@ func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = n
 	return {"ok": true, "resolved": not delivery_has_active_run(), "snapshot": delivery_snapshot(), "message": handoff_message}
 
 
-func _delivery_pending_target_at(node_id: String) -> Dictionary:
-	for target_value in JsonCoerceScript._copy_array(delivery_snapshot().get("targets", [])):
-		var target := JsonCoerceScript._copy_dict(target_value)
+func _delivery_pending_target_at(node_id: String, view: Dictionary) -> Dictionary:
+	for target in view.get("targets", []):
 		if str(target.get("status", "pending")) == "pending" and str(target.get("node_id", "")) == node_id:
 			return target
 	return {}
@@ -543,13 +545,12 @@ func _delivery_required_target_archetype_id() -> String:
 	return str(JsonCoerceScript._copy_dict(active_delivery_run.get("consumer_payload", {})).get("required_target_archetype_id", "")).strip_edges()
 
 
-func _delivery_target_room_blocked() -> bool:
+func _delivery_target_room_blocked(view: Dictionary) -> bool:
 	var required_archetype_id := _delivery_required_target_archetype_id()
 	if required_archetype_id.is_empty() or not delivery_has_active_run():
 		return false
 	var target_node_id := ""
-	for target_value in JsonCoerceScript._copy_array(delivery_snapshot().get("targets", [])):
-		var target := JsonCoerceScript._copy_dict(target_value)
+	for target in view.get("targets", []):
 		if str(target.get("status", "pending")) == "pending":
 			target_node_id = str(target.get("node_id", "")).strip_edges()
 			break
