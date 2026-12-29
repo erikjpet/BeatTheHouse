@@ -619,8 +619,8 @@ static func _validate_fixed_declaration_interaction_authority(manifest_value: Va
 	if typeof(manifest_value) != TYPE_DICTIONARY or typeof(interactions_value) != TYPE_ARRAY:
 		return
 	var declarations_by_presentation: Dictionary = {}
-	for row_value in _array(_dict(manifest_value).get("rows", [])):
-		var row := _dict(row_value)
+	for row_value in _array_view(_dict_view(manifest_value).get("rows", [])):
+		var row := _dict_view(row_value)
 		if str(row.get("family", "")) != "fixed" \
 				or str(row.get("source_kind", "")) != "environment_declaration" \
 				or str(row.get("source_field", "")) != "fixed_objects" \
@@ -631,11 +631,11 @@ static func _validate_fixed_declaration_interaction_authority(manifest_value: Va
 		if not presentation_id.is_empty():
 			declarations_by_presentation[presentation_id] = row
 	for authority_value in interactions_value as Array:
-		var authority := _dict(authority_value)
+		var authority := _dict_view(authority_value)
 		var presentation_id := str(authority.get("presentation_object_id", "")).strip_edges()
 		var source_kind := str(authority.get("source_kind", ""))
 		var source_field := str(authority.get("source_field", ""))
-		var declaration := _dict(declarations_by_presentation.get(presentation_id, {}))
+		var declaration := _dict_view(declarations_by_presentation.get(presentation_id, {}))
 		var claims_declaration := source_kind == "environment_declaration" or source_field == "fixed_objects"
 		# Catalog actions can share an existing physical host.
 		var declared_base_host := not declaration.is_empty() \
@@ -695,7 +695,7 @@ static func _validate_object_manifest_authority(value: Variant, errors: Array) -
 				errors.append("instance semantic inventory object manifest row.%s must be boolean." % key)
 		if not _closed_id_array(row.get("action_ids")):
 			errors.append("instance semantic inventory object manifest action_ids must be unique strings.")
-	var unsigned := authority.duplicate(true)
+	var unsigned := authority.duplicate(false)
 	unsigned.erase("digest")
 	if str(authority.get("digest", "")) != _digest_uncached(unsigned):
 		errors.append("instance semantic inventory object manifest authority digest is stale.")
