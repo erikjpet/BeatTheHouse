@@ -603,16 +603,18 @@ func _resolve_draw_occasion(day: int, boundary: int) -> void:
 	draw_occasions[str(day)] = occasion
 
 
+# Borrow the configured book for immediate reads. Public status rows own their copies.
 func venue_definition(venue_id: String) -> Dictionary:
 	var venues_value: Variant = config.get("venues", [])
 	if typeof(venues_value) != TYPE_ARRAY:
 		return {}
+	var clean_id := venue_id.strip_edges()
 	for venue_value in venues_value as Array:
 		if typeof(venue_value) != TYPE_DICTIONARY:
 			continue
 		var venue := venue_value as Dictionary
-		if str(venue.get("id", "")) == venue_id.strip_edges():
-			return venue.duplicate(true)
+		if str(venue.get("id", "")) == clean_id:
+			return venue
 	return {}
 
 
