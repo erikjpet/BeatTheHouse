@@ -138,11 +138,21 @@ func set_previews(routes: Array, selected: Array) -> void:
 		previews.mesh = route_mesh
 
 
-func prepare_previews(routes: Array, selected: Array) -> Mesh:
+func prepare_all_previews(routes: Array) -> void:
+	# Removing the selection also removes every edge it shares with another
+	# route. The remaining edges keep their first appearance order.
+	var all_edges := _edges(routes)
+	for index in routes.size():
+		var others := routes.duplicate()
+		others.remove_at(index)
+		prepare_previews(others, routes[index], all_edges)
+
+
+func prepare_previews(routes: Array, selected: Array, all_edges: Dictionary = {}) -> Mesh:
 	var key := [routes, selected]
 	if _preview_meshes.has(key):
 		return _preview_meshes[key]
-	var edges := _edges(routes)
+	var edges := all_edges.duplicate() if not all_edges.is_empty() else _edges(routes)
 	for leg: Vector4 in _edges([selected]):
 		edges.erase(leg)
 	var route_mesh := _build_preview_mesh(edges)

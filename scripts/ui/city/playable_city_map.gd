@@ -522,10 +522,7 @@ func _prepare_inspection_render() -> bool:
 			street.prepare_street_labels(street.prepare_trip(legs))
 	if _inspection_warmup_stops.is_empty():
 		return false
-	for index in routes.size():
-		var other_routes := routes.duplicate()
-		other_routes.remove_at(index)
-		street.prepare_previews(other_routes, routes[index])
+	street.prepare_all_previews(routes)
 	# The first inspection begins at the overview pose. Warm there so the
 	# first moving frame does not discover materials outside the tighter fit.
 	var player_snapshot := snapshot
