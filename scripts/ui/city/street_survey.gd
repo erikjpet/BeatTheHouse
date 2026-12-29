@@ -15,6 +15,13 @@ var layout_seed := -1
 
 func _init() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/city_streets.json"))
+	# Resolve the indices once. Route previews and rides read the same points.
+	var points: Array = data.points
+	for segment: Array in data.segments:
+		var path: Array = segment[2]
+		for i in path.size():
+			path[i] = points[int(path[i])]
+	data.erase("points")
 	set_seed(0)
 
 
