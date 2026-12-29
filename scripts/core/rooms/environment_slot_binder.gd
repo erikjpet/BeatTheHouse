@@ -1898,9 +1898,10 @@ static func _exit_preference_class(slots: Array, family: String, preferred_slot_
 
 
 static func _select_slot(slots: Array, occupied: Dictionary, placement_class: String, preferred_slot_id: String, require_preferred: bool = false, minimum_size: Vector2 = Vector2.ZERO) -> Dictionary:
+	# Each binding copies its chosen slot. Read the candidates in place.
 	if not preferred_slot_id.is_empty():
 		for slot_value in slots:
-			var preferred := _dict(slot_value)
+			var preferred := _dict_view(slot_value)
 			if str(preferred.get("id", "")) == preferred_slot_id \
 					and str(preferred.get("footprint_class", "")) == placement_class \
 					and not occupied.has(preferred_slot_id) \
@@ -1909,7 +1910,7 @@ static func _select_slot(slots: Array, occupied: Dictionary, placement_class: St
 		if require_preferred:
 			return {}
 	for slot_value in slots:
-		var slot := _dict(slot_value)
+		var slot := _dict_view(slot_value)
 		var slot_id := str(slot.get("id", ""))
 		if str(slot.get("footprint_class", "")) == placement_class \
 				and not occupied.has(slot_id) \
