@@ -282,31 +282,35 @@ static func _append_delta_badges(badges: Array, deltas: Dictionary) -> void:
 	if heat_cooldown_actions > 0 and heat_cooldown_per_action > 0:
 		_add_badge(badges, _badge("time_actions", "%da" % heat_cooldown_actions, "good", "Heat cooldown duration"))
 		_add_badge(badges, _badge("suspicion", "-%d/a" % heat_cooldown_per_action, "good", "Heat cooldown per action"))
-	var debt_changes := JsonCoerceScript._copy_array(deltas.get("debt_changes", []))
-	if deltas.has("debt"):
-		debt_changes.append(JsonCoerceScript._copy_dict(deltas.get("debt", {})))
-	if not debt_changes.is_empty():
-		_add_badge(badges, _badge("debt", "+%d" % debt_changes.size(), "bad", "Debt change"))
-	var inventory_add := JsonCoerceScript._copy_array(deltas.get("inventory_add", []))
-	if not inventory_add.is_empty():
-		_add_badge(badges, _badge("inventory", "+%d" % inventory_add.size(), "good", "Item gained"))
-	var inventory_remove := JsonCoerceScript._copy_array(deltas.get("inventory_remove", []))
-	if not inventory_remove.is_empty():
-		_add_badge(badges, _badge("inventory", "-%d" % inventory_remove.size(), "bad", "Item removed"))
-	var travel_hooks := JsonCoerceScript._copy_array(deltas.get("travel_hooks_add", []))
-	for route_id in _single_or_array_strings(deltas.get("unlock_travel_route", deltas.get("unlock_travel_routes", []))):
-		if not travel_hooks.has(route_id):
-			travel_hooks.append(route_id)
-	if not travel_hooks.is_empty():
-		_add_badge(badges, _badge("class_route", "+%d" % travel_hooks.size(), "good", "Route unlocked"))
-	var story_flags := JsonCoerceScript._copy_dict(deltas.get("story_flags_set", {}))
-	var single_story_flag := str(deltas.get("set_story_flag", "")).strip_edges()
-	if not single_story_flag.is_empty():
-		story_flags[single_story_flag] = true
-	for flag_id in _single_or_array_strings(deltas.get("set_story_flags", [])):
-		story_flags[str(flag_id)] = true
-	if not story_flags.is_empty():
-		_add_badge(badges, _badge("story", "+%d" % story_flags.size(), "good", "Story flag"))
+	var debt_count := _array_count(deltas.get("debt_changes")) + int(deltas.has("debt"))
+	if debt_count > 0:
+		_add_badge(badges, _badge("debt", "+%d" % debt_count, "bad", "Debt change"))
+	var gained := _array_count(deltas.get("inventory_add"))
+	if gained > 0:
+		_add_badge(badges, _badge("inventory", "+%d" % gained, "good", "Item gained"))
+	var removed := _array_count(deltas.get("inventory_remove"))
+	if removed > 0:
+		_add_badge(badges, _badge("inventory", "-%d" % removed, "bad", "Item removed"))
+	if deltas.has("travel_hooks_add") or deltas.has("unlock_travel_route") or deltas.has("unlock_travel_routes"):
+		var travel_hooks := JsonCoerceScript._copy_array(deltas.get("travel_hooks_add", []))
+		for route_id in _single_or_array_strings(deltas.get("unlock_travel_route", deltas.get("unlock_travel_routes", []))):
+			if not travel_hooks.has(route_id):
+				travel_hooks.append(route_id)
+		if not travel_hooks.is_empty():
+			_add_badge(badges, _badge("class_route", "+%d" % travel_hooks.size(), "good", "Route unlocked"))
+	if deltas.has("story_flags_set") or deltas.has("set_story_flag") or deltas.has("set_story_flags"):
+		var story_flags := JsonCoerceScript._copy_dict(deltas.get("story_flags_set", {}))
+		var single_story_flag := str(deltas.get("set_story_flag", "")).strip_edges()
+		if not single_story_flag.is_empty():
+			story_flags[single_story_flag] = true
+		for flag_id in _single_or_array_strings(deltas.get("set_story_flags", [])):
+			story_flags[str(flag_id)] = true
+		if not story_flags.is_empty():
+			_add_badge(badges, _badge("story", "+%d" % story_flags.size(), "good", "Story flag"))
+
+
+static func _array_count(value: Variant) -> int:
+	return value.size() if value is Array else 0
 
 
 static func _append_effect_badges(badges: Array, effect: Dictionary) -> void:
