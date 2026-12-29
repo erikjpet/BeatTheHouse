@@ -106,7 +106,9 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 				frame_started = Time.get_ticks_usec()
 		if _bits(corrected) != _bits(approximate):
 			if replacements.is_empty():
-				occupied = _occupied_number_strings(native.data)
+				# With no escapes, every string prefix is literal in the source.
+				if text.contains(NUMBER_PREFIX) or text.contains("\\"):
+					occupied = _occupied_number_strings(native.data)
 				if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 					await frame_boundary
 					frame_started = Time.get_ticks_usec()
