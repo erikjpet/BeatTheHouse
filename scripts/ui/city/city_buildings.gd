@@ -90,18 +90,23 @@ func _cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x / REVEAL_CELL), floori(point.z / REVEAL_CELL))
 
 
-func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
+func _blocker_candidates(target: AABB, direction: Vector3) -> Array[int]:
 	var distance := REVEAL_LENGTH
 	if direction.y > 0.0:
 		distance = clampf((tallest_blocker - target.position.y) / direction.y, 0.0, REVEAL_LENGTH)
 	var swept := target.merge(AABB(target.position + direction * distance, target.size)).grow(0.01)
 	var first := _cell(swept.position)
 	var last := _cell(swept.end)
-	var candidates := {}
+	var candidates: Array[int] = []
+	var seen := PackedByteArray()
+	seen.resize(buildings.size())
+	seen.fill(0)
 	for row in range(first.y, last.y + 1):
 		for col in range(first.x, last.x + 1):
 			for index: int in reveal_cells.get(Vector2i(col, row), []):
-				candidates[index] = true
+				if not seen[index]:
+					seen[index] = 1
+					candidates.append(index)
 	return candidates
 
 
