@@ -177,7 +177,6 @@ const MainMenuRoomScript := preload("res://scripts/ui/main_menu_room.gd")
 const FoundationScreenBuilderScript := preload("res://scripts/ui/foundation_screen_builder.gd")
 const PERF_TELEMETRY_OVERLAY_PATH := "res://scripts/ui/diagnostics/perf_telemetry_overlay.gd"
 const NullPerfSinkScript := preload("res://scripts/ui/diagnostics/null_perf_sink.gd")
-const SealedActionHostScript := preload("res://scripts/ui/sealed_action_host.gd")
 const RunActionServiceScript := preload("res://scripts/core/run_action_service.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
@@ -200,6 +199,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
+	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
 	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
 	"CoachViewModelScript": "res://scripts/ui/hud/coach_view_model.gd",
 	"CoachOverlayScript": "res://scripts/ui/hud/coach_overlay.gd",
@@ -540,7 +540,15 @@ var _game_surface_audio_authority := RefCounted.new()
 var _environment_audio_authority := RefCounted.new()
 var perf_telemetry_overlay: Variant = null
 var _foundation_perf_sink: Variant = NullPerfSinkScript.new()
-var _sealed_action_host: RefCounted
+var SealedActionHostScript: Script
+var _sealed_action_host: RefCounted:
+	get:
+		if _sealed_action_host == null:
+			# A restored table can request its host before the UI finishes loading.
+			if SealedActionHostScript == null:
+				script_loader.ensure_scripts(["SealedActionHostScript"])
+			_sealed_action_host = SealedActionHostScript.new(self)
+		return _sealed_action_host
 var boot_telemetry_events: Array = []
 var boot_start_msec := 0
 var event_choice_popup_overlay: Control
@@ -719,7 +727,6 @@ var wager_gate: WagerGate = WagerGate.new(self)
 
 
 func _init() -> void:
-	_sealed_action_host = SealedActionHostScript.new(self)
 	cabinet_entry.practice_exited.connect(practice.return_to_crt_selector)
 	talk_queue.entry_presented.connect(coach_guidance.sync_coach_panel_for_talk_dock)
 	talk_queue.entry_presented.connect(coach_guidance.sync_talk_dock_coach_avoid_rect)
