@@ -167,13 +167,14 @@ func _build_preview_mesh(edges: Dictionary) -> Mesh:
 		adjacent[b].append(a)
 	var strip := SurfaceTool.new()
 	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var next_vertex := 0
 	for endpoint: Vector2 in adjacent:
 		if adjacent[endpoint].size() != 2:
 			while not adjacent[endpoint].is_empty():
-				_add_strip(strip,_take_chain(adjacent,endpoint))
+				next_vertex = _add_strip(strip, _take_chain(adjacent, endpoint), next_vertex)
 	for endpoint: Vector2 in adjacent:
 		while not adjacent[endpoint].is_empty():
-			_add_strip(strip,_take_chain(adjacent,endpoint))
+			next_vertex = _add_strip(strip, _take_chain(adjacent, endpoint), next_vertex)
 	return strip.commit()
 
 
@@ -191,9 +192,10 @@ func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 	return points
 
 
-func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
+# Each waypoint has two sides with the same bearings and distance for
+# both adjoining segments. Keep each preview chain's indices separate.
+func _add_strip(strip: SurfaceTool, points: PackedVector3Array, vertex: int = 0) -> int:
 	var length := 0.0
-	var previous_bearings := Vector2.ZERO
 	for i in points.size():
 		var point := points[i]
 		var before := points[maxi(0, i-1)]
@@ -201,14 +203,18 @@ func _add_strip(strip: SurfaceTool, points: PackedVector3Array) -> void:
 		var incoming := point-before if i>0 else after-point
 		var outgoing := after-point if i+1<points.size() else incoming
 		var bearings := Vector2(atan2(incoming.z, incoming.x), atan2(outgoing.z, outgoing.x))
-		if i>0:
-			var end := length + point.distance_to(before)
+		if i > 0:
+			length += point.distance_to(before)
+		strip.set_uv2(bearings)
+		strip.set_uv(Vector2(-1.0, length))
+		strip.add_vertex(point)
+		strip.set_uv(Vector2(1.0, length))
+		strip.add_vertex(point)
+		if i > 0:
 			for corner: int in [0,1,2,2,1,3]:
-				strip.set_uv(Vector2(-1.0 if corner%2==0 else 1.0, length if corner<2 else end))
-				strip.set_uv2(previous_bearings if corner<2 else bearings)
-				strip.add_vertex(before if corner<2 else point)
-			length = end
-		previous_bearings = bearings
+				strip.add_index(vertex - 2 + corner)
+		vertex += 2
+	return vertex
 
 func prepare_street_labels(visual: TripVisual) -> void:
 	for name_text: String in visual.labels:
