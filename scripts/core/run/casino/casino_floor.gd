@@ -456,7 +456,7 @@ static func normalize_room_states(room_states: Dictionary) -> Dictionary:
 		var room_id := str(room_id_value)
 		var room: Variant = room_states.get(room_id, {})
 		if typeof(room) == TYPE_DICTIONARY and not (room as Dictionary).is_empty():
-			result[room_id] = SaveNormalization.normalize_environment((room as Dictionary).duplicate(true))
+			result[room_id] = SaveNormalization.normalize_environment(room as Dictionary)
 	return result
 
 

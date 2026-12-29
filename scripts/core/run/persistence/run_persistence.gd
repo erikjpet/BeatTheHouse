@@ -298,7 +298,8 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run.configure_town_world(run.world_map, false)
 	run.scenario_recent_by_archetype = SaveNormalization.normalize_scenario_recent(JsonCoerceScript._copy_dict(data.get("scenario_recent_by_archetype", {})))
 	run.environment_situation_cycles_by_node = SaveNormalization.normalize_environment_situation_cycles(JsonCoerceScript._copy_dict(data.get("environment_situation_cycles_by_node", {})))
-	run.grand_casino_room_states = CasinoFloor.normalize_room_states(JsonCoerceScript._copy_dict(data.get("grand_casino_room_states", {})))
+	var saved_rooms: Variant = data.get("grand_casino_room_states", {})
+	run.grand_casino_room_states = CasinoFloor.normalize_room_states(saved_rooms as Dictionary if saved_rooms is Dictionary else {})
 	if not frame_boundary.is_null():
 		await frame_boundary
 	if frame_boundary.is_null():
