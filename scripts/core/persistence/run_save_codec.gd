@@ -285,9 +285,21 @@ static func _compact_environment_registry_entry(registry: Dictionary, ref_value:
 		registry[ref_value] = {ENVIRONMENT_BASE_REF_KEY: base_ref}
 		return true
 	var delta := {ENVIRONMENT_BASE_REF_KEY: base_ref, SCENARIO_DEFINITION_PATCH_KEY: patch}
-	if JSON.stringify(delta).length() < JSON.stringify(environment).length():
+	if _delta_is_smaller(delta, environment):
 		registry[ref_value] = delta
 	return true
+
+
+static func _delta_is_smaller(delta: Dictionary, environment: Dictionary) -> bool:
+	var limit := JSON.stringify(delta, "", false).length()
+	# Count the opening brace once. Each field contributes its key, value
+	# and a comma or closing brace. Stop once the full room is larger.
+	var length := 1
+	for key in environment:
+		length += JSON.stringify({key: environment[key]}, "", false).length() - 1
+		if length > limit:
+			return true
+	return false
 
 
 static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionary:
