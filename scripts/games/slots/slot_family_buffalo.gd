@@ -699,6 +699,17 @@ func _wheel_feature(machine: Dictionary, stake: int, feature_scale: float, rng: 
 	}
 
 
+func _step_history(active: Dictionary) -> Array:
+	# step_bonus already detached the full replay. Keep only valid entries.
+	var history: Array = []
+	var saved: Variant = active.get("history")
+	if saved is Array:
+		for entry in saved:
+			if entry is Dictionary:
+				history.append(entry)
+	return history
+
+
 func _step_wheel(machine: Dictionary, active: Dictionary, action_id: String, rng: RngStream) -> Dictionary:
 	var choices: Array = JsonCoerceScript._dictionary_array(active.get("choices", []))
 	var choice_index := 1
@@ -708,7 +719,7 @@ func _step_wheel(machine: Dictionary, active: Dictionary, action_id: String, rng
 		choice_index = 2
 	choice_index = clampi(choice_index, 0, maxi(0, choices.size() - 1))
 	var choice: Dictionary = choices[choice_index] if not choices.is_empty() else {"id": "free_games", "route": "free_games"}
-	var history: Array = JsonCoerceScript._dictionary_array(active.get("history", []))
+	var history := _step_history(active)
 	var trophy_choices: Array = JsonCoerceScript._dictionary_array(active.get("trophy_choices", []))
 	var reveal: Dictionary = _trophy_reveal_for_choice(choice, choice_index, trophy_choices, active, rng)
 	var wheel_stop := int(active.get("wheel_angle", 0)) + rng.randi_range(80, 220)
@@ -796,7 +807,7 @@ func _complete_stalled_feature(machine: Dictionary, active: Dictionary, message_
 
 
 func _step_hold(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dictionary:
-	var history: Array = JsonCoerceScript._dictionary_array(active.get("history", []))
+	var history := _step_history(active)
 	var locks: Array = JsonCoerceScript._dictionary_array(active.get("locks", []))
 	var max_cells := maxi(1, int(active.get("max_cells", 15)))
 	var row_count := maxi(1, int(active.get("row_count", machine.get("row_count", 3))))
@@ -875,7 +886,7 @@ func _step_hold(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dict
 
 
 func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dictionary:
-	var history: Array = JsonCoerceScript._dictionary_array(active.get("history", []))
+	var history := _step_history(active)
 	var stake := maxi(1, int(active.get("stake", 1)))
 	var bet_id := str(active.get("bet_id", JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2")))
 	var reel_count := maxi(1, int(machine.get("reel_count", 5)))
