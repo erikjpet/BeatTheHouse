@@ -919,8 +919,7 @@ func fit_selection(animate := true) -> void:
 	framing = Framing.VENUE
 	var points := selection_points.duplicate()
 	points.append(survey.pin(_archetype(str(snapshot.current_node_id))))
-	for i in street.path.point_count:
-		points.append(street.path.get_point_position(i))
+	points.append_array(street.waypoints)
 	var axes := _view_axes(goal_tilt, goal_bearing)
 	selection_anchor = _roof_anchor(axes)
 	var padding := _rail_end_padding(axes)
@@ -1380,10 +1379,12 @@ func _rebuild_node_screen_position_cache() -> void:
 	if not _active_city() or not camera.is_inside_tree():
 		super()
 		return
-	route_screen_points.clear()
-	for i in street.path.point_count:
-		var point := _screen_position(street.path.get_point_position(i))
-		route_screen_points.append(point)
+	# Project the route together. The ride still follows the same Curve3D.
+	var local := screen_from_world * street.waypoints
+	route_screen_points.resize(local.size())
+	for i in local.size():
+		var point := screen_middle + Vector2(local[i].x, -local[i].y) * screen_pixels_per_unit
+		route_screen_points[i] = point
 		route_screen_bounds = Rect2(point, Vector2.ZERO) if i == 0 else route_screen_bounds.expand(point)
 	node_screen_position_cache.clear()
 	for id in nodes_by_id_cache:

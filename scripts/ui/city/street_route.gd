@@ -8,6 +8,7 @@ const STREET_LABEL_LAYER := 1 << 18
 
 class TripVisual extends RefCounted:
 	var path := Curve3D.new()
+	var waypoints := PackedVector3Array()
 	var ends := PackedFloat32Array()
 	var modes := PackedStringArray()
 	var streets := PackedStringArray()
@@ -15,6 +16,7 @@ class TripVisual extends RefCounted:
 	var labels := {}
 
 var path := Curve3D.new()
+var waypoints := PackedVector3Array()
 var ends := PackedFloat32Array()
 var modes := PackedStringArray()
 var streets := PackedStringArray()
@@ -71,6 +73,7 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 	street_labels.clear()
 	var visual := prepare_trip(legs)
 	path = visual.path
+	waypoints = visual.waypoints
 	ends = visual.ends
 	streets = visual.streets
 	modes = visual.modes
@@ -101,6 +104,7 @@ func prepare_trip(legs: Array) -> TripVisual:
 		visual.ends.append(length)
 		visual.streets.append(leg[0])
 		visual.modes.append(leg[1])
+	visual.waypoints = points
 	if points.size() >= 2:
 		var strip := SurfaceTool.new()
 		strip.begin(Mesh.PRIMITIVE_TRIANGLES)
