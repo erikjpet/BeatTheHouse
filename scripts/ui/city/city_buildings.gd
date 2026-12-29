@@ -21,12 +21,14 @@ const SELECTION_LAYER := 1 << 19
 const REVEAL_CELL := 40.0
 const REVEAL_LENGTH := 1200.0
 const REVEAL_CACHE_LIMIT := 48
+const CANDIDATE_CACHE_LIMIT := 8
 
 var street_sectors := {}
 var split_sector_members := {}
 var sector_masks := {}
 var item_sectors := {}
 var reveal_cells := {}
+var candidate_cache := {}
 var reveal_cache := {}
 var tallest_blocker := 0.0
 
@@ -70,6 +72,7 @@ func place(survey: RefCounted) -> void:
 		var dest: Dictionary = survey.data.sites[survey.assigned[key]]
 		leases[key].position = baseline[leases[key]] + Vector3(dest.ref[0]-lot.ref[0],0,dest.ref[1]-lot.ref[1])
 	reveal_cells.clear()
+	candidate_cache.clear()
 	reveal_cache.clear()
 	tallest_blocker = 0.0
 	for i in buildings.size():
@@ -97,6 +100,11 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> Array[int]:
 	var swept := target.merge(AABB(target.position + direction * distance, target.size)).grow(0.01)
 	var first := _cell(swept.position)
 	var last := _cell(swept.end)
+	# Nearby camera angles often cross the same cells. Only the broad
+	# search is shared. Each ray still checks the buildings in order.
+	var cells := Rect2i(first, last - first + Vector2i.ONE)
+	if candidate_cache.has(cells):
+		return candidate_cache[cells]
 	var candidates: Array[int] = []
 	var seen := PackedByteArray()
 	seen.resize(buildings.size())
@@ -107,6 +115,9 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> Array[int]:
 				if not seen[index]:
 					seen[index] = 1
 					candidates.append(index)
+	if candidate_cache.size() >= CANDIDATE_CACHE_LIMIT:
+		candidate_cache.clear()
+	candidate_cache[cells] = candidates
 	return candidates
 
 
