@@ -591,7 +591,13 @@ func _sync_segment_index() -> void:
 func _index_world(map_data: Dictionary) -> void:
 	_node_metadata = {}
 	_neighbors_by_node = {}
-	for node_value in JsonCoerceScript._dictionary_array(map_data.get("nodes", [])):
+	# Visited nodes include their saved rooms. Only retain the routing fields.
+	var nodes: Variant = map_data.get("nodes")
+	if not nodes is Array:
+		return
+	for node_value in nodes:
+		if not node_value is Dictionary:
+			continue
 		var node_id := str(node_value.get("id", node_value.get("archetype_id", ""))).strip_edges()
 		if node_id.is_empty():
 			continue
@@ -602,21 +608,24 @@ func _index_world(map_data: Dictionary) -> void:
 			"tier": maxi(1, int(node_value.get("tier", 1))),
 		}
 		_neighbors_by_node[node_id] = []
-	for edge_value in JsonCoerceScript._dictionary_array(map_data.get("edges", [])):
+	var edges: Variant = map_data.get("edges")
+	if not edges is Array:
+		return
+	for edge_value in edges:
+		if not edge_value is Dictionary:
+			continue
 		var a := str(edge_value.get("a", "")).strip_edges()
 		var b := str(edge_value.get("b", "")).strip_edges()
 		if not _node_metadata.has(a) or not _node_metadata.has(b) or a == b:
 			continue
-		var a_neighbors := JsonCoerceScript._string_array(_neighbors_by_node.get(a, []))
-		var b_neighbors := JsonCoerceScript._string_array(_neighbors_by_node.get(b, []))
+		var a_neighbors: Array = _neighbors_by_node[a]
+		var b_neighbors: Array = _neighbors_by_node[b]
 		if not a_neighbors.has(b):
 			a_neighbors.append(b)
 		if not b_neighbors.has(a):
 			b_neighbors.append(a)
-		a_neighbors.sort()
-		b_neighbors.sort()
-		_neighbors_by_node[a] = a_neighbors
-		_neighbors_by_node[b] = b_neighbors
+	for neighbors: Array in _neighbors_by_node.values():
+		neighbors.sort()
 
 
 func _eligible_node_ids() -> Array:
