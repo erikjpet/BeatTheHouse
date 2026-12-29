@@ -840,7 +840,7 @@ static func _fingerprint(value: Variant) -> String:
 		var cached: Array = _fingerprints.get(key, [])
 		if not cached.is_empty() and cached[0] == value:
 			return cached[1]
-	var result := JSON.stringify(_canonical(value)).sha256_text()
+	var result := JSON.stringify(value if _can_encode_directly(value) else _canonical(value)).sha256_text()
 	if not key.is_empty():
 		_remember(_fingerprints, key, value, result)
 	return result
@@ -863,6 +863,21 @@ static func _remember(cache: Dictionary, key: PackedByteArray, input: Variant, r
 	if cache.size() >= MEMO_MAX_ENTRIES:
 		cache.erase(cache.keys()[0])
 	cache[key] = [detached, result]
+
+
+# JSON already sorts string keys. Fresh rooms normally have integer
+# counts, while restored numbers can require conversion from floats.
+static func _can_encode_directly(value: Variant) -> bool:
+	if typeof(value) == TYPE_DICTIONARY:
+		var source := value as Dictionary
+		for key in source:
+			if typeof(key) != TYPE_STRING or not _can_encode_directly(source[key]):
+				return false
+	elif typeof(value) == TYPE_ARRAY:
+		for item in value as Array:
+			if not _can_encode_directly(item):
+				return false
+	return typeof(value) != TYPE_FLOAT
 
 
 static func _canonical(value: Variant) -> Variant:
