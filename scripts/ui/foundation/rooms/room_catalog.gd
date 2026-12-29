@@ -773,4 +773,4 @@ func environment_layout_view() -> Dictionary:
 			compatible["item_spots"] = FoundationMain.JsonCoerceScript._copy_array(archetype_layout.get("item_spots", []))
 			return compatible
 		return serialized
-	return archetype_layout if archetype_layout is Dictionary else {}
+	return archetype_layout.duplicate(true) if archetype_layout is Dictionary else {}
