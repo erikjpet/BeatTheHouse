@@ -322,7 +322,7 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 	var rollback := {} if caller_owns_rollback else _travel_rollback_snapshot(run_state)
 	_last_environment_install_errors = []
 	if run_state.has_world_map() or run_state.current_environment.is_empty():
-		await _next_world_environment_steps(run_state, target_id, run_state.create_rng(), target_prevalidated, rollback, true, false, frame_boundary)
+		await _next_world_environment_steps(run_state, target_id, run_state.create_rng(), target_prevalidated, true, frame_boundary)
 	else:
 		next_environment(run_state, target_id, target_prevalidated)
 	if not frame_boundary.is_null():
@@ -844,14 +844,16 @@ func world_map_snapshot(run_state: RunState, selected_id: String = "") -> Dictio
 
 func _next_world_environment(run_state: RunState, target_archetype_id: String, rng: RngStream, target_prevalidated: bool = false) -> EnvironmentInstance:
 	# Without a frame signal the shared implementation completes synchronously.
-	return _next_world_environment_steps.call(run_state, target_archetype_id, rng, target_prevalidated, {}, false, true)
+	return _next_world_environment_steps.call(run_state, target_archetype_id, rng, target_prevalidated, false)
 
 
-func _next_world_environment_steps(run_state: RunState, target_archetype_id: String, rng: RngStream, target_prevalidated: bool, prepared_rollback: Dictionary, source_preflight_complete: bool, restore_on_failure: bool, frame_boundary: Signal = Signal()) -> EnvironmentInstance:
+func _next_world_environment_steps(run_state: RunState, target_archetype_id: String, rng: RngStream, target_prevalidated: bool, travel_request: bool, frame_boundary: Signal = Signal()) -> EnvironmentInstance:
 	var perf_total_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 	var perf_stage_started_usec := perf_total_started_usec
 	var perf_stages: Dictionary = {}
-	var rollback := prepared_rollback if not prepared_rollback.is_empty() else (_travel_rollback_snapshot(run_state) if restore_on_failure else {})
+	# Travel already handles departure checks, rollback and its own result.
+	var restore_on_failure := not travel_request
+	var rollback := _travel_rollback_snapshot(run_state) if restore_on_failure else {}
 	var had_source := not run_state.current_environment.is_empty()
 	var map := WorldMap.new(library)
 	var initialized_tutorial_map := false
@@ -892,7 +894,7 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 		_last_environment_install_errors = ["Travel destination node %s is missing from the active map." % target_id]
 		if had_source and restore_on_failure: _restore_travel_snapshot(run_state, rollback)
 		return EnvironmentInstance.from_dict(run_state.current_environment) if not run_state.current_environment.is_empty() else _legacy_next_environment(run_state, target_archetype_id, rng)
-	if not run_state.current_environment.is_empty() and not source_preflight_complete:
+	if not run_state.current_environment.is_empty() and not travel_request:
 		var arrival_preflight := run_state.scenario_preflight_environment_change(current_node_id, target_id, "world")
 		if not bool(arrival_preflight.get("ok", false)):
 			_last_environment_install_errors = JsonCoerceScript._copy_array(arrival_preflight.get("errors", []))
@@ -956,7 +958,13 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if initialized_tutorial_map:
 		run_state.set_world_map(_apply_tutorial_initial_map_targets(run_state.world_map, run_state))
 	run_state.save_rng(rng)
-	var result := EnvironmentInstance.from_dict(run_state.current_environment)
+	var result: EnvironmentInstance
+	if travel_request:
+		# Refresh the inventory as from_dict does. Only next_environment
+		# needs a separate instance with its own layout and game states.
+		EnvironmentInstance.reconcile_object_manifest(run_state.current_environment)
+	else:
+		result = EnvironmentInstance.from_dict(run_state.current_environment)
 	if _world_environment_timing_enabled:
 		perf_stages["post_install"] = Time.get_ticks_usec() - perf_stage_started_usec
 		_last_world_environment_timing_usec = {
