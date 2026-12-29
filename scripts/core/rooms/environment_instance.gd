@@ -729,7 +729,8 @@ static func object_manifest_errors(environment_data: Dictionary, placement_conte
 		entries,
 		surface_map
 	)
-	var manifest := JsonCoerceScript._copy_dict(environment_data.get("object_manifest", {}))
+	var value: Variant = environment_data.get("object_manifest")
+	var manifest: Dictionary = value if value is Dictionary else {}
 	if str(environment_data.get("object_manifest_digest", "")) != str(manifest.get("digest", "")):
 		errors.append("Environment object manifest digest mirror is stale.")
 	if int(environment_data.get("object_manifest_revision", 0)) != int(manifest.get("revision", 0)):
@@ -752,7 +753,7 @@ static func ticket_redemption_manifest_errors(environment_data: Dictionary) -> A
 		if typeof(state) != TYPE_DICTIONARY or state.is_empty():
 			continue
 		if rows.is_empty():
-			rows = active_object_manifest_rows(environment_data)
+			rows = EnvironmentObjectManifestScript.active_rows_view(environment_data.get("object_manifest"))
 		var action_id := "game_hook:%s:%s" % [game_id, hooks[game_id]]
 		var reachable := false
 		for row_value in rows:

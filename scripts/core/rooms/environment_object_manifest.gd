@@ -247,6 +247,11 @@ static func digest(manifest: Dictionary) -> String:
 
 
 static func active_rows(manifest_value: Variant, family: String = "") -> Array:
+	return active_rows_view(manifest_value, family).duplicate(true)
+
+
+# Read only. Layout generation adds binding data to its own copy.
+static func active_rows_view(manifest_value: Variant, family: String = "") -> Array:
 	var result: Array = []
 	var wanted_family := family.strip_edges()
 	for row_value in _array(_dict(manifest_value).get("rows", [])):
@@ -255,7 +260,7 @@ static func active_rows(manifest_value: Variant, family: String = "") -> Array:
 			continue
 		if not wanted_family.is_empty() and str(row.get("family", "")) != wanted_family:
 			continue
-		result.append(row.duplicate(true))
+		result.append(row)
 	return result
 
 
