@@ -1881,16 +1881,15 @@ func _scenario_definition_from_pool(run_state: RunState, archetype_id: String, s
 
 
 func _apply_scenario_pin_suppression(run_state: RunState, archetype_id: String, definition: Dictionary) -> Dictionary:
-	var result := definition.duplicate(true)
+	# Callers read the selected definition and own any state they persist.
 	if run_state == null:
-		return result
-	var scenario_id := str(result.get("id", "")).strip_edges()
+		return definition
+	var scenario_id := str(definition.get("id", "")).strip_edges()
 	if scenario_id.is_empty():
 		scenario_id = str(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run_state.challenge_config.get("modifiers", {})).get("scenario_pins", {})).get(archetype_id, "")).strip_edges()
 	if not run_state.scenario_sequence_is_suppressed(scenario_id, archetype_id):
-		return result
-	if result.is_empty():
-		result = {"id": scenario_id, "archetype_id": archetype_id}
+		return definition
+	var result := definition.duplicate(false) if not definition.is_empty() else {"id": scenario_id, "archetype_id": archetype_id}
 	result["mutations"] = {}
 	result["phases"] = []
 	return ScenarioEngineScript.suppress_sequence_definition(result)
