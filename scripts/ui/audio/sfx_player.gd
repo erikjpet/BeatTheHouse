@@ -2084,13 +2084,7 @@ func _event_sample_rate(event_id: String) -> int:
 func _surface_sfx_profile(profile_id: String) -> Dictionary:
 	if _surface_sfx_manifest.is_empty():
 		_surface_sfx_manifest = SurfaceSfxManifestScript.profile_map()
-	if _surface_sfx_manifest.has(profile_id):
-		return _dict(_surface_sfx_manifest.get(profile_id, {}))
-	for candidate_value in _surface_sfx_manifest.keys():
-		var candidate := str(candidate_value)
-		if candidate.ends_with("*") and profile_id.begins_with(candidate.trim_suffix("*")):
-			return _dict(_surface_sfx_manifest.get(candidate, {}))
-	return {}
+	return SurfaceSfxManifestScript.resolve_profile(profile_id, _surface_sfx_manifest)
 
 
 func _resolve_manifest_surface_event(profile_id: String, event_class: String, context: Dictionary, surface_state: Dictionary) -> Dictionary:
@@ -2108,7 +2102,8 @@ func _resolve_manifest_surface_event(profile_id: String, event_class: String, co
 	var occurrence := int(context.get("occurrence", _surface_cue_occurrences.get(occurrence_key, 0)))
 	var audio := _dict(surface_state.get("surface_audio", {}))
 	var selection_seed := int(context.get("selection_seed", audio.get("selection_seed", surface_state.get("seed_value", 1))))
-	var selected := SurfaceSfxManifestScript.select_event(
+	var selected := SurfaceSfxManifestScript.select_profile_event(
+		profile,
 		profile_id,
 		event_class,
 		selection_seed,

@@ -26,8 +26,7 @@ static func profile_map(entries: Array = []) -> Dictionary:
 	return result
 
 
-static func resolve_profile(profile_id: String, entries: Array = []) -> Dictionary:
-	var profiles := profile_map(entries)
+static func resolve_profile(profile_id: String, profiles: Dictionary) -> Dictionary:
 	var clean_id := profile_id.strip_edges()
 	if profiles.has(clean_id):
 		return _dict(profiles.get(clean_id, {}))
@@ -39,7 +38,11 @@ static func resolve_profile(profile_id: String, entries: Array = []) -> Dictiona
 
 
 static func select_event(profile_id: String, event_class: String, selection_seed: int, occurrence: int, last_step: int = -1, entries: Array = []) -> Dictionary:
-	var profile := resolve_profile(profile_id, entries)
+	var profile := resolve_profile(profile_id, profile_map(entries))
+	return select_profile_event(profile, profile_id, event_class, selection_seed, occurrence, last_step)
+
+
+static func select_profile_event(profile: Dictionary, profile_id: String, event_class: String, selection_seed: int, occurrence: int, last_step: int) -> Dictionary:
 	if profile.is_empty():
 		return {}
 	var classes := _dict(profile.get("event_classes", {}))
