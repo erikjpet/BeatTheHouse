@@ -121,13 +121,15 @@ func _replace_store(store: Dictionary) -> void:
 	_state_revision += 1
 
 
-func load() -> Dictionary:
+func load() -> void:
 	var path := store_path()
 	last_load_outcome = DurableStoreScript.read_json(path, Callable(self, "_meta_payload_valid"))
+	var data: Dictionary = last_load_outcome.get("data", {})
+	# Keep recovery status for the menu without retaining the entire disk image.
+	last_load_outcome.erase("data")
 	if not bool(last_load_outcome.get("ok", false)):
 		_replace_store(_default_store())
-		return snapshot()
-	var data: Dictionary = last_load_outcome.get("data", {})
+		return
 	var legacy := int(data.get("schema_version", 0)) < SCHEMA_VERSION
 	_backup_error = OK
 	if legacy:
@@ -141,7 +143,6 @@ func load() -> Dictionary:
 		var migration_error := save()
 		if migration_error != OK:
 			last_load_outcome["migration_save_error"] = migration_error
-	return snapshot()
 
 
 func _preserve_original(path: String, data: Dictionary) -> Error:
