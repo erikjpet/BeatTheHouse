@@ -1,6 +1,6 @@
 extends Control
 
-const MAT := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
+var MAT: Texture2D = load("res://assets/art/scratch_tickets/lottery_mat.webp")
 const DISPLAY := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
 const INK := Color("#302831")
 const PAPER := Color("#f3dfb5")

@@ -4,7 +4,12 @@ const Marquee := preload("res://scripts/ui/hud/marquee.gd")
 
 # A felt counter like the end-of-run report. The whole ticket and its tabs
 # scroll together only when the player's text settings outgrow the window.
-const MAT := preload("res://assets/art/scratch_tickets/lottery_mat.webp")
+# The ticket desk warms this texture when the run UI is prepared.
+static var MAT: Texture2D:
+	get:
+		if MAT == null:
+			MAT = load("res://assets/art/scratch_tickets/lottery_mat.webp")
+		return MAT
 const Ticket := preload("res://scripts/ui/event_decision_ticket.gd")
 const Tab := preload("res://scripts/ui/event_decision_tab.gd")
 const EDGE := 20
