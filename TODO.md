@@ -56,6 +56,8 @@ Include the in-game steps and what the player sees.
   Cash falls to −$11, the chips stay put and the negative balance survives Continue.
 - Settle a Debt Court marker and reach Associate with Knuckles. In The Count, play hand two
   after the nine-action window. The Live Table offers Corridor but rejects it when selected.
+- Reach Made with Velvet and take Queen’s Stake at the Punchline. The Delta Queen has no
+  baccarat table, so the job expires after 18 actions and costs six trust.
 
 ## Decide (Erik)
 
