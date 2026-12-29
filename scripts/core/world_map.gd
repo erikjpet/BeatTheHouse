@@ -1103,14 +1103,15 @@ func _build_edges(ids: Array, archetypes_by_id: Dictionary, positions: Dictionar
 			_add_edge(edges_by_id, source_id, target_id, positions)
 	for source_id_value in ids:
 		var source_id := str(source_id_value)
-		var nearest := _nearest_ids(source_id, ids, archetypes_by_id, positions)
 		var target_degree := mini(_target_degree(source_id, archetypes_by_id), 2 if ids.size() > 5 else 1)
-		for target_id in nearest:
-			if _node_degree(edges_by_id, source_id) >= target_degree:
-				break
+		if _node_degree(edges_by_id, source_id) >= target_degree:
+			continue
+		for target_id in _nearest_ids(source_id, ids, archetypes_by_id, positions):
 			if _node_degree(edges_by_id, str(target_id)) >= _target_degree(str(target_id), archetypes_by_id) + 1:
 				continue
 			_add_edge(edges_by_id, source_id, str(target_id), positions)
+			if _node_degree(edges_by_id, source_id) >= target_degree:
+				break
 	_guarantee_start_edges(edges_by_id, ids, archetypes_by_id, positions, start_id)
 	_guarantee_progression_edges(edges_by_id, ids, archetypes_by_id, positions)
 	if archetypes_by_id.has("beach") and archetypes_by_id.has("delta_queen"):
