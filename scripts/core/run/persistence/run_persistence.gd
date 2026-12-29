@@ -369,7 +369,8 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	CasinoRewards.reconcile_invitation_uniqueness(run)
 	run.story_log_archive_count = maxi(0, int(data.get("story_log_archive_count", 0)))
 	run.story_money_archive = RunMoneyFlowArchiveScript.normalize_archive(data.get("story_money_archive", {}), run.story_log_archive_count)
-	run.story_log = SaveNormalization.normalize_story_log(JsonCoerceScript._copy_array(data.get("story_log", [])))
+	var saved_story: Variant = data.get("story_log", [])
+	run.story_log = SaveNormalization.normalize_story_log(saved_story as Array if saved_story is Array else [])
 	for story_entry_value in run.story_log:
 		if typeof(story_entry_value) == TYPE_DICTIONARY:
 			run._remember_story_seen_flags(story_entry_value as Dictionary)
@@ -399,7 +400,8 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run.crew_change_reputation(0)
 	if not run.narrative_flags.has("crew_package_next_offer_clock") and run.triggered_event_pending("crew_favor_delivery"):
 		run.narrative_flags["crew_package_next_offer_clock"] = run.game_clock_minutes + RunState.CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
-	run.heat_history = RunState.normalize_heat_history(JsonCoerceScript._copy_array(data.get("heat_history", [])))
+	var saved_heat: Variant = data.get("heat_history", [])
+	run.heat_history = RunState.normalize_heat_history(saved_heat as Array if saved_heat is Array else [])
 	if run.heat_history.is_empty():
 		SecurityPressure.record_heat_history(run, not run.current_environment.is_empty())
 	SecurityPressure.compact_heat_history(run)
