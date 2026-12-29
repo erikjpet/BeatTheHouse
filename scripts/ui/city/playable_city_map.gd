@@ -177,7 +177,7 @@ var pending_pinch := false
 var trip_elapsed := -1.0
 var trip_duration := 0.0
 var trip_mode := ""
-var ride_angles := Vector2.ZERO
+var ride_axes := Basis.IDENTITY
 var arrival_angles := Vector2.ZERO
 var arrival_door := Vector3.ZERO
 var arrival_focus_uv := Vector2.ZERO
@@ -1153,9 +1153,7 @@ func _refresh_reveal() -> void:
 
 
 func _update_camera() -> void:
-	var axes := _view_axes(tilt,bearing)
-	if trip_elapsed >= 0:
-		axes = _view_axes(ride_angles.x, ride_angles.y)
+	var axes := ride_axes if trip_elapsed >= 0 else _view_axes(tilt,bearing)
 	var target := ride_camera if trip_elapsed >= 0 else camera
 	var bounds := _render_size()
 	if whole_city_active and orbit_drag and not moving_view and trip_elapsed < 0:
@@ -1691,8 +1689,8 @@ func advance_ride(delta: float) -> bool:
 		_set_guidance_opacity(smoothstep(0.0, GUIDANCE_FADE_SECONDS, remaining))
 	var departure := smoothstep(0.0, 1.2, trip_elapsed)
 	var approach := smoothstep(0.60, 1.0, t)
-	ride_angles = Vector2(tilt, bearing).lerp(arrival_angles, smoothstep(0.38, 0.84, t))
-	var axes := _view_axes(ride_angles.x, ride_angles.y)
+	var ride_angles := Vector2(tilt, bearing).lerp(arrival_angles, smoothstep(0.38, 0.84, t))
+	ride_axes = _view_axes(ride_angles.x, ride_angles.y)
 	var aspect := float(_ride_pixels.x) / _ride_pixels.y
 	var cruising_span := 81.0 if trip_mode == "walk" else 101.0
 	var facade_span := clampf(arrival_width / (aspect * 0.66), 25.0, 46.0)
@@ -1705,8 +1703,8 @@ func advance_ride(delta: float) -> bool:
 	var track := p.lerp(neighbors * 0.5, 0.5)
 	var offset := (arrival_focus_uv - Vector2(0.5, 0.5)) * Vector2(aspect, -1.0) * span
 	var focus := track + Vector3.UP * lerpf(5.0, 1.1, approach)
-	focus -= (axes.x * offset.x + axes.y * offset.y) * approach
-	center = start_center.lerp(_ground_at(focus, axes), departure)
+	focus -= (ride_axes.x * offset.x + ride_axes.y * offset.y) * approach
+	center = start_center.lerp(_ground_at(focus, ride_axes), departure)
 	_update_camera()
 	return t < 1.0
 
