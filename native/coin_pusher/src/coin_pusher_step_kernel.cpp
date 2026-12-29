@@ -265,8 +265,43 @@ struct GodotStringHash {
   }
 };
 
+// One set of String keys for restoring, publishing and saving each body.
+struct BodyKeys {
+  const Variant id{"id"};
+  const Variant kind{"kind"};
+  const Variant x{"x"};
+  const Variant y{"y"};
+  const Variant z{"z"};
+  const Variant vx{"vx"};
+  const Variant vy{"vy"};
+  const Variant vz{"vz"};
+  const Variant x_remainder{"x_remainder"};
+  const Variant y_remainder{"y_remainder"};
+  const Variant z_remainder{"z_remainder"};
+  const Variant radius{"radius"};
+  const Variant height{"height"};
+  const Variant mass{"mass"};
+  const Variant sleep_ticks{"sleep_ticks"};
+  const Variant sleeping{"sleeping"};
+  const Variant rest_state{"rest_state"};
+  const Variant support_kind{"support_kind"};
+  const Variant support_ids{"support_ids"};
+  const Variant support_anchor_x{"support_anchor_x"};
+  const Variant support_anchor_y{"support_anchor_y"};
+  const Variant carried_sleep{"carried_sleep"};
+  const Variant plate_blocked{"plate_blocked"};
+  const Variant peg_contact_key{"peg_contact_key"};
+  const Variant meta{"meta"};
+  const Variant pending_platform_deposit{"pending_platform_deposit"};
+  const Variant fall_start_z{"fall_start_z"};
+  const Variant exit_state{"exit_state"};
+  const Variant exit_start_tick{"exit_start_tick"};
+  const Variant support_root{"support_root"};
+};
+
 struct Kernel {
   const BodyLabels labels;
+  const BodyKeys keys;
   Dictionary state;
   Geo g;
   std::vector<Body> b;
@@ -320,46 +355,46 @@ struct Kernel {
       Dictionary r = a[i];
       Body q;
       q.ref = r;
-      q.id = r.get("id", "");
+      q.id = r.get(keys.id, "");
       q.id_numbered = q.id.length() == 10 && q.id.begins_with("body_") &&
                         q.id.substr(5).is_valid_int();
       q.id_number = q.id.trim_prefix("body_").to_int();
       q.id_hash = q.id.hash();
-      q.kind = r.get("kind", "coin");
-      q.x = r.get("x", 0);
-      q.y = r.get("y", 0);
-      q.z = r.get("z", 0);
-      q.vx = r.get("vx", 0);
-      q.vy = r.get("vy", 0);
-      q.vz = r.get("vz", 0);
-      q.xr = r.get("x_remainder", 0);
-      q.yr = r.get("y_remainder", 0);
-      q.zr = r.get("z_remainder", 0);
-      q.r = r.get("radius", g.coin_r);
-      q.h = r.get("height", g.coin_h);
-      q.m = std::max<int64_t>(1, r.get("mass", FP));
-      q.sleep_ticks = r.get("sleep_ticks", 0);
-      q.sleeping = r.get("sleeping", false);
-      q.rest = r.get("rest_state", "falling");
+      q.kind = r.get(keys.kind, "coin");
+      q.x = r.get(keys.x, 0);
+      q.y = r.get(keys.y, 0);
+      q.z = r.get(keys.z, 0);
+      q.vx = r.get(keys.vx, 0);
+      q.vy = r.get(keys.vy, 0);
+      q.vz = r.get(keys.vz, 0);
+      q.xr = r.get(keys.x_remainder, 0);
+      q.yr = r.get(keys.y_remainder, 0);
+      q.zr = r.get(keys.z_remainder, 0);
+      q.r = r.get(keys.radius, g.coin_r);
+      q.h = r.get(keys.height, g.coin_h);
+      q.m = std::max<int64_t>(1, r.get(keys.mass, FP));
+      q.sleep_ticks = r.get(keys.sleep_ticks, 0);
+      q.sleeping = r.get(keys.sleeping, false);
+      q.rest = r.get(keys.rest_state, "falling");
       q.falling = q.rest == labels.falling;
-      q.support = r.get("support_kind", "");
-      Array source_support_ids = r.get("support_ids", Array());
+      q.support = r.get(keys.support_kind, "");
+      Array source_support_ids = r.get(keys.support_ids, Array());
       q.support_ids.reserve(source_support_ids.size());
       for (int support_index = 0; support_index < source_support_ids.size(); ++support_index)
         q.support_ids.push_back(source_support_ids[support_index]);
-      q.has_support_anchor = r.has("support_anchor_x") && r.has("support_anchor_y");
-      q.support_anchor_x = r.get("support_anchor_x", 0);
-      q.support_anchor_y = r.get("support_anchor_y", 0);
-      q.exit_state = r.get("exit_state", "");
+      q.has_support_anchor = r.has(keys.support_anchor_x) && r.has(keys.support_anchor_y);
+      q.support_anchor_x = r.get(keys.support_anchor_x, 0);
+      q.support_anchor_y = r.get(keys.support_anchor_y, 0);
+      q.exit_state = r.get(keys.exit_state, "");
       q.terminal_state = !q.exit_state.is_empty();
-      q.exit_start_tick = r.get("exit_start_tick", -1);
-      q.carried = r.get("carried_sleep", false);
-      q.plate_blocked = r.get("plate_blocked", false);
-      q.peg_key = r.get("peg_contact_key", "");
-      q.pending_deposit = r.get("pending_platform_deposit", false);
-      q.has_fall_start = r.has("fall_start_z");
-      q.fall_start_z = r.get("fall_start_z", q.z);
-      q.meta = r.get("meta", Dictionary());
+      q.exit_start_tick = r.get(keys.exit_start_tick, -1);
+      q.carried = r.get(keys.carried_sleep, false);
+      q.plate_blocked = r.get(keys.plate_blocked, false);
+      q.peg_key = r.get(keys.peg_contact_key, "");
+      q.pending_deposit = r.get(keys.pending_platform_deposit, false);
+      q.has_fall_start = r.has(keys.fall_start_z);
+      q.fall_start_z = r.get(keys.fall_start_z, q.z);
+      q.meta = r.get(keys.meta, Dictionary());
       b.push_back(q);
     }
     return true;
@@ -1377,90 +1412,60 @@ struct Kernel {
     }
   }
   void write() {
-    // Scope reused dictionary keys to this export.
-    const Variant key_id("id");
-    const Variant key_kind("kind");
-    const Variant key_x("x");
-    const Variant key_y("y");
-    const Variant key_z("z");
-    const Variant key_vx("vx");
-    const Variant key_vy("vy");
-    const Variant key_vz("vz");
-    const Variant key_x_remainder("x_remainder");
-    const Variant key_y_remainder("y_remainder");
-    const Variant key_z_remainder("z_remainder");
-    const Variant key_radius("radius");
-    const Variant key_height("height");
-    const Variant key_mass("mass");
-    const Variant key_sleep_ticks("sleep_ticks");
-    const Variant key_sleeping("sleeping");
-    const Variant key_rest_state("rest_state");
-    const Variant key_support_kind("support_kind");
-    const Variant key_support_ids("support_ids");
-    const Variant key_support_anchor_x("support_anchor_x");
-    const Variant key_support_anchor_y("support_anchor_y");
-    const Variant key_carried_sleep("carried_sleep");
-    const Variant key_plate_blocked("plate_blocked");
-    const Variant key_peg_contact_key("peg_contact_key");
-    const Variant key_meta("meta");
-    const Variant key_pending_platform_deposit("pending_platform_deposit");
-    const Variant key_fall_start_z("fall_start_z");
-    const Variant key_exit_state("exit_state");
-    const Variant key_exit_start_tick("exit_start_tick");
     Array a;
     for (Body &q : b) {
       Dictionary r = q.ref;
-      r[key_id] = q.id;
-      r[key_kind] = q.kind;
-      r[key_x] = q.x;
-      r[key_y] = q.y;
-      r[key_z] = q.z;
-      r[key_vx] = q.vx;
-      r[key_vy] = q.vy;
-      r[key_vz] = q.vz;
-      r[key_x_remainder] = q.xr;
-      r[key_y_remainder] = q.yr;
-      r[key_z_remainder] = q.zr;
-      r[key_radius] = q.r;
-      r[key_height] = q.h;
-      r[key_mass] = q.m;
-      r[key_sleep_ticks] = q.sleep_ticks;
-      r[key_sleeping] = q.sleeping;
-      r[key_rest_state] = q.rest;
-      r[key_support_kind] = q.support;
+      r[keys.id] = q.id;
+      r[keys.kind] = q.kind;
+      r[keys.x] = q.x;
+      r[keys.y] = q.y;
+      r[keys.z] = q.z;
+      r[keys.vx] = q.vx;
+      r[keys.vy] = q.vy;
+      r[keys.vz] = q.vz;
+      r[keys.x_remainder] = q.xr;
+      r[keys.y_remainder] = q.yr;
+      r[keys.z_remainder] = q.zr;
+      r[keys.radius] = q.r;
+      r[keys.height] = q.h;
+      r[keys.mass] = q.m;
+      r[keys.sleep_ticks] = q.sleep_ticks;
+      r[keys.sleeping] = q.sleeping;
+      r[keys.rest_state] = q.rest;
+      r[keys.support_kind] = q.support;
       Array support_ids;
       support_ids.resize(q.support_ids.size());
       for (int support_index = 0; support_index < int(q.support_ids.size()); ++support_index)
         support_ids[support_index] = q.support_ids[support_index];
-      r[key_support_ids] = support_ids;
+      r[keys.support_ids] = support_ids;
       if (q.has_support_anchor) {
-        r[key_support_anchor_x] = q.support_anchor_x;
-        r[key_support_anchor_y] = q.support_anchor_y;
+        r[keys.support_anchor_x] = q.support_anchor_x;
+        r[keys.support_anchor_y] = q.support_anchor_y;
       } else {
-        r.erase(key_support_anchor_x);
-        r.erase(key_support_anchor_y);
+        r.erase(keys.support_anchor_x);
+        r.erase(keys.support_anchor_y);
       }
-      r[key_carried_sleep] = q.carried;
-      r[key_plate_blocked] = q.plate_blocked;
+      r[keys.carried_sleep] = q.carried;
+      r[keys.plate_blocked] = q.plate_blocked;
       if (!q.peg_key.is_empty())
-        r[key_peg_contact_key] = q.peg_key;
+        r[keys.peg_contact_key] = q.peg_key;
       else
-        r.erase(key_peg_contact_key);
-      r[key_meta] = q.meta;
+        r.erase(keys.peg_contact_key);
+      r[keys.meta] = q.meta;
       if (q.pending_deposit)
-        r[key_pending_platform_deposit] = true;
+        r[keys.pending_platform_deposit] = true;
       else
-        r.erase(key_pending_platform_deposit);
+        r.erase(keys.pending_platform_deposit);
       if (q.has_fall_start)
-        r[key_fall_start_z] = q.fall_start_z;
+        r[keys.fall_start_z] = q.fall_start_z;
       else
-        r.erase(key_fall_start_z);
+        r.erase(keys.fall_start_z);
       if (terminal(q)) {
-        r[key_exit_state] = q.exit_state;
-        r[key_exit_start_tick] = q.exit_start_tick;
+        r[keys.exit_state] = q.exit_state;
+        r[keys.exit_start_tick] = q.exit_start_tick;
       } else {
-        r.erase(key_exit_state);
-        r.erase(key_exit_start_tick);
+        r.erase(keys.exit_state);
+        r.erase(keys.exit_start_tick);
       }
       a.append(r);
     }
@@ -1623,14 +1628,14 @@ struct Kernel {
         feature_count += q.kind != labels.coin;
         if (include_views) {
           Dictionary view;
-          view["id"] = q.id;
-          view["kind"] = q.kind;
-          view["x"] = q.x;
-          view["y"] = q.y;
-          view["z"] = q.z;
-          view["rest_state"] = q.rest;
-          view["support_kind"] = q.support;
-          view["support_root"] = q.support == labels.platform || (q.support == labels.body && q.carried)
+          view[keys.id] = q.id;
+          view[keys.kind] = q.kind;
+          view[keys.x] = q.x;
+          view[keys.y] = q.y;
+          view[keys.z] = q.z;
+          view[keys.rest_state] = q.rest;
+          view[keys.support_kind] = q.support;
+          view[keys.support_root] = q.support == labels.platform || (q.support == labels.body && q.carried)
                                      ? labels.platform
                                  : !q.support.is_empty() ? labels.deck
                                                          : String();
