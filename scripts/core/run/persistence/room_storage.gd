@@ -61,7 +61,8 @@ static func _finalize_environment_storage_projection(environment: Dictionary, ow
 		_strip_scenario_room_ephemera(layer)
 		layer.erase("active_game_id")
 		layers[layer_id] = layer
-	_strip_scenario_room_ephemera(environment)
+	# Deep copies and detached autosaves own the room state as well as its layers.
+	_strip_scenario_room_ephemera(environment, owns_layers)
 	environment.erase("active_game_id")
 	environment["layer_states"] = layers
 	if not preserve_current:
@@ -104,14 +105,15 @@ static func strip_scenario_semantic_ephemera(environment: Dictionary) -> void:
 	environment["layer_states"] = layers
 
 
-static func _strip_scenario_room_ephemera(environment: Dictionary) -> void:
+static func _strip_scenario_room_ephemera(environment: Dictionary, owns_state: bool = true) -> void:
 	for key in RunState.SCENARIO_DERIVED_NONCAUSAL_ENVIRONMENT_FIELDS:
 		environment.erase(key)
 	environment.erase(ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY)
 	environment.erase(ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY)
-	var state := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {}))
-	if not state.is_empty():
-		environment["scenario_sequence_state"] = state
+	var state: Variant = environment.get("scenario_sequence_state")
+	if state is Dictionary and not state.is_empty():
+		if not owns_state:
+			environment["scenario_sequence_state"] = state.duplicate(true)
 		environment["scenario_restore_contract"] = RunState.ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1
 	if environment.has("scenario_sequence_state"):
 		environment["scenario_sequence_pending_visit_id"] = str(environment.get("environment_visit_id", environment.get("scenario_sequence_pending_visit_id", "")))
