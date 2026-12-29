@@ -161,7 +161,7 @@ static func payline_cells_from(reel_count: int, row_count: int, line_index: int,
 	var safe_rows := maxi(1, row_count)
 	var safe_start := clampi(start_reel, 0, safe_reels - 1)
 	var target_count := safe_reels - safe_start if count <= 0 else mini(maxi(1, count), safe_reels - safe_start)
-	var rows: Array = _payline_rows(safe_reels, safe_rows, line_index)
+	var rows: Array = payline_rows(safe_reels, safe_rows, line_index)
 	var cells: Array = []
 	for offset in range(target_count):
 		var reel_index := safe_start + offset
@@ -226,7 +226,7 @@ static func all_cells_protected(cells: Array, protected_cells: Dictionary) -> bo
 	return true
 
 
-static func _payline_rows(reel_count: int, row_count: int, line_index: int) -> Array:
+static func payline_rows(reel_count: int, row_count: int, line_index: int) -> Array:
 	var safe_reels := maxi(1, reel_count)
 	var safe_rows := maxi(1, row_count)
 	var rows: Array = []

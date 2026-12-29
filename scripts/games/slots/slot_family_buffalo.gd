@@ -412,8 +412,8 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 	var row_count := _grid_row_count(grid)
 	var line_count := MathScript.payline_count(row_count)
 	for line_index in range(line_count):
-		var cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
-		var match: Dictionary = _line_match_for_cells(grid, cells)
+		var rows := MathScript.payline_rows(reel_count, row_count, line_index)
+		var match := _match_payline(grid, rows)
 		var candidate := str(match.get("symbol", ""))
 		if candidate.is_empty() or not symbols.has(candidate):
 			continue
@@ -421,20 +421,17 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 			best = maxi(best, safe_stake + 1)
 			continue
 		var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(candidate, {}))
-		var pay_key := "pay%d" % mini(cells.size(), 6)
+		var pay_key := "pay%d" % mini(rows.size(), 6)
 		var pay := int(symbol_def.get(pay_key, 0))
 		best = maxi(best, safe_stake * pay * maxi(1, int(match.get("multiplier", 1))))
 	return best
 
 
-func _line_match_for_cells(grid: Array, cells: Array) -> Dictionary:
-	if cells.size() < maxi(1, grid.size()):
-		return {}
+func _match_payline(grid: Array, rows: Array) -> Dictionary:
 	var symbol := ""
 	var multiplier := 1
-	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		var current := _grid_symbol(grid, int(cell.get("reel", -1)), int(cell.get("row", -1)))
+	for reel in rows.size():
+		var current := _grid_symbol(grid, reel, int(rows[reel]))
 		if current.is_empty() or current == "BLANK":
 			return {}
 		if WILD_SYMBOLS.has(current):
@@ -1531,10 +1528,13 @@ func _first_buffalo_ways_violation(grid: Array, definition: Dictionary, protecte
 	var row_count := _grid_row_count(grid)
 	var line_count := MathScript.payline_count(row_count)
 	for line_index in range(line_count):
-		var cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
-		var match: Dictionary = _line_match_for_cells(grid, cells)
+		var rows := MathScript.payline_rows(reel_count, row_count, line_index)
+		var match := _match_payline(grid, rows)
 		var candidate := str(match.get("symbol", ""))
-		if not candidate.is_empty() and symbols.has(candidate) and not MathScript.all_cells_protected(cells, protected_cells):
+		if candidate.is_empty() or not symbols.has(candidate):
+			continue
+		var cells := MathScript.payline_cells(reel_count, row_count, line_index)
+		if not MathScript.all_cells_protected(cells, protected_cells):
 			return {"cells": cells, "symbol": candidate, "start_reel": 0, "line_index": line_index}
 	return {}
 
