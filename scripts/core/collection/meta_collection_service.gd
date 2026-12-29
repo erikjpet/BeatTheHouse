@@ -2840,18 +2840,24 @@ func _mean_trade_up_instance(itemdef_id: int, instances: Array) -> Dictionary:
 
 func _max_recorded_instance_id(data: Dictionary) -> int:
 	var max_id := 0
-	for instance_value in JsonCoerceScript._copy_array(data.get("owned_instances", [])):
-		var instance := JsonCoerceScript._copy_dict(instance_value)
-		max_id = maxi(max_id, int(instance.get("instance_id", 0)))
-	for bag_value in JsonCoerceScript._copy_array(data.get("unopened_bags", [])):
-		var bag := JsonCoerceScript._copy_dict(bag_value)
-		max_id = maxi(max_id, int(bag.get("instance_id", 0)))
-	var resale := JsonCoerceScript._copy_dict(data.get("sal_resale", {}))
-	for slot_value in JsonCoerceScript._copy_array(resale.get("slots", [])):
-		var slot := JsonCoerceScript._copy_dict(slot_value)
-		max_id = maxi(max_id, int(JsonCoerceScript._copy_dict(slot.get("item", {})).get("instance_id", 0)))
-	max_id = maxi(max_id, int(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(resale.get("pending_starter_buyback", {})).get("item", {})).get("instance_id", 0)))
+	# Owned items and bags are normalized before the first scan. Sal's
+	# listings can still come from an older save until his stock is seeded.
+	for entries in [data.owned_instances, data.unopened_bags]:
+		for entry: Dictionary in entries:
+			max_id = maxi(max_id, int(entry.get("instance_id", 0)))
+	var resale: Variant = data.get("sal_resale")
+	if resale is Dictionary:
+		var slots: Variant = resale.get("slots")
+		if slots is Array:
+			for slot in slots:
+				max_id = maxi(max_id, _sal_instance_id(slot))
+		max_id = maxi(max_id, _sal_instance_id(resale.get("pending_starter_buyback")))
 	return max_id
+
+
+func _sal_instance_id(listing: Variant) -> int:
+	var item: Variant = listing.get("item") if listing is Dictionary else null
+	return int(item.get("instance_id", 0)) if item is Dictionary else 0
 
 
 func _default_store() -> Dictionary:
