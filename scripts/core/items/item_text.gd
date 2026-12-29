@@ -15,15 +15,31 @@ const LABELS := {
 static var _names: Dictionary = {}
 
 
+static func _prepared(item: Dictionary, context: Dictionary) -> bool:
+	return item.has("effect_lines") and not item.has("effect") and context.is_empty()
+
+
+static func _item_kind(item: Dictionary) -> String:
+	return str(item.get("meta_collection", {}).get("item_class", item.get("item_class", item.get("class", ""))))
+
+
+static func display_name(item: Dictionary, context: Dictionary = {}) -> String:
+	if not context.has("name") and not _prepared(item, context) and _item_kind(item) == Resolver.ITEM_CLASS_PLAYERS_CARD:
+		var rank := str(item.get("meta_collection", {}).get("players_card_tier", ""))
+		if rank in ["bronze", "silver", "gold"]:
+			return "%s Players Card" % rank.capitalize()
+	return str(context.get("name", item.get("display_name", item.get("id", "Item")))).strip_edges()
+
+
 # The summary is the first sentence on the card. Details retain every other
 # ability, including costs, scoped modifiers and conditional combinations.
 static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
 	var words := {
-		"name": str(context.get("name", item.get("display_name", item.get("id", "Item")))).strip_edges(),
+		"name": display_name(item, context),
 		"summary": "", "lines": [], "games": [], "synergies": [], "badges": [], "use": "",
 	}
 	# Prepared cards and non-item rewards (sealed packs, tickets) already have copy.
-	if item.has("effect_lines") and not item.has("effect") and context.is_empty():
+	if _prepared(item, context):
 		words.lines = item.effect_lines
 		words.summary = str(item.get("effect_summary", ""))
 		words.badges = item.get("attribute_badges", [])
@@ -37,7 +53,7 @@ static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
 
 	var effect: Dictionary = context.get("effect", item.get("effect", item.get("base_effect", {})))
 	var id := str(item.get("id", ""))
-	var kind := str(item.get("meta_collection", {}).get("item_class", item.get("item_class", item.get("class", ""))))
+	var kind := _item_kind(item)
 	var rolled := kind == Resolver.ITEM_CLASS_COLLECTION or item.has("float_bindings")
 	words["indirect"] = rolled
 	var source := item.duplicate(false)
@@ -45,9 +61,6 @@ static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
 	if context.has("sale_price"):
 		source["sale_price"] = context.sale_price
 	if kind == Resolver.ITEM_CLASS_PLAYERS_CARD:
-		var rank := str(item.get("meta_collection", {}).get("players_card_tier", ""))
-		if rank in ["bronze", "silver", "gold"] and not context.has("name"):
-			words.name = "%s Players Card" % rank.capitalize()
 		var help := Resolver.new().players_card_help()
 		words.lines = help.effect_lines
 		words.use = help.use_instructions

@@ -484,24 +484,34 @@ func inventory_item_detail(item_id: String, selected_id_override: String = "__AU
 	return _inventory_item_detail(item_id, selected_id_override, {})
 
 
-func _inventory_item_detail(item_id: String, selected_id_override: String, runtime_definition: Dictionary) -> Dictionary:
+func _inventory_item_definition(item_id: String, runtime_definition: Dictionary = {}) -> Dictionary:
 	if item_id.is_empty() or library == null:
 		return {}
 	var definition := library.item(item_id)
-	if definition.is_empty():
-		definition = runtime_definition if str(runtime_definition.get("id", "")).strip_edges() == item_id else _runtime_item_definition(item_id)
+	if not definition.is_empty():
+		return definition
+	return runtime_definition if str(runtime_definition.get("id", "")).strip_edges() == item_id else _runtime_item_definition(item_id)
+
+
+func _inventory_item_context(definition: Dictionary) -> Dictionary:
+	var item_context := definition.duplicate(false)
+	item_context["item_class"] = str(definition.get("class", definition.get("item_type", "gear")))
+	item_context["sale_price"] = item_sale_price(definition)
+	return item_context
+
+
+func _inventory_item_detail(item_id: String, selected_id_override: String, runtime_definition: Dictionary) -> Dictionary:
+	var definition := _inventory_item_definition(item_id, runtime_definition)
 	if definition.is_empty():
 		return {}
+	var item_context := _inventory_item_context(definition)
 	var effect: Dictionary = definition.get("effect", {}) if typeof(definition.get("effect", {})) == TYPE_DICTIONARY else {}
-	var item_class := str(definition.get("class", definition.get("item_type", "gear")))
+	var item_class: String = item_context.item_class
 	var sellable := bool(definition.get("sellable", true))
-	var sale_price := item_sale_price(definition)
+	var sale_price: int = item_context.sale_price
 	var sale_breakdown := item_sale_price_breakdown(definition)
 	var is_active := _definition_is_active_item(definition)
 	var selected_id := selected_active_item_id() if selected_id_override == "__AUTO_SELECTED_ITEM__" and run_state != null else selected_id_override
-	var item_context := definition.duplicate(false)
-	item_context["item_class"] = item_class
-	item_context["sale_price"] = sale_price
 	var words := ItemText.describe(item_context)
 	var detail := {
 		"id": item_id,
@@ -1779,20 +1789,22 @@ func _pawn_quote_options_for_profile(profile: Dictionary, first_only: bool = fal
 		if item_id.is_empty() or seen.has(item_id) or (not only_item_id.is_empty() and item_id != only_item_id):
 			continue
 		seen[item_id] = true
-		var detail := inventory_item_detail(item_id)
-		if detail.is_empty() or not bool(detail.get("sellable", false)):
+		var definition := _inventory_item_definition(item_id)
+		if definition.is_empty() or not bool(definition.get("sellable", true)) or RunState.is_portable_ticket_pile_item(item_id):
 			continue
-		var sale_price := maxi(0, int(detail.get("sale_price", 0)))
+		var item_context := _inventory_item_context(definition)
+		var sale_price: int = item_context.sale_price
 		if sale_price <= 0:
 			continue
 		var loan_amount := clampi(sale_price * multiplier, minimum, maximum)
 		if loan_amount <= 0:
 			continue
+		var item_name := ItemText.display_name(item_context)
 		result.append({
 			"item_id": item_id,
-			"item_name": str(detail.get("display_name", item_id)),
-			"display_name": str(detail.get("display_name", item_id)),
-			"icon_key": str(detail.get("icon_key", item_id)),
+			"item_name": item_name,
+			"display_name": item_name,
+			"icon_key": str(definition.get("icon_key", item_id)),
 			"sale_price": sale_price,
 			"loan_amount": loan_amount,
 		})
