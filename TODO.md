@@ -48,6 +48,8 @@ Include the in-game steps and what the player sees.
   Review trade says there’s no room even though the trade would free four slots.
 - Enter the Punchline with at least 75 Heat on the last turn of a police sweep there.
   The officer never appears and you can leave immediately.
+- Refuse Fight Night at the Bar and the room shows you took a side. Close audited
+  games at the Grand and the room shows you redirected the audit.
 
 ## Decide (Erik)
 
