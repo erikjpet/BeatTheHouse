@@ -151,13 +151,15 @@ static func normalize_owned(machine: Dictionary) -> Dictionary:
 
 
 static func selected_bet(machine: Dictionary) -> Dictionary:
-	var ladder: Dictionary = _normalize_bet_ladder(machine.get("bet_ladder", {}))
-	var selected_id := str(ladder.get("selected_id", "bet_2"))
-	for option_value in BET_OPTIONS:
-		var option: Dictionary = option_value
-		if str(option.get("id", "")) == selected_id:
-			return option.duplicate(true)
-	return (BET_OPTIONS[0] as Dictionary).duplicate(true)
+	return _selected_option(machine.get("bet_ladder")).duplicate(true)
+
+
+static func _selected_option(ladder: Variant) -> Dictionary:
+	var selected_id := str(ladder.get("selected_id", "bet_2")) if ladder is Dictionary else "bet_2"
+	for option: Dictionary in BET_OPTIONS:
+		if option.id == selected_id:
+			return option
+	return BET_OPTIONS[0]
 
 
 static func set_selected_bet(machine: Dictionary, bet_id: String) -> Dictionary:
@@ -265,23 +267,12 @@ static func reel_heights(strips: Array) -> Array:
 
 
 static func _normalize_bet_ladder(value: Variant) -> Dictionary:
-	var ladder: Dictionary = JsonCoerceScript._copy_dict(value)
-	var selected_id := str(ladder.get("selected_id", "bet_2"))
-	var selected_total := 2
-	var found := false
-	for option_value in BET_OPTIONS:
-		var option: Dictionary = option_value
-		if str(option.get("id", "")) == selected_id:
-			selected_total = int(option.get("total_credits", 2))
-			found = true
-			break
-	if not found:
-		selected_id = "bet_2"
-		selected_total = 2
+	var ladder: Dictionary = value if value is Dictionary else {}
+	var selected := _selected_option(ladder)
 	return {
 		"options": BET_OPTIONS.duplicate(true),
-		"selected_id": selected_id,
-		"selected_total": selected_total,
+		"selected_id": selected.id,
+		"selected_total": selected.total_credits,
 		"locked": bool(ladder.get("locked", false)),
 		"locked_bet_id": str(ladder.get("locked_bet_id", "")),
 		"locked_total": maxi(0, int(ladder.get("locked_total", 0))),
