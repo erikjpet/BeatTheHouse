@@ -977,18 +977,6 @@ func held_container_item_options() -> Array:
 	return result
 
 
-func home_container_contents_summary(container: Dictionary) -> String:
-	var items := FoundationMain.JsonCoerceScript._raw_string_array(container.get("items", []))
-	if items.is_empty():
-		return "Empty."
-	var labels: Array = []
-	for item_id in items.slice(0, 3):
-		labels.append(app.report_view.inventory_item_label(str(item_id)))
-	if items.size() > labels.size():
-		labels.append("+%d more" % (items.size() - labels.size()))
-	return "Contains: %s" % ", ".join(labels)
-
-
 func refresh_active_item_slot() -> void:
 	if app.active_item_button == null:
 		return
