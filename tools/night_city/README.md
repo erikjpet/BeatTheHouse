@@ -4,6 +4,8 @@ Run the Godot 4.6 project from the repository root and open **Travel** during a 
 
 In the Web game, select a room's **Exit**, then **Open Map** to enter the same 3D city. When setting up a Web build machine, run `tools/build_godot_web_release_template.ps1` to install the game's pinned 3D engine. Stage the game with `tools/export_itch.ps1 -Target web -NoPackage`.
 
+Godot draws static street buildings in groups. The city importer keeps each building’s mesh and properties with its group so the map can create a separate node when that building blocks a venue. After changing the import scripts, reimport `assets/city/night_city.glb` in Godot to refresh an existing project cache. Older imports still work and load the separate nodes up front.
+
 The city mesh and street directions are checked in. To change geometry or the survey, run the following from the repository root with Python, NumPy, Pillow, Shapely 2.1 and Node.js installed.
 
 ```powershell

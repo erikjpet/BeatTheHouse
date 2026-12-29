@@ -69,12 +69,19 @@ func _post_import(scene: Node) -> Object:
 			var cell := _sector_cell(_model_center(item), STREET_SECTOR)
 			_add_to_group(street_sectors, [item.get_parent(), cell], item)
 
-	_build_street_sectors(scene, street_sectors, batcher)
+	var cutaways := _build_street_sectors(scene, street_sectors, batcher)
 	var instance_groups := {}
 	for item: MeshInstance3D in models:
 		if not item.mesh:
 			continue
 		item.mesh = prepared_meshes[item.mesh]
+		if item.has_meta("street_sector_member"):
+			var properties := _cutaway_properties(item)
+			if not properties.is_empty():
+				cutaways[item.get_meta("street_sector_member")].append(properties)
+				item.free()
+				continue
+			item.hide()
 		var extras: Dictionary = item.get_meta("extras", {})
 		if not extras.has("ward_chunk"):
 			continue
@@ -200,7 +207,23 @@ func _is_street_scenery(item: MeshInstance3D, animated: Dictionary) -> bool:
 	return maxf(extent.x, extent.z) <= MAX_STREET_SCENERY_EXTENT
 
 
-func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch) -> void:
+# The combined sector already draws these static leaves. Save the same
+# properties Godot would pack, without instantiating a hidden node per leaf.
+func _cutaway_properties(item: MeshInstance3D) -> Dictionary:
+	if item.get_child_count() > 0 or item.get_script() != null or not item.get_groups().is_empty():
+		return {}
+	var packed := PackedScene.new()
+	if packed.pack(item) != OK:
+		return {}
+	var state := packed.get_state()
+	var properties := {&"name": item.name}
+	for i in state.get_node_property_count(0):
+		properties[state.get_node_property_name(0, i)] = state.get_node_property_value(0, i)
+	return properties
+
+
+func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch) -> Array[Array]:
+	var cutaways: Array[Array] = []
 	var id := 0
 	for key: Array in sectors:
 		var members: Array = sectors[key]
@@ -216,7 +239,8 @@ func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch)
 		batch.mesh = mesh
 		batch.position = origin
 		batch.set_meta("street_sector_batch", id)
-		batch.hide()
+		cutaways.append([])
+		batch.set_meta("street_cutaways", cutaways[id])
 		key[0].add_child(batch, true)
 		batch.owner = scene
 		for index in members.size():
@@ -224,3 +248,4 @@ func _build_street_sectors(scene: Node, sectors: Dictionary, batcher: MeshBatch)
 			item.set_meta("street_sector_member", id)
 			item.set_meta("street_sector_index", index)
 		id += 1
+	return cutaways

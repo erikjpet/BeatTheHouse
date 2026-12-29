@@ -27,10 +27,15 @@ var street_sectors := {}
 var split_sector_members := {}
 var sector_masks := {}
 var item_sectors := {}
+var pending_cutaways := {}
 var reveal_cells := {}
 var candidate_cache := {}
 var reveal_cache := {}
 var tallest_blocker := 0.0
+
+
+func _can_block_venue(box: AABB) -> bool:
+	return box.size.y >= 1.8 and maxf(box.size.x, box.size.z) < 135
 
 
 func register_mesh(building: MeshInstance3D) -> void:
@@ -38,6 +43,17 @@ func register_mesh(building: MeshInstance3D) -> void:
 		return
 	if building.has_meta("street_sector_batch"):
 		street_sectors[building.get_meta("street_sector_batch")] = building
+		var parent_pose := building.get_parent_node_3d().global_transform
+		for properties: Dictionary in building.get_meta("street_cutaways", []):
+			var pose: Transform3D = properties.get(&"transform", Transform3D.IDENTITY)
+			var box := (parent_pose * pose) * (properties.mesh as Mesh).get_aabb()
+			if not _can_block_venue(box):
+				continue
+			pending_cutaways[buildings.size()] = properties
+			buildings.append(null)
+			bounds.append(box)
+		if building.has_meta("street_cutaways"):
+			building.remove_meta("street_cutaways")
 		building.show()
 		return
 	if building.has_meta("street_sector_member"):
@@ -55,7 +71,7 @@ func register_mesh(building: MeshInstance3D) -> void:
 	if building.has_meta("city_static_batch"):
 		return
 	var box := building.global_transform * building.get_aabb()
-	if owner.is_empty() and (box.size.y < 1.8 or maxf(box.size.x, box.size.z) >= 135):
+	if owner.is_empty() and not _can_block_venue(box):
 		return
 	buildings.append(building)
 	bounds.append(box)
@@ -76,8 +92,10 @@ func place(survey: RefCounted) -> void:
 	reveal_cache.clear()
 	tallest_blocker = 0.0
 	for i in buildings.size():
-		var box := buildings[i].global_transform * buildings[i].get_aabb()
-		bounds[i] = box
+		# Deferred sector members are static and have no animated ancestor.
+		if buildings[i] != null:
+			bounds[i] = buildings[i].global_transform * buildings[i].get_aabb()
+		var box := bounds[i]
 		tallest_blocker = maxf(tallest_blocker, box.end.y)
 		var first := _cell(box.position)
 		var last := _cell(box.end)
@@ -259,8 +277,26 @@ func _find_blockers(targets: Array[AABB], direction: Vector3) -> Dictionary:
 				continue
 			var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
 			if box.intersects_segment(start, end) != null:
+				if item == null:
+					item = _instantiate_cutaway(index)
 				next[item] = true
 	return next
+
+
+func _instantiate_cutaway(index: int) -> MeshInstance3D:
+	var properties: Dictionary = pending_cutaways[index]
+	var item := MeshInstance3D.new()
+	for key in properties:
+		item.set(key, properties[key])
+	var sector: int = item.get_meta("street_sector_member")
+	var batch: MeshInstance3D = street_sectors[sector]
+	item.hide()
+	batch.get_parent().add_child(item)
+	item.owner = batch.owner
+	item_sectors[item] = sector
+	buildings[index] = item
+	pending_cutaways.erase(index)
+	return item
 
 
 func _sync_sector_cutaways(next: Dictionary) -> void:
