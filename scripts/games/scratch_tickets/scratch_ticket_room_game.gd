@@ -355,16 +355,15 @@ func learn_schedule(run: RunState, environment: Dictionary, machine: Dictionary)
 
 
 func _stock_view(machine: Dictionary) -> Array:
-	var result: Array = []
 	var stock := _dictionary_array(machine.get("stock", []))
+	var blocked: bool = _vince_first(machine) or machine.get("line", "") == "checkout"
+	var has_delivery := not str(machine.get("last_delivery", "")).is_empty()
 	for index in range(stock.size()):
-		var value: Dictionary = stock[index]
-		var view := value.duplicate(true)
+		var view: Dictionary = stock[index]
 		view["source_stock_index"] = index
-		view["recent_delivery"] = not str(machine.get("last_delivery", "")).is_empty() and int(view.get("delivery_boundary", -2)) == int(machine.get("delivery_boundary", -1))
-		view["blocked"] = _vince_first(machine) or machine.get("line", "") == "checkout"
-		result.append(view)
-	return result
+		view["recent_delivery"] = has_delivery and int(view.get("delivery_boundary", -2)) == int(machine.get("delivery_boundary", -1))
+		view["blocked"] = blocked
+	return stock
 
 
 static func restock_count_for_roll(roll: int, run: RunState = null, boundary := -1) -> int:
@@ -504,12 +503,14 @@ func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, ma
 
 
 func _stock_total(machine: Dictionary, loose_only := false) -> int:
-	return _stock_total_from_rows(_dictionary_array(machine.get("stock", [])), loose_only)
+	return _stock_total_from_rows(_array_ref(machine.get("stock")), loose_only)
 
 
 func _stock_total_from_rows(stock: Array, loose_only := false) -> int:
 	var total := 0
 	for slot_value in stock:
+		if not slot_value is Dictionary:
+			continue
 		var slot: Dictionary = slot_value
 		if str(slot.get("type_id", "")).is_empty() or (loose_only and slot.has("product")):
 			continue

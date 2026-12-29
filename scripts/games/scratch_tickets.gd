@@ -1107,10 +1107,10 @@ func _scratch_counter_ritual(machine: Dictionary, active_ticket: Dictionary, run
 		staff_state = "serving"
 	elif stock_total <= 0:
 		staff_state = "bored"
-	var stock_rows := _dictionary_array(machine.get("stock", []))
 	var rack_rows: Array = []
-	for row_value in stock_rows:
-		var row: Dictionary = row_value
+	for row in _array_ref(machine.get("stock")):
+		if not row is Dictionary:
+			continue
 		rack_rows.append({
 			"type_id": str(row.get("type_id", "")),
 			"remaining": maxi(0, int(row.get("remaining", 0))),
