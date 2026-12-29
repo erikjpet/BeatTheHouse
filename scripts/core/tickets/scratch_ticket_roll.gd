@@ -615,19 +615,25 @@ static func _tic_completed_lines(marks: Array) -> Array:
 
 
 static func _tic_marks_for_line_count(line_count: int, rng: RngStream) -> Array:
-	var candidates: Array = []
+	var line_masks: Array[int] = []
+	for line: Array in TIC_LINES:
+		line_masks.append((1 << line[0]) | (1 << line[1]) | (1 << line[2]))
+	# Preserve the seeded draw order, but only expand the chosen board.
+	var candidates: Array[int] = []
 	for bits in range(512):
-		var marks: Array = []
-		for index in range(9):
-			marks.append((bits & (1 << index)) != 0)
-		if _tic_completed_lines(marks).size() == line_count:
-			candidates.append(marks)
+		var completed := 0
+		for mask in line_masks:
+			if (bits & mask) == mask:
+				completed += 1
+		if completed == line_count:
+			candidates.append(bits)
+	var chosen := 511 if line_count >= 8 else 0
 	if not candidates.is_empty():
-		return candidates[rng.randi_range(0, candidates.size() - 1)]
-	var fallback: Array = []
-	fallback.resize(9)
-	fallback.fill(line_count >= 8)
-	return fallback
+		chosen = candidates[rng.randi_range(0, candidates.size() - 1)]
+	var marks: Array = []
+	for index in range(9):
+		marks.append((chosen & (1 << index)) != 0)
+	return marks
 
 
 static func _poker_hand_for_rank(rank_name: String, pocket_aces: bool, rng: RngStream) -> Array:
