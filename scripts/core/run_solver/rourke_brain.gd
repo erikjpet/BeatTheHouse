@@ -90,8 +90,6 @@ class Working extends RefCounted:
 
 	func _ending_command(view: Dictionary) -> String:
 		var game: Dictionary = view.get("game", {})
-		game["floor_distractions"] = floor_distractions
-		game["settlement_wait"] = int(game.get("settlement_frame", next_settlement_frame)) < next_settlement_frame
 		var screen: Dictionary = view.get("screen", {})
 		if screen.get("screen") in ["ENVIRONMENT", "RESULT", "TRAVEL"] and game.is_empty():
 			ordinary_round_in_progress = false
@@ -99,6 +97,8 @@ class Working extends RefCounted:
 				and game.get("phase") in ["decision", "settling"]:
 			ordinary_round_in_progress = true
 		view["ordinary_round_in_progress"] = bool(view.get("ordinary_round_in_progress", ordinary_round_in_progress))
+		game["floor_distractions"] = floor_distractions
+		game["settlement_wait"] = int(game.get("settlement_frame", next_settlement_frame)) < next_settlement_frame
 		if bool(game.get("boss_duel_active", false)):
 			played_showdown = true
 			duel_exit_waits = 0

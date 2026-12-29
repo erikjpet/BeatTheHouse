@@ -52,6 +52,7 @@ func _initialize() -> void:
 		_check_duel_final_wager(),
 		_check_duel_visible_card_odds(),
 		_check_duel_floor_payout(),
+		_check_rourke_reentry(),
 		_check_showdown_choices(),
 		_check_cabinet_confirmation(),
 		_check_count_pressure(),
@@ -249,6 +250,27 @@ func _check_duel_floor_payout() -> bool:
 		return false
 	view["environment"]["archetype_id"] = "grand_casino_back_room"
 	return brain._ending_command(view) == "click_choice fade"
+
+
+func _check_rourke_reentry() -> bool:
+	var table := {
+		"environment": {"archetype_id": "grand_casino"},
+		"screen": {"screen": "GAME"},
+		"game": {"game_id": "blackjack", "phase": "settling"},
+	}
+	var hand := RourkeBrain.advise(table, {})
+	table.game = {"game_id": "blackjack", "phase": "betting", "can_deal": true}
+	table["clickable"] = {"game_surface_actions": [
+		{"action": "blackjack_deal", "enabled": true},
+		{"action": "surface_back", "enabled": true},
+	]}
+	var settled := RourkeBrain.advise(table, hand.memory)
+	if Decision.command_of(settled.decision) != "click_action surface_back 0":
+		return false
+	var room := {"environment": table.environment, "screen": {"screen": "ENVIRONMENT"}, "game": {}}
+	var left := RourkeBrain.advise(room, settled.memory)
+	var seated := RourkeBrain.advise(table, left.memory)
+	return Decision.command_of(seated.decision) == "click_action blackjack_deal 0"
 
 
 func _check_showdown_choices() -> bool:
