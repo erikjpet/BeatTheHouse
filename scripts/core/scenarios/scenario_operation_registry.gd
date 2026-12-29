@@ -38,6 +38,14 @@ const OP_FAMILIES := {
 	"game_ops": GAME_OPS,
 	"route_ops": ROUTE_OPS,
 }
+const TARGET_COLLECTIONS := {
+	"scene_ops": "scene_objects",
+	"interaction_ops": "interactions",
+	"actor_ops": "actors",
+	"service_ops": "services",
+	"game_ops": "games",
+	"route_ops": "routes",
+}
 const REGISTERED_HANDLERS := {
 	"set_local": {"inputs": ["key", "value"], "input_specs": {"key": "CanonicalId/local_field", "value": "LocalValue(key)"}, "fact_projection": {"input": "value", "selector": "value_from_payload"}, "allowed_sources": ["command", "fact"], "outputs": ["local_state"], "output_paths": ["local_state.<key>"], "write_algebra": "validated_replace", "persistent": true, "rng": "none", "fallible": true, "atomic": true, "idempotence": "same-value state-idempotent; dispatch receipt exactly-once", "may_trigger_branch_resolution": ["local_equals", "local_min"], "external_effects": []},
 	"increment_local": {"inputs": ["key", "amount"], "input_specs": {"key": "CanonicalId/int_local_field", "amount": "int"}, "fact_projection": "none", "allowed_sources": ["command", "fact"], "outputs": ["local_state"], "output_paths": ["local_state.<key>"], "write_algebra": "integer_add_then_saturating_clamp", "persistent": true, "rng": "none", "fallible": true, "atomic": true, "idempotence": "receipt-dependent", "may_trigger_branch_resolution": ["local_equals", "local_min"], "external_effects": []},
@@ -829,11 +837,9 @@ static func _target_authorized(state: Dictionary, collection_key: String, target
 
 
 static func _collection_key(family: String) -> String:
-	return {
-		"scene_ops": "scene_objects", "interaction_ops": "interactions",
-		"actor_ops": "actors", "transition_ops": "transition_queue",
-		"service_ops": "services", "game_ops": "games", "route_ops": "routes",
-	}.get(family, "scene_objects")
+	if family == "transition_ops":
+		return "transition_queue"
+	return TARGET_COLLECTIONS.get(family, "scene_objects")
 
 
 static func _validate_scene_payload(payload: Dictionary, errors: Array) -> void:

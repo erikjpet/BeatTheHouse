@@ -1021,7 +1021,7 @@ static func _material_fingerprint(targets: Dictionary) -> String:
 static func _operation_has_material_target(family: String, operation: Dictionary, known_targets: Dictionary) -> bool:
 	if family == "transition_ops": return true
 	var op_id := str(operation.get("op", ""))
-	var collection_key := _operation_collection_key(family)
+	var collection_key := DefaultOperationRegistryScript.TARGET_COLLECTIONS.get(family, "") as String
 	var targets: Dictionary = known_targets.get(collection_key, {})
 	var source_key := "%s::%s" % [str(operation.get("owner_namespace", "")), str(operation.get("stable_object_id", ""))]
 	if family == "interaction_ops" and not ["add", "remove"].has(op_id):
@@ -1041,7 +1041,7 @@ static func _operation_has_material_target(family: String, operation: Dictionary
 
 static func _apply_material_target_projection(family: String, operation: Dictionary, known_targets: Dictionary) -> void:
 	if family == "transition_ops": return
-	var collection_key := _operation_collection_key(family)
+	var collection_key := DefaultOperationRegistryScript.TARGET_COLLECTIONS.get(family, "") as String
 	var targets := _dict(known_targets.get(collection_key, {}))
 	var source_key := "%s::%s" % [str(operation.get("owner_namespace", "")), str(operation.get("stable_object_id", ""))]
 	var op_id := str(operation.get("op", ""))
@@ -1108,7 +1108,7 @@ static func _material_target_live(targets: Dictionary, identity: String) -> bool
 
 static func _cleanup_operation_has_obligation(family: String, operation: Dictionary, known_targets: Dictionary, base_targets: Dictionary) -> bool:
 	if family == "transition_ops": return true
-	var collection_key := _operation_collection_key(family)
+	var collection_key := DefaultOperationRegistryScript.TARGET_COLLECTIONS.get(family, "") as String
 	var targets: Dictionary = known_targets.get(collection_key, {})
 	var baseline: Dictionary = base_targets.get(collection_key, {})
 	var source_key := "%s::%s" % [str(operation.get("owner_namespace", "")), str(operation.get("stable_object_id", ""))]
@@ -1132,7 +1132,7 @@ static func _cleanup_operation_has_obligation(family: String, operation: Diction
 
 static func _apply_cleanup_material_projection(family: String, operation: Dictionary, known_targets: Dictionary, base_targets: Dictionary) -> void:
 	if family == "transition_ops": return
-	var collection_key := _operation_collection_key(family)
+	var collection_key := DefaultOperationRegistryScript.TARGET_COLLECTIONS.get(family, "") as String
 	var targets := _dict(known_targets.get(collection_key, {}))
 	var baseline := _dict(base_targets.get(collection_key, {}))
 	var source_key := "%s::%s" % [str(operation.get("owner_namespace", "")), str(operation.get("stable_object_id", ""))]
@@ -1242,10 +1242,6 @@ static func _apply_material_fields(current: Dictionary, op_id: String, operation
 			for action_value in _array(operation.get("available_actions", [])): actions.append(_dict(action_value).duplicate(true))
 			current["available_actions"] = actions
 		"set_modifier": current["modifier"] = _dict(operation.get("modifier", {})).duplicate(true)
-
-
-static func _operation_collection_key(family: String) -> String:
-	return {"scene_ops": "scene_objects", "interaction_ops": "interactions", "actor_ops": "actors", "service_ops": "services", "game_ops": "games", "route_ops": "routes"}.get(family, "")
 
 
 static func _validate_operation_receipt_uniqueness(label: String, operations: Array, errors: Array) -> void:

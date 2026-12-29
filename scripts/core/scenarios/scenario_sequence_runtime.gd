@@ -1447,14 +1447,7 @@ static func _cleanup_target_absence_is_receipted(semantic: Dictionary, state: Di
 	var op_id := str(cleanup_operation.get("op", ""))
 	if op_id not in ["remove", "despawn"]:
 		return false
-	var collection_key := {
-		"scene_ops": "scene_objects",
-		"interaction_ops": "interactions",
-		"actor_ops": "actors",
-		"service_ops": "services",
-		"game_ops": "games",
-		"route_ops": "routes",
-	}.get(family, "") as String
+	var collection_key := OperationRegistryScript.TARGET_COLLECTIONS.get(family, "") as String
 	var identity := OperationRegistryScript.identity_from(cleanup_operation)
 	if collection_key.is_empty() or identity.is_empty() or _dict(semantic.get(collection_key, {})).has(identity):
 		return false
