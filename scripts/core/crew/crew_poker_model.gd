@@ -161,61 +161,46 @@ static func evaluate_hand(cards_value: Variant) -> Dictionary:
 
 static func _score_five(cards: Array) -> Dictionary:
 	var ranks: Array = []
-	var suits: Array = []
 	var counts := {}
-	for card_value in cards:
-		var card: Dictionary = card_value
+	var suit := int(cards[0].get("suit", -1))
+	var flush := true
+	for card: Dictionary in cards:
 		var rank := int(card.get("rank", 0))
 		ranks.append(rank)
-		suits.append(int(card.get("suit", -1)))
 		counts[rank] = int(counts.get(rank, 0)) + 1
+		if int(card.get("suit", -1)) != suit:
+			flush = false
 	ranks.sort()
 	ranks.reverse()
-	var unique: Array = counts.keys()
-	unique.sort()
-	unique.reverse()
-	var straight_high := 0
-	if unique.size() == 5:
-		straight_high = int(unique[0]) if int(unique[0]) - int(unique[4]) == 4 else 5 if unique == [14, 5, 4, 3, 2] else 0
-	var flush := true
-	for suit in suits:
-		if int(suit) != int(suits[0]):
-			flush = false
-			break
-	var groups: Array = []
-	for rank_value in counts.keys():
-		groups.append({"rank": int(rank_value), "count": int(counts.get(rank_value, 0))})
-	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.get("count", 0)) > int(b.get("count", 0)) or (int(a.get("count", 0)) == int(b.get("count", 0)) and int(a.get("rank", 0)) > int(b.get("rank", 0)))
-	)
 	var category := 0
-	var kickers: Array = []
-	if straight_high > 0 and flush:
-		category = 8
-		kickers = [straight_high]
-	elif int((groups[0] as Dictionary).get("count", 0)) == 4:
-		category = 7
-		kickers = [int((groups[0] as Dictionary).get("rank", 0)), int((groups[1] as Dictionary).get("rank", 0))]
-	elif int((groups[0] as Dictionary).get("count", 0)) == 3 and int((groups[1] as Dictionary).get("count", 0)) == 2:
-		category = 6
-		kickers = [int((groups[0] as Dictionary).get("rank", 0)), int((groups[1] as Dictionary).get("rank", 0))]
-	elif flush:
-		category = 5
-		kickers = ranks.duplicate()
-	elif straight_high > 0:
-		category = 4
-		kickers = [straight_high]
-	elif int((groups[0] as Dictionary).get("count", 0)) == 3:
-		category = 3
-		kickers = _group_ranks(groups)
-	elif int((groups[0] as Dictionary).get("count", 0)) == 2 and int((groups[1] as Dictionary).get("count", 0)) == 2:
-		category = 2
-		kickers = _group_ranks(groups)
-	elif int((groups[0] as Dictionary).get("count", 0)) == 2:
-		category = 1
-		kickers = _group_ranks(groups)
+	var kickers := ranks
+	if counts.size() == 5:
+		var straight_high := int(ranks[0]) if int(ranks[0]) - int(ranks[4]) == 4 else 5 if ranks == [14, 5, 4, 3, 2] else 0
+		if straight_high > 0:
+			category = 8 if flush else 4
+			kickers = [straight_high]
+		elif flush:
+			category = 5
 	else:
-		kickers = ranks.duplicate()
+		# Repeated ranks lead the signature, with higher ranks breaking ties.
+		var groups := counts.keys()
+		groups.sort_custom(func(a: int, b: int) -> bool:
+			return a > b if counts[a] == counts[b] else counts[a] > counts[b]
+		)
+		var most := int(counts[groups[0]])
+		var second := int(counts[groups[1]]) if groups.size() > 1 else 0
+		if most == 4:
+			category = 7
+		elif most == 3 and second == 2:
+			category = 6
+		elif flush:
+			category = 5
+		elif most == 3:
+			category = 3
+		elif most == 2:
+			category = 2 if second == 2 else 1
+		if category != 5 and category != 0:
+			kickers = groups
 	var signature: Array = [category]
 	signature.append_array(kickers)
 	return {"category": category, "label": CATEGORY_LABELS[category], "signature": signature, "high": int(kickers[0]) if not kickers.is_empty() else 0}
@@ -629,13 +614,6 @@ static func _ensure_patterns() -> void:
 		if not _pattern_cache.has(member_id) and _pattern_cache.size() >= PATTERN_CACHE_MAX_ENTRIES:
 			break
 		_pattern_cache[member_id] = authored.duplicate(true)
-
-
-static func _group_ranks(groups: Array) -> Array:
-	var result: Array = []
-	for group_value in groups:
-		result.append(int((group_value as Dictionary).get("rank", 0)))
-	return result
 
 
 static func compare_signatures(left_value: Variant, right_value: Variant) -> int:
