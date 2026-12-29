@@ -50,6 +50,8 @@ Include the in-game steps and what the player sees.
   The officer never appears and you can leave immediately.
 - Refuse Fight Night at the Bar and the room shows you took a side. Close audited
   games at the Grand and the room shows you redirected the audit.
+- In Engine Trouble on the Delta Queen, seal the lane, diagnose pressure and fetch the key.
+  Ration Limited Engine Power reopens travel as if you had restarted the engine.
 
 ## Decide (Erik)
 
