@@ -22,6 +22,12 @@ var surface: Surface
 var tiles := {}
 
 
+# The run UI loads the gallery before the room first draws the shelf.
+static func _static_init() -> void:
+	Style.shelf_wood()
+	Style.file_box()
+
+
 func setup(owner_desk, collection: MetaCollectionService) -> void:
 	desk = owner_desk
 	service = collection

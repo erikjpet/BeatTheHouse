@@ -6,6 +6,21 @@ const INK := Color("#332b22")
 const BRASS := Color("#d6b572")
 const PINE := Color("#28463c")
 
+static var _wood: Texture2D
+static var _file_box: Texture2D
+
+
+static func shelf_wood() -> Texture2D:
+	if _wood == null:
+		_wood = load("res://assets/art/scratch_tickets/walnut_display.webp")
+	return _wood
+
+
+static func file_box() -> Texture2D:
+	if _file_box == null:
+		_file_box = load("res://assets/art/scratch_tickets/ticket_file_box.webp")
+	return _file_box
+
 
 static func plate(fill: Color, edge: Color, padding := 10) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()

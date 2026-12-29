@@ -2,7 +2,6 @@ extends Control
 
 signal print_selected(id: String)
 
-const WOOD := preload("res://assets/art/scratch_tickets/walnut_display.webp")
 const Mount := preload("res://scripts/ui/tickets/scratch_print_mount.gd")
 const Style := preload("res://scripts/ui/tickets/scratch_collection_style.gd")
 const Art := preload("res://scripts/ui/scratch_vendor_item_art.gd")
@@ -60,7 +59,7 @@ func select_print(id: String) -> void:
 
 
 func _draw() -> void:
-	draw_texture_rect(WOOD, Rect2(Vector2.ZERO, size), false)
+	draw_texture_rect(Style.shelf_wood(), Rect2(Vector2.ZERO, size), false)
 	for i in Paper.FRAME_CAPACITY:
 		var center := size * (_origin(i) + Vector2(0, 0.36))
 		var caption := "Vacant"
@@ -114,7 +113,7 @@ func play_change(before: Array, id: String) -> void:
 
 
 static func draw_furniture(canvas, area: Rect2, frames: Array, reduced: bool) -> void:
-	canvas.draw_texture_rect(WOOD, area, false)
+	canvas.draw_texture_rect(Style.shelf_wood(), area, false)
 	for i in Paper.FRAME_CAPACITY:
 		var extent := area.size * Vector2(0.24, 0.32)
 		var center := area.position + area.size * (_origin(i) + Vector2(0,0.16))

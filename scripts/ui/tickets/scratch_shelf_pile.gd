@@ -10,7 +10,6 @@ const COLUMN_GAP := 2.0
 const PACK_EDGE := 0.13
 const BUNDLE_SPINE := 0.23
 const BUNDLE_SIDE := 0.46
-const BOX := preload("res://assets/art/scratch_tickets/ticket_file_box.webp")
 const ENVELOPE := preload("res://assets/art/items/cashout_envelope.png")
 const ALTERNATE_ENVELOPE := preload("res://assets/art/items/alternate/cashout_envelope.png")
 const SECTION_NAMES := {"booster":"Boxes", "bundle":"Bundles", "pack":"Packs", "other":"Bags"}
@@ -27,7 +26,8 @@ func _init(stock: Array = []) -> void:
 	items = stock
 	frames.resize(stock.size()+1)
 	exposed_end.resize(frames.size())
-	var file_size := BOX.get_size()*(101.0/BOX.get_width())
+	var box := Style.file_box()
+	var file_size := box.get_size()*(101.0/box.get_width())
 	frames[0] = Rect2(Vector2(MARGIN,HEIGHT-file_size.y),file_size)
 	width = frames[0].end.x
 	for i in stock.size():
@@ -99,7 +99,7 @@ static func label(bag: Dictionary) -> String:
 
 
 func draw(canvas, area: Rect2, zoom: float, selected := -1, hover := -1) -> void:
-	canvas.draw_texture_rect(BOX,frame(0,area,zoom),false)
+	canvas.draw_texture_rect(Style.file_box(),frame(0,area,zoom),false)
 	for i in items.size():
 		var rect := frame(i+1,area,zoom)
 		var bag: Dictionary = items[i]

@@ -5,7 +5,7 @@ signal product_chosen(id: String)
 
 const Pile := preload("res://scripts/ui/tickets/scratch_shelf_pile.gd")
 const ENVELOPE := Pile.ENVELOPE
-const WOOD := preload("res://assets/art/scratch_tickets/walnut_display.webp")
+const Style := preload("res://scripts/ui/tickets/scratch_collection_style.gd")
 const GALLERY_UNIT := 1.18
 var pile: Pile
 var selected := -1
@@ -87,7 +87,8 @@ static func draw_surface(canvas, area: Rect2, pile_data: Pile, zoom: float, acti
 	canvas.draw_colored_polygon(PackedVector2Array([Vector2(x+lip*0.6,top-lip*0.4),Vector2(right-lip*0.6,top-lip*0.4),
 		Vector2(right,top+lip*0.25),Vector2(x,top+lip*0.25)]),Color("#8e6945"))
 	var fascia := Rect2(x,top+lip*0.25,area.size.x,lip*0.75)
-	canvas.draw_texture_rect_region(WOOD,fascia,Rect2(WOOD.get_size()*Vector2(0.13,0.018),WOOD.get_size()*Vector2(0.72,0.023)))
+	var wood := Style.shelf_wood()
+	canvas.draw_texture_rect_region(wood,fascia,Rect2(wood.get_size()*Vector2(0.13,0.018),wood.get_size()*Vector2(0.72,0.023)))
 	canvas.draw_line(fascia.position,Vector2(right,fascia.position.y),Color("#c4a26d"),1)
 	canvas.draw_line(Vector2(x,area.end.y),area.end,Color("#36271a"),1)
 	pile_data.draw(canvas,field,zoom,active,hovered)
