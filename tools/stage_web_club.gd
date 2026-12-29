@@ -12,8 +12,9 @@ func _initialize() -> void:
 	var rooms: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var room: Dictionary = rooms.punchline_club
 	var base := "res://assets/art/environments/"
+	var source: String = base + room.sheet + ".png"
 	var atlas := Image.new()
-	if atlas.load_png_from_buffer(FileAccess.get_file_as_bytes(base + room.sheet + ".png")) != OK:
+	if atlas.load_png_from_buffer(FileAccess.get_file_as_bytes(source)) != OK:
 		quit(1)
 		return
 	var rows := {}
@@ -38,4 +39,9 @@ func _initialize() -> void:
 		return
 	file.store_string(JSON.stringify(rooms))
 	file.flush()
-	quit(file.get_error())
+	if file.get_error() != OK:
+		quit(1)
+		return
+	# All club layers now use strips. Keep Godot's all-resources export
+	# from importing a second copy of the art in this staging project.
+	quit(DirAccess.rename_absolute(source, source + ".source"))
