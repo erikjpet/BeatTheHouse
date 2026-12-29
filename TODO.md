@@ -54,6 +54,8 @@ Include the in-game steps and what the player sees.
   Ration Limited Engine Power reopens travel as if you had restarted the engine.
 - At the Grand, keep $1 in cash and 100 chips. At 65 Heat, choose Buy a round.
   Cash falls to −$11, the chips stay put and the negative balance survives Continue.
+- Settle a Debt Court marker and reach Associate with Knuckles. In The Count, play hand two
+  after the nine-action window. The Live Table offers Corridor but rejects it when selected.
 
 ## Decide (Erik)
 
