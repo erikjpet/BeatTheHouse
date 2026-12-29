@@ -891,14 +891,16 @@ func _bonus_step_uses_reel_animation(family_id: String, active_before: Dictionar
 func _bonus_step_animation_plan(machine: Dictionary, active_before: Dictionary, step: Dictionary, win_attribution: Dictionary, completing: bool) -> Dictionary:
 	var classification := str(step.get("classification", "bonus_step"))
 	var plan: Dictionary = _animation_plan(machine, classification, {}, win_attribution)
-	var step_active: Dictionary = JsonCoerceScript._copy_dict(step.get("active_bonus", {}))
+	var active_value: Variant = step.get("active_bonus")
+	var step_active: Dictionary = active_value if active_value is Dictionary else {}
 	var step_index := maxi(1, int(step_active.get("step_index", int(active_before.get("step_index", 0)) + 1)))
 	var id_prefix := "bonus" if completing else "bonus-step"
 	plan["id"] = "%s:%s:%d:%d:%s" % [id_prefix, str(machine.get("machine_key", "")), int(machine.get("spin_count", 0)), step_index, classification]
 	plan["feature_duration_msec"] = 0
 	if completing:
 		var spin_duration := maxi(900, int(plan.get("duration_msec", 0)))
-		var reveal_count := JsonCoerceScript._copy_array(step_active.get("coin_reveals", [])).size()
+		var reveals: Variant = step_active.get("coin_reveals")
+		var reveal_count: int = reveals.size() if reveals is Array else 0
 		var collect_duration := 900 if int(step.get("coin_collect_total", step_active.get("coin_collect_total", 0))) > 0 else 450
 		if reveal_count > 0:
 			collect_duration = maxi(collect_duration, 520 + reveal_count * 170)
