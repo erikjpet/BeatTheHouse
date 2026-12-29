@@ -2,8 +2,6 @@ class_name SlotCatalog
 extends RefCounted
 
 
-const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 
 
@@ -50,16 +48,6 @@ func skin_for_machine(machine: Dictionary, definition: Dictionary) -> Dictionary
 			"shadow": base_palette.shadow,
 		},
 	}
-
-
-func symbol_metadata(definition: Dictionary, family_id: String, symbol_id: String) -> Dictionary:
-	var config_key := "slot_%s_config" % family_id
-	var config: Dictionary = JsonCoerceScript._copy_dict(definition.get(config_key, {}))
-	for entry_value in JsonCoerceScript._dictionary_array(config.get("symbols", [])):
-		var entry: Dictionary = entry_value
-		if str(entry.get("id", "")) == symbol_id:
-			return entry.duplicate(true)
-	return {"id": symbol_id, "shape": "backplate", "colors": ["#1b2230", "#3f5269", "#6d88a8"]}
 
 
 static func variant_by_id(entries_value: Variant, variant_id: String) -> Dictionary:

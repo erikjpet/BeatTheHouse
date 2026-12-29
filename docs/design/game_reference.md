@@ -124,7 +124,7 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | `scripts/games/slots/slot_tray.gd` | Coin-return tray for large wins. |
 | `scripts/games/slots/slot_heat.gd` | Shared nudge Heat rules for previews and settlement. |
 | `scripts/games/slots/slot_bonus_recovery.gd` | Read-only compatibility projection for persisted bonus state. |
-| `scripts/games/slots/slot_catalog.gd` | Formats, families, math/cabinet/bonus variants, symbols, and content lookup. |
+| `scripts/games/slots/slot_catalog.gd` | Cabinet skins and lookup of math, cabinet and bonus variants. |
 | `scripts/games/slots/slot_definition_cache.gd` | Immutable content-derived definitions shared by matching cabinets. |
 | `scripts/games/slots/slot_machine_generator.gd` | Deterministic cabinet generation from run and environment RNG. |
 | `scripts/games/slots/slot_machine_state.gd` | Canonical persistent machine schema, fixed bet ladder, selected bet, and active bonus state. |
