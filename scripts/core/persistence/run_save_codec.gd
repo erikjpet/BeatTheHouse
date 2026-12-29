@@ -832,13 +832,14 @@ static func _decode_value(value: Variant, registry: Dictionary, decoded_rooms: D
 			var decoded: Variant = decoded_rooms[ref]
 			return decoded.duplicate(true) if decoded is Dictionary or decoded is Array else decoded
 		var result: Dictionary = {}
-		for key_value in source.keys():
-			result[key_value] = _decode_value(source.get(key_value), registry, decoded_rooms)
+		for key in source:
+			var child: Variant = source[key]
+			result[key] = _decode_value(child, registry, decoded_rooms) if child is Dictionary or child is Array else child
 		return result
 	if typeof(value) == TYPE_ARRAY:
 		var result: Array = []
-		for entry_value in value as Array:
-			result.append(_decode_value(entry_value, registry, decoded_rooms))
+		for child in value as Array:
+			result.append(_decode_value(child, registry, decoded_rooms) if child is Dictionary or child is Array else child)
 		return result
 	return value
 
