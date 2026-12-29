@@ -700,9 +700,9 @@ static func sequence_apply_expiry_boundary(environment: Dictionary, definition: 
 	return _commit_sequence_candidate(environment, candidate, definition, SequenceRuntimeScript.apply_expiry_boundary(state, definition, boundary, amount, true))
 
 
-static func sequence_host_semantics(environment: Dictionary) -> Dictionary:
+static func sequence_host_semantics(environment: Dictionary, include_targets: bool = true) -> Dictionary:
 	var base_interactions := JsonCoerceScript._copy_array(environment.get("scenario_base_interactions", []))
-	var sealed_inventory := JsonCoerceScript._copy_dict(environment.get("scenario_semantic_inventory", {}))
+	var sealed_inventory := _dict_view(environment.get("scenario_semantic_inventory"))
 	if not bool(environment.get("scenario_semantic_ready", false)) or sealed_inventory.is_empty():
 		return {"target_inventory": {}, "inventory_schema_version": 0, "inventory_digest": "", "inventory_errors": ["scenario semantic records are not finalized"], "base_interactions": [], "event_choices": {}}
 	if typeof(environment.get("scenario_semantic_inventory_version")) != TYPE_INT or typeof(environment.get("scenario_semantic_digest")) != TYPE_STRING:
@@ -712,7 +712,8 @@ static func sequence_host_semantics(environment: Dictionary) -> Dictionary:
 	if int(environment.get("scenario_semantic_inventory_version", 0)) != int(sealed_inventory.get("schema_version", 0)) or str(environment.get("scenario_semantic_digest", "")) != str(sealed_inventory.get("digest", "")):
 		return {"target_inventory": {}, "inventory_schema_version": 0, "inventory_digest": "", "inventory_errors": ["scenario semantic proof reference does not match the sealed inventory"], "base_interactions": [], "event_choices": {}}
 	# Live geometry may constrain authority without granting it.
-	return {"target_inventory": EnvironmentSemanticInventoryScript.exact_collections(sealed_inventory), "inventory_schema_version": int(sealed_inventory.get("schema_version", 0)), "inventory_digest": str(sealed_inventory.get("digest", "")), "inventory_errors": [], "base_interactions": base_interactions, "event_choices": JsonCoerceScript._copy_dict(environment.get("scenario_event_choices", {}))}
+	var targets := EnvironmentSemanticInventoryScript.exact_collections(sealed_inventory) if include_targets else {}
+	return {"target_inventory": targets, "inventory_schema_version": int(sealed_inventory.get("schema_version", 0)), "inventory_digest": str(sealed_inventory.get("digest", "")), "inventory_errors": [], "base_interactions": base_interactions, "event_choices": JsonCoerceScript._copy_dict(environment.get("scenario_event_choices", {}))}
 
 
 static func _trusted_host_semantics_match(environment: Dictionary, trusted_semantic: Dictionary) -> bool:
@@ -847,7 +848,9 @@ static func sequence_projection(environment: Dictionary, definition: Dictionary 
 		return {}
 	definition = sequence_definition_for_environment(environment, definition)
 	if not SequenceSchemaScript.is_sequence(definition): return {}
-	var host_semantics := sequence_host_semantics(environment)
+	# Normalization reads the event choices after the host checks. Only
+	# installing or rebinding a sequence needs the target collections.
+	var host_semantics := sequence_host_semantics(environment, false)
 	if not JsonCoerceScript._copy_array(host_semantics.get("inventory_errors", [])).is_empty(): return {}
 	var stored: Variant = environment.get("scenario_sequence_state")
 	var state := SequenceRuntimeScript.normalize_state(stored, definition, host_semantics)
