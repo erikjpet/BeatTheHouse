@@ -51,7 +51,6 @@ var stable_layout_size := Vector2(-1.0, -1.0)
 var replay_keyframes: Array = []
 var replay_segments: Array = []
 var replay_progress := 1.0
-var replay_reduce_motion := false
 var navigation_content_signature := ""
 var navigation_user_view_active := false
 var navigation_user_view_bounds := Rect2(Vector2.ZERO, Vector2.ONE)
@@ -141,7 +140,6 @@ func handle_navigation_input(event: InputEvent) -> bool:
 func set_run_report_replay(keyframes: Array, reduce_motion: bool, segments: Array = []) -> void:
 	replay_keyframes = keyframes.duplicate(true)
 	replay_segments = segments.duplicate(true)
-	replay_reduce_motion = reduce_motion
 	replay_progress = 1.0 if reduce_motion else 0.0
 	queue_redraw()
 
@@ -321,7 +319,6 @@ func _paint_map() -> void:
 	_draw_path()
 	_draw_nodes()
 	_draw_sweep_marker()
-	_draw_replay_marker()
 	ink.draw_rect(rect.grow(-1.0), Color("#2ee9ff", 0.32), false, 2.0)
 
 
@@ -441,21 +438,7 @@ func _draw_path() -> void:
 		var clipped := _clipped_segment_to_view(a, b)
 		if clipped.is_empty():
 			continue
-		if replay_keyframes.is_empty() or replay_reduce_motion:
-			ink.draw_line(clipped[0] as Vector2, clipped[1] as Vector2, Color("#ffd36a", 0.46), 4.0)
-			continue
-		var start_progress := float((replay_keyframes[index] as Dictionary).get("progress", 0.0)) if index < replay_keyframes.size() else float(index) / float(maxi(1, path.size() - 1))
-		var end_progress := float((replay_keyframes[index + 1] as Dictionary).get("progress", 1.0)) if index + 1 < replay_keyframes.size() else float(index + 1) / float(maxi(1, path.size() - 1))
-		var travel_segment := _travel_segment_for_leg(index)
-		if not travel_segment.is_empty():
-			start_progress = float(travel_segment.get("start_progress", start_progress))
-			end_progress = float(travel_segment.get("end_progress", end_progress))
-		if replay_progress <= start_progress:
-			continue
-		var leg_progress := clampf((replay_progress - start_progress) / maxf(0.0001, end_progress - start_progress), 0.0, 1.0)
-		var replay_clipped := _clipped_segment_to_view(a, a.lerp(b, leg_progress))
-		if not replay_clipped.is_empty():
-			ink.draw_line(replay_clipped[0] as Vector2, replay_clipped[1] as Vector2, Color("#ffd36a", 0.78), 4.0)
+		ink.draw_line(clipped[0] as Vector2, clipped[1] as Vector2, Color("#ffd36a", 0.46), 4.0)
 
 
 func _draw_sweep_marker() -> void:
@@ -474,54 +457,6 @@ func _draw_sweep_marker() -> void:
 	var stale_actions := maxi(0, int(marker.get("stale_actions", 0)))
 	var label := "SWEEP · NOW" if bool(marker.get("live", false)) else "SWEEP · %d AGO" % stale_actions
 	ink.draw_string(ThemeDB.fallback_font, center + Vector2(20.0, -14.0), label, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, Color("#d8e8ff"))
-
-
-func _draw_replay_marker() -> void:
-	if replay_keyframes.is_empty():
-		return
-	var replay_state := _replay_marker_state()
-	if not replay_segments.is_empty() and not replay_state.is_empty():
-		var from_node_id := str(replay_state.get("from_node_id", replay_state.get("node_id", "")))
-		var to_node_id := str(replay_state.get("to_node_id", from_node_id))
-		var segment_a := _node_position(nodes_by_id_cache, from_node_id)
-		var segment_b := _node_position(nodes_by_id_cache, to_node_id)
-		if segment_a.x < 0.0:
-			return
-		if segment_b.x < 0.0:
-			segment_b = segment_a
-		var segment_marker := segment_a.lerp(segment_b, float(replay_state.get("amount", 0.0)))
-		_draw_replay_marker_at(segment_marker, str(replay_state.get("label", from_node_id.replace("_", " ").capitalize())))
-		return
-	var frame_a: Dictionary = replay_keyframes[0]
-	var frame_b: Dictionary = frame_a
-	for index in range(replay_keyframes.size() - 1):
-		var candidate_a: Dictionary = replay_keyframes[index]
-		var candidate_b: Dictionary = replay_keyframes[index + 1]
-		frame_a = candidate_a
-		frame_b = candidate_b
-		if replay_progress <= float(candidate_b.get("progress", 1.0)):
-			break
-	var a := _node_position(nodes_by_id_cache, str(frame_a.get("node_id", "")))
-	var b := _node_position(nodes_by_id_cache, str(frame_b.get("node_id", "")))
-	if a.x < 0.0:
-		return
-	if b.x < 0.0:
-		b = a
-	var start_progress := float(frame_a.get("progress", 0.0))
-	var end_progress := float(frame_b.get("progress", start_progress))
-	var amount := clampf((replay_progress - start_progress) / maxf(0.0001, end_progress - start_progress), 0.0, 1.0)
-	var marker := a.lerp(b, amount)
-	var label := str(frame_a.get("label", frame_a.get("node_id", "Venue")))
-	if amount >= 0.5:
-		label = str(frame_b.get("label", frame_b.get("node_id", label)))
-	_draw_replay_marker_at(marker, label)
-
-
-func _draw_replay_marker_at(marker: Vector2, label: String) -> void:
-	ink.draw_circle(marker, 10.0, Color("#05060a", 0.92))
-	ink.draw_circle(marker, 8.0, Color("#00f5ff"))
-	ink.draw_circle(marker, 11.0, Color("#ffffff", 0.74), false, 2.0)
-	ink.draw_string(ThemeDB.fallback_font, marker + Vector2(14.0, -9.0), label.left(22), HORIZONTAL_ALIGNMENT_LEFT, 170.0, 11, Color("#ffffff"))
 
 
 func _replay_marker_state() -> Dictionary:
@@ -547,16 +482,6 @@ func _replay_marker_state() -> Dictionary:
 	if kind == "travel" and amount >= 1.0:
 		label = str(selected.get("to_label", to_node_id.replace("_", " ").capitalize()))
 	return {"progress": replay_progress, "segment_count": replay_segments.size(), "kind": kind, "node_id": from_node_id if kind == "dwell" else "", "from_node_id": from_node_id, "to_node_id": to_node_id, "amount": amount, "label": label, "leg_index": int(selected.get("leg_index", 0))}
-
-
-func _travel_segment_for_leg(leg_index: int) -> Dictionary:
-	for segment_value in replay_segments:
-		if typeof(segment_value) != TYPE_DICTIONARY:
-			continue
-		var segment: Dictionary = segment_value
-		if str(segment.get("kind", "")) == "travel" and int(segment.get("leg_index", -1)) == leg_index:
-			return segment
-	return {}
 
 
 func _draw_nodes() -> void:
