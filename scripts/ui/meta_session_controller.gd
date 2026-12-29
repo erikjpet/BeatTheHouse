@@ -100,40 +100,6 @@ func interactable_object_view_list(location_id: String, run_state: RunState, hov
 	return objects
 
 
-func unopened_bag_rows(limit: int = -1) -> Array:
-	var rows: Array = []
-	if meta_collection_service == null:
-		return rows
-	var resolver: Variant = _collection_resolver()
-	for bag_value in meta_collection_service.unopened_bags(limit):
-		if typeof(bag_value) != TYPE_DICTIONARY:
-			continue
-		var bag: Dictionary = bag_value
-		var definition: Dictionary = resolver.bag_definition(int(bag.get("bagdef_id", -1)))
-		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", bag.get("collection_id", ""))))
-		var tier := str(definition.get("tier", bag.get("tier", "")))
-		rows.append({
-			"instance_id": int(bag.get("instance_id", 0)),
-			"bagdef_id": int(bag.get("bagdef_id", -1)),
-			"display_name": str(bag.get("display_name", definition.get("display_name", "Collection Bag"))),
-			"collection_id": str(definition.get("collection_id", bag.get("collection_id", ""))),
-			"collection_display_name": str(collection.get("display_name", bag.get("collection_display_name", "Collection"))),
-			"tier": tier,
-			"tier_label": tier.capitalize(),
-			"icon_key": str(definition.get("icon_key", bag.get("icon_key", ""))),
-			"contents": str(bag.get("contents", "")),
-			"source": str(bag.get("source", "")),
-			"source_id": str(bag.get("source_id", "")),
-			"tier_badges": [{
-				"glyph_id": "collection_tier",
-				"value_text": tier.capitalize(),
-				"polarity": "positive",
-				"tooltip": "%s collection tier" % tier.capitalize(),
-			}],
-		})
-	return rows
-
-
 func sal_shelf_rows() -> Array:
 	var rows: Array = []
 	if meta_collection_service == null:
