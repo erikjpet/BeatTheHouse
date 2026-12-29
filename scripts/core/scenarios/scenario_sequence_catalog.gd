@@ -1,6 +1,7 @@
 class_name ScenarioSequenceCatalog
 extends RefCounted
 
+const OperationRegistryScript := preload("res://scripts/core/scenarios/scenario_operation_registry.gd")
 const ScenarioExtensionDispatchScript := preload("res://scripts/core/scenarios/scenario_extension_dispatch.gd")
 
 # Load overlays in lexical order.
@@ -299,13 +300,7 @@ static func _strict_object_reference_array(value: Variant) -> Array:
 
 
 static func _valid_semantic_id(value: String) -> bool:
-	var text := value.strip_edges()
-	if text.is_empty() or text.contains("::"): return false
-	for index in range(text.length()):
-		var code := text.unicode_at(index)
-		if not (code >= 97 and code <= 122) and not (code >= 48 and code <= 57) and code != 95 and code != 45 and code != 58:
-			return false
-	return true
+	return not value.contains("::") and _valid_id(value.replace(":", "_"))
 
 
 static func _bounded_evidence_value(value: Variant) -> bool:
@@ -319,14 +314,7 @@ static func _sort_packages(a: Dictionary, b: Dictionary) -> bool:
 
 
 static func _valid_id(value: String) -> bool:
-	var text := value.strip_edges()
-	if text.is_empty():
-		return false
-	for index in range(text.length()):
-		var code := text.unicode_at(index)
-		if not (code >= 97 and code <= 122) and not (code >= 48 and code <= 57) and code != 95 and code != 45:
-			return false
-	return true
+	return OperationRegistryScript.valid_id_characters(value.strip_edges())
 
 
 static func _array(value: Variant) -> Array:
