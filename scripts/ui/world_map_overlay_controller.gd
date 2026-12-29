@@ -63,6 +63,11 @@ func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_no
 	overlay = overlay_node
 	holder = holder_node
 	if nodes_layer != nodes_layer_node:
+		if is_instance_valid(nodes_layer):
+			nodes_layer.child_order_changed.disconnect(reset_button_layout)
+		if nodes_layer_node != null:
+			nodes_layer_node.child_order_changed.connect(reset_button_layout)
+		reset_button_layout()
 		node_button_pool.clear()
 		node_button_pool.resize(WORLD_MAP_NODE_BUTTON_POOL_SIZE)
 	nodes_layer = nodes_layer_node
@@ -119,16 +124,20 @@ func sync_canvas_snapshot(snapshot: Dictionary, snapshot_key: String) -> void:
 func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> bool:
 	if nodes_layer == null:
 		return false
-	_ensure_node_button_pool()
-	var node_ids := node_ids(snapshot)
 	var layer_size := _layer_size()
+	# Camera updates use the last full snapshot. A resize or a change to
+	# the layer's children invalidates the binding even during a pan.
+	if positions_only and layer_size == button_layout_size:
+		return _position_node_buttons(snapshot, false)
+	var node_ids := node_ids(snapshot)
 	if node_ids != button_ids or layer_size != button_layout_size:
+		_ensure_node_button_pool()
 		clear_node_buttons()
 		_position_node_buttons(snapshot, true, true)
 		button_ids = node_ids.duplicate()
 		button_layout_size = layer_size
 		return true
-	return _position_node_buttons(snapshot, not positions_only)
+	return _position_node_buttons(snapshot, true)
 
 
 func clear_node_buttons() -> void:
