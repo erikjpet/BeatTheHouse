@@ -185,7 +185,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_active_bonus_active": feature_active,
 		"slot_buffalo_grand_prize": _buffalo_grand_prize(machine, active_bonus, selected_bet),
 		"slot_fixed_bet_ladder": true,
-		"bet_options": bet_options.duplicate(true),
+		"bet_options": bet_options,
 		"selected_bet_id": str(selected_bet.get("id", "bet_2")),
 		"selected_bet_total_credits": int(selected_bet.get("total_credits", 2)),
 		"slot_bet_options": bet_options.duplicate(true),
@@ -401,7 +401,7 @@ func _bonus_recovery_surface_state(machine: Dictionary, ui_state: Dictionary) ->
 		"surface_realtime_state_refresh": true, "surface_embeds_outcomes": true,
 		"surface_suppresses_game_result_burst": true, "surface_action_bindings": {},
 		"surface_animation_channels": [], "surface_action_blocks": [],
-		"surface_audio": {}, "native_selected_surface_actions": {},
+		"surface_audio": {}, "native_selected_surface_actions": [],
 		"slot_cabinet_identity": "slot_bonus_recovery", "slot_cabinet_signature": "slot_bonus_recovery",
 		"slot_cabinet_title": "Saved Bonus", "has_recent_outcome": false,
 		"slot_bonus_recovery_required": true,
@@ -1047,31 +1047,13 @@ func _surface_machine_view(machine: Dictionary) -> Dictionary:
 	return machine.duplicate(false)
 
 
-func _slot_surface_spec(payload: Dictionary = {}) -> Dictionary:
-	var spec := payload.duplicate(false)
-	spec["surface_renderer"] = str(spec.get("surface_renderer", spec.get("renderer", "result")))
+# Both callers hand over a new surface with its own controls, audio and
+# animation channels. Only the shared cabinet defaults are missing.
+func _slot_surface_spec(spec: Dictionary) -> Dictionary:
 	spec["room_focus_size"] = Vector2(960, 540)
-	spec["surface_renderer_opaque"] = bool(spec.get("surface_renderer_opaque", true))
-	spec["surface_life"] = str(spec.get("surface_life", spec.get("surface_renderer", "result")))
-	spec["surface_cast"] = str(spec.get("surface_cast", "none"))
-	spec["surface_controls_native"] = bool(spec.get("surface_controls_native", false))
-	spec["surface_fixed_price_actions"] = bool(spec.get("surface_fixed_price_actions", false))
-	spec["surface_stake_controls_required"] = bool(spec.get("surface_stake_controls_required", true))
-	spec["surface_animates_idle"] = bool(spec.get("surface_animates_idle", false))
-	spec["surface_realtime_state_refresh"] = bool(spec.get("surface_realtime_state_refresh", false))
-	spec["surface_embeds_outcomes"] = bool(spec.get("surface_embeds_outcomes", false))
-	spec["surface_suppresses_game_result_burst"] = bool(spec.get("surface_suppresses_game_result_burst", false))
-	spec["surface_action_bindings"] = JsonCoerceScript._copy_dict(spec.get("surface_action_bindings", {}))
-	spec["native_selected_surface_actions"] = JsonCoerceScript._copy_array(spec.get("native_selected_surface_actions", []))
-	if bool(spec.get("surface_animation_channels_normalized", false)):
-		spec["surface_animation_channels"] = _copy_array_shallow(spec.get("surface_animation_channels", []))
-	else:
-		spec["surface_animation_channels"] = GameModule._normalize_surface_animation_channels(spec.get("surface_animation_channels", []))
-	spec.erase("surface_animation_channels_normalized")
-	spec["surface_audio"] = _copy_dict_shallow(spec.get("surface_audio", {}))
-	spec["surface_action_blocks"] = JsonCoerceScript._copy_array(spec.get("surface_action_blocks", []))
-	spec["surface_state_labels"] = JsonCoerceScript._copy_array(spec.get("surface_state_labels", []))
-	spec["surface_result_display"] = JsonCoerceScript._copy_dict(spec.get("surface_result_display", {}))
+	spec["surface_renderer_opaque"] = true
+	spec["surface_state_labels"] = []
+	spec["surface_result_display"] = {}
 	return spec
 
 
@@ -1085,9 +1067,3 @@ func _copy_dict_shallow(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	return (value as Dictionary).duplicate(false)
-
-
-func _copy_array_shallow(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	return (value as Array).duplicate(false)
