@@ -691,13 +691,11 @@ static func _z85_decode_gdscript(encoded_text: String, expected_size: int) -> Pa
 		if a == 255 or b == 255 or c == 255 or d == 255 or e == 255:
 			return PackedByteArray()
 		var value := (((a * 85 + b) * 85 + c) * 85 + d) * 85 + e
-		var out := group * 4
-		decoded[out] = (value >> 24) & 0xff
-		decoded[out + 1] = (value >> 16) & 0xff
-		decoded[out + 2] = (value >> 8) & 0xff
-		decoded[out + 3] = value & 0xff
+		decoded.encode_u32(group * 4, value & 0xffffffff)
 	if expected_size > decoded.size():
 		return PackedByteArray()
+	# Convert all words to Z85's big-endian order before dropping any padding.
+	decoded.bswap32()
 	decoded.resize(expected_size)
 	return decoded
 
