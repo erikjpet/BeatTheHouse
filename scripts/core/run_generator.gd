@@ -1565,11 +1565,12 @@ func _world_route_ids(run_state: RunState, map_data: Dictionary, source_id: Stri
 	if run_state == null:
 		return result
 	var map := WorldMap.new(library)
+	var query := WorldMap.prepare_path_query(map_data, source_id)
 	for target_id_value in WorldMap.visible_node_ids(map_data):
 		var target_id := str(target_id_value)
-		if target_id == source_id or not WorldMap.has_path(map_data, source_id, target_id, true):
+		if not WorldMap.prepared_has_path(query, target_id):
 			continue
-		var route := map.route_for_target(map_data, source_id, target_id)
+		var route := map.route_for_target_prepared(map_data, source_id, target_id, query)
 		if route.is_empty():
 			continue
 		var archetype := _archetype_by_id(target_id)
