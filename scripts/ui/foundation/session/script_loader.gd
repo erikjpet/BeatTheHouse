@@ -1,6 +1,7 @@
 extends RefCounted
 
 const TRICK_SCRIPTS := ["RourkeEscortScript", "EndlessRushScript"]
+const MAP_CANVAS := "res://scripts/ui/world_map_canvas.gd"
 # Compile the larger dependencies on separate frames before their controls.
 const WEB_UI_DEPENDENCIES := {
 	"RoomFocusStage": [
@@ -10,6 +11,11 @@ const WEB_UI_DEPENDENCIES := {
 	"TicketDeskScript": [
 		"res://scripts/ui/tickets/scratch_master_binder.gd",
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
+	],
+	"WorldMapCanvasScript": [
+		MAP_CANVAS,
+		"res://scripts/ui/city/city_buildings.gd",
+		"res://scripts/ui/city/street_route.gd",
 	],
 	"CrystalBallServiceScript": [
 		"res://scripts/core/run_solver/opening_policy.gd",
@@ -175,7 +181,7 @@ func load_and_publish_script_prewarm_path(
 
 func _run_ui_script_path(field_name: String) -> String:
 	if field_name == "WorldMapCanvasScript" and not ClassDB.class_exists(&"Camera3D"):
-		return "res://scripts/ui/world_map_canvas.gd"
+		return MAP_CANVAS
 	return str(FoundationMain.RUN_UI_SCRIPT_PATHS.get(field_name, ""))
 
 
@@ -302,11 +308,13 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 		for field: String in stage_fields:
 			if app.get(field) is Script:
 				continue
-			if WEB_UI_DEPENDENCIES.has(field):
+			var script_path := _run_ui_script_path(field)
+			# The 2D fallback needs none of the city scripts.
+			if script_path != MAP_CANVAS and WEB_UI_DEPENDENCIES.has(field):
 				for path: String in WEB_UI_DEPENDENCIES[field]:
 					if not ResourceLoader.has_cached(path):
 						_queue_script_prewarm_request(run_ui_script_prewarm_requests, path)
-			_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path(field))
+			_queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
 	poll_script_prewarm_worker()
 	for field_name_value in stage_fields:
 		var field_name := str(field_name_value)
