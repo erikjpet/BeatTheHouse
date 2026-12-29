@@ -523,7 +523,7 @@ static func validate(inventory: Dictionary) -> Array:
 	for collection_name in ["guaranteed", "possible"]:
 		var collections := _validated_collection_map(collection_name, inventory.get(collection_name), errors)
 		for collection_key in COLLECTION_KEYS:
-			for identity_value in _array(collections.get(collection_key, [])):
+			for identity_value in _array_view(collections.get(collection_key, [])):
 				if typeof(identity_value) != TYPE_STRING:
 					errors.append("semantic inventory %s.%s must contain only strings." % [collection_name, collection_key])
 					continue
@@ -535,10 +535,10 @@ static func validate(inventory: Dictionary) -> Array:
 				expected_records[collision_key] = collection_name
 	if str(inventory.get("kind", "")) == "instance":
 		for collection_key in COLLECTION_KEYS:
-			if not _array(_dict(inventory.get("possible", {})).get(collection_key, [])).is_empty(): errors.append("instance semantic inventory possible collections must be empty.")
+			if not _array_view(_dict_view(inventory.get("possible", {})).get(collection_key, [])).is_empty(): errors.append("instance semantic inventory possible collections must be empty.")
 		expected_records.clear()
 		for collection_key in COLLECTION_KEYS:
-			for identity_value in _array(_dict(inventory.get("guaranteed", {})).get(collection_key, [])):
+			for identity_value in _array_view(_dict_view(inventory.get("guaranteed", {})).get(collection_key, [])):
 				expected_records["%s|%s" % [collection_key, str(identity_value)]] = "exact"
 	var presentation_ids: Dictionary = {}
 	if typeof(inventory.get("presentation_ids")) != TYPE_DICTIONARY:
@@ -559,11 +559,11 @@ static func validate(inventory: Dictionary) -> Array:
 		for provenance_key_value in provenance.keys():
 			if typeof(provenance_key_value) != TYPE_STRING or not expected_records.has(str(provenance_key_value)): errors.append("semantic inventory provenance contains an unknown target key.")
 	if typeof(inventory.get("records")) != TYPE_ARRAY: errors.append("semantic inventory records must be an array.")
-	for record_value in _array(inventory.get("records", [])):
+	for record_value in _array_view(inventory.get("records", [])):
 		if typeof(record_value) != TYPE_DICTIONARY:
 			errors.append("semantic inventory record must be a dictionary.")
 			continue
-		var record := _dict(record_value)
+		var record := record_value as Dictionary
 		if not JsonCoerceScript.matches_fields(record, RECORD_KEYS, []):
 			errors.append("semantic inventory record is not closed.")
 			continue
@@ -578,7 +578,7 @@ static func validate(inventory: Dictionary) -> Array:
 			errors.append("semantic inventory record owned identity does not match its fields.")
 		if seen_records.has(composite_key): errors.append("semantic inventory records duplicate %s." % composite_key)
 		seen_records[composite_key] = true
-		var source := _dict(provenance.get(composite_key, {}))
+		var source := _dict_view(provenance.get(composite_key, {}))
 		if not JsonCoerceScript.matches_fields(source, PROVENANCE_RECORD_KEYS, []): errors.append("semantic inventory provenance record %s is not closed." % composite_key)
 		for provenance_key in ["source_kind", "source_field", "source_record_id"]:
 			if typeof(record.get(provenance_key)) != TYPE_STRING or str(record.get(provenance_key, "")).is_empty() or str(record.get(provenance_key, "")) != str(source.get(provenance_key, "")):
