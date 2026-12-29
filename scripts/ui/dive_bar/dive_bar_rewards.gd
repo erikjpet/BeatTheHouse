@@ -8,9 +8,9 @@ const RARE_FIND := preload("res://assets/audio/dive_bar/rare_find.wav")
 const CHANGE_CLINK := preload("res://assets/audio/dive_bar/change_clink.wav")
 const REGISTER_CASHOUT := preload("res://assets/audio/dive_bar/register_cashout.wav")
 const TICKET_ICONS := {
-	"pack": preload("res://assets/art/scratch_tickets/ticket_pack.webp"),
-	"booster": preload("res://assets/art/scratch_tickets/booster_liner.webp"),
-	"bundle": preload("res://assets/art/scratch_tickets/bundle_sleeve.webp"),
+	"pack": "res://assets/art/scratch_tickets/ticket_pack.webp",
+	"booster": "res://assets/art/scratch_tickets/booster_liner.webp",
+	"bundle": "res://assets/art/scratch_tickets/bundle_sleeve.webp",
 }
 const COLORS := {"gold": Color("#ffcf70"), "item": Color("#91e2bb"), "ticket": Color("#f8a6da")}
 const INK := Color("#211c29")
@@ -124,7 +124,8 @@ func _play_find_sound(sample: AudioStream, volume: float) -> void:
 
 func _texture(reward: Dictionary) -> Texture2D:
 	if reward.kind == "ticket":
-		return TICKET_ICONS.get(reward.product)
+		var path: String = TICKET_ICONS.get(reward.product, "")
+		return load(path) as Texture2D if not path.is_empty() else null
 	if reward.kind == "item":
 		var path := ItemIconArt.path(str(reward.get("asset_path", "")), str(reward.get("item_id", "")))
 		var fallback := "res://assets/art/items/bag.png"
