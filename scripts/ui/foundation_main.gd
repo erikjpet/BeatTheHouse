@@ -195,6 +195,8 @@ const RUN_UI_SCRIPT_PATHS := {
 	"BagOpenReelScript": "res://scripts/ui/collection/bag_open_reel.gd",
 	"RunReportViewModelScript": "res://scripts/ui/reports/run_report_view_model.gd",
 	"RunReportScreenScript": "res://scripts/ui/reports/run_report_screen.gd",
+	"VictoryCheckoutScript": "res://scripts/ui/reports/victory_checkout.gd",
+	"LossCloseoutScript": "res://scripts/ui/run_loss_closeout.gd",
 	"FoundationHudBarScript": "res://scripts/ui/hud/foundation_hud_bar.gd",
 	"HeatGainFeedbackOverlayScript": "res://scripts/ui/hud/heat_gain_feedback_overlay.gd",
 	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
@@ -233,6 +235,8 @@ var MetaItemInteractionScreenScript: Script
 var BagOpenReelScript: Script
 var RunReportViewModelScript: Script
 var RunReportScreenScript: Script
+var VictoryCheckoutScript: Script
+var LossCloseoutScript: Script
 var FoundationHudBarScript: Script
 var HeatGainFeedbackOverlayScript: Script
 var EnvironmentHeaderScript: Script
@@ -650,11 +654,9 @@ var summary_label: Label
 var environment_result_panel: PanelContainer
 var environment_result_body_label: Label
 var run_report_screen
-const VictoryCheckoutScript := preload("res://scripts/ui/reports/victory_checkout.gd")
-var victory_checkout: VictoryCheckoutScript
+var victory_checkout: Control
 var victory_prize_intro_run_id := 0
-const LossCloseoutScript := preload("res://scripts/ui/run_loss_closeout.gd")
-var loss_closeout: LossCloseoutScript
+var loss_closeout: Control
 var run_report_model: Dictionary = {}
 var run_report_model_key := ""
 var status_label: Label
