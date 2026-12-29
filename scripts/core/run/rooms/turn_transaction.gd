@@ -221,7 +221,7 @@ static func detached_environment_turn_candidate(run: RunState) -> RunState:
 	candidate._crew_job_host_capability = run._crew_job_host_capability
 	candidate._crew_recruitment_host_capability = run._crew_recruitment_host_capability
 	candidate._crew_heist_host_capability = run._crew_heist_host_capability
-	# Restore synchronously. The town restore detaches its input before any turn can run.
+	# Town and Numbers restores detach their inputs before any turn can run.
 	apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run, true), false)
 	return candidate
 
@@ -415,10 +415,11 @@ static func environment_turn_snapshot(run: RunState, immediate_restore: bool = f
 		"state": run.town_state.snapshot(false, immediate_restore) if run.town_state != null else {},
 		"conditions": run.town_state._conditions.duplicate(true) if run.town_state != null else {},
 	}
+	var numbers_config: Dictionary = run.numbers_state.config if run.numbers_state != null else {}
 	snapshot["numbers_state_object"] = {
 		"present": run.numbers_state != null,
-		"state": run.numbers_state.snapshot() if run.numbers_state != null else {},
-		"config": run.numbers_state.config.duplicate(true) if run.numbers_state != null else {},
+		"state": run.numbers_state.snapshot(immediate_restore) if run.numbers_state != null else {},
+		"config": numbers_config if immediate_restore else numbers_config.duplicate(true),
 	}
 	return snapshot
 

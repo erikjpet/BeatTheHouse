@@ -89,26 +89,28 @@ func bind_host_capability(capability: RefCounted) -> bool:
 	return true
 
 
-func snapshot() -> Dictionary:
-	return {
+# Only hand live collections to a synchronous restore, which detaches each field.
+func snapshot(immediate_restore: bool = false) -> Dictionary:
+	var state := {
 		"schema_version": SCHEMA_VERSION,
 		"seed_value": seed_value,
 		"action_index": action_index,
 		"slip_sequence": slip_sequence,
-		"draws_by_day": draws_by_day.duplicate(true),
-		"slips": slips.duplicate(true),
-		"knowledge": knowledge.duplicate(true),
+		"draws_by_day": draws_by_day,
+		"slips": slips,
+		"knowledge": knowledge,
 		"past_post_attempts": past_post_attempts,
-		"fix_state": fix_state.duplicate(true),
+		"fix_state": fix_state,
 		"leak_successes": leak_successes,
-		"pending_leaks": pending_leaks.duplicate(true),
-		"active_leak": active_leak.duplicate(true),
-		"collection_state": collection_state.duplicate(true),
+		"pending_leaks": pending_leaks,
+		"active_leak": active_leak,
+		"collection_state": collection_state,
 		"depth_schema_version": DEPTH_SCHEMA_VERSION,
-		"depth_causes": depth_causes.duplicate(true),
-		"draw_occasions": draw_occasions.duplicate(true),
-		"bookmaker_aftermath": bookmaker_aftermath.duplicate(true),
+		"depth_causes": depth_causes,
+		"draw_occasions": draw_occasions,
+		"bookmaker_aftermath": bookmaker_aftermath,
 	}
+	return state if immediate_restore else state.duplicate(true)
 
 
 func restore(source: Dictionary, p_seed_value: int, source_config: Dictionary = {}) -> bool:
