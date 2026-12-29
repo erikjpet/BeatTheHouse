@@ -2084,8 +2084,12 @@ func _generated_game_states_steps(run_state: RunState, environment_data: Diction
 				}
 				if game.has_method("generation_timing_snapshot"):
 					perf_games_detail[game_id]["generation_detail"] = game.call("generation_timing_snapshot")
-		var fixture_count := maxi(1, int(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment_data.get("layout", {})).get("game_fixture_counts", {})).get(game_id, 1)))
-		if fixture_count <= 1 or not game.has_method("generate_environment_fixture_states"):
+		if not game.has_method("generate_environment_fixture_states"):
+			continue
+		var layout: Variant = environment_data.get("layout")
+		var counts: Variant = layout.get("game_fixture_counts") if layout is Dictionary else null
+		var fixture_count := int(counts.get(game_id, 1)) if counts is Dictionary else 1
+		if fixture_count <= 1:
 			continue
 		var fixture_states_value: Variant = game.call("generate_environment_fixture_states", run_state, environment_data, state_rng.fork("fixtures"), fixture_count)
 		if typeof(fixture_states_value) != TYPE_DICTIONARY:
