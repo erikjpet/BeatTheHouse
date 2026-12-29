@@ -114,14 +114,16 @@ func snapshot(immediate_restore: bool = false) -> Dictionary:
 
 
 func restore(source: Dictionary, p_seed_value: int, source_config: Dictionary = {}) -> bool:
-	var before := snapshot()
-	var before_config := config.duplicate(true)
 	var keys := source.keys()
 	keys.sort()
 	var legacy := keys == LEGACY_SNAPSHOT_KEYS
 	var current := keys == CURRENT_SNAPSHOT_KEYS and int(source.get("depth_schema_version", 0)) == DEPTH_SCHEMA_VERSION
 	if int(source.get("schema_version", 0)) != SCHEMA_VERSION or (not legacy and not current):
 		return false
+	# reset() replaces every collection. Keep the old ones until validation
+	# succeeds and copy them back only if the incoming book is rejected.
+	var before := snapshot(true)
+	var before_config := config
 	_load_core_unchecked(source, p_seed_value, source_config)
 	if legacy:
 		if not _legacy_depth_is_empty(source):
