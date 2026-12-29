@@ -10,6 +10,7 @@ const GRAND_ROOMS := {"grand_casino_high_limit":Vector2(-11,-7),
 	"grand_casino_back_room":Vector2(12,-6), "grand_casino_cage":Vector2(9,5)}
 var data: Dictionary
 var assigned := {}
+var _pins := {}
 var layout_seed := -1
 
 
@@ -30,6 +31,7 @@ func set_seed(value: int) -> void:
 		return
 	layout_seed = value
 	assigned.clear()
+	_pins.clear()
 	for key in data.sites:
 		assigned[key] = key
 	var state := posmod(value,2147483646)+1
@@ -56,12 +58,17 @@ func site(archetype: String) -> Dictionary:
 
 
 func pin(archetype: String) -> Vector3:
+	# Panning moves the camera. Only a new layout moves the doors.
+	if _pins.has(archetype):
+		return _pins[archetype]
 	var lot := site(archetype)
 	if lot.is_empty():
 		return Vector3.ZERO
 	var p: Array = lot.door
 	var offset: Vector2 = GRAND_ROOMS.get(archetype,Vector2.ZERO)
-	return Vector3(p[0]+offset.x,3.0,p[1]+offset.y)
+	var point := Vector3(p[0]+offset.x,3.0,p[1]+offset.y)
+	_pins[archetype] = point
+	return point
 
 
 func route(origin: String, destination: String, method: String) -> Array:
