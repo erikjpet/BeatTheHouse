@@ -136,6 +136,16 @@ static func stamp_interactable_records(records_value: Array, environment: Dictio
 		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment, records_value)
 		if not bool(slot_authority.get("ok", false)):
 			return {"ok": false, "records": records_value.duplicate(true), "errors": _array(slot_authority.get("errors", []))}
+	# The first matching row decides whether a fixed declaration is valid.
+	var manifest: Variant = environment.get("object_manifest")
+	var rows: Variant = manifest.get("rows") if manifest is Dictionary else null
+	var manifest_by_id := {}
+	if rows is Array:
+		for row in rows:
+			if row is Dictionary:
+				var id := str(row.get("presentation_object_id", ""))
+				if not manifest_by_id.has(id):
+					manifest_by_id[id] = row
 	for index in range(records_value.size()):
 		if typeof(records_value[index]) != TYPE_DICTIONARY:
 			errors.append("base presentation record %d must be a dictionary." % index)
@@ -161,7 +171,7 @@ static func stamp_interactable_records(records_value: Array, environment: Dictio
 				continue
 			for geometry_key in ["normalized_rect", "focus_rect", "focus_point", "normalized_hit_rect", "coordinate_space", "coordinate_board_size", "pixel_hit_bounds", "small_screen_rect", "label_rect", "small_screen_label_rect"]:
 				record.erase(geometry_key)
-		var identity := _identity_for_record(record, environment, library, producer_context)
+		var identity := _identity_for_record(record, environment, library, producer_context, manifest_by_id)
 		if identity.is_empty():
 			errors.append("base presentation record %d is not backed by an exact environment source (%s/%s/%s)." % [index, str(record.get("object_id", "")), str(record.get("object_type", "")), str(record.get("source_id", ""))])
 			continue
@@ -380,14 +390,14 @@ static func authorized_dynamic_actor_records(environment: Dictionary, library: V
 	return {"ok": errors.is_empty(), "records": records if errors.is_empty() else [], "errors": errors}
 
 
-static func _identity_for_record(source: Dictionary, environment: Dictionary, library: Variant, producer_context: Dictionary) -> Dictionary:
+static func _identity_for_record(source: Dictionary, environment: Dictionary, library: Variant, producer_context: Dictionary, manifest_by_id: Dictionary) -> Dictionary:
 	var presentation_id := str(source.get("object_id", ""))
 	if presentation_id != presentation_id.strip_edges() or presentation_id.is_empty(): return {}
 	var parts := presentation_id.split(":", false)
 	var domain := str(parts[0]) if not parts.is_empty() else ""
 	var source_id := str(source.get("source_id", "")).strip_edges()
 	if source_id.is_empty() and parts.size() > 1: source_id = str(parts[1])
-	var fixed_declaration_identity := _fixed_declaration_identity(source, environment, presentation_id, source_id)
+	var fixed_declaration_identity := _fixed_declaration_identity(source, manifest_by_id.get(presentation_id, {}), presentation_id, source_id)
 	if not fixed_declaration_identity.is_empty(): return fixed_declaration_identity
 	var owner := str({"game": "game", "game_hook": "game", "dialogue": "game", "service": "service", "lender": "service", "event": "event", "crew_presence": "crew", "delivery": "traveler"}.get(domain, "base"))
 	var source_field := ""
@@ -504,31 +514,24 @@ static func _identity_for_record(source: Dictionary, environment: Dictionary, li
 	}
 
 
-static func _fixed_declaration_identity(source: Dictionary, environment: Dictionary, presentation_id: String, source_id: String) -> Dictionary:
-	if presentation_id.is_empty() or source_id.is_empty(): return {}
-	var matched_row: Dictionary = {}
-	for row_value in _array(_dict(environment.get("object_manifest", {})).get("rows", [])):
-		var row := _dict(row_value)
-		if str(row.get("presentation_object_id", "")) != presentation_id: continue
-		if str(row.get("family", "")) != "fixed" \
-				or str(row.get("source_kind", "")) != "environment_declaration" \
-				or str(row.get("source_field", "")) != "fixed_objects" \
-				or str(row.get("source_collection", "")) != "fixed_objects": return {}
-		if not bool(row.get("active", false)) or not bool(row.get("physical", false)): return {}
-		var row_source_id := str(row.get("source_id", "")).strip_edges()
-		var instance_id := str(row.get("instance_object_id", "")).strip_edges()
-		if row_source_id.is_empty() or instance_id.is_empty() or source_id != row_source_id: return {}
-		if str(source.get("object_type", "")).strip_edges() != str(row.get("object_type", "")).strip_edges(): return {}
-		if source.has("manifest_object_id") and str(source.get("manifest_object_id", "")) != instance_id: return {}
-		if source.has("manifest_presentation_id") and str(source.get("manifest_presentation_id", "")) != presentation_id: return {}
-		if source.has("manifest_family") and str(source.get("manifest_family", "")) != "fixed": return {}
-		if source.has("manifest_source_kind") and str(source.get("manifest_source_kind", "")) != "environment_declaration": return {}
-		if source.has("manifest_source_id") and str(source.get("manifest_source_id", "")) != row_source_id: return {}
-		if source.has("slot_family") and str(source.get("slot_family", "")) != "fixed": return {}
-		if source.has("exact_slot_id") and str(source.get("exact_slot_id", "")) != str(row.get("exact_slot_id", "")): return {}
-		matched_row = row
-		break
-	if matched_row.is_empty(): return {}
+static func _fixed_declaration_identity(source: Dictionary, row: Dictionary, presentation_id: String, source_id: String) -> Dictionary:
+	if row.is_empty() or presentation_id.is_empty() or source_id.is_empty(): return {}
+	if str(row.get("family", "")) != "fixed" \
+			or str(row.get("source_kind", "")) != "environment_declaration" \
+			or str(row.get("source_field", "")) != "fixed_objects" \
+			or str(row.get("source_collection", "")) != "fixed_objects": return {}
+	if not bool(row.get("active", false)) or not bool(row.get("physical", false)): return {}
+	var row_source_id := str(row.get("source_id", "")).strip_edges()
+	var instance_id := str(row.get("instance_object_id", "")).strip_edges()
+	if row_source_id.is_empty() or instance_id.is_empty() or source_id != row_source_id: return {}
+	if str(source.get("object_type", "")).strip_edges() != str(row.get("object_type", "")).strip_edges(): return {}
+	if source.has("manifest_object_id") and str(source.get("manifest_object_id", "")) != instance_id: return {}
+	if source.has("manifest_presentation_id") and str(source.get("manifest_presentation_id", "")) != presentation_id: return {}
+	if source.has("manifest_family") and str(source.get("manifest_family", "")) != "fixed": return {}
+	if source.has("manifest_source_kind") and str(source.get("manifest_source_kind", "")) != "environment_declaration": return {}
+	if source.has("manifest_source_id") and str(source.get("manifest_source_id", "")) != row_source_id: return {}
+	if source.has("slot_family") and str(source.get("slot_family", "")) != "fixed": return {}
+	if source.has("exact_slot_id") and str(source.get("exact_slot_id", "")) != str(row.get("exact_slot_id", "")): return {}
 	var parsed := OperationRegistryScript.parse_owned_identity(OperationRegistryScript.identity("base", presentation_id))
 	if parsed.is_empty(): return {}
 	return {
@@ -536,7 +539,7 @@ static func _fixed_declaration_identity(source: Dictionary, environment: Diction
 		"stable_object_id": str(parsed.get("stable_object_id", "")),
 		"source_kind": "environment_declaration",
 		"source_field": "fixed_objects",
-		"source_record_id": str(matched_row.get("instance_object_id", "")),
+		"source_record_id": str(row.get("instance_object_id", "")),
 	}
 
 
