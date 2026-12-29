@@ -22,6 +22,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Storage in a rented Motel Room now says it’s locked.
 
+- Busy rooms spend less time updating labels while people walk in or out.
+
 - Inspecting a Slot machine now shows the full Reel Nudge advice and how much Heat a nudge can add.
 
 - Continue spends less time restoring rooms you’ve already visited.

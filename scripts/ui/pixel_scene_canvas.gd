@@ -1801,7 +1801,7 @@ func _paint_room() -> void:
 	_scale_canvas()
 	# Moving actor routes reorder nothing, but their labels follow them.
 	if scene_has_live_actor_routes:
-		_rebuild_object_label_rect_cache(_active_scene_objects())
+		_refresh_placement_labels()
 		_rebuild_room_marker_rects(_active_scene_objects(), true)
 	ink.still("room", ticket_desk_mode, _paint_kept_room.bind(artist_bar))
 	_draw_scene_object_guides()
@@ -2873,11 +2873,7 @@ func _rebuild_scene_object_cache() -> void:
 	room_front_scene_objects_cache = []
 	room_top_scene_objects_cache = []
 	scene_object_cache_valid = true
-	# Live guides have their own layout. The second set of label bounds
-	# is only read by the placement tools and layout snapshots.
-	_placement_labels_dirty = OS.has_feature("web") and not _developer_placement_mode_active()
-	if not _placement_labels_dirty:
-		_rebuild_object_label_rect_cache(active_scene_objects_cache)
+	_refresh_placement_labels()
 	_next_info_card = 0
 	scene_objects_by_id_cache = {}
 	scene_has_live_actor_routes = false
@@ -4476,6 +4472,14 @@ func _object_has_live_placement_preview(object_data: Dictionary) -> bool:
 		return true
 	return developer_slot_placement_mode and _slot_model.slot_pending_rect.has_area() \
 			and str(object_data.get("slot_id", "")) == _slot_model.slot_selected_id
+
+
+func _refresh_placement_labels() -> void:
+	# Live guides follow the actors independently. Only placement tools and
+	# layout snapshots use the second set of labels and overlap counts.
+	_placement_labels_dirty = true
+	if _developer_placement_mode_active():
+		_ensure_placement_labels()
 
 
 func _ensure_placement_labels() -> void:
