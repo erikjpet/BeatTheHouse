@@ -782,10 +782,8 @@ static func _physical_manifest_layout_entries(environment_data: Dictionary, surf
 	var result: Array = []
 	var class_overrides := JsonCoerceScript._copy_dict(surface_map.get("class_overrides", {}))
 	var action_host_ids := JsonCoerceScript._copy_dict(surface_map.get("scenario_instance_action_host_ids", {}))
-	for entry_value in _active_object_layout_entries(environment_data, surface_map):
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry := (entry_value as Dictionary).duplicate(true)
+	# Layout generation owns every row and detaches runtime entries and hints.
+	for entry: Dictionary in _active_object_layout_entries(environment_data, surface_map):
 		var object_id := str(entry.get("object_id", "")).strip_edges()
 		if object_id.is_empty():
 			continue
@@ -1268,7 +1266,8 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	if active_home:
 		entries.append({"object_id": "home_storage:place", "object_type": "home_storage", "index": 0, "spot_field": "home_storage_spots"})
 	_append_string_layout_entries(entries, "home_container", _home_container_ids(environment_data), "home_container_spots")
-	for runtime_value in JsonCoerceScript._copy_array(environment_data.get("runtime_object_manifest_entries", [])):
+	var runtime_entries: Variant = environment_data.get("runtime_object_manifest_entries")
+	for runtime_value in runtime_entries if runtime_entries is Array else []:
 		if typeof(runtime_value) != TYPE_DICTIONARY:
 			continue
 		var runtime_entry := (runtime_value as Dictionary).duplicate(true)
@@ -1533,7 +1532,7 @@ static func _filter_unique_object_layout_entries(entries: Array) -> Array:
 	for entry_value in entries:
 		if typeof(entry_value) != TYPE_DICTIONARY:
 			continue
-		var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
+		var entry: Dictionary = entry_value
 		var unique_class := str(entry.get("unique_object_class", "")).strip_edges()
 		if unique_class.is_empty() or bool(entry.get("allow_duplicate_unique_class", false)):
 			result.append(entry)
