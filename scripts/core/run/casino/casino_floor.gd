@@ -200,7 +200,7 @@ static func _runtime_object_manifest_entries(run: RunState, environment: Diction
 
 
 static func sync_runtime_object_manifest_entries(run: RunState, environment: Dictionary) -> bool:
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
+	var prior_entries := RoomMembership.runtime_entries_view(environment)
 	var next_entries := RoomMembership.retain_other_manifest_entries(prior_entries, ["grand_casino_living_floor"])
 	next_entries.append_array(_runtime_object_manifest_entries(run, environment))
 	return RoomMembership.publish_runtime_manifest_entries(environment, prior_entries, next_entries)

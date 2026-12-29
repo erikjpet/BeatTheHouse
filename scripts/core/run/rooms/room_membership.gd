@@ -447,21 +447,30 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 	return reconciled
 
 
+# Each publisher replaces the list and copies retained rows, leaving earlier lists intact.
+static func runtime_entries_view(environment: Dictionary) -> Array:
+	var entries: Variant = environment.get("runtime_object_manifest_entries")
+	return entries if entries is Array else []
+
+
 static func sync_all_manifest_entries(run: RunState, environment: Dictionary) -> bool:
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
+	var prior_entries := runtime_entries_view(environment)
 	var staged_change := _sync_contextual_manifest_entries(run, environment)
 	staged_change = _sync_numbers_manifest_entries(run, environment) or staged_change
 	staged_change = sync_crew_heist_manifest_entries(environment) or staged_change
 	staged_change = run._sync_grand_casino_runtime_object_manifest_entries(environment) or staged_change
-	var changed := var_to_bytes(prior_entries) != var_to_bytes(JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", [])))
+	var current_entries := runtime_entries_view(environment)
+	var changed := var_to_bytes(prior_entries) != var_to_bytes(current_entries)
 	if not changed and staged_change:
 		changed = not is_same(environment, run.current_environment) or run._room_presentation_publication == null \
 				or not run._room_presentation_publication.matches_environment(environment)
 	if environment.has("scenario_sequence_base_layout_object_rects"):
 		var baseline_rects := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_layout_object_rects", {}))
 		var repaired := false
-		for entry_value in prior_entries + JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", [])):
-			var entry := JsonCoerceScript._copy_dict(entry_value)
+		for entry_value in prior_entries + current_entries:
+			if not entry_value is Dictionary:
+				continue
+			var entry: Dictionary = entry_value
 			if str(entry.get("runtime_owner", "")).strip_edges().is_empty() \
 					and str(entry.get("spot_field", "")) != "runtime_object_manifest_entries":
 				continue
@@ -499,7 +508,7 @@ static func publish_runtime_manifest_entries(environment: Dictionary, prior_entr
 
 static func _sync_contextual_manifest_entries(run: RunState, environment: Dictionary) -> bool:
 	var owned_sources := ["crew_presence", "delivery_physical", "delivery_contact", "home_return_exit"]
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
+	var prior_entries := runtime_entries_view(environment)
 	var next_entries := retain_other_manifest_entries(prior_entries, owned_sources)
 
 	var crew_index := 0
@@ -630,7 +639,7 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 
 
 static func _sync_numbers_manifest_entries(run: RunState, environment: Dictionary) -> bool:
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
+	var prior_entries := runtime_entries_view(environment)
 	var next_entries := retain_other_manifest_entries(prior_entries, ["numbers_runtime"])
 
 	var venue_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
@@ -690,7 +699,7 @@ static func sync_crew_heist_manifest_entries(environment: Dictionary) -> bool:
 	const RUNTIME_OWNER := "crew_heist_live_table"
 	const EVENT_ID := "heist_live_table"
 	const OBJECT_ID := "event:heist_live_table"
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
+	var prior_entries := runtime_entries_view(environment)
 	var next_entries := retain_other_manifest_entries(prior_entries, [RUNTIME_OWNER])
 
 	var archetype_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
