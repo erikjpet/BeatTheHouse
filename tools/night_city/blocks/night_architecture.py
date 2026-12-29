@@ -135,6 +135,7 @@ def architecture(b,s,net):
             for k in range(7):
                 a=k*.77+i;r=1+k*.36
                 L.ring(u+math.cos(a)*r,h+8+k*1.35,math.sin(a)*r,1.1+k*.24,['#ff8248','#ffa976','#ed8b9c'][i],'Hologram',.22,n=12)
+        L.static()
         for rail in [-1,1]:L.tube((-19,4,15+rail),(-31,1.4,22+rail),.3,IRON)
         for n in range(12):
             f=n/11;L.tube((-19-12*f,4-2.6*f,14+7*f),(-19-12*f,4-2.6*f,16+7*f),.15,'#b38c72')
