@@ -1761,14 +1761,12 @@ func _current_lender_location_id() -> String:
 	return str(run_state.current_environment.get("archetype_id", "")).strip_edges()
 
 
-func _pawn_collateral_option(profile: Dictionary) -> Dictionary:
-	var options := _pawn_quote_options_for_profile(profile)
-	if options.is_empty():
-		return {}
-	return (options[0] as Dictionary).duplicate(true)
+func _pawn_collateral_option(profile: Dictionary, only_item_id: String = "") -> Dictionary:
+	var options := _pawn_quote_options_for_profile(profile, true, only_item_id)
+	return {} if options.is_empty() else options[0]
 
 
-func _pawn_quote_options_for_profile(profile: Dictionary) -> Array:
+func _pawn_quote_options_for_profile(profile: Dictionary, first_only: bool = false, only_item_id: String = "") -> Array:
 	if run_state == null or library == null:
 		return []
 	var result: Array = []
@@ -1778,7 +1776,7 @@ func _pawn_quote_options_for_profile(profile: Dictionary) -> Array:
 	var seen := {}
 	for item_value in JsonCoerceScript._copy_array(run_state.inventory):
 		var item_id := str(item_value)
-		if item_id.is_empty() or seen.has(item_id):
+		if item_id.is_empty() or seen.has(item_id) or (not only_item_id.is_empty() and item_id != only_item_id):
 			continue
 		seen[item_id] = true
 		var detail := inventory_item_detail(item_id)
@@ -1798,6 +1796,8 @@ func _pawn_quote_options_for_profile(profile: Dictionary) -> Array:
 			"sale_price": sale_price,
 			"loan_amount": loan_amount,
 		})
+		if first_only:
+			break
 	return result
 
 
@@ -1805,13 +1805,7 @@ func _pawn_quote_for_item(item_id: String, profile: Dictionary) -> Dictionary:
 	var normalized_id := item_id.strip_edges()
 	if normalized_id.is_empty():
 		return {}
-	for quote_value in _pawn_quote_options_for_profile(profile):
-		if typeof(quote_value) != TYPE_DICTIONARY:
-			continue
-		var quote := quote_value as Dictionary
-		if str(quote.get("item_id", "")) == normalized_id:
-			return quote.duplicate(true)
-	return {}
+	return _pawn_collateral_option(profile, normalized_id)
 
 
 func _lender_has_dynamic_contract(definition: Dictionary) -> bool:
