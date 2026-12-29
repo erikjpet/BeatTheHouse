@@ -841,7 +841,7 @@ func talk_ignore_message(entries: Array, reason: String) -> String:
 	if count <= 1:
 		var entry: Dictionary = entries[0] if count == 1 and typeof(entries[0]) == TYPE_DICTIONARY else {}
 		var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
-		if TalkDock.is_matchbook_speaker(speaker):
+		if app.TalkDockScript.is_matchbook_speaker(speaker):
 			return "Rourke's matchbook goes unanswered. Heat +%d." % total_heat
 		var speaker_name := str(speaker.get("name", speaker.get("role", "Someone"))).strip_edges()
 		if speaker_name.is_empty():
@@ -858,7 +858,7 @@ func _talk_ignore_heat(entry: Dictionary) -> int:
 
 func _talk_ignore_story_message(entry: Dictionary, reason: String) -> String:
 	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
-	if TalkDock.is_matchbook_speaker(speaker):
+	if app.TalkDockScript.is_matchbook_speaker(speaker):
 		return "You left Rourke's matchbook unanswered."
 	var speaker_name := str(speaker.get("name", speaker.get("role", "Someone"))).strip_edges()
 	if speaker_name.is_empty():

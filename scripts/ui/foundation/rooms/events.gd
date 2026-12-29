@@ -392,7 +392,7 @@ func on_talk_dock_choice_requested(event_id: String, choice_id: String) -> void:
 		app._par_reading.clear()
 		app.talk_queue.refresh_talk_dock()
 		return
-	if choice_id == TalkDock.NEUTRAL_CLOSE_CHOICE_ID \
+	if choice_id == app.TalkDockScript.NEUTRAL_CLOSE_CHOICE_ID \
 			or event_id == "chain06_cass_first_contact" and choice_id == "keep_counting":
 		close_talk_without_effect(event_id)
 		return
