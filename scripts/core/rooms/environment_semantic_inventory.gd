@@ -244,8 +244,8 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 	# Do not reclassify an owned scenario record as base inventory.
 	var layout_rects := _base_layout_object_rects(environment)
 	var manifest_presentations: Dictionary = {}
-	for row_value in _array(_dict(environment.get("object_manifest", {})).get("rows", [])):
-		var row := _dict(row_value)
+	for row_value in _array_view(_dict_view(environment.get("object_manifest", {})).get("rows", [])):
+		var row := _dict_view(row_value)
 		var family := str(row.get("family", "")).strip_edges()
 		var owned_projection := str(row.get("source_kind", "")) == "scenario_projection"
 		var runtime_projection := not str(row.get("runtime_owner", "")).strip_edges().is_empty() \
@@ -254,14 +254,14 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 				or family == "scenario" or owned_projection or runtime_projection:
 			continue
 		var presentation_id := str(row.get("presentation_object_id", row.get("object_id", ""))).strip_edges()
-		var instance_object_id := str(row.get("instance_object_id", "")).strip_edges()
-		if presentation_id.is_empty() or instance_object_id.is_empty() or family not in ["fixed", "event", "exit"]:
+		var instance_object_id := str(row.get("instance_object_id", ""))
+		if presentation_id.is_empty() or instance_object_id.strip_edges().is_empty() or family not in ["fixed", "event", "exit"]:
 			errors.append("environment object manifest contains a malformed durable physical row.")
 			continue
 		if manifest_presentations.has(presentation_id):
 			errors.append("environment object manifest repeats durable presentation identity %s." % presentation_id)
 			continue
-		manifest_presentations[presentation_id] = row.duplicate(true)
+		manifest_presentations[presentation_id] = instance_object_id
 	var slot_authority: Dictionary = {}
 	if EnvironmentSlotBinderScript.has_any_base_layout_authority(layout):
 		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(
@@ -284,14 +284,14 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 			scene_object_ids.append(presentation_id_value)
 	for object_id_value in scene_object_ids:
 		var presentation_id := str(object_id_value)
-		var manifest_row := _dict(manifest_presentations.get(presentation_id, {}))
-		if not manifest_row.is_empty() and not layout_rects.has(presentation_id) and not authenticated_overflow_ids.has(presentation_id):
+		var instance_id: String = manifest_presentations.get(presentation_id, "")
+		if not instance_id.is_empty() and not layout_rects.has(presentation_id) and not authenticated_overflow_ids.has(presentation_id):
 			errors.append("manifest physical object %s has no authenticated slot binding." % presentation_id)
 		var scene_identity := _add_presentation_identity(exact, presentation_ids, "scene_objects", presentation_id)
 		if scene_identity.is_empty(): errors.append("environment layout object %s cannot form a canonical owned identity." % str(object_id_value))
-		elif not manifest_row.is_empty():
+		elif not instance_id.is_empty():
 			# Provenance applies only to the exact target row.
-			_set_provenance(provenance, "scene_objects", scene_identity, "environment_instance", "object_manifest.rows", str(manifest_row.get("instance_object_id", "")))
+			_set_provenance(provenance, "scene_objects", scene_identity, "environment_instance", "object_manifest.rows", instance_id)
 		else:
 			_set_provenance(provenance, "scene_objects", scene_identity, "environment_instance", "layout.slot_overflow_ids" if authenticated_overflow_ids.has(object_id_value) else "layout.object_rects", presentation_id)
 	var interaction_identities: Dictionary = {}
