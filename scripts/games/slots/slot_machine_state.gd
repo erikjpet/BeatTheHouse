@@ -128,8 +128,8 @@ static func normalize_owned(machine: Dictionary) -> Dictionary:
 	machine["last_bonus_total"] = maxi(0, int(machine.get("last_bonus_total", 0)))
 	machine["last_bonus_mode"] = str(machine.get("last_bonus_mode", ""))
 	machine["last_bonus_complete"] = bool(machine.get("last_bonus_complete", false))
-	var last_bonus_replay: Dictionary = JsonCoerceScript._copy_dict(machine.get("last_bonus_replay", {}))
-	machine["last_bonus_replay"] = _normalize_active_bonus(last_bonus_replay) if not last_bonus_replay.is_empty() else {}
+	var last_bonus_replay: Variant = machine.get("last_bonus_replay")
+	machine["last_bonus_replay"] = _normalize_active_bonus(last_bonus_replay) if last_bonus_replay is Dictionary and not last_bonus_replay.is_empty() else {}
 	machine["last_tease_events"] = JsonCoerceScript._copy_array(machine.get("last_tease_events", []))
 	# Retired reel-shift offers cannot survive a save migration.
 	machine.erase("last_nudge_offer")
@@ -313,6 +313,7 @@ static func _normalize_per_bet_bucket(value: Variant) -> Dictionary:
 
 
 static func _normalize_active_bonus(value: Variant) -> Dictionary:
+	# This copy owns the nested event logs, histories and board snapshots.
 	var active: Dictionary = JsonCoerceScript._copy_dict(value)
 	if active.is_empty():
 		return {"active": false, "complete": true}
@@ -331,13 +332,13 @@ static func _normalize_active_bonus(value: Variant) -> Dictionary:
 	active["remaining_steps"] = maxi(0, int(active.get("remaining_steps", 0)))
 	active["total_steps"] = maxi(0, int(active.get("total_steps", 0)))
 	active["step_index"] = maxi(0, int(active.get("step_index", 0)))
-	active["history"] = JsonCoerceScript._copy_array(active.get("history", []))
-	active["choices"] = JsonCoerceScript._copy_array(active.get("choices", []))
-	active["shot_queue"] = JsonCoerceScript._copy_array(active.get("shot_queue", []))
-	active["locks"] = JsonCoerceScript._copy_array(active.get("locks", []))
+	if active.get("history") is not Array: active["history"] = []
+	if active.get("choices") is not Array: active["choices"] = []
+	if active.get("shot_queue") is not Array: active["shot_queue"] = []
+	if active.get("locks") is not Array: active["locks"] = []
 	active["launch_power"] = clampi(int(active.get("launch_power", 50)), 0, 100)
 	active["launch_angle_degrees"] = clampi(int(active.get("launch_angle_degrees", 0)), -60, 60)
-	active["launch_start"] = JsonCoerceScript._copy_dict(active.get("launch_start", {}))
+	if active.get("launch_start") is not Dictionary: active["launch_start"] = {}
 	active["selected_path"] = str(active.get("selected_path", ""))
 	active["display_mode"] = str(active.get("display_mode", ""))
 	active["selected_lane"] = str(active.get("selected_lane", "center"))
@@ -346,14 +347,14 @@ static func _normalize_active_bonus(value: Variant) -> Dictionary:
 	active["max_cells"] = maxi(0, int(active.get("max_cells", 0)))
 	active["retrigger_count"] = maxi(0, int(active.get("retrigger_count", 0)))
 	active["spin_win_total"] = maxi(0, int(active.get("spin_win_total", active.get("feature_total", 0))))
-	active["collected_coins"] = JsonCoerceScript._copy_array(active.get("collected_coins", []))
-	active["last_collected_coins"] = JsonCoerceScript._copy_array(active.get("last_collected_coins", []))
+	if active.get("collected_coins") is not Array: active["collected_coins"] = []
+	if active.get("last_collected_coins") is not Array: active["last_collected_coins"] = []
 	active["coins_collected"] = maxi(0, int(active.get("coins_collected", 0)))
 	active["coins_since_retrigger"] = maxi(0, int(active.get("coins_since_retrigger", 0)))
 	active["coin_total"] = maxi(0, int(active.get("coin_total", 0)))
 	active["coin_collect_total"] = maxi(0, int(active.get("coin_collect_total", 0)))
 	active["coin_collect_awarded"] = bool(active.get("coin_collect_awarded", false))
-	active["coin_reveals"] = JsonCoerceScript._copy_array(active.get("coin_reveals", []))
+	if active.get("coin_reveals") is not Array: active["coin_reveals"] = []
 	active["coin_reveal_total"] = maxi(0, int(active.get("coin_reveal_total", active.get("coin_collect_total", 0))))
 	active["last_retrigger_grant"] = maxi(0, int(active.get("last_retrigger_grant", 0)))
 	active["retrigger_threshold"] = maxi(1, int(active.get("retrigger_threshold", 3)))
@@ -367,35 +368,35 @@ static func _normalize_active_bonus(value: Variant) -> Dictionary:
 	active["grand_prize_awarded"] = maxi(0, int(active.get("grand_prize_awarded", 0)))
 	active["nudge_request"] = clampi(int(active.get("nudge_request", 0)), -4, 4)
 	active["feature_scale"] = maxf(0.0, float(active.get("feature_scale", 1.0)))
-	active["physics"] = JsonCoerceScript._copy_dict(active.get("physics", {}))
+	if active.get("physics") is not Dictionary: active["physics"] = {}
 	active["runtime_session_id"] = str(active.get("runtime_session_id", ""))
 	active["runtime_seed"] = int(active.get("runtime_seed", 0))
 	active["board_id"] = str(active.get("board_id", ""))
-	active["pinball_summary"] = JsonCoerceScript._copy_dict(active.get("pinball_summary", {}))
-	active["pinball_view"] = JsonCoerceScript._copy_dict(active.get("pinball_view", {}))
-	active["pinball_item_effects"] = JsonCoerceScript._copy_dict(active.get("pinball_item_effects", {}))
-	active["pinball_item_hooks"] = JsonCoerceScript._copy_array(active.get("pinball_item_hooks", []))
-	active["sequencer_state"] = JsonCoerceScript._copy_dict(active.get("sequencer_state", {}))
-	active["sequence_events"] = JsonCoerceScript._copy_array(active.get("sequence_events", []))
-	active["lit"] = JsonCoerceScript._copy_dict(active.get("lit", {}))
-	active["combo_state"] = JsonCoerceScript._copy_dict(active.get("combo_state", {}))
-	active["pinball_debug"] = JsonCoerceScript._copy_dict(active.get("pinball_debug", {}))
+	if active.get("pinball_summary") is not Dictionary: active["pinball_summary"] = {}
+	if active.get("pinball_view") is not Dictionary: active["pinball_view"] = {}
+	if active.get("pinball_item_effects") is not Dictionary: active["pinball_item_effects"] = {}
+	if active.get("pinball_item_hooks") is not Array: active["pinball_item_hooks"] = []
+	if active.get("sequencer_state") is not Dictionary: active["sequencer_state"] = {}
+	if active.get("sequence_events") is not Array: active["sequence_events"] = []
+	if active.get("lit") is not Dictionary: active["lit"] = {}
+	if active.get("combo_state") is not Dictionary: active["combo_state"] = {}
+	if active.get("pinball_debug") is not Dictionary: active["pinball_debug"] = {}
 	active["guided_assist_count"] = maxi(0, int(active.get("guided_assist_count", 0)))
-	active["event_log"] = JsonCoerceScript._copy_array(active.get("event_log", []))
-	active["trajectory"] = JsonCoerceScript._copy_array(active.get("trajectory", []))
-	active["display_event_log"] = JsonCoerceScript._copy_array(active.get("display_event_log", []))
-	active["display_trajectory"] = JsonCoerceScript._copy_array(active.get("display_trajectory", []))
+	if active.get("event_log") is not Array: active["event_log"] = []
+	if active.get("trajectory") is not Array: active["trajectory"] = []
+	if active.get("display_event_log") is not Array: active["display_event_log"] = []
+	if active.get("display_trajectory") is not Array: active["display_trajectory"] = []
 	active["animation_duration_msec"] = maxi(0, int(active.get("animation_duration_msec", 0)))
 	active["launch_in_progress"] = bool(active.get("launch_in_progress", false))
 	active["physics_tick_budget"] = maxi(0, int(active.get("physics_tick_budget", 0)))
 	active["physics_frame_index"] = maxi(0, int(active.get("physics_frame_index", 0)))
 	active["current_launch_start_event_index"] = maxi(0, int(active.get("current_launch_start_event_index", 0)))
 	active["current_launch_start_trajectory_index"] = maxi(0, int(active.get("current_launch_start_trajectory_index", 0)))
-	active["live_input"] = JsonCoerceScript._copy_dict(active.get("live_input", {}))
+	if active.get("live_input") is not Dictionary: active["live_input"] = {}
 	active["max_active_count"] = maxi(0, int(active.get("max_active_count", 0)))
 	active["multiball_started"] = bool(active.get("multiball_started", false))
 	active["nudge_used"] = bool(active.get("nudge_used", false))
-	active["video_targets"] = JsonCoerceScript._copy_dict(active.get("video_targets", {}))
+	if active.get("video_targets") is not Dictionary: active["video_targets"] = {}
 	active["video_super_jackpot_lit"] = bool(active.get("video_super_jackpot_lit", false))
 	active["video_super_jackpots"] = maxi(0, int(active.get("video_super_jackpots", 0)))
 	active["video_jackpots"] = maxi(0, int(active.get("video_jackpots", 0)))
@@ -403,15 +404,15 @@ static func _normalize_active_bonus(value: Variant) -> Dictionary:
 	active["video_multiball_ready"] = bool(active.get("video_multiball_ready", false))
 	active["jackpot_tier"] = str(active.get("jackpot_tier", ""))
 	active["feature_phase"] = str(active.get("feature_phase", ""))
-	active["collection_meter"] = JsonCoerceScript._copy_dict(active.get("collection_meter", {}))
-	active["fill_meter"] = JsonCoerceScript._copy_dict(active.get("fill_meter", {}))
-	active["jackpot_ladder"] = JsonCoerceScript._copy_dict(active.get("jackpot_ladder", {}))
-	active["last_lock_events"] = JsonCoerceScript._copy_array(active.get("last_lock_events", []))
+	if active.get("collection_meter") is not Dictionary: active["collection_meter"] = {}
+	if active.get("fill_meter") is not Dictionary: active["fill_meter"] = {}
+	if active.get("jackpot_ladder") is not Dictionary: active["jackpot_ladder"] = {}
+	if active.get("last_lock_events") is not Array: active["last_lock_events"] = []
 	active["gateway_type"] = str(active.get("gateway_type", ""))
 	active["feature_origin"] = str(active.get("feature_origin", ""))
 	active["trophy_pick_active"] = bool(active.get("trophy_pick_active", false))
-	active["trophy_choices"] = JsonCoerceScript._copy_array(active.get("trophy_choices", []))
-	active["trophy_reveals"] = JsonCoerceScript._copy_array(active.get("trophy_reveals", []))
+	if active.get("trophy_choices") is not Array: active["trophy_choices"] = []
+	if active.get("trophy_reveals") is not Array: active["trophy_reveals"] = []
 	active["trophy_selected_path"] = str(active.get("trophy_selected_path", ""))
 	active["wheel_angle"] = int(active.get("wheel_angle", 0))
 	return active
