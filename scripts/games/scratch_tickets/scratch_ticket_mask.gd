@@ -20,7 +20,7 @@ static func prime(ticket_type: Dictionary) -> void:
 	var type_id := str(ticket_type.get("id", ""))
 	if type_id.is_empty():
 		return
-	_template_for(type_id, RegionModelScript.layout_template(type_id))
+	_template_for(type_id)
 
 
 static func initialize(ticket: Dictionary, ticket_type: Dictionary) -> void:
@@ -53,11 +53,13 @@ static func initialize(ticket: Dictionary, ticket_type: Dictionary) -> void:
 	ticket["result_ready"] = false
 
 
-static func _template_for(type_id: String, regions: Array) -> Dictionary:
+static func _template_for(type_id: String, regions: Variant = null) -> Dictionary:
 	var key := "%s:%d:%dx%d" % [type_id, RegionModelScript.LAYOUT_VERSION, MASK_COLUMNS, MASK_ROWS]
 	var cached_value: Variant = _layout_templates.get(key, {})
 	if typeof(cached_value) == TYPE_DICTIONARY and not (cached_value as Dictionary).is_empty():
 		return cached_value as Dictionary
+	if regions == null:
+		regions = RegionModelScript.layout_template(type_id)
 	# Store only the cached foil as bytes. Each live ticket gets its own ordinary array.
 	var mask := PackedByteArray()
 	mask.resize(MASK_COLUMNS * MASK_ROWS)
