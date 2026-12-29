@@ -229,15 +229,6 @@ func _covered(stock: Array, p: Dictionary) -> bool:
 	return false
 
 
-func _move_parcel(m: Dictionary, stock: Array, i: int, step: Vector2i, now: int) -> void:
-	var p: Dictionary = stock[i]
-	var cell := (Vector2(p.x,p.y).round()+Vector2(step)).clamp(Vector2.ONE,Vector2(10,5))
-	var landing := Variants.landing_point(m,cell)
-	for other: Dictionary in stock:
-		if not is_same(other.item,p.item) and landing.distance_to(Vector2(other.x,other.y)) < 0.85: return
-	Variants.place(m.stock[i],cell,m,now)
-
-
 func _grip_distance(hook: Vector2, prize: Dictionary) -> float:
 	return ((hook - Vector2(prize.x, prize.y)) / GRIP_RADIUS).length()
 
