@@ -1183,18 +1183,22 @@ static func _semantic_finalization_failure(run: RunState, errors: Array, invalid
 	return {"ok": false, "errors": failure_errors}
 
 
+static func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
+
+
 static func semantic_ready(run: RunState) -> bool:
 	if not RunState._scratch_scalper_legacy_rejection_errors(run.current_environment).is_empty():
 		return false
 	if bool(run.current_environment.get("scenario_restore_pending_trusted_rebuild", false)): return false
 	if str(run.current_environment.get("scenario_restore_contract", "")) != RunState.ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1: return false
 	if not bool(run.current_environment.get("scenario_semantic_ready", false)): return false
-	var inventory := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_semantic_inventory", {}))
-	var layout_audit := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_layout_audit", {}))
+	var inventory := _dict_view(run.current_environment.get("scenario_semantic_inventory", {}))
+	var layout_audit := _dict_view(run.current_environment.get("scenario_layout_audit", {}))
 	var layout_digest := str(run.current_environment.get("scenario_layout_authority_digest", ""))
-	var layout_authority := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_layout_authority", {}))
-	var renderer_snapshot := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_render_snapshot", {}))
-	var projection_semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_projection", {})).get("semantic_state", {}))
+	var layout_authority := _dict_view(run.current_environment.get("scenario_layout_authority", {}))
+	var renderer_snapshot := _dict_view(run.current_environment.get("scenario_render_snapshot", {}))
+	var projection_semantic := _dict_view(_dict_view(run.current_environment.get("scenario_sequence_projection", {})).get("semantic_state", {}))
 	var passive_layout := not bool(layout_audit.get("active", true))
 	if typeof(run.current_environment.get("scenario_semantic_inventory_version")) != TYPE_INT \
 		or typeof(run.current_environment.get("scenario_semantic_digest")) != TYPE_STRING \
@@ -1209,8 +1213,9 @@ static func semantic_ready(run: RunState) -> bool:
 		or str(renderer_snapshot.get("layout_authority_digest", "")) != layout_digest \
 		or str(projection_semantic.get("layout_authority_digest", "")) != layout_digest:
 		return false
+	var interactions: Variant = run.current_environment.get("scenario_base_interactions")
 	var action_digest := str(run.current_environment.get("scenario_semantic_action_digest", ""))
-	if not JsonCoerceScript._valid_sha256(action_digest) or action_digest != ScenarioSequenceRuntimeScript.base_interaction_action_authority_digest(JsonCoerceScript._copy_array(run.current_environment.get("scenario_base_interactions", []))): return false
+	if not JsonCoerceScript._valid_sha256(action_digest) or action_digest != ScenarioSequenceRuntimeScript.base_interaction_action_authority_digest(interactions if interactions is Array else []): return false
 	return not inventory.is_empty() \
 		and int(inventory.get("schema_version", 0)) == int(run.current_environment.get("scenario_semantic_inventory_version", 0)) \
 		and str(inventory.get("digest", "")) == str(run.current_environment.get("scenario_semantic_digest", ""))
