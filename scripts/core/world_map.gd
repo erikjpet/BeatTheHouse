@@ -860,8 +860,7 @@ static func discover_spawn_open_neighbors(map_data: Dictionary, source_node_ids:
 			continue
 		var connected_to_visited_source := false
 		for source_id in source_ids:
-			var source_node := node_by_id(normalized, str(source_id))
-			if str(source_node.get("state", STATE_HIDDEN)) == STATE_VISITED and are_neighbors(normalized, str(source_id), candidate_id):
+			if node_state(normalized, str(source_id)) == STATE_VISITED and are_neighbors(normalized, str(source_id), candidate_id):
 				connected_to_visited_source = true
 				break
 		if not connected_to_visited_source:
