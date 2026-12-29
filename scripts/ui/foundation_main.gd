@@ -206,6 +206,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
 	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
+	"CrystalBallServiceScript": "res://scripts/core/crystal_ball/crystal_ball_service.gd",
 	"CoachViewModelScript": "res://scripts/ui/hud/coach_view_model.gd",
 	"CoachOverlayScript": "res://scripts/ui/hud/coach_overlay.gd",
 	"SfxPlayerScript": "res://scripts/ui/audio/sfx_player.gd",
@@ -247,6 +248,7 @@ var EnvironmentHeaderScript: Script
 var WorldMapOverlayControllerScript: Script
 var TalkDockScript: Script
 var ItemFoundPopupScript: Script
+var CrystalBallServiceScript: Script
 var CoachViewModelScript: Script
 var CoachOverlayScript: Script
 var SfxPlayerScript: Script
@@ -638,11 +640,6 @@ var interactable_object_view_cache_valid := false
 var interactable_object_view_cache_key := ""
 var run_hud_panel: Panel
 var structured_hud
-static var CrystalBallServiceScript: Script:
-	get:
-		if CrystalBallServiceScript == null:
-			CrystalBallServiceScript = load("res://scripts/core/crystal_ball/crystal_ball_service.gd") as Script
-		return CrystalBallServiceScript
 var crystal_ball_service: RefCounted
 const PAR_READING_EVENT_ID := "par_reading:response"
 var _par_reading: Dictionary = {}

@@ -22,7 +22,7 @@ func build_crystal_ball_reveal() -> void:
 	app.crystal_ball_reveal = CrystalBallRevealScript.new()
 	app.add_child(app.crystal_ball_reveal)
 	app.crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	app.crystal_ball_reveal.configure(FoundationMain.CrystalBallServiceScript.data("config").get("reveal", {}))
+	app.crystal_ball_reveal.configure(app.CrystalBallServiceScript.data("config").get("reveal", {}))
 	app.crystal_ball_reveal.closed.connect(on_crystal_ball_closed)
 	app.popup_choices.choices_changed.connect(request_crystal_ball_refresh)
 	app.crystal_ball_reveal.ask_again_requested.connect(on_crystal_ball_ask_again)
@@ -492,7 +492,7 @@ func request_crystal_ball_refresh() -> void:
 		render_crystal_ball_chip()
 		return
 	if app.crystal_ball_service == null or not app.crystal_ball_service.owns(app.run_state):
-		app.crystal_ball_service = FoundationMain.CrystalBallServiceScript.new(app, app.run_state)
+		app.crystal_ball_service = app.CrystalBallServiceScript.new(app, app.run_state)
 		app.crystal_ball_service.tip_changed.connect(_on_crystal_ball_tip_changed)
 		_crystal_ball_presented_tip = false
 	render_crystal_ball_chip()
@@ -537,7 +537,7 @@ func render_crystal_ball_chip() -> void:
 		_crystal_ball_presented_tip = false
 	chip.disabled = not carried or not _crystal_ball_can_gaze()
 	chip.set_reduce_motion(app._reduce_motion_enabled())
-	var hud_config: Dictionary = FoundationMain.CrystalBallServiceScript.data("config").get("hud", {})
+	var hud_config: Dictionary = app.CrystalBallServiceScript.data("config").get("hud", {})
 	var visible_width := minf(app.size.x, FoundationMain.MobileViewportPolicyScript.presentation_size(app.get_window(), app.size).x)
 	chip.set_icon_only(visible_width < float(hud_config.get("icon_only_below_width", 520)))
 	if app.crystal_ball_reveal.is_open() and (not carried or app.travel_presentation_active or app.travel_transition_active or app._event_choice_popup_is_visible()):
@@ -545,7 +545,7 @@ func render_crystal_ball_chip() -> void:
 
 
 func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
-	var hud_config: Dictionary = FoundationMain.CrystalBallServiceScript.data("config").get("hud", {})
+	var hud_config: Dictionary = app.CrystalBallServiceScript.data("config").get("hud", {})
 	var carried := bool(lines.carried)
 	var cue: bool = carried and _crystal_ball_presented_tip \
 		and app.structured_hud.crystal_ball_chip.current_snapshot().get("tip", "") != lines.step_hud
