@@ -735,9 +735,8 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 	var sequence_state := _dict(environment.get("scenario_sequence_state", {}))
 	var resolved_event_ids := _strings(environment.get("resolved_event_ids", []))
 	resolved_event_ids.sort()
-	var semantic := _dict(sequence_state.get("semantic_state", {}))
-	# Hash the durable sequence proof used by saves.
-	var durable_semantic := semantic.duplicate(true)
+	# Only top-level keys are removed before hashing the durable sequence proof.
+	var durable_semantic := _dict(sequence_state.get("semantic_state", {})).duplicate(false)
 	for transient_key in [
 		"target_inventory", "declared_targets", "base_interactions", "event_choices",
 		"scene_objects", "interactions", "actors", "services", "games", "routes",
