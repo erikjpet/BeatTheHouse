@@ -119,7 +119,7 @@ func opens_feature(classification: String) -> bool:
 func open_feature(machine: Dictionary, stake: int, rng: RngStream, definition: Dictionary, item_effects: Dictionary = {}) -> Dictionary:
 	var bonus_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_bonus_variants", []), str(machine.get("bonus_variant_id", "plain")))
 	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
-	var mode := _feature_mode(machine)
+	var mode := FeatureScript.mode_for_machine(machine)
 	var step_bonus := maxi(0, int(bonus_variant.get("bonus_step_bonus", 0)))
 	var feature_scale := float(bonus_variant.get("feature_scale", 1.0)) * float(math_variant.get("bonus_scale", 1.0))
 	var feature := FeatureScript.new()
@@ -171,16 +171,6 @@ func _pinball_item_effects(item_effects: Dictionary) -> Dictionary:
 		if key.begins_with("slot_pinball_"):
 			result[key] = item_effects[key_value]
 	return result
-
-
-func _feature_mode(machine: Dictionary) -> String:
-	match str(machine.get("format_id", "classic_3_reel")):
-		"line_5x3":
-			return "lane_multiball"
-		"video_feature":
-			return "video_feature"
-		_:
-			return "em_bumper_drop"
 
 
 func _starting_balls(machine: Dictionary, stake: int) -> int:

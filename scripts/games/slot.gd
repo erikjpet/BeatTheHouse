@@ -77,14 +77,16 @@ func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	resolver = ResolverScript.new()
 	presentation = PresentationScript.new()
 	renderer = RendererScript.new()
-	# Compile pinball boards before opening any cabinet.
-	PinballFeatureScript.prewarm_board_templates()
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_ensure_machine_state(run_state, environment, run_state.create_rng("slot_enter") if run_state != null else null)
 	var result: Dictionary = super.enter(run_state, environment)
 	var machine: Dictionary = _read_machine(environment)
+	if str(machine.get("type_id", "pinball")) == "pinball":
+		# Use the same board modifiers as a spin, including explicit zero totals.
+		var effects := run_state.item_effect_totals(SLOT_LEGAL_ITEM_EFFECT_KEYS, get_family(), "legal") if run_state != null else {}
+		PinballFeatureScript.prewarm_board_template(machine, effects)
 	result["message"] = "%s %s machine waits." % [
 		str(machine.get("type_id", "pinball")).capitalize(),
 		str(machine.get("format_id", "classic_3_reel")).replace("_", " "),

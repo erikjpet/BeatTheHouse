@@ -761,11 +761,18 @@ static func _compile_board_template(mode: String, modifiers: Dictionary) -> Dict
 	}
 
 
-static func prewarm_board_templates() -> int:
-	# Compile immutable layouts before the first feature frame.
-	for mode in ["em_bumper_drop", "lane_multiball", "video_feature"]:
-		_board_template(mode, {})
-	return _board_templates.size()
+static func mode_for_machine(machine: Dictionary) -> String:
+	match str(machine.get("format_id", "classic_3_reel")):
+		"line_5x3":
+			return "lane_multiball"
+		"video_feature":
+			return "video_feature"
+		_:
+			return "em_bumper_drop"
+
+
+static func prewarm_board_template(machine: Dictionary, item_effects: Dictionary) -> void:
+	_board_template(mode_for_machine(machine), item_effects)
 
 
 static func _prune_session_cache() -> void:
