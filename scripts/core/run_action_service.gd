@@ -899,11 +899,8 @@ func service_hook_view_list(selected_service_id: String = "") -> Array:
 	if _jazz_glasses_service_visible() and not service_ids.has(JAZZ_SHOW_GLASSES_SERVICE_ID):
 		service_ids.append(JAZZ_SHOW_GLASSES_SERVICE_ID)
 	for service_id in service_ids:
-		var definition := hook_definition("service", service_id)
-		if _service_blocked_by_challenge(definition):
-			continue
-		var option := hook_option("service", service_id, selected_service_id)
-		if not bool(option.get("hidden", false)):
+		var option := _visible_hook_option("service", service_id, selected_service_id)
+		if not option.is_empty():
 			options.append(option)
 	return options
 
@@ -913,18 +910,29 @@ func lender_hook_view_list(selected_lender_id: String = "") -> Array:
 		return []
 	var options: Array = []
 	for lender_id in JsonCoerceScript._string_array(run_state.current_environment.get("lender_hooks", [])):
-		var option := hook_option("lender", lender_id, selected_lender_id)
-		if not bool(option.get("hidden", false)):
+		var option := _visible_hook_option("lender", lender_id, selected_lender_id)
+		if not option.is_empty():
 			options.append(option)
 	return options
 
 
 func service_hook(service_id: String, selected_service_id: String = "") -> Dictionary:
-	return _find_option(service_hook_view_list(selected_service_id), service_id)
+	if not _hook_present_in_current_environment("service", service_id):
+		return {}
+	return _visible_hook_option("service", service_id, selected_service_id).duplicate(true)
 
 
 func lender_hook(lender_id: String, selected_lender_id: String = "") -> Dictionary:
-	return _find_option(lender_hook_view_list(selected_lender_id), lender_id)
+	if not _hook_present_in_current_environment("lender", lender_id):
+		return {}
+	return _visible_hook_option("lender", lender_id, selected_lender_id).duplicate(true)
+
+
+func _visible_hook_option(kind: String, hook_id: String, selected_hook_id: String) -> Dictionary:
+	if kind == "service" and library != null and _service_blocked_by_challenge(library.service(hook_id)):
+		return {}
+	var option := hook_option(kind, hook_id, selected_hook_id)
+	return {} if bool(option.get("hidden", false)) else option
 
 
 func hook_option(kind: String, hook_id: String, selected_hook_id: String = "", reserved_bankroll_credit: int = 0) -> Dictionary:
@@ -2236,15 +2244,6 @@ func _environment_archetype(archetype_id: String) -> Dictionary:
 	for archetype in library.environment_archetypes:
 		if typeof(archetype) == TYPE_DICTIONARY and str((archetype as Dictionary).get("id", "")) == archetype_id:
 			return (archetype as Dictionary).duplicate(true)
-	return {}
-
-
-func _find_option(options: Array, option_id: String) -> Dictionary:
-	if option_id.is_empty():
-		return {}
-	for option in options:
-		if typeof(option) == TYPE_DICTIONARY and str((option as Dictionary).get("id", "")) == option_id:
-			return (option as Dictionary).duplicate(true)
 	return {}
 
 
