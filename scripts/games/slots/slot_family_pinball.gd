@@ -6,7 +6,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
-const FeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 
 const FAMILY_ID := "pinball"
 const FEATURE_CLASS := "bonus"
@@ -18,6 +17,14 @@ const FILL_REEL_SYMBOLS := [
 	["BALL", "SPINNER"],
 	["BUMPER", "7"],
 ]
+
+# Keep the live simulation with the Pinball family. A Buffalo cabinet
+# can load its reels and renderer without compiling the physics scripts.
+static var feature_script: Script:
+	get:
+		if feature_script == null:
+			feature_script = load(GameModuleRegistry.PINBALL_FEATURE_PATH) as Script
+		return feature_script
 
 
 func outcome_table(machine: Dictionary, definition: Dictionary, _free_spin: bool) -> Array:
@@ -119,10 +126,10 @@ func opens_feature(classification: String) -> bool:
 func open_feature(machine: Dictionary, stake: int, rng: RngStream, definition: Dictionary, item_effects: Dictionary = {}) -> Dictionary:
 	var bonus_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_bonus_variants", []), str(machine.get("bonus_variant_id", "plain")))
 	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
-	var mode := FeatureScript.mode_for_machine(machine)
+	var mode: String = feature_script.mode_for_machine(machine)
 	var step_bonus := maxi(0, int(bonus_variant.get("bonus_step_bonus", 0)))
 	var feature_scale := float(bonus_variant.get("feature_scale", 1.0)) * float(math_variant.get("bonus_scale", 1.0))
-	var feature := FeatureScript.new()
+	var feature = feature_script.new()
 	return feature.open(machine, mode, stake, rng, {
 		"ball_budget": _feature_ball_budget(machine, stake, mode, step_bonus),
 		"cap": _session_cap(stake, mode, feature_scale),
@@ -133,7 +140,7 @@ func open_feature(machine: Dictionary, stake: int, rng: RngStream, definition: D
 
 
 func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, definition: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var feature := FeatureScript.new()
+	var feature = feature_script.new()
 	return feature.step(machine, action_id, rng, definition, ui_state)
 
 

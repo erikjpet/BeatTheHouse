@@ -4,8 +4,9 @@ extends RefCounted
 const SCRIPT_CACHE_MAX_ENTRIES := 32
 const SLOT_MODULE_PATH := "res://scripts/games/slot.gd"
 const SLOT_ROOM_SOURCE_PATH := "res://scripts/games/slots/slot_room_game.gd"
+const PINBALL_FEATURE_PATH := "res://scripts/games/slots/pinball/pinball_feature.gd"
 const SLOT_MODULE_LOAD_ORDER := [
-	"res://scripts/games/slots/pinball/pinball_feature.gd",
+	PINBALL_FEATURE_PATH,
 	"res://scripts/games/slots/slot_resolver.gd",
 	"res://scripts/games/slots/slot_presentation.gd",
 	"res://scripts/games/slots/slot_renderer.gd",
@@ -87,6 +88,21 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 	var room_script := _load_script(path)
 	if room_script != null and bool(room_script.call("requires_playable_module", environment)):
 		await _prepare_slot_in_steps(frame_boundary)
+
+
+static func needs_pinball_feature(environment: Dictionary) -> bool:
+	# Only skip the travel preload for a known Buffalo-only room.
+	var states: Variant = environment.get("game_states")
+	if states is not Dictionary:
+		return true
+	var found := false
+	for key in states:
+		if key != "slot" and not str(key).begins_with("slot:"):
+			continue
+		if states[key] is not Dictionary or states[key].get("type_id") != "buffalo":
+			return true
+		found = true
+	return not found
 
 
 static func prepare_travel_slot_in_steps(definition: Dictionary, frame_boundary: Signal) -> void:

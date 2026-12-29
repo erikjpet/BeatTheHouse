@@ -2191,6 +2191,8 @@ func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
 	for id in JsonCoerceScript._raw_string_array(environment.get("game_ids", [])):
 		var path := str(library.game(id).get("module_path", ""))
 		if GameModuleRegistryScript.is_game_script_path(path) and not paths.has(path):
+			if path == GameModuleRegistryScript.SLOT_MODULE_PATH and GameModuleRegistryScript.needs_pinball_feature(environment):
+				paths.append(GameModuleRegistryScript.PINBALL_FEATURE_PATH)
 			paths.append(path)
 	return paths
 

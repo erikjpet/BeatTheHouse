@@ -7,7 +7,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const BonusRecoveryScript := preload("res://scripts/games/slots/slot_bonus_recovery.gd")
 const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
-const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 const Token := preload("res://scripts/games/slots/slot_token.gd")
 const Tray := preload("res://scripts/games/slots/slot_tray.gd")
 const BUFFALO_GRAND_BASE_MULTIPLIER := 50
@@ -242,7 +241,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 
 
 func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary, run_state: RunState, surface_time_msec: int, ui_state: Dictionary, current_surface_state: Dictionary = {}) -> Dictionary:
-	var live: Dictionary = PinballFeatureScript.surface_refresh(active_bonus, surface_time_msec)
+	var live: Dictionary = SlotFamilyPinball.feature_script.surface_refresh(active_bonus, surface_time_msec)
 	live = _with_pinball_alert_metadata(live, machine)
 	live["pinball_launch_meter"] = _pinball_launch_meter(live, surface_time_msec)
 	var pinball_scene: Dictionary = _feature_scene(live)
@@ -508,7 +507,7 @@ func _display_active_bonus(machine: Dictionary, active_bonus: Dictionary, surfac
 func _pinball_display_bonus(active_bonus: Dictionary, surface_time_msec: int) -> Dictionary:
 	if str(active_bonus.get("family", "")) != "pinball":
 		return active_bonus
-	return PinballFeatureScript.surface_refresh(active_bonus, surface_time_msec)
+	return SlotFamilyPinball.feature_script.surface_refresh(active_bonus, surface_time_msec)
 
 
 func _bonus_visible_on_surface(active_bonus: Dictionary) -> bool:
@@ -941,7 +940,7 @@ func _pinball_event_cue_id(event_type: String) -> String:
 
 
 func _pinball_launch_meter(active_bonus: Dictionary, surface_time_msec: int) -> Dictionary:
-	var meter: Dictionary = PinballFeatureScript.launch_meter_snapshot(active_bonus, surface_time_msec, false)
+	var meter: Dictionary = SlotFamilyPinball.feature_script.launch_meter_snapshot(active_bonus, surface_time_msec, false)
 	meter["sampled_power"] = int(meter.get("power", active_bonus.get("launch_power", 70)))
 	meter["lane"] = str(active_bonus.get("selected_lane", "center"))
 	meter["angle_degrees"] = clampi(int(active_bonus.get("launch_angle_degrees", 0)), -60, 60)

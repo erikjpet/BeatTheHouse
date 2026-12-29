@@ -2,7 +2,6 @@ class_name SlotBonusRecovery
 extends RefCounted
 
 # Projects legacy bonus recovery without changing the run.
-const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 
 const PINBALL_BOARDS := {
 	"em_bumper_drop": "bumper_alley",
@@ -112,11 +111,11 @@ static func _pinball_authority(active: Dictionary) -> bool:
 			or not _recorded_integer(active, "balls_remaining", 0) \
 			or int(active["balls_remaining"]) > int(active["total_steps"]):
 		return false
-	if active.has(PinballFeatureScript.DURABLE_RUNTIME_KEY):
+	if active.has(SlotFamilyPinball.feature_script.DURABLE_RUNTIME_KEY):
 		# A present but invalid capsule cannot silently fall back to fresh physics.
 		return _durable_pinball_authority(active)
 	# Accepted actions clear stale capsules when live runtime owns state.
-	if bool(PinballFeatureScript.live_status(active).get("runtime_active", false)):
+	if bool(SlotFamilyPinball.feature_script.live_status(active).get("runtime_active", false)):
 		return true
 	return typeof(active.get("launch_in_progress", null)) == TYPE_BOOL \
 		and not bool(active["launch_in_progress"]) \
@@ -126,10 +125,10 @@ static func _pinball_authority(active: Dictionary) -> bool:
 
 
 static func _durable_pinball_authority(active: Dictionary) -> bool:
-	var durable_value: Variant = active.get(PinballFeatureScript.DURABLE_RUNTIME_KEY, null)
+	var durable_value: Variant = active.get(SlotFamilyPinball.feature_script.DURABLE_RUNTIME_KEY, null)
 	if typeof(durable_value) != TYPE_DICTIONARY:
 		return false
-	return PinballFeatureScript.complete_durable_runtime_checkpoint_valid(active, durable_value as Dictionary)
+	return SlotFamilyPinball.feature_script.complete_durable_runtime_checkpoint_valid(active, durable_value as Dictionary)
 
 
 static func _buffalo_authority(machine: Dictionary, active: Dictionary) -> bool:

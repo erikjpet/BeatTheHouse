@@ -7,7 +7,6 @@ const Token := preload("res://scripts/games/slots/slot_token.gd")
 const ResolverScript := preload("res://scripts/games/slots/slot_resolver.gd")
 const PresentationScript := preload("res://scripts/games/slots/slot_presentation.gd")
 const RendererScript := preload("res://scripts/games/slots/slot_renderer.gd")
-const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
 const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
@@ -86,7 +85,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	if str(machine.get("type_id", "pinball")) == "pinball":
 		# Use the same board modifiers as a spin, including explicit zero totals.
 		var effects := run_state.item_effect_totals(SLOT_LEGAL_ITEM_EFFECT_KEYS, get_family(), "legal") if run_state != null else {}
-		PinballFeatureScript.prewarm_board_template(machine, effects)
+		SlotFamilyPinball.feature_script.prewarm_board_template(machine, effects)
 	result["message"] = "%s %s machine waits." % [
 		str(machine.get("type_id", "pinball")).capitalize(),
 		str(machine.get("format_id", "classic_3_reel")).replace("_", " "),
@@ -135,11 +134,11 @@ func checkpoint_surface_ui_state_for_save(ui_state: Dictionary, run_state: RunSt
 	var active: Dictionary = projected.get("active_bonus", {}) if typeof(projected.get("active_bonus", {})) == TYPE_DICTIONARY else {}
 	if str(active.get("family", "")) != "pinball" or not bool(active.get("active", false)) or bool(active.get("complete", false)):
 		return
-	var durable := PinballFeatureScript.durable_runtime_checkpoint(active)
+	var durable: Dictionary = SlotFamilyPinball.feature_script.durable_runtime_checkpoint(active)
 	if durable.is_empty():
 		return
 	var saved_active: Dictionary = (machine["active_bonus"] as Dictionary).duplicate(false)
-	saved_active[PinballFeatureScript.DURABLE_RUNTIME_KEY] = durable
+	saved_active[SlotFamilyPinball.feature_script.DURABLE_RUNTIME_KEY] = durable
 	machine["active_bonus"] = saved_active
 	_write_machine(environment, machine, false)
 
@@ -640,7 +639,7 @@ func _machine_game_runtime_checkpoint(candidate: RunState) -> Dictionary:
 		return {}
 	return {
 		"active_bonus": active.duplicate(true),
-		"runtime": PinballFeatureScript.runtime_transaction_checkpoint(active),
+		"runtime": SlotFamilyPinball.feature_script.runtime_transaction_checkpoint(active),
 	}
 
 
@@ -649,7 +648,7 @@ func _machine_game_runtime_restore(checkpoint: Dictionary) -> bool:
 		return true
 	var active: Dictionary = checkpoint.get("active_bonus", {}) if typeof(checkpoint.get("active_bonus", {})) == TYPE_DICTIONARY else {}
 	var runtime_checkpoint: Dictionary = checkpoint.get("runtime", {}) if typeof(checkpoint.get("runtime", {})) == TYPE_DICTIONARY else {}
-	return PinballFeatureScript.restore_runtime_transaction_checkpoint(active, runtime_checkpoint)
+	return SlotFamilyPinball.feature_script.restore_runtime_transaction_checkpoint(active, runtime_checkpoint)
 
 
 func _machine_game_host_needs_auto_tick(surface_time_msec: int, run_state: RunState, environment: Dictionary) -> bool:
@@ -1487,7 +1486,7 @@ func _slot_bonus_watchdog_status(machine: Dictionary, ui_state: Dictionary) -> D
 func _slot_bonus_has_no_live_work(active: Dictionary, ui_state: Dictionary) -> bool:
 	var family := str(active.get("family", ""))
 	if family == "pinball":
-		var status: Dictionary = PinballFeatureScript.live_status(active)
+		var status: Dictionary = SlotFamilyPinball.feature_script.live_status(active)
 		var active_count := maxi(0, int(status.get("active_ball_count", 0)))
 		var balls_remaining := maxi(0, int(status.get("balls_remaining", active.get("remaining_steps", 0))))
 		var remaining_steps := maxi(0, int(status.get("remaining_steps", balls_remaining + active_count)))
