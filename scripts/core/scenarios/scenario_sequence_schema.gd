@@ -1967,15 +1967,7 @@ static func _collect_signature_tokens(value: Variant, result: Dictionary, path: 
 
 
 static func _valid_id(value: String) -> bool:
-	var text := value
-	if text != text.strip_edges() or text.length() > MAX_TEXT_LENGTH: return false
-	if text.is_empty():
-		return false
-	for index in range(text.length()):
-		var code := text.unicode_at(index)
-		if not (code >= 97 and code <= 122) and not (code >= 48 and code <= 57) and code != 95 and code != 45:
-			return false
-	return true
+	return value.length() <= MAX_TEXT_LENGTH and DefaultOperationRegistryScript.valid_id_characters(value)
 
 
 static func _canonical_string_values(value: Variant) -> bool:
@@ -1991,13 +1983,7 @@ static func _canonical_string_values(value: Variant) -> bool:
 
 static func _valid_receipt_component(value: String) -> bool:
 	var text := value.strip_edges()
-	if text.is_empty() or text.length() > MAX_TEXT_LENGTH:
-		return false
-	for index in range(text.length()):
-		var code := text.unicode_at(index)
-		if not (code >= 97 and code <= 122) and not (code >= 48 and code <= 57) and code != 95 and code != 45 and code != 58:
-			return false
-	return true
+	return text.length() <= MAX_TEXT_LENGTH and DefaultOperationRegistryScript.valid_id_characters(text.replace(":", "_"))
 
 
 static func _valid_boundary_id(value: String) -> bool:

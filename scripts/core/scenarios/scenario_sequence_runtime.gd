@@ -2121,22 +2121,11 @@ static func cleanup_definition_content_fingerprint(definition: Dictionary) -> St
 
 
 static func _valid_id(value: String) -> bool:
-	var text := value.strip_edges()
-	if text.is_empty():
-		return false
-	for index in range(text.length()):
-		var code := text.unicode_at(index)
-		if not (code >= 97 and code <= 122) and not (code >= 48 and code <= 57) and code != 95 and code != 45 and code != 58:
-			return false
-	return true
+	return OperationRegistryScript.valid_id_characters(value.strip_edges().replace(":", "_"))
 
 
 static func _canonical_id(value: String) -> bool:
-	if value != value.strip_edges() or value.is_empty() or value.length() > OperationRegistryScript.MAX_VARIANT_TEXT: return false
-	for index in range(value.length()):
-		var code := value.unicode_at(index)
-		if not (code >= 97 and code <= 122) and not (code >= 48 and code <= 57) and code != 95 and code != 45: return false
-	return true
+	return value.length() <= OperationRegistryScript.MAX_VARIANT_TEXT and OperationRegistryScript.valid_id_characters(value)
 
 
 static func _fact_payload_value_matches(value: Variant, type_id: String) -> bool:
