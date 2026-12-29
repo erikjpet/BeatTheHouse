@@ -1279,6 +1279,18 @@ static func _strict_id_array(value: Variant) -> Array:
 	return result
 
 
+static func sorted_keys(value: Dictionary) -> Array:
+	var keys := value.keys()
+	if keys.size() < 2:
+		return keys
+	for key in keys:
+		if typeof(key) != TYPE_STRING:
+			keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
+			return keys
+	keys.sort()
+	return keys
+
+
 static func canonical_variant(value: Variant) -> Variant:
 	return _canonical_variant_inner(value, 0, [])
 
@@ -1294,9 +1306,7 @@ static func _canonical_variant_inner(value: Variant, depth: int, ancestors: Arra
 		next_ancestors.append(value)
 		if typeof(value) == TYPE_DICTIONARY:
 			var result: Dictionary = {}
-			var keys := (value as Dictionary).keys()
-			keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-			for key_value in keys:
+			for key_value in sorted_keys(value as Dictionary):
 				result[str(key_value)] = _canonical_variant_inner((value as Dictionary).get(key_value), depth + 1, next_ancestors)
 			return result
 		var result_array: Array = []

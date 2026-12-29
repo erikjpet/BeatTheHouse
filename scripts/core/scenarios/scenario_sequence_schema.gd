@@ -498,7 +498,7 @@ static func uniqueness_band(similarity: float, equal_normalized_hash: bool = fal
 static func _validate_local_state_schema(label: String, fields: Dictionary, errors: Array) -> void:
 	if fields.size() > MAX_LOCAL_FIELDS:
 		errors.append("%s local_state_schema exceeds %d fields." % [label, MAX_LOCAL_FIELDS])
-	for field_value in _sorted_keys(fields):
+	for field_value in DefaultOperationRegistryScript.sorted_keys(fields):
 		var field_id := str(field_value)
 		if typeof(field_value) != TYPE_STRING or not _valid_id(field_id):
 			errors.append("%s local_state_schema has invalid field id: %s." % [label, field_id])
@@ -861,7 +861,7 @@ static func _validate_aftermath(label: String, authored: Dictionary, aftermaths:
 	var effect_signatures: Dictionary = {}
 	# Active targets remain valid external references.
 	var terminal_target_paths := _material_target_paths_by_outcome(authored, target_inventory, errors)
-	for outcome_value in _sorted_keys(aftermaths):
+	for outcome_value in DefaultOperationRegistryScript.sorted_keys(aftermaths):
 		var outcome_id := str(outcome_value)
 		var aftermath := _dict(aftermaths.get(outcome_value, {}))
 		var outcome_paths := _array(terminal_target_paths.get(outcome_id, []))
@@ -1957,7 +1957,7 @@ static func _collect_signature_tokens(value: Variant, result: Dictionary, path: 
 		ancestors = ancestors.duplicate(false)
 		ancestors.append(value)
 	if typeof(value) == TYPE_DICTIONARY:
-		for key_value in _sorted_keys(value as Dictionary):
+		for key_value in DefaultOperationRegistryScript.sorted_keys(value as Dictionary):
 			_collect_signature_tokens((value as Dictionary).get(key_value), result, "%s/%s" % [path, str(key_value)], depth + 1, ancestors)
 	elif typeof(value) == TYPE_ARRAY:
 		for index in range((value as Array).size()):
@@ -2007,12 +2007,6 @@ static func _sort_by_json(records: Array) -> void:
 	keyed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for index in keyed.size():
 		records[index] = keyed[index][1]
-
-
-static func _sorted_keys(value: Dictionary) -> Array:
-	var keys := value.keys()
-	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-	return keys
 
 
 static func _sorted_strings(value: Variant) -> Array:
