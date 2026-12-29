@@ -8,28 +8,6 @@ const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environmen
 const SCHEMA_VERSION := 1
 const FAMILIES := ["fixed", "event", "scenario", "exit"]
 const MAX_ROWS := 512
-const ROW_KEYS := [
-	"instance_object_id",
-	"presentation_object_id",
-	"object_id",
-	"family",
-	"source_kind",
-	"source_field",
-	"source_collection",
-	"source_id",
-	"source_index",
-	"object_type",
-	"placement_class",
-	"required",
-	"active",
-	"physical",
-	"render_key",
-	"exact_slot_id",
-	"action_ids",
-	"index",
-	"spot_field",
-	"metadata",
-]
 
 const MEMO_MAX_ENTRIES := 48
 const MEMO_MAX_INPUT_BYTES := 64 * 1024
@@ -354,21 +332,18 @@ static func _row_from_declaration(declaration: Dictionary, surface_map: Dictiona
 
 
 static func _merge_declaration(generated: Dictionary, declaration: Dictionary, surface_map: Dictionary) -> Dictionary:
-	var authored := _row_from_declaration(declaration, surface_map)
-	var result := generated.duplicate(true)
-	for key in ROW_KEYS:
-		if authored.has(key):
-			result[key] = authored.get(key).duplicate(true) if typeof(authored.get(key)) in [TYPE_ARRAY, TYPE_DICTIONARY] else authored.get(key)
-	var generated_actions := _strings(generated.get("action_ids", []))
-	for action_id in _strings(authored.get("action_ids", [])):
-		if not generated_actions.has(action_id):
-			generated_actions.append(action_id)
-	result["action_ids"] = generated_actions
+	# The declaration supplies the complete row. Only actions and metadata
+	# also carry information from the generated object.
+	var row := _row_from_declaration(declaration, surface_map)
+	var actions := _strings(generated.get("action_ids", []))
+	for action_id in row["action_ids"]:
+		if not actions.has(action_id):
+			actions.append(action_id)
+	row["action_ids"] = actions
 	var metadata := _dict(generated.get("metadata", {}))
-	for metadata_key in _dict(authored.get("metadata", {})).keys():
-		metadata[metadata_key] = _dict(authored.get("metadata", {})).get(metadata_key)
-	result["metadata"] = metadata
-	return result
+	metadata.merge(row["metadata"], true)
+	row["metadata"] = metadata
+	return row
 
 
 static func _scenario_rows(environment: Dictionary) -> Array:
