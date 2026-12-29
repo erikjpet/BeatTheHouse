@@ -210,12 +210,18 @@ func _select(button: Destination) -> void:
 
 func bind_map(layer: Control) -> void:
 	city = layer
+	if not layer.has_method("camera_axes"):
+		# The flat map supports destinations and zoom, but has no 3D camera.
+		orbit.hide()
+		full.hide()
+		routes.hide()
+		return
 	orbit.map = layer
 	layer.layout_changed.connect(_sync_view)
 
 
 func _sync_view() -> void:
-	if not visible:
+	if not visible or orbit.map == null:
 		return
 	var angles := Vector2(city.tilt, city.bearing)
 	if drawn_angles != angles:

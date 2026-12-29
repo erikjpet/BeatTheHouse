@@ -231,7 +231,8 @@ func select_world_map_node(node_id: String) -> bool:
 	if not message.is_empty():
 		app._show_message(message)
 	if bool(result.get("refresh", false)):
-		if OS.has_feature("web") and app.input_policy.world_map_overlay_is_visible() and app.world_map_layout_snapshot.has("city_seed"):
+		if OS.has_feature("web") and app.input_policy.world_map_overlay_is_visible() \
+				and app.world_map_layout_snapshot.has("city_seed") and app.world_map_nodes_layer.has_method("set_callout_height"):
 			app._present_web_city_selection(choice)
 		else:
 			refresh_world_map_overlay(choice)
@@ -454,7 +455,10 @@ func _confirm_meta_world_map_travel() -> Dictionary:
 
 func preview_destination(id: String) -> void:
 	if id == app.selected_world_map_node_id and not app._world_map_detail_pending:
-		app.world_map_nodes_layer.fit_selection()
+		if app.world_map_nodes_layer.has_method("fit_selection"):
+			app.world_map_nodes_layer.fit_selection()
+		else:
+			app.world_map_nodes_layer.reset_navigation_view()
 	else:
 		select_world_map_node(id)
 

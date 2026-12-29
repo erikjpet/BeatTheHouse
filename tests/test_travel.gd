@@ -1322,6 +1322,18 @@ func _check_roadside_map_scout(app) -> String:
 			return "The destination button quote disagrees with the travel decision."
 	if listed != app.world_map_nodes_layer.snapshot.travel_enabled_node_ids.slice(0, 3) or not listed.has(SCOUT_STOP):
 		return "The destination buttons must offer the currently reachable stops."
+	# A build without Camera3D still offers the same trip from the flat map.
+	var flat := WorldMapCanvas.new()
+	var flat_controls = app.MapControlsScript.new()
+	var requested: Array[String] = []
+	flat_controls.bind_map(flat)
+	flat_controls.destination_requested.connect(func(id: String): requested.append(id))
+	flat_controls.refresh(app.world_map_nodes_layer.snapshot)
+	flat_controls.destinations[listed.find(SCOUT_STOP)].pressed.emit()
+	flat_controls.free()
+	flat.free()
+	if requested != [SCOUT_STOP]:
+		return "The flat map did not offer the same destination."
 	controls.destinations[listed.find(SCOUT_STOP)].pressed.emit()
 	if app.selected_world_map_node_id != SCOUT_STOP or not app.world_map_detail_label.is_visible_in_tree() or not app._pending_player_map_travel.is_empty():
 		return "Choosing a destination must preview it and wait for Travel confirmation."
