@@ -279,6 +279,13 @@ func _check_coin_win(game: CoinPusherGame, variant_id: String, rng: RngStream) -
 
 
 func _check_reel_nudge(app: FoundationMain) -> String:
+	const Rooms := preload("res://scripts/ui/rooms/environment_interaction_view_model.gd")
+	var definition := app.library.game("slot")
+	var card := app.environment_canvas._info
+	var safe := Rooms.game_risk_summary(definition, {"suspicion_delta": 0})
+	var risky := Rooms.game_risk_summary(definition, {"suspicion_delta": 18})
+	if card.body_lines({"type": "game", "risk_summary": safe}) == card.body_lines({"type": "game", "risk_summary": risky}):
+		return "Inspecting a Slot machine hid the difference between a safe and a risky nudge."
 	var slot := app.current_game as SlotGame
 	var run := app.run_state
 	var env := run.current_environment

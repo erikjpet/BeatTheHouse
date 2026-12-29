@@ -42,8 +42,6 @@ Include the in-game steps and what the player sees.
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
 - Start in the House on Web at 1280×720 with guides on. When Side-Bet Chart and
   Counter’s Notes appear together, one pickup label covers part of the other.
-- Inspect Slot at the Gas Station Casino on Web at 1280×720. The risk advice
-  stops at “keep your roll without” and leaves out “Heat”.
 
 ## Decide (Erik)
 

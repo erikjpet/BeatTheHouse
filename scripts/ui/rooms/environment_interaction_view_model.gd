@@ -456,10 +456,11 @@ static func game_risk_summary(definition: Dictionary, token_heat_preview: Dictio
 	if str(definition.get("id", "")) == "blackjack":
 		return "Caught Peek can forfeit the hand, bar this table, and raise total Heat up to %d; dealer attention and modifiers affect risk." % RunState.BLACKJACK_BACKOFF_HEAT
 	if str(definition.get("id", "")) == "slot":
-		if not token_heat_preview.is_empty():
-			var heat := maxi(0, int(token_heat_preview.get("suspicion_delta", highest_heat)))
-			return "%s Heat can rise by as much as %d per nudge with current modifiers." % [result, heat] if heat > 0 else "%s Reel Nudge adds no Heat with current modifiers." % result
-		return "%s Base Heat can rise by as much as %d before modifiers." % [result, highest_heat]
+		var advice := "Nudge the last reel on the bell. Push for more. A miss costs the bonus. Let it ride to keep your roll without Heat."
+		if token_heat_preview.is_empty():
+			return "%s Base risk up to %d Heat." % [advice, highest_heat]
+		var heat := maxi(0, int(token_heat_preview.get("suspicion_delta", highest_heat)))
+		return "%s Up to %d Heat per nudge." % [advice, heat] if heat > 0 else "%s Nudges add no Heat now." % advice
 	if highest_heat > 0:
 		result = "%s Heat can rise by as much as %d." % [result, highest_heat]
 	return result
