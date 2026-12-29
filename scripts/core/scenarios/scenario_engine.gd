@@ -173,7 +173,13 @@ static func sequence_definition_for_environment(environment: Dictionary, preferr
 	else:
 		candidate = SequenceCatalogScript.legacy_definition(scenario_id)
 	if SequenceSchemaScript.is_sequence(candidate):
-		var errors := SequenceSchemaScript.validate_definition(candidate, OperationRegistryScript)
+		# This lookup has no room inventory. Reject unprovable targets before
+		# walking the phase graph. The finalizer validates against the actual room.
+		var errors: Array = []
+		SequenceSchemaScript._validate_declared_targets(scenario_id, candidate["sequence"].get("declared_targets", {}), {}, errors)
+		if not errors.is_empty():
+			return _without_sequence_overlay(candidate)
+		errors = SequenceSchemaScript.validate_definition(candidate, OperationRegistryScript)
 		if candidate.has("sequence_package_id"):
 			var registered_overlay := SequenceCatalogScript.overlay_for(scenario_id)
 			if registered_overlay.is_empty() or str(registered_overlay.get("package_id", "")) != str(candidate.get("sequence_package_id", "")):

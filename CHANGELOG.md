@@ -16,6 +16,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - On Web, the Punchline keeps drawing while the side door opens and the basement tables are set up.
 
+- Continue spends less time restoring rooms you’ve already visited.
+
 - The “Not saving” warning stays visible when scratch tickets restock.
 
 - Room controls have illuminated icons and diamond markers. The pause menu explains item symbols on request.
