@@ -101,22 +101,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 		var identity := _add_presentation_identity(guaranteed, presentation_ids, "scene_objects", object_id)
 		if not identity.is_empty(): _set_provenance(provenance, "scene_objects", identity, "environment_archetype", "layout.object_rects", object_id)
 	var semantic_content := _validated_semantic_content(selected, library, "environment_archetype", errors)
-	for zone_id_value in _dict(semantic_content.get("zones", {})).keys():
-		var zone_id := str(zone_id_value)
-		var identity := "base::zone:%s" % zone_id
-		_add(guaranteed, "zones", identity)
-		_set_provenance(provenance, "zones", identity, "environment_archetype", "semantic_zones", zone_id, _dict(_dict(semantic_content.get("zones", {})).get(zone_id, {})))
-	for anchor_id_value in _dict(semantic_content.get("anchors", {})).keys():
-		var anchor_id := str(anchor_id_value)
-		var identity := "base::anchor:%s" % anchor_id
-		_add(guaranteed, "anchors", identity)
-		_set_provenance(provenance, "anchors", identity, "environment_archetype", "semantic_anchors", anchor_id, _dict(_dict(semantic_content.get("anchors", {})).get(anchor_id, {})))
-	for actor_value in _array(semantic_content.get("actors", [])):
-		var actor := _dict(actor_value)
-		var actor_id := str(actor.get("id", ""))
-		var identity := "base::actor:%s" % actor_id
-		_add(guaranteed, "actors", identity)
-		_set_provenance(provenance, "actors", identity, "environment_archetype", "semantic_actors", actor_id, actor)
+	_add_semantic_content(semantic_content, guaranteed, provenance, "environment_archetype")
 	for service_id in _ids(selected.get("service_pool", [])):
 		if library == null or not library.has_method("service") or not _dict_view(library.call("service", service_id)).is_empty():
 			var domain_identity := "service::%s" % service_id
@@ -403,22 +388,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 			_add(exact, "routes", identity)
 			_set_provenance(provenance, "routes", identity, "environment_instance", "local_narrative_flags.casino_room_targets", room_id)
 	var semantic_content := _validated_semantic_content(environment, library, "environment_instance", errors)
-	for zone_id_value in _dict(semantic_content.get("zones", {})).keys():
-		var zone_id := str(zone_id_value)
-		var identity := "base::zone:%s" % zone_id
-		_add(exact, "zones", identity)
-		_set_provenance(provenance, "zones", identity, "environment_instance", "semantic_zones", zone_id, _dict(_dict(semantic_content.get("zones", {})).get(zone_id, {})))
-	for anchor_id_value in _dict(semantic_content.get("anchors", {})).keys():
-		var anchor_id := str(anchor_id_value)
-		var identity := "base::anchor:%s" % anchor_id
-		_add(exact, "anchors", identity)
-		_set_provenance(provenance, "anchors", identity, "environment_instance", "semantic_anchors", anchor_id, _dict(_dict(semantic_content.get("anchors", {})).get(anchor_id, {})))
-	for actor_value in _array(semantic_content.get("actors", [])):
-		var actor := _dict(actor_value)
-		var actor_id := str(actor.get("id", ""))
-		var actor_identity := "base::actor:%s" % actor_id
-		_add(exact, "actors", actor_identity)
-		_set_provenance(provenance, "actors", actor_identity, "environment_instance", "semantic_actors", actor_id, actor)
+	_add_semantic_content(semantic_content, exact, provenance, "environment_instance")
 	for actor_value in base_actors:
 		var dynamic_actor := _validated_dynamic_actor(actor_value, environment, library, semantic_content, errors)
 		if dynamic_actor.is_empty(): continue
@@ -1090,6 +1060,24 @@ static func _safe_id(value: String) -> String:
 		var code := value.strip_edges().to_lower().unicode_at(index)
 		result += value.strip_edges().to_lower()[index] if (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code in [95, 45] else "_"
 	return result.strip_edges().trim_prefix("_").trim_suffix("_")
+
+
+static func _add_semantic_content(
+	content: Dictionary, collections: Dictionary, provenance: Dictionary, source_kind: String
+) -> void:
+	for zone_id: String in content.zones:
+		var identity := "base::zone:%s" % zone_id
+		_add(collections, "zones", identity)
+		_set_provenance(provenance, "zones", identity, source_kind, "semantic_zones", zone_id, content.zones[zone_id])
+	for anchor_id: String in content.anchors:
+		var identity := "base::anchor:%s" % anchor_id
+		_add(collections, "anchors", identity)
+		_set_provenance(provenance, "anchors", identity, source_kind, "semantic_anchors", anchor_id, content.anchors[anchor_id])
+	for actor: Dictionary in content.actors:
+		var actor_id := str(actor.id)
+		var identity := "base::actor:%s" % actor_id
+		_add(collections, "actors", identity)
+		_set_provenance(provenance, "actors", identity, source_kind, "semantic_actors", actor_id, actor)
 
 
 static func _validated_semantic_content(source: Dictionary, library: Variant, source_label: String, errors: Array) -> Dictionary:
