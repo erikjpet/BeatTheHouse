@@ -520,7 +520,8 @@ func _pcm_variant_retained_bytes(value: Variant, seen: Dictionary, retained: Dic
 		retained["raw_bytes"] = int(retained.get("raw_bytes", 0)) + wav.data.size()
 		var encoded := str(wav.get_meta(WebAudioBridgeScript.PCM_BASE64_META, ""))
 		if not encoded.is_empty():
-			retained["encoded_bytes"] = int(retained.get("encoded_bytes", 0)) + encoded.to_utf8_buffer().size()
+			# Both bridge and packaged payloads are Base64, one byte per character.
+			retained["encoded_bytes"] = int(retained.get("encoded_bytes", 0)) + encoded.length()
 		return
 	if value is PackedByteArray:
 		retained["raw_bytes"] = int(retained.get("raw_bytes", 0)) + (value as PackedByteArray).size()
