@@ -21,7 +21,6 @@ const DurableStoreScript := preload("res://scripts/core/persistence/durable_stor
 const STORE_PATH := "user://meta_collection.json"
 const STORE_PATH_ENV := "BTH_META_COLLECTION_PATH"
 const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
-const ITEMS_PATH := "res://data/items/items.json"
 const SCHEMA_VERSION := 4
 const FIRST_INSTANCE_ID := 1
 const SAL_RESALE_SCHEMA_VERSION := 1
@@ -70,8 +69,6 @@ const FIXTURE_PROVENANCE_TOKENS := [
 ]
 
 var _store: Dictionary = {}
-var _item_definitions_by_id: Dictionary = {}
-var _items_loaded := false
 var _shared_collection_resolver: CollectionItemResolver
 var _owned_instance_index: Dictionary = {}
 var _owned_instance_index_source_count := -1
@@ -1063,12 +1060,13 @@ func commit_terminal_container_claim(run_receipt: String, item_id: String) -> Di
 func grant_container(item_id: String) -> Dictionary:
 	_ensure_store_ready()
 	var clean_id := item_id.strip_edges()
-	if clean_id.is_empty() or _container_capacity(clean_id) <= 0:
+	var capacity := Carry.size_of(clean_id)
+	if clean_id.is_empty() or capacity <= 0:
 		return {}
 	var container := {
 		"item_id": clean_id,
 		"instance_id": _take_next_instance_id(),
-		"capacity": _container_capacity(clean_id),
+		"capacity": capacity,
 	}
 	var containers := JsonCoerceScript._copy_array(_store.get("owned_containers", []))
 	containers.append(container)
@@ -1166,7 +1164,7 @@ func _container_rows_for(packed_items: Array) -> Array:
 	for container_value in containers():
 		var container := JsonCoerceScript._copy_dict(container_value)
 		var item_id := str(container.get("item_id", "bag")).strip_edges()
-		var capacity := maxi(0, int(container.get("capacity", _container_capacity(item_id))))
+		var capacity := maxi(0, int(container.get("capacity", Carry.size_of(item_id))))
 		if item_id.is_empty() or capacity <= 0:
 			continue
 		container_index += 1
@@ -2517,7 +2515,7 @@ func _normalized_containers(value: Variant) -> Array:
 	for container_value in JsonCoerceScript._copy_array(value):
 		var container := JsonCoerceScript._copy_dict(container_value)
 		var item_id := str(container.get("item_id", "")).strip_edges()
-		var capacity := _container_capacity(item_id)
+		var capacity := Carry.size_of(item_id)
 		if item_id.is_empty() or capacity <= 0:
 			continue
 		container["item_id"] = item_id
@@ -2526,7 +2524,7 @@ func _normalized_containers(value: Variant) -> Array:
 		containers.append(container)
 	if containers.is_empty():
 		var starter_id := str(_meta_home_config().get("starter_container_id", "bag"))
-		containers.append({"item_id": starter_id, "instance_id": 0, "capacity": _container_capacity(starter_id)})
+		containers.append({"item_id": starter_id, "instance_id": 0, "capacity": Carry.size_of(starter_id)})
 	return containers
 
 
@@ -2837,32 +2835,6 @@ func _mean_trade_up_instance(itemdef_id: int, instances: Array) -> Dictionary:
 			total += clampf(float(instance.get(float_key, 0.0)), 0.0, 1.0)
 		result[float_key] = clampf(total / float(instances.size()), 0.0, 1.0)
 	return result
-
-
-func _container_capacity(item_id: String) -> int:
-	_ensure_items_loaded()
-	var item := JsonCoerceScript._copy_dict(_item_definitions_by_id.get(item_id.strip_edges(), {}))
-	return maxi(0, int(item.get("container_capacity", 0)))
-
-
-func _ensure_items_loaded() -> void:
-	if _items_loaded:
-		return
-	_items_loaded = true
-	_item_definitions_by_id = {}
-	if not FileAccess.file_exists(ITEMS_PATH):
-		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ITEMS_PATH))
-	if typeof(parsed) != TYPE_ARRAY:
-		return
-	for item_value in parsed as Array:
-		if typeof(item_value) != TYPE_DICTIONARY:
-			continue
-		var item: Dictionary = item_value
-		var id := str(item.get("id", "")).strip_edges()
-		if id.is_empty():
-			continue
-		_item_definitions_by_id[id] = item.duplicate(true)
 
 
 func _max_recorded_instance_id(data: Dictionary) -> int:

@@ -7,9 +7,6 @@ static var sizes: Dictionary
 static func config() -> Dictionary:
 	if rules.is_empty():
 		rules = CollectionItemResolver.new().meta_home_config()
-		for item in JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json")):
-			if item.has("container_capacity"):
-				sizes[item.id] = int(item.container_capacity)
 	return rules
 
 
@@ -37,7 +34,14 @@ static func chosen(run: RunState) -> Variant:
 
 
 static func size_of(item: Variant) -> int:
-	config()
+	if sizes.is_empty():
+		var capacities: Dictionary = {}
+		var rows: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json"))
+		if rows is Array:
+			for row in rows:
+				if row is Dictionary and row.has("container_capacity"):
+					capacities[str(row.get("id", "")).strip_edges()] = maxi(0, int(row.container_capacity))
+		sizes = capacities
 	return int(sizes.get(RunState._inventory_item_id(item), 0))
 
 

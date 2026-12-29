@@ -2,11 +2,10 @@ class_name InventoryContainerCatalog
 extends RefCounted
 
 const CATALOG_PATH := "res://data/ui/inventory_containers.json"
-const ITEMS_PATH := "res://data/items/items.json"
+const Carry := preload("res://scripts/core/run/player/carry_rules.gd")
 const REQUIRED_TYPES := ["bag", "backpack", "suitcase", "trunk", "loose_carry", "home_storage"]
 
 static var _catalog_cache: Dictionary = {}
-static var _capacity_cache: Dictionary = {}
 
 
 static func load_catalog(force_reload: bool = false) -> Dictionary:
@@ -50,7 +49,6 @@ static func validate_catalog(catalog: Dictionary = {}) -> Array:
 		if source.is_empty():
 			return ["Inventory container catalog is not valid JSON."]
 	var presentations: Dictionary = source.get("presentations", {}) if typeof(source.get("presentations", {})) == TYPE_DICTIONARY else {}
-	var capacities := authoritative_capacities()
 	for required_type in REQUIRED_TYPES:
 		if not presentations.has(required_type) or typeof(presentations.get(required_type)) != TYPE_DICTIONARY:
 			errors.append("Missing inventory presentation: %s." % required_type)
@@ -83,8 +81,8 @@ static func validate_catalog(catalog: Dictionary = {}) -> Array:
 					errors.append("Slots %d and %d overlap for %s." % [other_index, index, container_type])
 		var capacity_item_id := str(definition.get("capacity_item_id", ""))
 		if not capacity_item_id.is_empty():
-			var capacity := int(capacities.get(capacity_item_id, -1))
-			if capacity < 0:
+			var capacity := Carry.size_of(capacity_item_id)
+			if capacity <= 0 or capacity_item_id != capacity_item_id.strip_edges():
 				errors.append("Unknown capacity item for %s: %s." % [container_type, capacity_item_id])
 			elif rects.size() != capacity:
 				errors.append("%s has %d authored slots but authoritative capacity is %d." % [container_type, rects.size(), capacity])
@@ -107,24 +105,6 @@ static func _catalog_from_parsed(parsed: Variant) -> Dictionary:
 		row.erase("container_type")
 		presentations[container_type] = row
 	return {"schema_version": 1, "presentations": presentations} if not presentations.is_empty() else {}
-
-
-static func authoritative_capacities() -> Dictionary:
-	if not _capacity_cache.is_empty():
-		return _capacity_cache.duplicate(true)
-	_capacity_cache = {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ITEMS_PATH))
-	if typeof(parsed) != TYPE_ARRAY:
-		return {}
-	for value in parsed as Array:
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var item: Dictionary = value
-		var item_id := str(item.get("id", "")).strip_edges()
-		var capacity := maxi(0, int(item.get("container_capacity", 0)))
-		if not item_id.is_empty() and capacity > 0:
-			_capacity_cache[item_id] = capacity
-	return _capacity_cache.duplicate(true)
 
 
 static func _generated_rects(count: int, bounds: Rect2, preferred_columns: int) -> Array:
