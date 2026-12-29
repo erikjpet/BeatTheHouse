@@ -38,10 +38,21 @@ static var _fingerprints: Dictionary = {}
 
 
 static func reconcile(environment: Dictionary, active_entries: Array, surface_map: Dictionary, existing_value: Variant = {}) -> Dictionary:
+	return _reconcile(environment, active_entries, surface_map, existing_value, "")
+
+
+static func _reconcile(
+		environment: Dictionary,
+		active_entries: Array,
+		surface_map: Dictionary,
+		existing_value: Variant,
+		source_digest: String,
+) -> Dictionary:
 	# Distinguish an absent envelope from an authenticated empty inventory.
 	var fresh_projection := typeof(existing_value) != TYPE_DICTIONARY or (existing_value as Dictionary).is_empty()
 	var existing := normalize_persisted(existing_value)
-	var source_digest := _source_digest(environment, active_entries, surface_map)
+	if source_digest.is_empty():
+		source_digest = _source_digest(environment, active_entries, surface_map)
 	var declarations := _fixed_declarations(surface_map)
 	var attached_action_owners: Dictionary = {}
 	for declaration_value in declarations:
@@ -214,7 +225,7 @@ static func validate_for_environment(manifest_value: Variant, environment: Dicti
 		return errors
 
 	# Retain placement only from a source-matching envelope.
-	var canonical := reconcile(environment, active_entries, surface_map, manifest)
+	var canonical := _reconcile(environment, active_entries, surface_map, manifest, expected_source_digest)
 	var canonical_by_id: Dictionary = {}
 	for row_value in _array(canonical.get("rows", [])):
 		var row := _dict(row_value)
