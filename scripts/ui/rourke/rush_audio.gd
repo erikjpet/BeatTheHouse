@@ -1,12 +1,6 @@
 extends AudioStreamPlayer
 ## Original Light Fingers / House Specials recordings. The board owns the
 ## deadline, so the track can loop through a shuffle or an untimed deal.
-const TEMPOS := [
-	preload("res://assets/audio/rush/rush_80.wav"),
-	preload("res://assets/audio/rush/rush_108.wav"),
-	preload("res://assets/audio/rush/rush_132.wav"),
-	preload("res://assets/audio/rush/rush_156.wav"),
-]
 const MARK := [
 	preload("res://assets/audio/rush/mark_0.wav"),
 	preload("res://assets/audio/rush/mark_1.wav"),
@@ -49,6 +43,13 @@ const SPILL := preload("res://assets/audio/rush/spill.wav")
 const SCRATCH := preload("res://assets/audio/rush/scratch.wav")
 const THROW := preload("res://assets/audio/rush/throw.wav")
 
+# Prepare all speeds when the board opens, before its first timed deal.
+var _tempos: Array[AudioStreamWAV] = [
+	load("res://assets/audio/rush/rush_80.wav"),
+	load("res://assets/audio/rush/rush_108.wav"),
+	load("res://assets/audio/rush/rush_132.wav"),
+	load("res://assets/audio/rush/rush_156.wav"),
+]
 var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _paused := false
@@ -56,7 +57,7 @@ var _paused := false
 
 func _init() -> void:
 	bus = &"Music"
-	for track: AudioStreamWAV in TEMPOS:
+	for track: AudioStreamWAV in _tempos:
 		track.loop_end = roundi(track.get_length() * track.mix_rate)
 		track.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	# A move and its payoff may land on the same frame.
@@ -73,7 +74,7 @@ func deal(level: int, untimed: bool, calm: bool) -> void:
 	for voice in _voices:
 		voice.volume_db = 4.0 if calm else 9.0
 	_paused = false
-	stream = TEMPOS[0 if untimed or calm else level + 1]
+	stream = _tempos[0 if untimed or calm else level + 1]
 	play()
 	cue(CLICK)
 
