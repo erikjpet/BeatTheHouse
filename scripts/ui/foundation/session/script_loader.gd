@@ -1,7 +1,7 @@
 extends RefCounted
 
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
-	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "ApartmentInteriorScript", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "RunReportScreenScript", "VictoryCheckoutScript", "LossCloseoutScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
+	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "ApartmentInteriorScript", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "VictoryCheckoutScript", "LossCloseoutScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
 	1: ["TalkDockScript", "SealedActionHostScript"],
 	4: ["RourkeEscortScript", "EndlessRushScript", "CrtPracticeMenuScript"],
 	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
@@ -205,9 +205,6 @@ func request_run_ui_script_prewarm() -> void:
 		for field_name_value in fields:
 			if not ordered_fields.has(field_name_value):
 				ordered_fields.append(field_name_value)
-	for field_name_value in FoundationMain.RUN_UI_SCRIPT_PATHS.keys():
-		if not ordered_fields.has(field_name_value):
-			ordered_fields.append(field_name_value)
 	for field_name_value in ordered_fields:
 		var field_name := str(field_name_value)
 		var script_path := _run_ui_script_path(field_name)
@@ -226,6 +223,9 @@ func queue_current_room_game_scripts() -> void:
 	var game_ids := FoundationMain.JsonCoerceScript._raw_string_array(app.run_state.current_environment.get("game_ids", []))
 	game_ids.append("scratch_tickets")
 	app._request_game_module_script_prewarm(game_ids)
+	# Prepare the recap on the desktop worker once the first room is open.
+	if not OS.has_feature("web") and app.RunReportScreenScript == null:
+		_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path("RunReportScreenScript"))
 
 
 func queue_game_scripts(game_ids: Array = []) -> void:
@@ -298,9 +298,9 @@ func _stage_fields(stage_index: int) -> Array:
 	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
 	if OS.has_feature("web"):
 		# Keep view models available for shortcuts and pending rewards.
-		# Compiling the hidden inventory and report controls can wait.
+		# Compiling the hidden inventory controls can wait.
 		stage_fields = stage_fields.filter(func(field: String) -> bool:
-			return field not in ["RunReportScreenScript", "RunInventoryScreenScript", "MetaItemInteractionScreenScript", "BagOpenReelScript"])
+			return field not in ["RunInventoryScreenScript", "MetaItemInteractionScreenScript", "BagOpenReelScript"])
 	return stage_fields
 
 

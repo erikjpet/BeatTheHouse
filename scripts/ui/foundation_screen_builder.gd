@@ -682,8 +682,6 @@ static func build_run_screen(host: Variant) -> void:
 	host.ticket_desk = host.TicketDeskScript.new()
 	host.ticket_desk.install(host, compact_environment_row)
 	host.environment_canvas.ticket_desk_requested.connect(host.ticket_desk.open_from_fixture)
-	if host.run_report_screen != null:
-		host.run_report_screen.ticket_shelf_requested.connect(host.ticket_desk.open)
 	host.game_surface_canvas = host.GameSurfaceCanvasScript.new()
 	if host.game_surface_canvas.has_method("bind_surface_audio_authority"):
 		host.game_surface_canvas.call("bind_surface_audio_authority", host._game_surface_audio_authority)
@@ -791,8 +789,6 @@ static func build_run_report_screen(host: Variant, parent: BoxContainer) -> void
 
 
 static func _build_run_ending(host: Variant, parent: BoxContainer) -> void:
-	if host.RunReportScreenScript != null:
-		build_run_report_screen(host, parent)
 	host.loss_closeout = host.LossCloseoutScript.new()
 	host.run_screen.add_child(host.loss_closeout)
 	host.loss_closeout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
