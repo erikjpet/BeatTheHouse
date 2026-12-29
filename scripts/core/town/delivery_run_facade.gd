@@ -15,7 +15,7 @@ func delivery_crew_offer(definition_id: String, offered_clock: int = -1) -> Dict
 	spec["mode"] = "multi_stop" if str(definition.get("kind", "")) == "numbers_route" else "package"
 	var clock: int = _run.game_clock_minutes if offered_clock < 0 else mini(offered_clock, _run.game_clock_minutes)
 	spec["target_selection_clock"] = clock
-	var resolved := _delivery_resolve_targets(spec)
+	var resolved := _delivery_resolve_targets(spec, true)
 	if not bool(resolved.get("ok", false)): return resolved
 	spec["targets"] = resolved.get("targets", [])
 	var windows := CrewDeliveryScheduleScript.windows_for(_run, spec["targets"], clock)
@@ -132,7 +132,7 @@ func _delivery_begin(spec: Dictionary) -> Dictionary:
 	if not _run.has_world_map():
 		return {"ok": false, "message": "There is no real town route for that job."}
 	var rollback_run: Dictionary = _run.to_dict()
-	var resolved_targets := _delivery_resolve_targets(spec)
+	var resolved_targets := _delivery_resolve_targets(spec, false)
 	if not bool(resolved_targets.get("ok", false)):
 		return {"ok": false, "message": str(resolved_targets.get("message", "That route cannot be offered tonight."))}
 	var normalized := spec.duplicate(true)
@@ -634,7 +634,7 @@ func delivery_map_layer() -> Dictionary:
 	}
 
 
-func _delivery_resolve_targets(spec: Dictionary) -> Dictionary:
+func _delivery_resolve_targets(spec: Dictionary, preview_only: bool) -> Dictionary:
 	var requested: Array = []
 	for source_value in [spec.get("targets", []), spec.get("stops", []), spec.get("target_node_ids", [])]:
 		if typeof(source_value) != TYPE_ARRAY or (source_value as Array).is_empty():
@@ -710,13 +710,20 @@ func _delivery_resolve_targets(spec: Dictionary) -> Dictionary:
 			"was_visible_at_offer": was_visible,
 			"revealed_by_job": not was_visible,
 		})
-	var offered_map := WorldMap.unlock_nodes(_run.world_map, reveal_ids, WorldMap.DISCOVERY_SOURCE_EVENT)
+	# Checking an offer needs the roads and visibility, never the saved rooms.
+	var offered_map: Dictionary
+	if preview_only:
+		offered_map = WorldMap.unlock_runtime_nodes(WorldMap.normalize_topology(_run.world_map), reveal_ids)
+	else:
+		offered_map = WorldMap.unlock_nodes(_run.world_map, reveal_ids, WorldMap.DISCOVERY_SOURCE_EVENT)
 	var offered_path_query := WorldMap.prepare_path_query(offered_map, origin_id, true)
 	for target_value in targets:
 		var node_id := str((target_value as Dictionary).get("node_id", ""))
 		var visible_path := WorldMap.prepared_path(offered_path_query, node_id) if node_id != origin_id else [origin_id]
 		if visible_path.is_empty() or not WorldMap.prepared_path_uses_real_edges(offered_path_query, visible_path):
 			return {"ok": false, "message": "The revealed courier route is incomplete."}
+	if preview_only:
+		return {"ok": true, "targets": targets}
 	return {"ok": true, "targets": targets, "world_map": offered_map}
 
 
