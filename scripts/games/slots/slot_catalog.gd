@@ -63,10 +63,10 @@ func symbol_metadata(definition: Dictionary, family_id: String, symbol_id: Strin
 
 
 static func variant_by_id(entries_value: Variant, variant_id: String) -> Dictionary:
-	for entry_value in JsonCoerceScript._dictionary_array(entries_value):
-		var entry: Dictionary = entry_value
-		if str(entry.get("id", "")) == variant_id:
-			return entry.duplicate(true)
+	if entries_value is Array:
+		for entry in entries_value:
+			if entry is Dictionary and str(entry.get("id", "")) == variant_id:
+				return entry.duplicate(true)
 	return {}
 
 
