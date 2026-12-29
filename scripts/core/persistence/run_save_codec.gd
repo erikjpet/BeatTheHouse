@@ -302,7 +302,7 @@ static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionar
 		var base_value: Variant = result.get(base_ref)
 		if typeof(base_value) != TYPE_DICTIONARY:
 			return {}
-		result[ref_value] = _apply_dictionary_patch(base_value, entry.get(SCENARIO_DEFINITION_PATCH_KEY, {})) if entry.has(SCENARIO_DEFINITION_PATCH_KEY) else (base_value as Dictionary).duplicate(true)
+		result[ref_value] = _apply_dictionary_patch(base_value, entry.get(SCENARIO_DEFINITION_PATCH_KEY, {})) if entry.has(SCENARIO_DEFINITION_PATCH_KEY) else base_value
 	return result
 
 
@@ -956,7 +956,9 @@ static func _apply_dictionary_patch(base: Variant, patch: Variant) -> Variant:
 		return patch_dict.get(PATCH_VALUE_KEY)
 	if typeof(base) != TYPE_DICTIONARY:
 		return base
-	var result := (base as Dictionary).duplicate(true)
+	# Registry entries are read only until decode builds each room. Scenario
+	# definitions arrive as private copies. Only patched dictionaries change.
+	var result := (base as Dictionary).duplicate(false)
 	var changed_value: Variant = patch_dict.get(PATCH_DICTIONARY_KEY, {})
 	if typeof(changed_value) == TYPE_DICTIONARY:
 		for key_value in (changed_value as Dictionary).keys():
