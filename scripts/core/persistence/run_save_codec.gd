@@ -798,13 +798,13 @@ static func _compact_slot_game_states(environment: Dictionary) -> void:
 	if typeof(states_value) != TYPE_DICTIONARY:
 		return
 	var states: Dictionary = states_value
-	var compacted := states.duplicate(false)
-	for key_value in states.keys():
+	# Both encoders have already detached the room and every machine.
+	for key_value in states:
 		var state_key := str(key_value)
 		var machine_value: Variant = states.get(key_value)
 		if (state_key != "slot" and not state_key.begins_with("slot:")) or typeof(machine_value) != TYPE_DICTIONARY:
 			continue
-		var machine: Dictionary = (machine_value as Dictionary).duplicate(true)
+		var machine: Dictionary = machine_value
 		if not machine.has("format_id") or not machine.has("type_id"):
 			continue
 		for key in SLOT_DEFINITION_KEYS:
@@ -812,8 +812,7 @@ static func _compact_slot_game_states(environment: Dictionary) -> void:
 		for key in SLOT_DUPLICATE_PRESENTATION_KEYS:
 			machine.erase(key)
 		machine["schema_version"] = maxi(2, int(machine.get("schema_version", 2)))
-		compacted[key_value] = machine
-	environment["game_states"] = compacted
+	environment["game_states"] = states
 
 
 static func _decode_value(value: Variant, registry: Dictionary, decoded_rooms: Dictionary) -> Variant:
