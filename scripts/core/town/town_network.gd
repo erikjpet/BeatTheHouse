@@ -468,6 +468,8 @@ func _generate_itineraries() -> void:
 		var dwell := JsonCoerceScript._int_range(definition.get("dwell_actions", [4, 8]), 4, 8)
 		var horizon := maxi(1, int(definition.get("schedule_actions", DEFAULT_HORIZON)))
 		var schedule: Array = []
+		# A traveler can return to the same stop many times in one schedule.
+		var destinations := {}
 		var current_node := str(rng.pick(allowed_nodes, allowed_nodes[0]))
 		var cursor := 0
 		while cursor < horizon:
@@ -475,7 +477,9 @@ func _generate_itineraries() -> void:
 			var end_action := mini(horizon, cursor + maxi(1, duration))
 			schedule.append({"node_id": current_node, "start_action": cursor, "end_action": end_action})
 			cursor = end_action
-			current_node = _next_itinerary_node(current_node, allowed_nodes, rng)
+			if not destinations.has(current_node):
+				destinations[current_node] = _itinerary_destinations(current_node, allowed_nodes)
+			current_node = str(rng.pick(destinations[current_node], current_node))
 		itinerary_schedules[character_id] = schedule
 
 
@@ -492,7 +496,7 @@ func _eligible_itinerary_nodes(definition: Dictionary) -> Array:
 	return ids
 
 
-func _next_itinerary_node(current_node: String, allowed_nodes: Array, rng: RngStream) -> String:
+func _itinerary_destinations(current_node: String, allowed_nodes: Array) -> Array:
 	var candidates: Array = []
 	for neighbor in _neighbors(current_node):
 		if allowed_nodes.has(neighbor) and neighbor != current_node:
@@ -501,7 +505,7 @@ func _next_itinerary_node(current_node: String, allowed_nodes: Array, rng: RngSt
 		for node_id in allowed_nodes:
 			if node_id != current_node:
 				candidates.append(node_id)
-	return str(rng.pick(candidates, current_node))
+	return candidates
 
 
 func _render_rumor(fact: Dictionary, speaker_side: String, rng: RngStream) -> Dictionary:
