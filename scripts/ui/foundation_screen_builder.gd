@@ -232,6 +232,7 @@ static func _build_room_actions(host: Variant) -> void:
 	host.exit_game_button = room.add_action("exit", "Exit Game", "Close the game", "Exit Game",
 		host._portrait_menu_callback(Callable(host, "exit_game")))
 	if host.show_game_library_launcher:
+		host.ready.connect(host.room_workshop.prepare_station, CONNECT_ONE_SHOT)
 		host.environment_library_button = room.add_action("environments", "Environments", "Browse the test rooms.", "Open Environments",
 			host._portrait_menu_callback(Callable(host, "open_environment_test_menu")))
 		host.game_library_button = room.add_action("games", "Games", "Browse the practice game library.", "Open Games",
@@ -467,10 +468,7 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 		2:
 			host.scene_overlays.build_run_menu_overlay(host.main_menu.confirm_skip_tutorial)
 		3:
-			host.settings.build_settings_overlay(
-				host.room_workshop.on_settings_environment_library_requested,
-				host._on_settings_booster_box_requested
-			)
+			host.settings.build_settings_overlay()
 		4:
 			host.scene_overlays.build_event_choice_popup_overlay()
 		5:

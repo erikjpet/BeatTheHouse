@@ -1,5 +1,7 @@
 extends RefCounted
 
+const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
+
 var app: FoundationMain
 var _station_scene: PackedScene
 var environment_test_refresh_counter := 0
@@ -15,12 +17,10 @@ var environment_test_next_missing_button: Button
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
-	app.ready.connect(_prepare_station, CONNECT_ONE_SHOT)
 
 
-func _prepare_station() -> void:
-	if app.environment_library_button != null:
-		_station_scene = load("res://scenes/night_bus_station.tscn")
+func prepare_station() -> void:
+	_station_scene = load("res://scenes/night_bus_station.tscn")
 
 
 func _build_environment_test_menu() -> void:
@@ -30,7 +30,7 @@ func _build_environment_test_menu() -> void:
 			for entry in pool:
 				if entry is Dictionary:
 					environment_test_scenarios_by_id[str(entry.get("id", ""))] = entry
-	app.environment_test_menu = _station_scene.instantiate() as FoundationMain.NightBusSelector
+	app.environment_test_menu = _station_scene.instantiate() as NightBusSelector
 	app.environment_test_menu.hide()
 	app.add_child(app.environment_test_menu)
 	app.environment_test_menu.terminal_cue.connect(app._play_environment_audio_cue)
@@ -69,7 +69,7 @@ func _build_environment_test_menu() -> void:
 		check.disabled = true
 		check.set_meta("environment_test_happening_id", id)
 		check.add_theme_font_size_override("font_size", 14)
-		app._set_control_font_color(check, FoundationMain.NightBusSelector.PRINT)
+		app._set_control_font_color(check, NightBusSelector.PRINT)
 		app.environment_test_menu.event_checks.add_child(check)
 		environment_test_happening_checks[id] = check
 	app.environment_test_menu.mount_wheel(app.environment_test_menu.desk, 36, "Starting area", app.environment_test_layer_option)
@@ -512,7 +512,7 @@ func open_environment_test_menu() -> void:
 	if reopening:
 		_refresh_environment_test_identity_options()
 	app.environment_test_menu.reduced_motion = app._reduce_motion_enabled()
-	var initial := app.environment_test_menu.initial_focus()
+	var initial: Control = app.environment_test_menu.initial_focus()
 	if app.modal_focus_scope != null:
 		app.modal_focus_scope.call("push_scope", app.environment_test_menu, initial, app.environment_library_button)
 	else:

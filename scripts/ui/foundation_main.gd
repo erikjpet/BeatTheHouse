@@ -23,7 +23,6 @@ const ReportView := preload("res://scripts/ui/foundation/menus/report_view.gd")
 const RoomCatalog := preload("res://scripts/ui/foundation/rooms/room_catalog.gd")
 const RoomInteraction := preload("res://scripts/ui/foundation/rooms/room_interaction.gd")
 const RoomRuntime := preload("res://scripts/ui/foundation/rooms/room_runtime.gd")
-const RoomWorkshop := preload("res://scripts/ui/foundation/menus/room_workshop.gd")
 const RunConfiguration := preload("res://scripts/ui/foundation/session/run_configuration.gd")
 const RunEnding := preload("res://scripts/ui/foundation/session/run_ending.gd")
 const RunStart := preload("res://scripts/ui/foundation/session/run_start.gd")
@@ -53,7 +52,6 @@ const GameModuleRegistryScript := preload("res://scripts/core/game_module_regist
 const GameRitualRuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
 const MoneyFeedbackViewModelScript := preload("res://scripts/ui/hud/money_feedback_view_model.gd")
 const WebSaveDurabilityBridgeScript := preload("res://scripts/ui/web_save_durability_bridge.gd")
-const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
 const TravelJourneyReceiptScript := preload("res://scripts/core/town/travel_journey_receipt.gd")
 const CharacterAppearanceSnapshotScript := preload("res://scripts/ui/character_appearance_snapshot.gd")
 
@@ -467,7 +465,7 @@ var game_test_stake_floor_input: SpinBox
 var game_test_stake_ceiling_input: SpinBox
 var game_test_security_option: OptionButton
 var game_test_generation_overrides_text: TextEdit
-var environment_test_menu: NightBusSelector
+var environment_test_menu: ColorRect
 var environment_library_button: Button
 var environment_test_seed_input: LineEdit
 var environment_test_archetype_option: OptionButton
@@ -690,7 +688,11 @@ var report_view: ReportView = ReportView.new(self)
 var room_catalog: RoomCatalog = RoomCatalog.new(self)
 var room_interaction: RoomInteraction = RoomInteraction.new(self)
 var room_runtime: RoomRuntime = RoomRuntime.new(self)
-var room_workshop: RoomWorkshop = RoomWorkshop.new(self)
+var room_workshop: RefCounted:
+	get:
+		if room_workshop == null:
+			room_workshop = load("res://scripts/ui/foundation/menus/room_workshop.gd").new(self)
+		return room_workshop
 var run_configuration: RunConfiguration = RunConfiguration.new(self)
 var run_ending: RunEnding = RunEnding.new(self)
 var run_start: RunStart = RunStart.new(self)
@@ -1093,10 +1095,8 @@ func _input(event: InputEvent) -> void:
 	if event.is_pressed() and scene_overlays.maybe_present_rourke_call():
 		get_viewport().set_input_as_handled()
 		return
-	if room_workshop.handle_environment_test_random_scenario_hotkey(event):
-		get_viewport().set_input_as_handled()
-		return
-	if room_workshop.handle_environment_test_refresh_hotkey(event):
+	if _is_environment_test_session() and (room_workshop.handle_environment_test_random_scenario_hotkey(event) \
+			or room_workshop.handle_environment_test_refresh_hotkey(event)):
 		get_viewport().set_input_as_handled()
 		return
 	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
@@ -3693,7 +3693,7 @@ func _is_environment_test_session() -> bool:
 
 
 func _on_developer_placement_refresh_requested() -> void:
-	var refresh_result := room_workshop.refresh_developer_authored_environment()
+	var refresh_result: Dictionary = room_workshop.refresh_developer_authored_environment()
 	if not bool(refresh_result.get("ok", false)):
 		_show_message(str(refresh_result.get("error", "Saved placements could not refresh in this room yet.")))
 
