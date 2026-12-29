@@ -988,13 +988,14 @@ static func _encode_exact_integers(value: Variant) -> Variant:
 		return {EXACT_INT_KEY: str(value)}
 	if typeof(value) == TYPE_DICTIONARY:
 		var result: Dictionary = {}
-		for key_value in (value as Dictionary).keys():
-			result[key_value] = _encode_exact_integers((value as Dictionary).get(key_value))
+		for key in value:
+			var child: Variant = value[key]
+			result[key] = child if child is String or child is bool or child is float or child == null else _encode_exact_integers(child)
 		return result
 	if typeof(value) == TYPE_ARRAY:
 		var result: Array = []
-		for entry_value in value as Array:
-			result.append(_encode_exact_integers(entry_value))
+		for child in value as Array:
+			result.append(child if child is String or child is bool or child is float or child == null else _encode_exact_integers(child))
 		return result
 	if typeof(value) >= TYPE_PACKED_BYTE_ARRAY:
 		return value.duplicate()
