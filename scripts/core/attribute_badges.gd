@@ -164,7 +164,7 @@ static func for_item(item: Dictionary) -> Array:
 	_append_effect_badges(badges, effect)
 	if int(source.get("capacity", source.get("container_capacity", 0))) > 0:
 		_add_badge(badges, _badge("inventory", "x%d" % int(source.get("capacity", source.get("container_capacity", 0))), "neutral", "Storage capacity"))
-	return for_object_overlay(_filtered_badges(badges))
+	return _filtered_badges(badges, true)
 
 
 static func item_game_affinity_id(item: Dictionary) -> String:
@@ -406,21 +406,22 @@ static func _add_badge(badges: Array, badge: Dictionary) -> void:
 	badges.append(badge)
 
 
-static func _filtered_badges(badges: Array) -> Array:
+# Internal builders pass fresh dictionaries already validated by _badge.
+static func _filtered_badges(badges: Array, object_overlay: bool = false) -> Array:
 	var result: Array = []
 	var seen: Dictionary = {}
 	for badge_value in badges:
 		if typeof(badge_value) != TYPE_DICTIONARY:
 			continue
 		var badge: Dictionary = badge_value
-		var glyph_id := str(badge.get("glyph_id", "")).strip_edges()
-		if glyph_id.is_empty() or _glyph_definition_ref(glyph_id).is_empty():
+		var glyph_id := str(badge.get("glyph_id", ""))
+		if glyph_id.is_empty() or (object_overlay and glyph_id == "risk_tier"):
 			continue
 		var key := "%s|%s|%s" % [glyph_id, str(badge.get("value_text", "")), str(badge.get("polarity", ""))]
 		if seen.has(key):
 			continue
 		seen[key] = true
-		result.append(badge.duplicate(true))
+		result.append(badge)
 	return result
 
 
