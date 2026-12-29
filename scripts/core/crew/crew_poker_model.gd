@@ -156,6 +156,10 @@ static func evaluate_hand(cards_value: Variant) -> Dictionary:
 	var cards := _card_array(cards_value)
 	if cards.size() != 5:
 		return {"category": -1, "label": "Invalid", "signature": [-1]}
+	return _score_five(cards)
+
+
+static func _score_five(cards: Array) -> Dictionary:
 	var ranks: Array = []
 	var suits: Array = []
 	var counts := {}
@@ -229,6 +233,7 @@ static func compare_hands(a: Variant, b: Variant) -> int:
 
 
 static func evaluate_best_hand(cards_value: Variant) -> Dictionary:
+	# Take one private copy so the winning five can be returned directly.
 	var cards := _card_array(cards_value)
 	if cards.size() < 5 or cards.size() > 7:
 		return {"category": -1, "label": "Invalid", "signature": [-1], "cards": []}
@@ -239,10 +244,10 @@ static func evaluate_best_hand(cards_value: Variant) -> Dictionary:
 				for d in range(c + 1, cards.size() - 1):
 					for e in range(d + 1, cards.size()):
 						var candidate := [cards[a], cards[b], cards[c], cards[d], cards[e]]
-						var score := evaluate_hand(candidate)
+						var score := _score_five(candidate)
 						if compare_signatures(score.get("signature", [-1]), best.get("signature", [-1])) > 0:
-							best = score.duplicate(true)
-							best["cards"] = candidate.duplicate(true)
+							best = score
+							best["cards"] = candidate
 	return best
 
 
