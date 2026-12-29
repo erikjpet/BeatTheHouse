@@ -16,21 +16,22 @@ static var _fingerprints: Dictionary = {}
 
 
 static func reconcile(environment: Dictionary, active_entries: Array, surface_map: Dictionary, existing_value: Variant = {}) -> Dictionary:
-	return _reconcile(environment, active_entries, surface_map, existing_value, "")
+	# Distinguish an absent envelope from an authenticated empty inventory.
+	var fresh_projection := typeof(existing_value) != TYPE_DICTIONARY or (existing_value as Dictionary).is_empty()
+	var existing := normalize_persisted(existing_value)
+	var source_digest := _source_digest(environment, active_entries, surface_map)
+	return _reconcile(environment, active_entries, surface_map, existing, source_digest, fresh_projection, validate(existing).is_empty())
 
 
 static func _reconcile(
 		environment: Dictionary,
 		active_entries: Array,
 		surface_map: Dictionary,
-		existing_value: Variant,
+		existing: Dictionary,
 		source_digest: String,
+		fresh_projection: bool,
+		existing_valid: bool,
 ) -> Dictionary:
-	# Distinguish an absent envelope from an authenticated empty inventory.
-	var fresh_projection := typeof(existing_value) != TYPE_DICTIONARY or (existing_value as Dictionary).is_empty()
-	var existing := normalize_persisted(existing_value)
-	if source_digest.is_empty():
-		source_digest = _source_digest(environment, active_entries, surface_map)
 	var declarations := _fixed_declarations(surface_map)
 	var attached_action_owners: Dictionary = {}
 	for declaration_value in declarations:
@@ -47,7 +48,6 @@ static func _reconcile(
 	var scenario_owned := _scenario_owned_presentations(environment)
 	var snapshot_present := _has_scenario_renderer_snapshot(environment)
 	# Retain ordinals only from a valid room envelope.
-	var existing_valid := validate(existing).is_empty()
 	var retention_manifest := existing if existing_valid and _manifest_can_seed_scenario_retention(existing, environment, source_digest) else {}
 	for entry_value in active_entries:
 		var entry := _dict(entry_value)
@@ -203,8 +203,9 @@ static func validate_for_environment(manifest_value: Variant, environment: Dicti
 	if not errors.is_empty():
 		return errors
 
-	# Retain placement only from a source-matching envelope.
-	var canonical := _reconcile(environment, active_entries, surface_map, manifest, expected_source_digest)
+	# Validation above checked normalization and the digest. This comparison
+	# only reads the rows and never publishes the returned dictionary.
+	var canonical := _reconcile(environment, active_entries, surface_map, manifest, expected_source_digest, false, true)
 	var canonical_by_id: Dictionary = {}
 	for row_value in _array(canonical.get("rows", [])):
 		var row := _dict(row_value)
