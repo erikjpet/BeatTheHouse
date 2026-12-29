@@ -2,9 +2,7 @@ extends RefCounted
 
 const CrtPracticeMenuScript := preload("res://scripts/ui/crt_practice_menu.gd")
 
-const EndlessRush := preload("res://scripts/ui/rourke/endless_rush.gd")
-
-var rush: EndlessRush
+var rush: Control
 var _rush_best := 0
 var app: FoundationMain
 var crt_practice_overlay: MarginContainer
@@ -188,12 +186,15 @@ func start_endless_rush() -> bool:
 	if not app._crt_practice_active() or app.current_screen != FoundationMain.SCREEN_CRT \
 			or not app.game_test_menu.visible or rush != null or app.run_state != null:
 		return false
+	# The development launcher can enter practice before the run UI is ready.
+	if not app.script_loader.ensure_scripts(["EndlessRushScript"]):
+		return false
 	var backdrop := ColorRect.new()
 	backdrop.color = Color("#101922")
 	backdrop.name = "RushCartridge"
 	crt_practice_overlay.add_child(backdrop)
 	app.game_test_menu.hide()
-	rush = EndlessRush.new(app)
+	rush = app.EndlessRushScript.new(app)
 	backdrop.add_child(rush)
 	rush.leave.connect(_leave_rush)
 	app.game_audio.play_environment_cue("crt_select", -1.0, "crt_practice_console")

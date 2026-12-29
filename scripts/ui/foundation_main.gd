@@ -187,6 +187,8 @@ const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
 	"RoomFocusStage": "res://scripts/ui/rooms/room_focus_stage.gd",
 	"TicketDeskScript": "res://scripts/ui/tickets/scratch_ticket_desk.gd",
+	"RourkeEscortScript": "res://scripts/ui/rourke/escort.gd",
+	"EndlessRushScript": "res://scripts/ui/rourke/endless_rush.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
 	"MetaItemInteractionScreenScript": "res://scripts/ui/collection/meta_item_interaction_screen.gd",
@@ -221,6 +223,8 @@ const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart t
 var GameSurfaceCanvasScript: Script
 var RoomFocusStage: Script
 var TicketDeskScript: Script
+var RourkeEscortScript: Script
+var EndlessRushScript: Script
 var WorldMapCanvasScript: Script
 var RunInventoryScreenScript: Script
 var MetaItemInteractionScreenScript: Script

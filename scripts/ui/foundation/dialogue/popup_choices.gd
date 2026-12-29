@@ -3,11 +3,9 @@ extends RefCounted
 signal choices_changed
 
 const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
-const Escort := preload("res://scripts/ui/rourke/escort.gd")
-
 const DecisionPanel := preload("res://scripts/ui/event_decision_panel.gd")
 
-var escort: Escort
+var escort: Control
 var decision: DecisionPanel
 var retiring: DecisionPanel
 var receipt: Label
@@ -244,7 +242,7 @@ func capture_event_choice_popup_button_press(button: Button, callback: Callable)
 
 func show_escort(option: Dictionary, review: String) -> bool:
 	if escort == null:
-		escort = Escort.new(app)
+		escort = app.RourkeEscortScript.new(app)
 		app.event_choice_popup_overlay.add_child(escort)
 		decision = escort.panel
 	return escort.present(option, review)

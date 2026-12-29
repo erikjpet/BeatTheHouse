@@ -743,7 +743,7 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 		return
 	var transaction := app._event_response_transaction
 	# A normal frame lets the shot finish. Draining on exit still commits immediately.
-	var playing := transaction.has("rourke_score") and app.popup_choices.escort_visible() and app.popup_choices.escort.playing_outcome()
+	var playing: bool = transaction.has("rourke_score") and app.popup_choices.escort_visible() and app.popup_choices.escort.playing_outcome()
 	if schedule_next and (playing or int(transaction.get("last_step_frame", -1)) == Engine.get_process_frames()):
 		app.get_tree().process_frame.connect(Callable(app, "_advance_event_response_transaction").bind(true, int(transaction["generation"])), CONNECT_ONE_SHOT)
 		return

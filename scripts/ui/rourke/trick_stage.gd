@@ -4,7 +4,7 @@ extends Control
 ## Each host owns its own scoring, navigation and lifetime.
 const SideGame := preload("res://scripts/ui/rourke/side_game.gd")
 const PanelUI := preload("res://scripts/ui/event_decision_panel.gd")
-# The title reaches this catalog through both hosts. Only load a board's table code when dealt.
+# Both hosts share this catalog. Only load a board's table code when dealt.
 const TRICKS := {
 	"peek": ["res://scripts/ui/rourke/hold_peek.gd", "Blackjack   ·   Hold Peek", [4.8, 3.6, 3.0], "Retry Peek"],
 	"count": ["res://scripts/ui/rourke/count_cards.gd", "Blackjack   ·   Card counting", [5.0, 4.0, 3.5], "Count shown"],
