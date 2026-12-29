@@ -141,6 +141,8 @@ static func _host_ids(offer: Dictionary, environment: Dictionary) -> Array:
 
 static func _host_id(offer: Dictionary, environment: Dictionary) -> String:
 	var expected := _host_ids(offer, environment)
+	if expected.is_empty():
+		return ""
 	for value in _dict(environment.get("object_manifest", {})).get("rows", []):
 		var row := _dict(value)
 		var id := str(row.get("instance_object_id", row.get("object_id", "")))
