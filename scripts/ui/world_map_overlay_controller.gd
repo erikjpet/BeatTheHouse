@@ -603,6 +603,8 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 	# The city surface owns pointer gestures even over a pin. Buttons retain
 	# their keyboard focus and activation.
 	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
+	var use_positions := nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("local_position_for_node")
+	var check_view := nodes_layer.has_method("node_is_in_view")
 	var focus_changed := false
 	var index := 0
 	var nodes: Variant = snapshot.get("nodes", [])
@@ -624,8 +626,9 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 			button.size = target_size
 		if bind_nodes or button.mouse_filter != pointer_filter:
 			button.mouse_filter = pointer_filter
-		button.position = _node_button_position(node_id, node) - button.size * 0.5
-		var in_view := _node_is_in_canvas_view(node_id)
+		var center: Vector2 = nodes_layer.local_position_for_node(node_id) if use_positions else _fallback_node_position(node)
+		button.position = center - button.size * 0.5
+		var in_view := not check_view or bool(nodes_layer.node_is_in_view(node_id))
 		if bind_nodes or button.visible != in_view or button.disabled == in_view:
 			focus_changed = true
 			button.visible = in_view
@@ -643,9 +646,7 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 	return focus_changed
 
 
-func _node_button_position(node_id: String, node: Dictionary) -> Vector2:
-	if nodes_layer != null and nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("local_position_for_node"):
-		return nodes_layer.call("local_position_for_node", node_id) as Vector2
+func _fallback_node_position(node: Dictionary) -> Vector2:
 	var layer_size := _layer_size()
 	var inset := Vector2(32.0, 28.0)
 	var drawable := Vector2(maxf(1.0, layer_size.x - inset.x * 2.0), maxf(1.0, layer_size.y - inset.y * 2.0))
@@ -655,12 +656,6 @@ func _node_button_position(node_id: String, node: Dictionary) -> Vector2:
 
 func _node_label(node: Dictionary, node_id: String) -> String:
 	return str(node.get("label", node.get("display_name", node_id.replace("_", " ").capitalize()))).strip_edges()
-
-
-func _node_is_in_canvas_view(node_id: String) -> bool:
-	if nodes_layer == null or not nodes_layer.has_method("node_is_in_view"):
-		return true
-	return bool(nodes_layer.call("node_is_in_view", node_id))
 
 
 func _ensure_detail_badge_pool() -> void:
