@@ -16,12 +16,14 @@ func _run() -> void:
 	var failure := await _check_barrier(app, "delta_queen", "wedding_charter", "ceremony_rope", ["secure_ceremony_lane"])
 	if failure.is_empty():
 		failure = await _check_barrier(app, "grand_casino", "convention_crowd", "table_block", ["read_booking_board", "sort_delegation_badges", "move_machine_markers"])
+	if failure.is_empty():
+		failure = await _check_barrier(app, "beach", "storm_coming", "warning_flag", ["raise_warning_flag"], "town_action")
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
 
 
-func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: String, commands: Array) -> String:
+func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: String, commands: Array, expiry_boundary: String = "night_end") -> String:
 	var scenario_id := "%s_%s" % [venue, scenario]
 	var stable_id := "%s_%s" % [scenario_id, prop]
 	var modifiers := {"home_archetype_id": "back_alley", "scenario_pins": {venue: scenario_id}}
@@ -47,9 +49,10 @@ func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: 
 	if not app._autosave_foundation_run("Barrier check", true) or not app.load_foundation_run():
 		return "%s could not save and restore its changed barrier." % scenario_id
 	await process_frame
-	if _barrier(app.run_state, stable_id).get("short_description") != moved.get("short_description"):
+	if _barrier(app.run_state, stable_id).get("short_description") != moved.get("short_description") \
+			or _inspect_description(app, stable_id) != moved.get("short_description"):
 		return "%s lost its changed barrier state on restore." % scenario_id
-	var removed := app.run_state.scenario_sequence_apply_expiry_boundary("night_end", 1)
+	var removed := app.run_state.scenario_sequence_apply_expiry_boundary(expiry_boundary, 1)
 	if not removed.get("ok", false) or not removed.get("expired", false) or not _barrier(app.run_state, stable_id).is_empty():
 		return "%s left an active barrier after cleanup: %s" % [scenario_id, removed.get("errors", [])]
 	if not app.generator.travel_environment_result(app.run_state, origin, true).get("ok", false) \
