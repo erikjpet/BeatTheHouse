@@ -80,7 +80,6 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		room_slots.append_array(ordered_family_slots)
 	var initial_occupancy := shared_occupancy.duplicate(true)
 	var occupied := initial_occupancy.duplicate(true)
-	var object_rects: Dictionary = {}
 	var bindings: Dictionary = {}
 	var overflow_ids: Array = []
 	var warnings: Array = []
@@ -186,7 +185,6 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		occupied[slot_id] = object_id
 		var binding := _room_binding(object_id, placement_class, slot_family, slot)
 		bindings[object_id] = binding
-		object_rects[object_id] = _normalized_rect(_slot_rect(slot))
 	var guarded := guard_unique_slot_bindings(bindings, {}, initial_occupancy, room_slots, "environment layout")
 	bindings = _dict(guarded.get("slot_bindings", bindings))
 	occupied = _dict(guarded.get("occupied_slots", occupied))
@@ -196,7 +194,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 	overflow_ids.sort()
 	warnings.append_array(_array(guarded.get("warnings", [])))
 	errors.append_array(_array(guarded.get("errors", [])))
-	object_rects = _object_rects_from_bindings(bindings)
+	var object_rects := _object_rects_from_bindings(bindings)
 	for identity_value in dormant_item_ids.keys():
 		object_rects.erase(identity_value)
 	_replace_dictionary(shared_occupancy, occupied)
@@ -798,7 +796,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	for original_value in records:
 		var record := _dict(original_value)
 		var object_id := str(record.get("object_id", "")).strip_edges()
-		var binding := _dict(bindings.get(object_id, {}))
+		var binding := _dict_view(bindings.get(object_id, {}))
 		if binding.is_empty():
 			result_records.append(record)
 			continue
@@ -809,11 +807,12 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		record["placement_class"] = str(binding.get("placement_class", ""))
 		record["fixed_slot_geometry"] = true
 		if mode == PRESENTATION_ROOM:
-			var normalized := _normalized_rect(_slot_rect(_dict(binding.get("slot", {}))))
+			var slot_rect := rect_from_binding(binding)
+			var normalized := _normalized_rect(slot_rect)
 			var label_rect := label_rect_from_binding(binding, str(record.get("label", "")))
 			record["normalized_rect"] = normalized.duplicate(true)
 			record["focus_rect"] = normalized.duplicate(true)
-			record["small_screen_rect"] = _normalized_rect(expanded_rect(_slot_rect(_dict(binding.get("slot", {})))))
+			record["small_screen_rect"] = _normalized_rect(expanded_rect(slot_rect))
 			record["label_rect"] = _normalized_rect(label_rect)
 			record["small_screen_label_rect"] = _normalized_rect(label_rect)
 			var rect := _rect_from_dict(normalized)
@@ -832,11 +831,11 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	binding_ids.sort_custom(func(left: Variant, right: Variant) -> bool: return str(left) < str(right))
 	for object_id_value in binding_ids:
 		var object_id := str(object_id_value)
-		if str(_dict(bindings.get(object_id_value, {})).get("presentation_mode", "")) == PRESENTATION_OVERFLOW:
+		if str(_dict_view(bindings.get(object_id_value, {})).get("presentation_mode", "")) == PRESENTATION_OVERFLOW:
 			overflow_ids.append(object_id)
 			object_rects.erase(object_id)
 	for record_value in result_records:
-		var record := _dict(record_value)
+		var record := _dict_view(record_value)
 		var object_id := str(record.get("object_id", "")).strip_edges()
 		if object_id.is_empty():
 			continue
@@ -1349,10 +1348,10 @@ static func base_layout_commit_proof(environment: Dictionary) -> String:
 
 static func _object_rects_from_bindings(bindings: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
-	for identity_value in bindings.keys():
-		var binding := _dict(bindings.get(identity_value, {}))
+	for identity_value in bindings:
+		var binding := _dict_view(bindings.get(identity_value, {}))
 		if str(binding.get("presentation_mode", "")) == PRESENTATION_ROOM:
-			result[str(identity_value)] = _normalized_rect(_slot_rect(_dict(binding.get("slot", {}))))
+			result[str(identity_value)] = _normalized_rect(rect_from_binding(binding))
 	return result
 
 
@@ -1363,7 +1362,7 @@ static func _replace_dictionary(target: Dictionary, source: Dictionary) -> void:
 
 
 static func rect_from_binding(binding: Dictionary) -> Rect2:
-	return _slot_rect(_dict(binding.get("slot", {})))
+	return _slot_rect(_dict_view(binding.get("slot", {})))
 
 
 static func expanded_rect(rect: Rect2) -> Rect2:
@@ -1378,7 +1377,7 @@ static func normalized_rect(rect: Rect2) -> Dictionary:
 
 
 static func label_rect_from_binding(binding: Dictionary, label: String) -> Rect2:
-	return label_rect_from_slot(_dict(binding.get("slot", {})), label)
+	return label_rect_from_slot(_dict_view(binding.get("slot", {})), label)
 
 
 static func label_rect_from_slot(slot: Dictionary, label: String) -> Rect2:
@@ -2035,7 +2034,7 @@ static func _validated_manifest_rows_by_presentation(environment: Dictionary, er
 
 
 static func _slot_rect(slot: Dictionary) -> Rect2:
-	var values := _array(slot.get("hit_rect", []))
+	var values := _array_view(slot.get("hit_rect", []))
 	if values.size() < 4:
 		return Rect2()
 	return Rect2(float(values[0]), float(values[1]), float(values[2]), float(values[3]))
