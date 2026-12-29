@@ -260,6 +260,7 @@ static func snapshot(state_value: Variant) -> Dictionary:
 	var state := normalize_state(state_value)
 	if state.is_empty():
 		return {}
+	var physical := _physical_projection(state)
 	var delivered := 0
 	for target_value in state.get("targets", []):
 		if typeof(target_value) == TYPE_DICTIONARY and str((target_value as Dictionary).get("status", "pending")) == "delivered":
@@ -280,8 +281,8 @@ static func snapshot(state_value: Variant) -> Dictionary:
 		"delivered_count": delivered,
 		"cargo_id": str(state.get("cargo_id", "")),
 		"cargo_label": str(state.get("cargo_label", "Crew package")),
-		"physical": physical_projection(state),
-		"carrying_contraband": str(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(state.get("depth_state", {})).get("cargo", {})).get("status", "")) == CARGO_CARRIED,
+		"physical": physical,
+		"carrying_contraband": physical.cargo_state == CARGO_CARRIED,
 		"handoff_pending_node_id": str(state.get("handoff_pending_node_id", "")),
 		"hold_required_actions": int(state.get("hold_required_actions", 0)),
 		"hold_progress": int(state.get("hold_progress", 0)),
@@ -294,13 +295,11 @@ static func snapshot(state_value: Variant) -> Dictionary:
 	}
 
 
-static func physical_projection(state_value: Variant) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty():
-		return {}
-	var depth := JsonCoerceScript._copy_dict(state.get("depth_state", {}))
-	var cargo := JsonCoerceScript._copy_dict(depth.get("cargo", {}))
-	var position := JsonCoerceScript._copy_dict(depth.get("position", {}))
+# snapshot already validated the command receipts and detached the state.
+static func _physical_projection(state: Dictionary) -> Dictionary:
+	var depth: Dictionary = state.depth_state
+	var cargo: Dictionary = depth.cargo
+	var position: Dictionary = depth.position
 	return {
 		"schema_version": DEPTH_STATE_SCHEMA_VERSION,
 		"instance_id": str(state.get("job_id", "")) if not str(state.get("job_id", "")).is_empty() else str(state.get("run_id", "")),
@@ -315,10 +314,10 @@ static func physical_projection(state_value: Variant) -> Dictionary:
 		"previous_node_id": str(position.get("previous_node_id", "")),
 		"last_verb": str(position.get("last_verb", "")),
 		"command_sequence": int(depth.get("command_sequence", 0)),
-		"available_verbs": _available_physical_verbs(state),
-		"hold_signals": JsonCoerceScript._copy_array(depth.get("hold_signals", [])),
-		"hold_aftermath": JsonCoerceScript._copy_dict(depth.get("hold_aftermath", {})),
-		"pursuit_aftermath": JsonCoerceScript._copy_dict(depth.get("pursuit_aftermath", {})),
+		"available_verbs": _available_physical_verbs(state, cargo, position),
+		"hold_signals": depth.hold_signals,
+		"hold_aftermath": depth.hold_aftermath,
+		"pursuit_aftermath": depth.pursuit_aftermath,
 	}
 
 
@@ -935,13 +934,10 @@ static func _normalize_depth_receipts(value: Variant) -> Array:
 	return result
 
 
-static func _available_physical_verbs(state: Dictionary) -> Array:
+static func _available_physical_verbs(state: Dictionary, cargo: Dictionary, position: Dictionary) -> Array:
 	if str(state.get("status", "")) != "active":
 		return []
 	var mode := str(state.get("mode", ""))
-	var depth := JsonCoerceScript._copy_dict(state.get("depth_state", {}))
-	var cargo := JsonCoerceScript._copy_dict(depth.get("cargo", {}))
-	var position := JsonCoerceScript._copy_dict(depth.get("position", {}))
 	var cargo_status := str(cargo.get("status", CARGO_NONE))
 	if cargo_status == CARGO_PICKUP_PENDING:
 		return ["pickup"] if str(cargo.get("node_id", "")) == str(position.get("node_id", "")) else ["move"]
