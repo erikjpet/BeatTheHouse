@@ -830,8 +830,7 @@ func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 
 func _refresh_item_leases() -> void:
 	if app.save_service != null:
-		app.save_service.wait_for_async_save()
-		app.meta_collection_service.bind_saved_run(app.save_service.load_run(app.autosave_slot_id))
+		app.meta_collection_service.bind_saved_gear(app.save_service.load_home_gear(app.autosave_slot_id))
 
 
 func confirm_meta_sale(token: String) -> void:

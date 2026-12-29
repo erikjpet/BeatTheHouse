@@ -164,7 +164,7 @@ func challenge_with_meta_home_for_run(seed_text: String, config: Dictionary) -> 
 	app.store_saves.ensure_meta_collection()
 	var modifiers := FoundationMain.JsonCoerceScript._copy_dict(normalized.get("modifiers", {}))
 	if app.save_service != null:
-		app.meta_collection_service.bind_saved_run(app.save_service.load_run(app.autosave_slot_id))
+		app.meta_collection_service.bind_saved_gear(app.save_service.load_home_gear(app.autosave_slot_id))
 	var meta_modifiers: Dictionary = app.meta_collection_service.normal_run_start_modifiers()
 	var selected := str(modifiers.get("home_archetype_id", "")).strip_edges()
 	modifiers["owned"] = selected.is_empty() or selected == str(meta_modifiers.home_archetype_id)

@@ -100,13 +100,11 @@ func take_packing_notice() -> bool:
 	return _store.erase("packing_notice")
 
 
-func bind_saved_run(saved: RunState) -> void:
+func bind_saved_gear(gear: Dictionary) -> void:
 	var leases := {}
-	away_container = -1
-	if saved != null and not saved.is_terminal() and saved.meta_collection_enabled_for_run():
-		away_container = int(saved.challenge_modifiers().get("chosen_container", -1))
-		for id in saved.challenge_modifiers().get("meta_collection_carried_instance_ids", []):
-			leases[int(id)] = saved.narrative_flags.get("scratch_run_token", saved.seed_text)
+	away_container = int(gear.get("container", -1))
+	for id in gear.get("items", []):
+		leases[int(id)] = gear.token
 	if item_leases != leases:
 		item_leases = leases
 		_state_revision += 1

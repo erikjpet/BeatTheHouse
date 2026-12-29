@@ -93,9 +93,34 @@ func _away() -> void:
 	var sale := service.arm_sale("item", item.instance_id)
 	var saved := RunState.new()
 	saved.start_new("AWAY", {"mode": "standard", "modifiers": service.normal_run_start_modifiers()})
-	service.bind_saved_run(saved)
+	var slot := "away-items-%d" % OS.get_process_id()
+	var saves := SaveService.new()
+	check(saves.save_run(saved, slot) == OK, "Could not save Home gear")
+	var loaded: RunState = saves.load_run(slot)
+	if loaded == null:
+		check(false, "Could not restore Home gear")
+		return
+	loaded.challenge_config.clear()
+	var gear := saves.load_home_gear(slot)
+	service.bind_saved_gear(gear)
+	check(service.item_leases.has(item.instance_id), "Home lost the item that left on the run")
+	gear.get("items", []).clear()
+	service.bind_saved_gear(saves.load_home_gear(slot))
 	check(not service.confirm_sale(sale.token).ok and not service.pack_instance(item.instance_id).ok, "Sold or repacked a borrowed item")
-	service.bind_saved_run(null)
+	saved.run_status = RunState.RUN_STATUS_ENDED
+	check(saves.begin_save_run(saved, slot) == OK, "Could not start the terminal autosave")
+	service.bind_saved_gear(saves.load_home_gear(slot))
+	check(service.item_leases.is_empty() and service.away_container == -1, "A completed run kept its gear")
+	var damaged := FileAccess.open(saves.run_save_path(slot), FileAccess.WRITE)
+	if damaged == null:
+		check(false, "Could not exercise backup recovery")
+		return
+	damaged.store_string("{}")
+	damaged.close()
+	service.bind_saved_gear(saves.load_home_gear(slot))
+	check(service.item_leases.has(item.instance_id) and saves.last_load_result().outcome == SaveService.LOAD_OUTCOME_BACKUP, "Home ignored the backup's borrowed gear")
+	check(saves.clear_run(slot) == OK, "Could not clear the saved run")
+	service.bind_saved_gear(saves.load_home_gear(slot))
 	check(service.sale_quote("item", item.instance_id).ok, "Replacing a run did not release its items")
 
 

@@ -18,7 +18,7 @@ All notable public release changes for Beat the House are recorded here.
 
 - Inspecting the closed side door beside Ox at the Punchline now shows why it’s hard to spot.
 
-- Home Storage uses less memory and lists your items faster.
+- Home Storage uses less memory and lists your items faster. With a saved run, packing, repairs, sales and trades take less time too.
 
 - Storage in a rented Motel Room now says it’s locked.
 

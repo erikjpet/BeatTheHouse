@@ -363,6 +363,30 @@ func load_run(slot_id: String = "autosave") -> Variant:
 	return _load_run_steps.call(slot_id)
 
 
+# Home only needs to know which gear is out on a run. A write replaces
+# the fingerprint, and an external edit must pass a fresh restore.
+func load_home_gear(slot_id: String) -> Dictionary:
+	if async_save_in_flight():
+		wait_for_async_save()
+	var clean_slot := _slot_id(slot_id)
+	var entry: Dictionary = trusted_primary_fingerprints.get(clean_slot, {})
+	if entry.has("home_gear") and _primary_digest_is_trusted(clean_slot, run_save_path(clean_slot)):
+		last_load_outcome = _primary_load_outcome(clean_slot)
+		return entry.home_gear.duplicate(true)
+	return _home_gear(load_run(clean_slot))
+
+
+static func _home_gear(saved: RunState) -> Dictionary:
+	if saved == null or saved.is_terminal() or not saved.meta_collection_enabled_for_run():
+		return {}
+	var modifiers := saved.challenge_modifiers()
+	return {
+		"container": modifiers.get("chosen_container", -1),
+		"items": modifiers.get("meta_collection_carried_instance_ids", []),
+		"token": saved.narrative_flags.get("scratch_run_token", saved.seed_text),
+	}
+
+
 func load_run_in_steps(slot_id: String, frame_boundary: Signal) -> Variant:
 	return await _load_run_steps(slot_id, frame_boundary)
 
@@ -373,13 +397,11 @@ func _load_run_steps(slot_id: String, frame_boundary: Signal = Signal()) -> Vari
 	var clean_slot := _slot_id(slot_id)
 	var primary := await _read_run_state_from_path(run_save_path(clean_slot), frame_boundary)
 	if bool(primary.get("loadable", false)):
-		var backup := {
-			"exists": FileAccess.file_exists(backup_save_path(clean_slot)),
-			"loadable": false,
-		}
 		# The next save still hashes the actual file before trusting this proof.
 		_remember_primary_digest(clean_slot, run_save_path(clean_slot), str(primary.get("validated_sha256", "")))
-		last_load_outcome = _load_outcome(clean_slot, LOAD_OUTCOME_PRIMARY, primary, backup)
+		if trusted_primary_fingerprints.has(clean_slot):
+			trusted_primary_fingerprints[clean_slot].home_gear = _home_gear(primary.run_state).duplicate(true)
+		last_load_outcome = _primary_load_outcome(clean_slot)
 		return primary.get("run_state")
 	var backup := await _read_run_state_from_path(backup_save_path(clean_slot), frame_boundary)
 	trusted_primary_fingerprints.erase(clean_slot)
@@ -620,6 +642,11 @@ func _remember_primary_digest(slot_id: String, path: String, digest: String) -> 
 		"absolute_path": ProjectSettings.globalize_path(path),
 		"sha256": digest,
 	}
+
+
+func _primary_load_outcome(slot_id: String) -> Dictionary:
+	return _load_outcome(slot_id, LOAD_OUTCOME_PRIMARY, {"exists": true, "loadable": true},
+		{"exists": FileAccess.file_exists(backup_save_path(slot_id)), "loadable": false})
 
 
 func _load_outcome(slot_id: String, outcome: String, primary: Dictionary, backup: Dictionary) -> Dictionary:
