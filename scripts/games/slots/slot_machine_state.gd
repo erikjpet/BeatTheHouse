@@ -280,7 +280,8 @@ static func _normalize_bet_ladder(value: Variant) -> Dictionary:
 
 
 static func _normalize_bonus_state(value: Variant) -> Dictionary:
-	var source: Dictionary = JsonCoerceScript._copy_dict(value)
+	var source: Dictionary = value if value is Dictionary else {}
+	# Keep any unknown bet entries from old saves detached from their source.
 	var per_bet: Dictionary = JsonCoerceScript._copy_dict(source.get("per_bet", {}))
 	for option_value in BET_OPTIONS:
 		var option: Dictionary = option_value
@@ -298,7 +299,7 @@ static func _normalize_bonus_state(value: Variant) -> Dictionary:
 
 
 static func _normalize_per_bet_bucket(value: Variant) -> Dictionary:
-	var bucket: Dictionary = JsonCoerceScript._copy_dict(value)
+	var bucket: Dictionary = value if value is Dictionary else {}
 	return {
 		"gold_buffalo_heads": clampi(int(bucket.get("gold_buffalo_heads", 0)), 0, 1000000),
 		"gold_buffalo_max_seen": maxi(0, int(bucket.get("gold_buffalo_max_seen", 0))),
