@@ -193,6 +193,7 @@ var selection_screen_rect := Rect2()
 var screen_from_world := Transform3D.IDENTITY
 var screen_middle := Vector2.ZERO
 var screen_pixels_per_unit := 1.0
+var _stop_pins: Dictionary[String, Vector3] = {}
 var route_screen_points := PackedVector2Array()
 var route_screen_bounds := Rect2()
 var fit_limit_axes := Basis()
@@ -364,6 +365,7 @@ func set_map_snapshot(value: Dictionary) -> void:
 	var new_seed: int = int(value.get("city_seed",0))
 	var moved := survey.layout_seed != new_seed
 	survey.set_seed(new_seed)
+	_stop_pins.clear()
 	super(value)
 	if not city_enabled:
 		return
@@ -1364,9 +1366,13 @@ func _rebuild_node_screen_position_cache() -> void:
 		var point := screen_middle + Vector2(local[i].x, -local[i].y) * screen_pixels_per_unit
 		route_screen_points[i] = point
 		route_screen_bounds = Rect2(point, Vector2.ZERO) if i == 0 else route_screen_bounds.expand(point)
+	# The snapshot fixes each stop's door. Only the camera changes during a pan.
+	if _stop_pins.is_empty():
+		for id in nodes_by_id_cache:
+			_stop_pins[id] = survey.pin(_archetype(id))
 	node_screen_position_cache.clear()
-	for id in nodes_by_id_cache:
-		var p := survey.pin(_archetype(id))
+	for id in _stop_pins:
+		var p: Vector3 = _stop_pins[id]
 		node_screen_position_cache[id] = _screen_position(p) if p != Vector3.ZERO else _normalized_position_from_variant(nodes_by_id_cache[id].get("position",{}))
 
 	if has_venue_callout():
