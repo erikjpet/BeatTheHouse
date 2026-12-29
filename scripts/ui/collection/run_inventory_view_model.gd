@@ -54,11 +54,10 @@ static func _stack_item_models(items: Array) -> Array:
 
 static func _flatten_container_items(containers: Array) -> Array:
 	var result: Array = []
-	for container_value in containers:
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		for slot_value in JsonCoerceScript._dictionary_array((container_value as Dictionary).get("slots", [])):
-			var item: Dictionary = slot_value.get("item", {}) if typeof(slot_value.get("item", {})) == TYPE_DICTIONARY else {}
+	# Keep the flat list separate from the items owned by each slot.
+	for container: Dictionary in containers:
+		for slot: Dictionary in container.slots:
+			var item: Dictionary = slot.item
 			if not item.is_empty():
 				result.append(item.duplicate(true))
 	return result
@@ -127,7 +126,8 @@ static func _container_model(key: String, container_type: String, display_name: 
 			"slot_index": slots.size(),
 			"occupied": true,
 			"selection_key": selection_key,
-			"item": item.duplicate(true),
+			# Stacking already made a private copy of each inventory entry.
+			"item": item,
 			"actionable": not read_only,
 			"disabled_reason": "Packed meta-home items are read-only during this run." if read_only else str(item.get("disabled_reason", "")),
 		})
@@ -148,7 +148,7 @@ static func _meta_loadout_container_models(run_state: RunState, items: Array) ->
 	var rows := JsonCoerceScript._dictionary_array(modifiers.get("meta_collection_containers", []))
 	if rows.is_empty():
 		return []
-	var remaining := items.duplicate(true)
+	var remaining := items.duplicate(false)
 	var result: Array = []
 	for row_value in rows:
 		var row: Dictionary = row_value
@@ -158,7 +158,7 @@ static func _meta_loadout_container_models(run_state: RunState, items: Array) ->
 			for index in range(remaining.size()):
 				if typeof(remaining[index]) != TYPE_DICTIONARY or str((remaining[index] as Dictionary).get("id", "")) != item_id:
 					continue
-				var item := (remaining[index] as Dictionary).duplicate(true)
+				var item: Dictionary = remaining[index]
 				item["storage_source"] = "loadout"
 				assigned.append(item)
 				remaining.remove_at(index)
