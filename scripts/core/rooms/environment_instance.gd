@@ -696,13 +696,15 @@ static func scenario_action_host_ids(environment_data: Dictionary) -> Dictionary
 # Projection consumes no RNG.
 static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
 	var working := environment_data.duplicate(false)
-	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
+	var source: Variant = environment_data.get("layout")
+	var layout: Dictionary = source if source is Dictionary else {}
 	if library != null:
 		var refreshed_hints := _base_placement_hints(environment_data, library)
 		if not refreshed_hints.is_empty():
+			# Persist new hints without editing a layout held by a previous view.
+			layout = layout.duplicate(true)
 			layout["object_placement_hints"] = refreshed_hints
-			# Persist the original input for libraryless validation.
-			environment_data["layout"] = layout.duplicate(true)
+			environment_data["layout"] = layout
 	working["layout"] = layout
 	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(working)
 	var entries := _physical_manifest_layout_entries(working, surface_map)
@@ -710,7 +712,7 @@ static func reconcile_object_manifest(environment_data: Dictionary, library: Con
 		working,
 		entries,
 		surface_map,
-		JsonCoerceScript._copy_dict(environment_data.get("object_manifest", {}))
+		environment_data.get("object_manifest", {})
 	)
 	environment_data["object_manifest"] = manifest.duplicate(true)
 	environment_data["object_manifest_digest"] = str(manifest.get("digest", ""))
