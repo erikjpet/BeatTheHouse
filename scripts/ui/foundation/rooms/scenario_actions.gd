@@ -319,7 +319,8 @@ func consume_scenario_transitions() -> String:
 		or bool(app.run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)) \
 		or not app.run_state.scenario_sequence_present():
 		return ""
-	var drained := app.run_state.scenario_drain_transitions(app._reduce_motion_enabled())
+	var reduced_motion := app._reduce_motion_enabled()
+	var drained := app.run_state.scenario_drain_transitions(reduced_motion)
 	if not bool(drained.get("ok", false)):
 		return ""
 	var messages: Array[String] = []
@@ -331,10 +332,24 @@ func consume_scenario_transitions() -> String:
 				app.game_audio.on_game_surface_music_cue(cue_id, {"source": "scenario", "transition": transition})
 			else:
 				app.game_audio.play_environment_cue(cue_id, -1.0, "scenario_transition", transition)
-		var message := str(transition.get("message", "")).strip_edges()
+		var message := _transition_message(transition, drained.get("projection", {}), reduced_motion)
 		if not message.is_empty() and not messages.has(message):
 			messages.append(message)
 	return " ".join(messages)
+
+
+func _transition_message(transition: Dictionary, projection: Dictionary, reduced_motion: bool) -> String:
+	var message := str(transition.get("message", "")).strip_edges()
+	if transition.get("op") != "stage" or projection.get("phase_id") != "arrival":
+		return message
+	# These opening stages describe the first task as already done. Use
+	# the current briefing without changing the stage or its saved receipt.
+	var venue := str(app.run_state.current_environment.get("archetype_id", ""))
+	if venue in ["small_underground_casino", "kitty_cat_lounge"] \
+			or projection.get("scenario_id") in ["bar_darts_league_night", "jazz_club_union_trouble"] \
+			or (reduced_motion and venue in ["bar", "jazz_club", "delta_queen", "grand_casino"]):
+		return str(projection.get("last_feedback", message)).strip_edges()
+	return message
 
 
 func _consume_scenario_event_requests() -> String:

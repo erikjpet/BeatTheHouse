@@ -15,7 +15,9 @@ func _run() -> void:
 	app.autosave_slot_id = "test_queen_public_barriers"
 	var failure := await _check_barrier(app, "delta_queen", "wedding_charter", "ceremony_rope", ["secure_ceremony_lane"])
 	if failure.is_empty():
+		app.user_settings.reduce_motion = true
 		failure = await _check_barrier(app, "grand_casino", "convention_crowd", "table_block", ["read_booking_board", "sort_delegation_badges", "move_machine_markers"])
+		app.user_settings.reduce_motion = false
 	if failure.is_empty():
 		failure = await _check_barrier(app, "beach", "storm_coming", "warning_flag", ["raise_warning_flag"], "town_action")
 	if not failure.is_empty():
@@ -34,6 +36,10 @@ func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: 
 	if not arrival.get("ok", false):
 		return "Could not enter %s: %s" % [scenario_id, arrival.get("errors", [])]
 	app._refresh()
+	if scenario == "convention_crowd":
+		var arrival_note := str(app.run_state.scenario_sequence_projection().get("last_feedback", ""))
+		if arrival_note.is_empty() or app.report_view.environment_result_feedback_view().get("message") != arrival_note:
+			return "Reduce Motion announced the booking board was read before the first action."
 	var first := _barrier(app.run_state, stable_id)
 	if first.is_empty() or _inspect_description(app, stable_id) != first.get("short_description"):
 		return "%s did not publish an inspectable active room prop." % scenario_id
