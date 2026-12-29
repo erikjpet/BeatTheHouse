@@ -195,20 +195,31 @@ static func sequence_definition_for_environment(environment: Dictionary, preferr
 	return candidate
 
 
+static func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
+
+
 static func recorded_terminal_definition(environment: Dictionary, preferred: Dictionary = {}) -> Dictionary:
-	var installed_id := str(JsonCoerceScript._copy_dict(environment.get("scenario_state", {})).get("id", environment.get("scenario_id", "")))
+	var installed_id := str(_dict_view(environment.get("scenario_state")).get("id", environment.get("scenario_id", "")))
 	if installed_id != "grand_casino_gala_night" or (not preferred.is_empty() and str(preferred.get("id", "")) != installed_id):
 		return {}
-	var state := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {}))
+	var state := _dict_view(environment.get("scenario_sequence_state"))
 	if str(state.get("scenario_id", "")) != "grand_casino_gala_night" or str(state.get("status", "")) != SequenceRuntimeScript.STATUS_AFTERMATH:
 		return {}
-	var outcomes := JsonCoerceScript._copy_array(state.get("resolved_outcomes", []))
-	var old_failure := str(state.get("phase_id", "")) == "terminal_failure" and outcomes == ["public_floor_reopened"]
+	var outcomes: Variant = state.get("resolved_outcomes")
+	if not outcomes is Array:
+		return {}
+	var old_failure: bool = str(state.get("phase_id", "")) == "terminal_failure" and outcomes == ["public_floor_reopened"]
 	var old_public_floor := false
 	if str(state.get("phase_id", "")) == "terminal_success" and outcomes == ["cover_identity_accepted"]:
-		for record_value in JsonCoerceScript._copy_array(state.get("command_receipt_records", [])):
-			var record := JsonCoerceScript._copy_dict(record_value)
-			if str(JsonCoerceScript._copy_dict(record.get("envelope", {})).get("command_id", "")) == "reopen_public_gala_floor": old_public_floor = true
+		var records: Variant = state.get("command_receipt_records")
+		if not records is Array:
+			return {}
+		for record in records:
+			var envelope := _dict_view(_dict_view(record).get("envelope"))
+			if str(envelope.get("command_id", "")) == "reopen_public_gala_floor":
+				old_public_floor = true
+				break
 	if not old_failure and not old_public_floor:
 		return {}
 	if not _legacy_gala_terminal_definition.is_empty():
