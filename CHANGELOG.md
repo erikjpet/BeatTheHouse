@@ -18,6 +18,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Inspecting the closed side door beside Ox at the Punchline now shows why it’s hard to spot.
 
+- Home Storage uses less memory and lists your items faster.
+
 - Continue spends less time restoring rooms you’ve already visited.
 
 - The “Not saving” warning stays visible when scratch tickets restock.

@@ -5,8 +5,6 @@ extends RefCounted
 const ItemAbilities := preload("res://scripts/core/items/item_abilities.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
-const StaticDataCacheScript := preload("res://scripts/core/static_data_cache.gd")
-
 const COLLECTIONS_PATH := "res://data/collections/collections.json"
 const SCHEMA_VERSION := 1
 const HASH_MODULUS := 4294967296
@@ -21,64 +19,21 @@ const ITEM_CLASS_KEEPSAKE := "run_keepsake"
 const KEEPSAKE_ID_BASE := 1000000000
 static var _keepsake_definitions: Dictionary = {}
 const TIERS := ["blue", "purple", "pink", "red", "gold"]
-const DEFINITION_CACHE_MAX_ENTRIES := 2
-
-
-var _definitions_ready := false
-var _root: Dictionary = {}
-var _collections: Array = []
-var _items_by_itemdef_id: Dictionary = {}
-var _bags_by_itemdef_id: Dictionary = {}
+# Resolvers share the packaged catalog. Public accessors detach returned data.
+static var _definitions_mutex := Mutex.new()
+static var _definitions_ready := false
+static var _meta_home: Dictionary = {}
+static var _collections: Array = []
+static var _items_by_itemdef_id: Dictionary = {}
+static var _bags_by_itemdef_id: Dictionary = {}
 
 
 func load_definitions() -> void:
-	var cached_value: Variant = StaticDataCacheScript.get_or_load(
-		COLLECTIONS_PATH,
-		Callable(self, "_load_definition_bundle"),
-		DEFINITION_CACHE_MAX_ENTRIES
-	)
-	_apply_definition_bundle(cached_value)
-
-
-func _load_definition_bundle(_path: String) -> Dictionary:
-	_definitions_ready = true
-	_root = {}
-	_collections = []
-	_items_by_itemdef_id = {}
-	_bags_by_itemdef_id = {}
-	if not FileAccess.file_exists(COLLECTIONS_PATH):
-		return _definition_bundle()
-	var text := FileAccess.get_file_as_string(COLLECTIONS_PATH)
-	var parsed: Variant = JSON.parse_string(text)
-	if typeof(parsed) == TYPE_ARRAY:
-		var entries: Array = parsed
-		if entries.is_empty():
-			return _definition_bundle()
-		_root = JsonCoerceScript._copy_dict(entries[0])
-	elif typeof(parsed) == TYPE_DICTIONARY:
-		_root = JsonCoerceScript._copy_dict(parsed)
-	else:
-		return _definition_bundle()
-	_index_definitions()
-	return _definition_bundle()
-
-
-func _definition_bundle() -> Dictionary:
-	return {
-		"root": _root.duplicate(true),
-		"collections": _collections.duplicate(true),
-		"items_by_itemdef_id": _items_by_itemdef_id.duplicate(true),
-		"bags_by_itemdef_id": _bags_by_itemdef_id.duplicate(true),
-	}
-
-
-func _apply_definition_bundle(value: Variant) -> void:
-	var bundle: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
-	_definitions_ready = true
-	_root = (bundle.get("root", {}) as Dictionary).duplicate(true)
-	_collections = (bundle.get("collections", []) as Array).duplicate(true)
-	_items_by_itemdef_id = (bundle.get("items_by_itemdef_id", {}) as Dictionary).duplicate(true)
-	_bags_by_itemdef_id = (bundle.get("bags_by_itemdef_id", {}) as Dictionary).duplicate(true)
+	_definitions_mutex.lock()
+	if not _definitions_ready:
+		_index_definitions()
+		_definitions_ready = true
+	_definitions_mutex.unlock()
 
 
 func collections() -> Array:
@@ -168,7 +123,7 @@ func collection_definition(collection_id: String) -> Dictionary:
 
 func meta_home_config() -> Dictionary:
 	_ensure_loaded()
-	return JsonCoerceScript._copy_dict(_root.get("meta_home", {}))
+	return _meta_home.duplicate(true)
 
 
 func prestige_config() -> Dictionary:
@@ -413,8 +368,16 @@ func _ensure_loaded() -> void:
 
 
 func _index_definitions() -> void:
+	if not FileAccess.file_exists(COLLECTIONS_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(COLLECTIONS_PATH))
+	if parsed is Array:
+		parsed = parsed.front() if not parsed.is_empty() else null
+	if parsed is not Dictionary:
+		return
+	_meta_home = JsonCoerceScript._copy_dict(parsed.get("meta_home", {}))
 	var used_itemdef_ids := {}
-	for collection_value in _root.get("collections", []):
+	for collection_value in parsed.get("collections", []):
 		if not collection_value is Dictionary:
 			continue
 		var collection: Dictionary = collection_value
@@ -422,7 +385,7 @@ func _index_definitions() -> void:
 		var collection_id := str(collection.get("id", "")).strip_edges()
 		if not collection_id.is_empty():
 			_index_collection(collection, collection_id, used_itemdef_ids)
-	_index_special_items(JsonCoerceScript._copy_array(_root.get("special_items", [])), used_itemdef_ids)
+	_index_special_items(JsonCoerceScript._copy_array(parsed.get("special_items", [])), used_itemdef_ids)
 
 
 func _index_special_items(items: Array, used_itemdef_ids: Dictionary) -> void:
