@@ -824,8 +824,13 @@ static func _manifest_matches(existing: Dictionary, environment: Dictionary, row
 		var encoded := var_to_bytes(saved)
 		if not encoded.is_empty() and encoded == var_to_bytes(rows):
 			return true
-	# Restored numeric types and key order can differ without changing the room.
-	return _fingerprint(saved) == _fingerprint(rows)
+	if saved.size() != rows.size():
+		return false
+	# JSON can reorder metadata or restore counts as floats. Compare the new
+	# rows in the same envelope whose digest we already verified.
+	var projected := existing.duplicate(false)
+	projected["rows"] = rows
+	return digest(projected) == existing["digest"]
 
 
 static func _valid_digest(value: String) -> bool:
