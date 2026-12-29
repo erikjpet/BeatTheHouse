@@ -58,6 +58,8 @@ Include the in-game steps and what the player sees.
   after the nine-action window. The Live Table offers Corridor but rejects it when selected.
 - Reach Made with Velvet and take Queen’s Stake at the Punchline. The Delta Queen has no
   baccarat table, so the job expires after 18 actions and costs six trust.
+- Replay the same seed and buy the same numbered ticket at the Gas Station.
+  It can be foil in only one run, doubling the prize despite identical choices.
 
 ## Decide (Erik)
 
