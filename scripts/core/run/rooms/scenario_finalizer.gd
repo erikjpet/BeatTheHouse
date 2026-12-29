@@ -157,7 +157,7 @@ static func finalize_in_steps(run: RunState, library: ContentLibrary, layout_con
 
 static func _event_choice_authority(run: RunState, definition: Dictionary, library: ContentLibrary, environment_override: Dictionary = {}) -> Dictionary:
 	var environment := environment_override if not environment_override.is_empty() else run.current_environment
-	var sealed_source := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
+	var sealed_source := _dict_view(_dict_view(environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
 	var event_ids := JsonCoerceScript._copy_array(sealed_source.get("event_ids", environment.get("event_ids", [])))
 	var authoring := JsonCoerceScript._copy_dict(definition.get("sequence_authoring", {}))
 	var references := JsonCoerceScript._copy_dict(authoring.get("references", {}))
@@ -171,7 +171,7 @@ static func _event_choice_authority(run: RunState, definition: Dictionary, libra
 static func _authoritative_environment_for_finalization(run: RunState, definition: Dictionary) -> Dictionary:
 	var result := _terminal_authoritative_environment(run, definition)
 	result = result.duplicate(false)
-	var sealed_source := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
+	var sealed_source := _dict_view(_dict_view(run.current_environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
 	if not sealed_source.is_empty():
 		result["event_ids"] = JsonCoerceScript._copy_array(sealed_source.get("event_ids", result.get("event_ids", [])))
 		result["resolved_event_ids"] = []
