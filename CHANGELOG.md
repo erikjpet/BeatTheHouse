@@ -30,6 +30,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Continue spends less time restoring rooms you’ve already visited.
 
+- Continue keeps your Numbers history when a slip from an older save pays out, loses or gets confiscated.
+
 - The “Not saving” warning stays visible when scratch tickets restock.
 
 - Room controls have illuminated icons and diamond markers. The pause menu explains item symbols on request.

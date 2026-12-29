@@ -1008,6 +1008,7 @@ func _core_slip_is_valid(slip: Dictionary) -> bool:
 
 
 func _depth_causes_are_closed() -> bool:
+	var pending_closures := {}
 	for index in range(depth_causes.size()):
 		var cause := _dictionary(depth_causes[index])
 		var keys := cause.keys()
@@ -1033,18 +1034,30 @@ func _depth_causes_are_closed() -> bool:
 			elif kind == "legacy_slip_projection":
 				if not _dictionary_has_exact_keys(context, ["holder_id", "physical_state", "status", "visibility"]):
 					return false
-				if str(context.get("status", "")) != str(slip.get("status", "")) or str(context.get("holder_id", "")) not in ["player", "police"] or str(context.get("physical_state", "")) not in ["carried", "confiscated"] or str(context.get("visibility", "")) not in ["visible", "hidden"]:
+				if str(context.get("holder_id", "")) not in ["player", "police"] or str(context.get("physical_state", "")) not in ["carried", "confiscated"] or str(context.get("visibility", "")) not in ["visible", "hidden"]:
 					return false
+				# The projection records the slip at migration. A later cause must prove any change.
+				if str(context.get("status", "")) != str(slip.get("status", "")):
+					if context != {"status": "open", "holder_id": "player", "physical_state": "carried", "visibility": "visible"}:
+						return false
+					pending_closures[subject_id] = index + 1
 			elif kind == "slip_confiscated":
 				var previous := int(context.get("previous_cause_sequence", 0))
 				var previous_cause := _dictionary(depth_causes[previous - 1]) if previous > 0 and previous < int(cause.get("sequence", 0)) else {}
 				if not _dictionary_has_exact_keys(context, ["holder_id", "physical_state", "previous_cause_sequence", "reason", "status", "visibility"]) or str(slip.get("status", "")) != "confiscated" or str(context.get("status", "")) != "confiscated" or str(context.get("holder_id", "")) != "police" or str(context.get("physical_state", "")) != "confiscated" or str(context.get("visibility", "")) != "hidden" or str(context.get("reason", "")) != str(slip.get("confiscated_reason", "")) or previous <= 0 or previous >= int(cause.get("sequence", 0)) or str(previous_cause.get("subject_id", "")) != subject_id or str(previous_cause.get("venue_id", "")) != str(cause.get("venue_id", "")):
 					return false
+				if pending_closures.get(subject_id, 0) == previous:
+					pending_closures.erase(subject_id)
 			elif kind == "slip_settled":
 				var settled_day := int(slip.get("day", -1))
 				var settled_draw := _dictionary(draws_by_day.get(str(settled_day), {}))
 				if not _dictionary_has_exact_keys(context, ["detected", "payout", "status", "won"]) or str(slip.get("status", "")) != "settled" or int(cause.get("action_index", -1)) != settlement_action(settled_day) or int(slip.get("settled_action", -1)) != settlement_action(settled_day) or str(context.get("status", "")) != "settled" or bool(context.get("won", false)) != bool(slip.get("won", false)) or bool(slip.get("won", false)) != _slip_wins(slip, str(settled_draw.get("number", ""))) or int(context.get("payout", -1)) != int(slip.get("payout", -2)) or bool(context.get("detected", false)) != bool(slip.get("detected", false)):
 					return false
+				if pending_closures.has(subject_id):
+					var physical := _dictionary(slip.get("physical_state", {}))
+					if int(physical.get("cause_sequence", 0)) != pending_closures[subject_id]:
+						return false
+					pending_closures.erase(subject_id)
 		elif kind == "draw_presence":
 			if not _dictionary_has_exact_keys(context, ["context_instance_id", "environment_visit_id", "night_instance_id", "node_id"]) or subject_id != "draw:%d" % int(cause.get("day", 0)) or str(cause.get("venue_id", "")) != "small_underground_casino" or _closed_host_context(context) != context or int(cause.get("action_index", 0)) >= post_action(int(cause.get("day", 0))):
 				return false
@@ -1058,7 +1071,7 @@ func _depth_causes_are_closed() -> bool:
 				return false
 			if not _dictionary_has_exact_keys(context, ["presence", "presence_cause_sequence"]) or str(context.get("presence", "")) not in ["present", "absent"]:
 				return false
-	return true
+	return pending_closures.is_empty()
 
 
 func _physical_slip_is_valid(slip: Dictionary) -> bool:

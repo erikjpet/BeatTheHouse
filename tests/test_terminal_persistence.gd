@@ -63,6 +63,8 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_damaged_resume_slot()
 	if failure.is_empty():
+		failure = _check_legacy_numbers_slip()
+	if failure.is_empty():
 		failure = _check_autosave_generation()
 	if failure.is_empty():
 		failure = await _check_frame_staged_autosave()
@@ -128,6 +130,44 @@ func _check_pawn_redemption(library: ContentLibrary) -> String:
 	if not run.repay_debt(ticket).ok or run.repay_debt(ticket).ok or run.bankroll != cash - due \
 			or not run.debt.is_empty() or run.inventory.count(item) != 1:
 		return "Sal did not charge and return the collateral exactly once."
+	return ""
+
+
+func _check_legacy_numbers_slip() -> String:
+	var book := NumbersModel.new()
+	book.reset(137)
+	var handle: String = book.buy_silas_tip(true).number
+	if not book.buy_slip("bar", handle, 1, "straight").ok:
+		return "Could not place a Numbers slip before the draw."
+	var saved := book.snapshot()
+	var legacy := {}
+	for key in NumbersModel.LEGACY_SNAPSHOT_KEYS:
+		legacy[key] = saved[key]
+	legacy.slips[0].erase("physical_state")
+
+	for seized in [false, true]:
+		if not book.restore(legacy, 137):
+			return "Could not load an open slip from an older save."
+		if seized:
+			book.confiscate_open_slips()
+		var settlement := book.settlement_action(0)
+		book.advance_to(settlement)
+		var closed := book.snapshot()
+		var resumed := NumbersModel.new()
+		if not resumed.restore(closed, 137) or resumed.snapshot() != closed:
+			return "Continue lost a migrated Numbers slip after it closed."
+		if not resumed.advance_to(settlement + 1).is_empty() or resumed.open_slip_count() != 0:
+			return "Continue replayed a closed Numbers slip."
+		if seized:
+			if resumed.slips[0].status != "confiscated" or resumed.slips[0].has("payout"):
+				return "A confiscated Numbers slip paid out."
+		else:
+			if resumed.slips[0].payout <= 0:
+				return "A winning Numbers slip lost its payout."
+			closed.depth_causes.pop_back()
+			closed.bookmaker_aftermath.clear()
+			if resumed.restore(closed, 137):
+				return "A migrated slip became settled with no settlement record."
 	return ""
 
 
