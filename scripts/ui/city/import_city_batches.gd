@@ -83,7 +83,9 @@ func _post_import(scene: Node) -> Object:
 		if item.has_meta("street_sector_member"):
 			var properties := _cutaway_properties(item)
 			if not properties.is_empty():
-				cutaways[item.get_meta("street_sector_member")].append(properties)
+				var sector: Array = cutaways[item.get_meta("street_sector_member")]
+				# Only compact the known property order. Preserve custom fields.
+				sector.append(properties.values() if properties.keys() == Buildings.CUTAWAY_FIELDS else properties)
 				item.free()
 				continue
 			item.hide()
@@ -237,7 +239,7 @@ func _cutaway_properties(item: MeshInstance3D) -> Dictionary:
 	if packed.pack(item) != OK:
 		return {}
 	var state := packed.get_state()
-	var properties := {&"name": item.name}
+	var properties := {&"name": item.name, &"transform": Transform3D.IDENTITY}
 	for i in state.get_node_property_count(0):
 		properties[state.get_node_property_name(0, i)] = state.get_node_property_value(0, i)
 	return properties

@@ -20,6 +20,11 @@ var cutaway_texture: Texture2D
 var cutaway_rect := Vector4.ZERO
 var active_cutaway_passes: Array[ShaderMaterial] = []
 const SELECTION_LAYER := 1 << 19
+# Common packed scene fields, in the order the importer writes them.
+const CUTAWAY_FIELDS := [
+	&"name", &"transform", &"gi_mode", &"mesh", &"skeleton",
+	&"metadata/street_sector_member", &"metadata/street_sector_index",
+]
 const REVEAL_CELL := 40.0
 const REVEAL_LENGTH := 1200.0
 const REVEAL_CACHE_LIMIT := 48
@@ -45,9 +50,12 @@ func register_mesh(building: MeshInstance3D) -> void:
 	if building.has_meta("street_sector_batch"):
 		street_sectors[building.get_meta("street_sector_batch")] = building
 		var parent_pose := building.get_parent_node_3d().global_transform
-		for properties: Dictionary in building.get_meta("street_cutaways", []):
-			var pose: Transform3D = properties.get(&"transform", Transform3D.IDENTITY)
-			var box := (parent_pose * pose) * (properties.mesh as Mesh).get_aabb()
+		var transform_index := CUTAWAY_FIELDS.find(&"transform")
+		var mesh_index := CUTAWAY_FIELDS.find(&"mesh")
+		for properties in building.get_meta("street_cutaways", []):
+			var pose: Transform3D = properties[transform_index] if properties is Array else properties.get(&"transform", Transform3D.IDENTITY)
+			var mesh: Mesh = properties[mesh_index] if properties is Array else properties.mesh
+			var box := (parent_pose * pose) * mesh.get_aabb()
 			if not _can_block_venue(box):
 				continue
 			buildings.append(properties)
@@ -279,17 +287,21 @@ func _find_blockers(targets: Array[AABB], direction: Vector3) -> Dictionary:
 				continue
 			var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
 			if box.intersects_segment(start, end) != null:
-				if item is Dictionary:
+				if not item is MeshInstance3D:
 					item = _instantiate_cutaway(index)
 				next[item] = true
 	return next
 
 
 func _instantiate_cutaway(index: int) -> MeshInstance3D:
-	var properties: Dictionary = buildings[index]
+	var properties: Variant = buildings[index]
 	var item := MeshInstance3D.new()
-	for key in properties:
-		item.set(key, properties[key])
+	if properties is Array:
+		for i in CUTAWAY_FIELDS.size():
+			item.set(CUTAWAY_FIELDS[i], properties[i])
+	else:
+		for key in properties:
+			item.set(key, properties[key])
 	var sector: int = item.get_meta("street_sector_member")
 	var batch: MeshInstance3D = street_sectors[sector]
 	item.hide()
