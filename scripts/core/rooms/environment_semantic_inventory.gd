@@ -1055,14 +1055,6 @@ static func _valid_identity(value: String) -> bool:
 	return OperationRegistryScript.validate_owned_identity(value).is_empty()
 
 
-static func _safe_id(value: String) -> String:
-	var result := ""
-	for index in range(value.strip_edges().to_lower().length()):
-		var code := value.strip_edges().to_lower().unicode_at(index)
-		result += value.strip_edges().to_lower()[index] if (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code in [95, 45] else "_"
-	return result.strip_edges().trim_prefix("_").trim_suffix("_")
-
-
 static func _add_semantic_content(
 	content: Dictionary, collections: Dictionary, provenance: Dictionary, source_kind: String
 ) -> void:
@@ -1241,7 +1233,7 @@ static func _set_provenance(provenance: Dictionary, collection: String, identity
 
 
 static func _canonical_semantic_id(value: String) -> bool:
-	return not value.is_empty() and value == value.strip_edges() and _safe_id(value) == value
+	return not value.begins_with("_") and not value.ends_with("_") and OperationRegistryScript.valid_id_characters(value)
 
 
 static func _semantic_bounds(value: Variant) -> Array:
