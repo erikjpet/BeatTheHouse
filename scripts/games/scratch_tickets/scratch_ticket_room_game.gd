@@ -815,10 +815,11 @@ func _ticket_types() -> Array:
 
 
 func _ticket_type(type_id: String) -> Dictionary:
-	for value in _ticket_types():
-		var ticket_type: Dictionary = value
-		if str(ticket_type.get("id", "")) == type_id:
-			return ticket_type
+	if library == null:
+		return {}
+	for value in library.scratch_ticket_types:
+		if value is Dictionary and str(value.get("id", "")) == type_id:
+			return value.duplicate(true)
 	return {}
 
 
