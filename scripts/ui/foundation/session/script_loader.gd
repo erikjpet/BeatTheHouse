@@ -260,7 +260,7 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 		if OS.has_feature("web"):
 			var order: Array = FoundationMain.WEB_CABINET_LOAD_ORDER.get(game_id, [])
 			for path: String in order:
-				if path != module_path and not ResourceLoader.has_cached(path):
+				if path != module_path and path != GameModuleRegistry.PINBALL_FEATURE_PATH and not ResourceLoader.has_cached(path):
 					_queue_script_prewarm_request(app.game_module_script_prewarm_requests, path)
 		_queue_script_prewarm_request(app.game_module_script_prewarm_requests, module_path)
 

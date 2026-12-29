@@ -105,14 +105,6 @@ static func needs_pinball_feature(environment: Dictionary) -> bool:
 	return not found
 
 
-static func prepare_travel_slot_in_steps(definition: Dictionary, frame_boundary: Signal) -> void:
-	if str(definition.get("module_path", "")).strip_edges() == SLOT_MODULE_PATH:
-		# Load the cabinet during travel.
-		await _prepare_slot_in_steps(frame_boundary)
-	else:
-		await prepare_room_source_in_steps(definition, frame_boundary)
-
-
 static func _prepare_slot_in_steps(frame_boundary: Signal) -> void:
 	if ResourceLoader.has_cached(SLOT_MODULE_PATH):
 		return

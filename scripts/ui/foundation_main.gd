@@ -2239,6 +2239,9 @@ func _prewarm_travel_modules_in_steps(environment: Dictionary, frame_boundary: S
 				paths = order
 				break
 		for path: String in paths:
+			# Pinball has its own entry when the room needs it.
+			if path == GameModuleRegistryScript.PINBALL_FEATURE_PATH and path != module_path:
+				continue
 			if not ResourceLoader.has_cached(path):
 				await frame_boundary
 			if not is_inside_tree() or not _player_map_travel_staged:
