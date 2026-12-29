@@ -118,7 +118,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 		_add(guaranteed, "actors", identity)
 		_set_provenance(provenance, "actors", identity, "environment_archetype", "semantic_actors", actor_id, actor)
 	for service_id in _ids(selected.get("service_pool", [])):
-		if library == null or not library.has_method("service") or not _dict(library.call("service", service_id)).is_empty():
+		if library == null or not library.has_method("service") or not _dict_view(library.call("service", service_id)).is_empty():
 			var domain_identity := "service::%s" % service_id
 			var rendered_identity := "service::service:%s" % service_id
 			_add(guaranteed, "services", domain_identity)
@@ -126,7 +126,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 			_add_rendered_identity(guaranteed, presentation_ids, rendered_identity, "service:%s" % service_id)
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", "service_pool", service_id)
 	for game_id in _ids(selected.get("game_pool", [])):
-		if library != null and library.has_method("game") and _dict(library.call("game", game_id)).is_empty():
+		if library != null and library.has_method("game") and _dict_view(library.call("game", game_id)).is_empty():
 			continue
 		var target := possible
 		var required_games := _ids(selected.get("required_game_ids", []))
@@ -145,7 +145,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", "game_pool", game_id)
 	var exclusive_opportunity := _dict(selected.get("scenario_exclusive_opportunity", {}))
 	var exclusive_game_id := str(exclusive_opportunity.get("game_id", "")).strip_edges()
-	if not exclusive_game_id.is_empty() and (library == null or not library.has_method("game") or not _dict(library.call("game", exclusive_game_id)).is_empty()):
+	if not exclusive_game_id.is_empty() and (library == null or not library.has_method("game") or not _dict_view(library.call("game", exclusive_game_id)).is_empty()):
 		var domain_identity := "game::%s" % exclusive_game_id
 		_add(guaranteed, "games", domain_identity)
 		_set_provenance(provenance, "games", domain_identity, "scenario_selection", "scenario_exclusive_opportunity.game_id", exclusive_game_id)
@@ -167,7 +167,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 		_add_rendered_identity(event_target, presentation_ids, rendered_identity, "event:%s" % event_id)
 		for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", event_source_field, event_id)
 	var exclusive_event_id := str(exclusive_opportunity.get("event_id", "")).strip_edges()
-	if not exclusive_event_id.is_empty() and (library == null or not library.has_method("event") or not _dict(library.call("event", exclusive_event_id)).is_empty()):
+	if not exclusive_event_id.is_empty() and (library == null or not library.has_method("event") or not _dict_view(library.call("event", exclusive_event_id)).is_empty()):
 		var rendered_identity := "event::event:%s" % exclusive_event_id
 		_add_rendered_identity(guaranteed, presentation_ids, rendered_identity, "event:%s" % exclusive_event_id)
 		for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "scenario_selection", "scenario_exclusive_opportunity.event_id", exclusive_event_id)
@@ -175,7 +175,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 	var item_pool := _ids(selected.get("item_pool", []))
 	var item_target := guaranteed if not item_pool.is_empty() and _minimum_count(selected.get("item_count", 0)) >= item_pool.size() else possible
 	for item_id in item_pool:
-		if library == null or not library.has_method("item") or not _dict(library.call("item", item_id)).is_empty():
+		if library == null or not library.has_method("item") or not _dict_view(library.call("item", item_id)).is_empty():
 			var rendered_identity := "base::item:%s" % item_id
 			_add_rendered_identity(item_target, presentation_ids, rendered_identity, "item:%s" % item_id)
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", "item_pool", item_id)
@@ -185,14 +185,14 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 			errors.append("scenario_item_offers entry must be a dictionary.")
 			continue
 		var offer_id := str((offer_value as Dictionary).get("id", "")).strip_edges()
-		if not offer_id.is_empty() and (library == null or not library.has_method("item") or not _dict(library.call("item", offer_id)).is_empty()):
+		if not offer_id.is_empty() and (library == null or not library.has_method("item") or not _dict_view(library.call("item", offer_id)).is_empty()):
 			var rendered_identity := "base::item:%s" % offer_id
 			_add_rendered_identity(guaranteed, presentation_ids, rendered_identity, "item:%s" % offer_id)
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "scenario_selection", "scenario_item_offers", offer_id)
 		elif offer_id.is_empty(): errors.append("scenario_item_offers entry requires an exact item id.")
 		else: errors.append("scenario_item_offers references unknown item %s." % offer_id)
 	for lender_id in _ids(selected.get("lender_hooks", [])):
-		if library == null or not library.has_method("lender") or not _dict(library.call("lender", lender_id)).is_empty():
+		if library == null or not library.has_method("lender") or not _dict_view(library.call("lender", lender_id)).is_empty():
 			var lender_target := guaranteed if _ids(selected.get("required_lender_hooks", [])).has(lender_id) else possible
 			var domain_identity := "service::%s" % lender_id
 			var rendered_identity := "service::lender:%s" % lender_id
@@ -355,25 +355,25 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 			_set_provenance(provenance, "interactions", identity, source_kind, source_field, source_record_id)
 			if not authenticated_hosted_action and not provenance.has("scene_objects|%s" % identity): _set_provenance(provenance, "scene_objects", identity, source_kind, source_field, source_record_id)
 	for service_id in _ids(environment.get("service_ids", [])):
-		if library != null and library.has_method("service") and _dict(library.call("service", service_id)).is_empty(): errors.append("environment instance references an unknown service %s." % service_id)
+		if library != null and library.has_method("service") and _dict_view(library.call("service", service_id)).is_empty(): errors.append("environment instance references an unknown service %s." % service_id)
 		else:
 			var identity := "service::%s" % service_id
 			_add(exact, "services", identity)
 			_set_provenance(provenance, "services", identity, "environment_instance", "service_ids", service_id)
 	for game_id in _ids(environment.get("game_ids", [])):
-		if library != null and library.has_method("game") and _dict(library.call("game", game_id)).is_empty(): errors.append("environment instance references an unknown game %s." % game_id)
+		if library != null and library.has_method("game") and _dict_view(library.call("game", game_id)).is_empty(): errors.append("environment instance references an unknown game %s." % game_id)
 		else:
 			var identity := "game::%s" % game_id
 			_add(exact, "games", identity)
 			_set_provenance(provenance, "games", identity, "environment_instance", "game_ids", game_id)
 	for event_id in _ids(environment.get("event_ids", [])):
-		if library != null and library.has_method("event") and _dict(library.call("event", event_id)).is_empty(): errors.append("environment instance references an unknown event %s." % event_id)
+		if library != null and library.has_method("event") and _dict_view(library.call("event", event_id)).is_empty(): errors.append("environment instance references an unknown event %s." % event_id)
 	for offer_value in _array(environment.get("item_offers", [])):
 		var offer_id := str(_dict(offer_value).get("id", ""))
 		if offer_id.is_empty(): errors.append("environment instance contains an item offer without an exact id.")
-		elif library != null and library.has_method("item") and _dict(library.call("item", offer_id)).is_empty(): errors.append("environment instance references an unknown item offer %s." % offer_id)
+		elif library != null and library.has_method("item") and _dict_view(library.call("item", offer_id)).is_empty(): errors.append("environment instance references an unknown item offer %s." % offer_id)
 	for lender_id in _ids(environment.get("lender_hooks", [])):
-		if library != null and library.has_method("lender") and _dict(library.call("lender", lender_id)).is_empty(): errors.append("environment instance references an unknown lender %s." % lender_id)
+		if library != null and library.has_method("lender") and _dict_view(library.call("lender", lender_id)).is_empty(): errors.append("environment instance references an unknown lender %s." % lender_id)
 		else:
 			var identity := "service::%s" % lender_id
 			_add(exact, "services", identity)
@@ -395,7 +395,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 		var presentation_id := "travel:%s" % room_id
 		var rendered_identity := "base::%s" % presentation_id
 		if not _authored_casino_room_target(environment, library, room_id): errors.append("environment instance room route %s is not authorized by its selected archetype/layer." % room_id)
-		elif library != null and (not library.has_method("environment_archetype") or _dict(library.call("environment_archetype", room_id)).is_empty()): errors.append("environment instance references an unknown room route %s." % room_id)
+		elif library != null and (not library.has_method("environment_archetype") or _dict_view(library.call("environment_archetype", room_id)).is_empty()): errors.append("environment instance references an unknown room route %s." % room_id)
 		elif not layout_rects.has(presentation_id) and not authenticated_overflow_ids.has(presentation_id): errors.append("environment instance room route %s has no exact travel layout geometry or authenticated overflow interaction." % room_id)
 		elif not interaction_identities.has(rendered_identity): errors.append("environment instance room route %s has no exact rendered travel interaction." % room_id)
 		else:
@@ -1607,12 +1607,12 @@ static func _library_event_definitions(archetype: Dictionary, library: Variant) 
 
 static func _library_route_target(library: Variant, source_id: String) -> bool:
 	if library == null: return true
-	return library.has_method("route") and not _dict(library.call("route", source_id)).is_empty() or library.has_method("environment_archetype") and not _dict(library.call("environment_archetype", source_id)).is_empty()
+	return library.has_method("route") and not _dict_view(library.call("route", source_id)).is_empty() or library.has_method("environment_archetype") and not _dict_view(library.call("environment_archetype", source_id)).is_empty()
 
 
 static func _library_actor(library: Variant, source_id: String) -> bool:
 	if library == null: return true
-	return library.has_method("character") and not _dict(library.call("character", source_id)).is_empty() or library.has_method("character_pool") and not _dict(library.call("character_pool", source_id)).is_empty()
+	return library.has_method("character") and not _dict_view(library.call("character", source_id)).is_empty() or library.has_method("character_pool") and not _dict_view(library.call("character_pool", source_id)).is_empty()
 
 
 static func _same_normalized_rect(left_value: Variant, right_value: Variant) -> bool:
