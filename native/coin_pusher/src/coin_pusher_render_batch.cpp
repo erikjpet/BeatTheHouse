@@ -55,6 +55,25 @@ Vector2 project_board(const Dictionary &board, double x, double z,
   return Vector2(landing.x, lerpd(landing.y, PLAYFIELD_Y + COIN_RY + 10.0,
                                   weight));
 }
+
+// One 2D MultiMesh instance stores two transform rows followed by RGBA.
+void write_instance(float *out, const Vector2 &point, const Color &color,
+                    double rotation, double scale) {
+  const double c = std::cos(rotation) * scale;
+  const double s = std::sin(rotation) * scale;
+  out[0] = c;
+  out[1] = -s;
+  out[2] = 0.0f;
+  out[3] = point.x;
+  out[4] = s;
+  out[5] = c;
+  out[6] = 0.0f;
+  out[7] = point.y;
+  out[8] = color.r;
+  out[9] = color.g;
+  out[10] = color.b;
+  out[11] = color.a;
+}
 } // namespace
 
 Dictionary CoinPusherNativeCore::build_live_render_batch(
@@ -104,7 +123,10 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
   });
 
   PackedFloat32Array buffer;
-  buffer.resize(count * 12);
+  // The resized MultiMesh buffer stays private until every instance is packed.
+  if (buffer.resize(count * 12) != 0)
+    return Dictionary();
+  float *instances = count > 0 ? buffer.ptrw() : nullptr;
   Array shadows, features;
   for (int64_t instance = 0; instance < count; ++instance) {
     const int64_t body_index = order[size_t(instance)];
@@ -141,21 +163,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
     const double visual_scale =
         depth_scale * double(body.get("radius", int64_t(coin_radius))) /
         coin_radius;
-    const double c = std::cos(rotation) * visual_scale;
-    const double s = std::sin(rotation) * visual_scale;
-    const int64_t offset = instance * 12;
-    buffer[offset] = c;
-    buffer[offset + 1] = -s;
-    buffer[offset + 2] = 0.0f;
-    buffer[offset + 3] = point.x;
-    buffer[offset + 4] = s;
-    buffer[offset + 5] = c;
-    buffer[offset + 6] = 0.0f;
-    buffer[offset + 7] = point.y;
-    buffer[offset + 8] = color.r;
-    buffer[offset + 9] = color.g;
-    buffer[offset + 10] = color.b;
-    buffer[offset + 11] = color.a;
+    write_instance(instances + instance * 12, point, color, rotation, visual_scale);
     if (falling) {
       const Vector2 shadow_point =
           on_board && z > board_bottom + coin_height
@@ -192,7 +200,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch_packed(
     int64_t id = 0, id_hash = 0, x = 0, y = 0, z = 0, radius = 2350,
             flags = 0, kind = 0;
   };
-  auto decode = [](const PackedInt64Array &source, int64_t index) {
+  auto decode = [](const int64_t *source, int64_t index) {
     const int64_t offset = index * STRIDE;
     PackedBody body;
     body.id = source[offset];
@@ -225,13 +233,15 @@ Dictionary CoinPusherNativeCore::build_live_render_batch_packed(
     kind_colors[i] = Color::from_string(String(body_colors.get(kind_names[i], body_colors.get("default", "#c9c5b8"))), default_color);
   kind_colors[4] = default_color;
 
+  const int64_t *now = current.ptr();
+  const int64_t *before = previous.is_empty() ? nullptr : previous.ptr();
   std::vector<PackedBody> bodies(static_cast<size_t>(source_count), PackedBody{});
   for (int64_t i = 0; i < source_count; ++i)
-    bodies[size_t(i)] = decode(current, i);
+    bodies[size_t(i)] = decode(now, i);
   bool aligned = safe_alpha < 0.999 && previous.size() == current.size();
   if (aligned) {
     for (int64_t i = 0; i < source_count; ++i) {
-      if (previous[i * STRIDE] != bodies[size_t(i)].id) {
+      if (before[i * STRIDE] != bodies[size_t(i)].id) {
         aligned = false;
         break;
       }
@@ -242,7 +252,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch_packed(
     const int64_t previous_count = previous.size() / STRIDE;
     previous_by_id.reserve(size_t(previous_count));
     for (int64_t i = 0; i < previous_count; ++i) {
-      PackedBody body = decode(previous, i);
+      PackedBody body = decode(before, i);
       previous_by_id[body.id] = body;
     }
   }
@@ -256,7 +266,10 @@ Dictionary CoinPusherNativeCore::build_live_render_batch_packed(
   });
 
   PackedFloat32Array buffer;
-  buffer.resize(count * 12);
+  // The resized MultiMesh buffer stays private until every instance is packed.
+  if (buffer.resize(count * 12) != 0)
+    return Dictionary();
+  float *instances = count > 0 ? buffer.ptrw() : nullptr;
   Array shadows, features;
   for (int64_t instance = 0; instance < count; ++instance) {
     const int64_t body_index = order[size_t(instance)];
@@ -265,7 +278,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch_packed(
     if (safe_alpha < 0.999) {
       PackedBody prior = body;
       if (aligned)
-        prior = decode(previous, body_index);
+        prior = decode(before, body_index);
       else {
         auto found = previous_by_id.find(body.id);
         if (found != previous_by_id.end())
@@ -284,20 +297,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch_packed(
     const double rotation = ROTATIONS[frame];
     const double depth_scale = lerpd(1.0, REAR_WIDTH_FACTOR, clampd(y / world_back_y, 0.0, 1.0));
     const double visual_scale = depth_scale * double(body.radius) / coin_radius;
-    const double c = std::cos(rotation) * visual_scale, s = std::sin(rotation) * visual_scale;
-    const int64_t offset = instance * 12;
-    buffer[offset] = c;
-    buffer[offset + 1] = -s;
-    buffer[offset + 2] = 0.0f;
-    buffer[offset + 3] = point.x;
-    buffer[offset + 4] = s;
-    buffer[offset + 5] = c;
-    buffer[offset + 6] = 0.0f;
-    buffer[offset + 7] = point.y;
-    buffer[offset + 8] = color.r;
-    buffer[offset + 9] = color.g;
-    buffer[offset + 10] = color.b;
-    buffer[offset + 11] = color.a;
+    write_instance(instances + instance * 12, point, color, rotation, visual_scale);
     if (falling) {
       const Vector2 shadow_point = on_board && z > board_bottom + coin_height ? project_board(board, x, z, world_width, world_back_y, coin_height) : project(x, y, board_bottom, world_width, world_back_y, coin_height);
       Dictionary shadow;
