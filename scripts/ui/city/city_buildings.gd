@@ -4,7 +4,9 @@ const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const FIXED_VENUES := {"Motel west wing":"room", "Delta Queen":"queen",
 	"Delta Queen paddle":"queen", "Beach parasols":"beach"}
 
-var buildings: Array[MeshInstance3D] = []
+# Each static cutaway starts as its saved properties. Its mesh takes
+# the same slot on first use, keeping bounds and cell indices stable.
+var buildings: Array = []
 var bounds: Array[AABB] = []
 var leases := {}
 var baseline := {}
@@ -27,7 +29,6 @@ var street_sectors := {}
 var split_sector_members := {}
 var sector_masks := {}
 var item_sectors := {}
-var pending_cutaways := {}
 var reveal_cells := {}
 var candidate_cache := {}
 var reveal_cache := {}
@@ -49,8 +50,7 @@ func register_mesh(building: MeshInstance3D) -> void:
 			var box := (parent_pose * pose) * (properties.mesh as Mesh).get_aabb()
 			if not _can_block_venue(box):
 				continue
-			pending_cutaways[buildings.size()] = properties
-			buildings.append(null)
+			buildings.append(properties)
 			bounds.append(box)
 		if building.has_meta("street_cutaways"):
 			building.remove_meta("street_cutaways")
@@ -93,8 +93,9 @@ func place(survey: RefCounted) -> void:
 	tallest_blocker = 0.0
 	for i in buildings.size():
 		# Deferred sector members are static and have no animated ancestor.
-		if buildings[i] != null:
-			bounds[i] = buildings[i].global_transform * buildings[i].get_aabb()
+		var item: Variant = buildings[i]
+		if item is MeshInstance3D:
+			bounds[i] = item.global_transform * item.get_aabb()
 		var box := bounds[i]
 		tallest_blocker = maxf(tallest_blocker, box.end.y)
 		var first := _cell(box.position)
@@ -144,7 +145,8 @@ func frontage_clearance(point: Vector3, direction: Vector3, venue: String) -> fl
 	var end := point + direction * REVEAL_LENGTH
 	var closest := REVEAL_LENGTH
 	for index: int in _blocker_candidates(probe, direction):
-		if owners.get(buildings[index], "") == venue:
+		var item: Variant = buildings[index]
+		if owners.get(item if item is MeshInstance3D else null, "") == venue:
 			continue
 		var box := bounds[index]
 		var hit: Variant = box.grow(1.5).intersects_segment(point, end)
@@ -272,19 +274,19 @@ func _find_blockers(targets: Array[AABB], direction: Vector3) -> Dictionary:
 		var start := target.get_center()
 		var end := start + direction * REVEAL_LENGTH
 		for index: int in _blocker_candidates(target, direction):
-			var item := buildings[index]
-			if highlighted.has(item) or next.has(item):
+			var item: Variant = buildings[index]
+			if item is MeshInstance3D and (highlighted.has(item) or next.has(item)):
 				continue
 			var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
 			if box.intersects_segment(start, end) != null:
-				if item == null:
+				if item is Dictionary:
 					item = _instantiate_cutaway(index)
 				next[item] = true
 	return next
 
 
 func _instantiate_cutaway(index: int) -> MeshInstance3D:
-	var properties: Dictionary = pending_cutaways[index]
+	var properties: Dictionary = buildings[index]
 	var item := MeshInstance3D.new()
 	for key in properties:
 		item.set(key, properties[key])
@@ -295,7 +297,6 @@ func _instantiate_cutaway(index: int) -> MeshInstance3D:
 	item.owner = batch.owner
 	item_sectors[item] = sector
 	buildings[index] = item
-	pending_cutaways.erase(index)
 	return item
 
 
