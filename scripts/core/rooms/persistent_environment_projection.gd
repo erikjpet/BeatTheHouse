@@ -9,7 +9,7 @@ var _source_receipt := PackedByteArray()
 
 static func compile(environment: Dictionary, projector: Callable, byte_budget: int, declined_projection: Dictionary = {}) -> RefCounted:
 	declined_projection.clear()
-	if _contains_opaque_value(environment):
+	if not _cacheable(environment, false):
 		return null
 	var source_receipt := var_to_bytes(environment)
 	var source_bytes := source_receipt.size()
@@ -28,7 +28,7 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 	var codec: Script = load("res://scripts/core/persistence/run_save_codec.gd")
 	var encoded: Dictionary = codec._encode_value(entry._projection, {}, {}, true)
 	codec._compact_slot_game_states(encoded)
-	if _plain_owned_json_graph(encoded):
+	if _cacheable(encoded, true):
 		var encoded_bytes := var_to_bytes(encoded).size()
 		if entry.retained_bytes + encoded_bytes <= byte_budget:
 			entry._encoded_projection = encoded
@@ -40,34 +40,27 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 	return entry
 
 
-static func _plain_owned_json_graph(value: Variant) -> bool:
+# Source rooms can contain native values, but no references to runtime
+# objects. The optional encoded cache accepts only a plain JSON tree.
+# Nil through String are safe leaves in both checks.
+static func _cacheable(value: Variant, json_only: bool) -> bool:
 	match typeof(value):
-		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING:
-			return true
 		TYPE_DICTIONARY:
 			for key in value:
-				if typeof(key) != TYPE_STRING or not _plain_owned_json_graph(value[key]):
+				if typeof(key) != TYPE_STRING and (json_only or not _cacheable(key, false)):
 					return false
-			return true
+				var child: Variant = value[key]
+				if typeof(child) > TYPE_STRING and not _cacheable(child, json_only):
+					return false
 		TYPE_ARRAY:
 			for child in value:
-				if not _plain_owned_json_graph(child): return false
-			return true
-	return false
-
-
-static func _contains_opaque_value(value: Variant) -> bool:
-	if typeof(value) in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL]:
-		return true
-	if typeof(value) == TYPE_DICTIONARY:
-		for key in value:
-			if _contains_opaque_value(key) or _contains_opaque_value(value[key]):
-				return true
-	elif typeof(value) == TYPE_ARRAY:
-		for child in value:
-			if _contains_opaque_value(child):
-				return true
-	return false
+				if typeof(child) > TYPE_STRING and not _cacheable(child, json_only):
+					return false
+		TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL:
+			return false
+		_:
+			return not json_only or typeof(value) <= TYPE_STRING
+	return true
 
 
 func matches(environment: Dictionary) -> bool:
