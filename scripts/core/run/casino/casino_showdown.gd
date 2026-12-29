@@ -337,7 +337,7 @@ static func finalize_duel_if_complete(run: RunState, state: Dictionary) -> void:
 				if not bool(cashout.get("ok", false)):
 					return
 			run.narrative_flags["grand_casino_duel_cashed_chip_amount"] = cashed_chips
-			_complete_success(run, "Rourke closes the table. Linda cashes your casino chips and the elevator opens.")
+			_complete_success(run, "Rourke closes the table. Linda cashes your casino chips and the elevator opens.", RunState.GRAND_CASINO_SHOWDOWN_ROUTE)
 		GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR:
 			_complete_shown_door(run)
 		_:
@@ -355,19 +355,8 @@ static func _complete_shown_door(run: RunState) -> void:
 	run.narrative_flags["grand_casino_uncashed_chip_score_percent"] = score_percent
 	run.narrative_flags["grand_casino_uncashed_chip_score_value"] = score_value
 	run.narrative_flags["demo_finale_last_branch"] = GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR
-	_return_crew_handoff(run)
-	_clear_terminal_flags(run)
-	run.narrative_flags["grand_casino_endgame_state"] = RunState.GRAND_CASINO_STATE_VICTORY
 	var message := "Rourke opens the service door and closes the Cage. %d house chips leave cold in your pocket." % chip_amount
-	var status := run.demo_objective_status()
-	if not bool(status.get("grand_casino_objective", false)):
-		status = {"id": RunState.GRAND_CASINO_OBJECTIVE_ID, "target_bankroll": run.bankroll, "victory_message": message}
-	run._complete_demo_objective(status, message, {
-		"finale_event_id": RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"finale_branch": GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR,
-		"demo_victory_route": RunState.GRAND_CASINO_SHOWDOWN_ROUTE,
-	})
-	run._log_demo_finale_result(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID, GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR, message, true)
+	_complete_success(run, message, GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR)
 
 
 static func _apply_pat_down(run: RunState, config: Dictionary) -> Dictionary:
@@ -480,7 +469,7 @@ static func apply_demo_finale_result(run: RunState, finale_data: Dictionary) -> 
 	return run.demo_objective_status()
 
 
-static func _complete_success(run: RunState, message: String) -> void:
+static func _complete_success(run: RunState, message: String, branch: String) -> void:
 	_return_crew_handoff(run)
 	_clear_terminal_flags(run)
 	run.narrative_flags["grand_casino_endgame_state"] = RunState.GRAND_CASINO_STATE_VICTORY
@@ -493,10 +482,10 @@ static func _complete_success(run: RunState, message: String) -> void:
 		}
 	run._complete_demo_objective(status, message, {
 		"finale_event_id": RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"finale_branch": RunState.GRAND_CASINO_SHOWDOWN_ROUTE,
+		"finale_branch": branch,
 		"demo_victory_route": RunState.GRAND_CASINO_SHOWDOWN_ROUTE,
 	})
-	run._log_demo_finale_result(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID, RunState.GRAND_CASINO_SHOWDOWN_ROUTE, message, true)
+	run._log_demo_finale_result(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID, branch, message, true)
 
 
 static func _complete_failure(run: RunState, message: String) -> void:
