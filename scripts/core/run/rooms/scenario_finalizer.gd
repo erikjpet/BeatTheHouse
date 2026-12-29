@@ -435,16 +435,22 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 		await frame_boundary
 	var action_digest := ScenarioSequenceRuntimeScript.base_interaction_action_authority_digest(interactions)
 	var sealed := EnvironmentSemanticInventoryScript.for_instance(semantic_environment, library, interactions, actors)
-	var prior_sealed := _prior_sealed_inventory_for_current_layer(run, sealed, semantic_environment, library, interactions, actors)
-	var valid_prior_identity := refresh_attempt and EnvironmentSemanticInventoryScript.validate(prior_sealed).is_empty() \
-			and str(prior_sealed.get("environment_id", "")) == str(sealed.get("environment_id", "")) \
-			and str(prior_sealed.get("layer_id", "")) == str(sealed.get("layer_id", ""))
-	var terminal_refresh := refresh_attempt and _terminal_semantic_refresh(run, definition)
-	var refresh_source_match := _refresh_source_matches_prior(JsonCoerceScript._copy_dict(prior_sealed.get("source_provenance", {})), JsonCoerceScript._copy_dict(sealed.get("source_provenance", {}))) if valid_prior_identity and EnvironmentSemanticInventoryScript.validate(sealed).is_empty() else false
-	var legacy_scratch_source_match := valid_prior_identity and _scratch_scalper_prior_source_matches(run, prior_sealed, sealed)
-	if valid_prior_identity and (terminal_refresh or refresh_source_match or legacy_scratch_source_match):
-		sealed = prior_sealed
 	var inventory_errors := EnvironmentSemanticInventoryScript.validate(sealed)
+	if refresh_attempt:
+		var prior_sealed := _prior_sealed_inventory_for_current_layer(run, sealed, semantic_environment, library, interactions, actors)
+		# Continue can reconstruct the exact saved inventory and return sealed itself.
+		if not is_same(prior_sealed, sealed) and EnvironmentSemanticInventoryScript.validate(prior_sealed).is_empty() \
+				and str(prior_sealed.get("environment_id", "")) == str(sealed.get("environment_id", "")) \
+				and str(prior_sealed.get("layer_id", "")) == str(sealed.get("layer_id", "")):
+			var keep_prior := _terminal_semantic_refresh(run, definition)
+			if not keep_prior and inventory_errors.is_empty():
+				keep_prior = _refresh_source_matches_prior(
+					JsonCoerceScript._copy_dict(prior_sealed.get("source_provenance", {})),
+					JsonCoerceScript._copy_dict(sealed.get("source_provenance", {}))
+				) or _scratch_scalper_prior_source_matches(run, prior_sealed, sealed)
+			if keep_prior:
+				sealed = prior_sealed
+				inventory_errors = []
 	if not inventory_errors.is_empty(): return _semantic_finalization_failure(run, inventory_errors, refresh_attempt)
 	if not bool(definition.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)):
 		var validation_inventory := EnvironmentSemanticInventoryScript.exact_collections(sealed)
@@ -700,10 +706,9 @@ static func _reconstruct_legacy_scratch_scalper_inventory(semantic_environment: 
 	return {}
 
 
+# Called only after both inventories have passed validation.
 static func _scratch_scalper_prior_source_matches(run: RunState, prior_inventory: Dictionary, next_inventory: Dictionary) -> bool:
 	if not scratch_scalper_environment(run.current_environment) \
-			or not EnvironmentSemanticInventoryScript.validate(prior_inventory).is_empty() \
-			or not EnvironmentSemanticInventoryScript.validate(next_inventory).is_empty() \
 			or int(prior_inventory.get("schema_version", 0)) != int(run.current_environment.get("scenario_semantic_inventory_version", 0)) \
 			or str(prior_inventory.get("digest", "")) != str(run.current_environment.get("scenario_semantic_digest", "")):
 		return false
