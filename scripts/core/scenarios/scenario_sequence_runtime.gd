@@ -2088,8 +2088,15 @@ static func base_interaction_action_authority_digest(records: Array) -> String:
 			"enabled": bool(record.get("enabled", false)),
 			"actions": actions,
 		})
-	authority.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(OperationRegistryScript.canonical_variant(a)) < JSON.stringify(OperationRegistryScript.canonical_variant(b)))
-	return _fingerprint(authority)
+	# Repeated checks of the same room can reuse the sorted digest. Only
+	# the command fields above belong in the cache key.
+	return PureValueMemo.get_value(&"scenario_action_authority", authority, _sorted_action_digest.bind(authority))
+
+
+static func _sorted_action_digest(authority: Array) -> String:
+	var ordered := authority.duplicate(false)
+	ordered.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(OperationRegistryScript.canonical_variant(a)) < JSON.stringify(OperationRegistryScript.canonical_variant(b)))
+	return _fingerprint_uncached(ordered)
 
 
 static func branch_content_fingerprint(branch: Dictionary) -> String:
