@@ -642,7 +642,14 @@ func _prune_expired_incidents() -> void:
 
 
 func _itinerary_definition(character_id: String) -> Dictionary:
-	for definition in JsonCoerceScript._dictionary_array(_itinerary_data().get("travelers", [])):
+	# Readers extract lines or copy a modifier before publishing it.
+	var travelers: Variant = _itinerary_data().get("travelers", [])
+	if typeof(travelers) != TYPE_ARRAY:
+		return {}
+	for value in travelers as Array:
+		if typeof(value) != TYPE_DICTIONARY:
+			continue
+		var definition: Dictionary = value
 		if str(definition.get("character_id", "")) == character_id:
 			return definition
 	return {}
