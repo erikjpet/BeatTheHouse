@@ -197,7 +197,8 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		center = nodes_layer.call("local_position_for_node", node_id) as Vector2
 	var margin := float(VisualStyleScript.SPACE_5)
 	var bounds := Rect2(Vector2.ONE * margin, holder_size - Vector2.ONE * margin * 2)
-	var preferred_rect := Rect2()
+	var limit := (bounds.end - popup_size).max(bounds.position)
+	var preferred := Vector2.ZERO
 	var reserved_rect := _reserved_overlay_holder_rect()
 	var venue_callout: bool = nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout()
 	if venue_callout:
@@ -210,11 +211,11 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var check_route := nodes_layer.has_method("route_overlaps_card")
 	var origin_rect: Rect2 = nodes_layer.route_origin_rect() if check_route else Rect2()
 	if venue_callout:
-		preferred_rect = Rect2(center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0), popup_size)
-		var above := _clamp_popup_rect(preferred_rect, bounds)
+		preferred = center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0)
+		var above := preferred.clamp(bounds.position, limit)
 		var shift := popup_size.x * 0.5 - 16.0
-		for offset: Vector2 in [Vector2.ZERO, Vector2(-shift,0), Vector2(shift,0), Vector2(0,bounds.position.y-above.position.y)]:
-			var option := _clamp_popup_rect(Rect2(above.position+offset,popup_size), bounds)
+		for offset: Vector2 in [Vector2.ZERO, Vector2(-shift,0), Vector2(shift,0), Vector2(0,bounds.position.y-above.y)]:
+			var option := Rect2((above + offset).clamp(bounds.position, limit), popup_size)
 			if option.end.y > center.y - 22.0 or option.intersects(reserved_rect) or nodes_layer.route_overlaps_card(option, origin_rect):
 				continue
 			detail_popup.position = option.position.round()
@@ -227,14 +228,15 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		icon_rect = Rect2(center - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
 	var icon_keepout := icon_rect.grow(WORLD_MAP_POPUP_ICON_GAP)
 	var icon_center := icon_rect.get_center()
+	var right := Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5)
 	if not venue_callout:
-		preferred_rect = Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size)
-	var candidates: Array[Rect2] = [
-		preferred_rect,
-		Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size),
-		Rect2(Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5), popup_size),
-		Rect2(Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y), popup_size),
-		Rect2(Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y), popup_size),
+		preferred = right
+	var candidates: Array[Vector2] = [
+		preferred,
+		right,
+		Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5),
+		Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y),
+		Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y),
 	]
 	if venue_callout:
 		# A route can cross every pin-adjacent slot. Include the clear space
@@ -242,15 +244,15 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		for x: float in [bounds.position.x, icon_keepout.position.x - popup_size.x - 12.0,
 				icon_keepout.end.x + 12.0, bounds.end.x - popup_size.x]:
 			for y: float in [bounds.position.y, (holder_size.y - popup_size.y) * 0.5, bounds.end.y - popup_size.y]:
-				candidates.append(Rect2(Vector2(x, y), popup_size))
-	var best_rect := _clamp_popup_rect(preferred_rect, bounds)
+				candidates.append(Vector2(x, y))
+	var best_rect := Rect2(preferred.clamp(bounds.position, limit), popup_size)
 	var best_score := INF
 	for candidate_index in range(candidates.size()):
 		var candidate := candidates[candidate_index]
-		var clamped := _clamp_popup_rect(candidate, bounds)
+		var clamped := Rect2(candidate.clamp(bounds.position, limit), popup_size)
 		var icon_overlap_area := _rect_overlap_area(clamped, icon_keepout)
 		var reserved_overlap_area := _rect_overlap_area(clamped, reserved_rect)
-		var movement_cost := clamped.position.distance_squared_to(preferred_rect.position) * 0.01
+		var movement_cost := clamped.position.distance_squared_to(preferred) * 0.01
 		var score := icon_overlap_area * 1000000000.0 + reserved_overlap_area * 1000000.0 + movement_cost + float(candidate_index)
 		if score >= best_score:
 			continue
@@ -319,16 +321,6 @@ func _reserved_overlay_holder_rect() -> Rect2:
 	var minimum := Vector2(minf(minf(top_left.x, top_right.x), minf(bottom_left.x, bottom_right.x)), minf(minf(top_left.y, top_right.y), minf(bottom_left.y, bottom_right.y)))
 	var maximum := Vector2(maxf(maxf(top_left.x, top_right.x), maxf(bottom_left.x, bottom_right.x)), maxf(maxf(top_left.y, top_right.y), maxf(bottom_left.y, bottom_right.y)))
 	return Rect2(minimum, maximum - minimum)
-
-
-func _clamp_popup_rect(rect: Rect2, bounds: Rect2) -> Rect2:
-	return Rect2(
-		Vector2(
-			clampf(rect.position.x, bounds.position.x, maxf(bounds.position.x, bounds.end.x - rect.size.x)),
-			clampf(rect.position.y, bounds.position.y, maxf(bounds.position.y, bounds.end.y - rect.size.y))
-		),
-		rect.size
-	)
 
 
 func _rect_overlap_area(a: Rect2, b: Rect2) -> float:
