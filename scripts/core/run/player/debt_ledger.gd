@@ -270,16 +270,13 @@ static func advance_debt_clocks(run: RunState, amount: int) -> void:
 		var status := str(debt_data.get("status", "active"))
 		if status == "active":
 			var remaining := int(debt_data.get("turns_remaining", debt_data.get("deadline_turns", 0)))
+			if remaining > 0:
+				remaining = maxi(0, remaining - amount)
+				debt_data["turns_remaining"] = remaining
+				run.debt[index] = debt_data
 			if remaining <= 0:
-				_apply_debt_default(run, index, false)
-				debt_clock_changed = true
-				continue
-			remaining = maxi(0, remaining - amount)
-			debt_data["turns_remaining"] = remaining
-			run.debt[index] = debt_data
+				_apply_debt_default(run, index)
 			debt_clock_changed = true
-			if remaining <= 0:
-				_apply_debt_default(run, index, false)
 		elif status == "overdue" or status == "favor_due":
 			_tick_recurring_debt_pressure(run, index, debt_data, amount)
 			debt_clock_changed = true
@@ -343,9 +340,7 @@ static func apply_debt_item_modifiers_to_new_debt(run: RunState, debt_data: Dict
 	debt_data["turns_remaining"] = maxi(0, remaining + grace_bonus)
 
 
-static func _apply_debt_default(run: RunState, index: int, manual: bool = false) -> Dictionary:
-	if index < 0 or index >= run.debt.size() or typeof(run.debt[index]) != TYPE_DICTIONARY:
-		return {"ok": false, "message": "Debt is not active."}
+static func _apply_debt_default(run: RunState, index: int) -> void:
 	var debt_data := (run.debt[index] as Dictionary).duplicate(true)
 	var consequence := str(debt_data.get("default_consequence", "favor_owed"))
 	var message := ""
@@ -382,7 +377,7 @@ static func _apply_debt_default(run: RunState, index: int, manual: bool = false)
 			if forced_payment > 0:
 				run.change_bankroll(-forced_payment, true)
 				balance -= forced_payment
-			var heat_delta := maxi(0, (6 if manual else 4) + run.item_effect_total("debt_default_heat_delta"))
+			var heat_delta := maxi(0, 4 + run.item_effect_total("debt_default_heat_delta"))
 			run.add_suspicion("debt_default:%s" % str(debt_data.get("lender_id", "")), heat_delta, "debt", true, {"environment_id": str(run.current_environment.get("id", ""))}, true)
 			if balance <= 0:
 				run.debt.remove_at(index)
@@ -403,12 +398,6 @@ static func _apply_debt_default(run: RunState, index: int, manual: bool = false)
 			message = "%s turns the late note into a favor owed." % _debt_lender_label(debt_data)
 			run.log_story(_debt_story_entry("debt_default", debt_data, message))
 	run._refresh_economy(true)
-	return {
-		"ok": true,
-		"message": message,
-		"debt_id": str(debt_data.get("id", "")),
-		"consequence": consequence,
-	}
 
 
 static func _settle_paid_debt(run: RunState, index: int, debt_data: Dictionary, payment: int) -> String:

@@ -44,6 +44,8 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_pawn_redemption(app.library)
 	if failure.is_empty():
+		failure = _check_loan_expiry()
+	if failure.is_empty():
 		failure = _check_victory_checkout(app)
 	if failure.is_empty():
 		failure = _check_daily_checkout(app)
@@ -130,6 +132,24 @@ func _check_pawn_redemption(library: ContentLibrary) -> String:
 	if not run.repay_debt(ticket).ok or run.repay_debt(ticket).ok or run.bankroll != cash - due \
 			or not run.debt.is_empty() or run.inventory.count(item) != 1:
 		return "Sal did not charge and return the collateral exactly once."
+	return ""
+
+
+func _check_loan_expiry() -> String:
+	var run := RunState.new()
+	run.start_new("LATE-NOTE")
+	run.bankroll = 96
+	run.add_debt({"id": "note", "balance": 52, "turns_remaining": 1, "default_consequence": "forced_repayment"})
+	RunState.DebtLedger.advance_debt_clocks(run, 1)
+	if run.bankroll != 64 or run.suspicion_level() != 4 or run.debt.size() != 1 \
+			or run.debt[0].balance != 20 or run.debt[0].status != "overdue":
+		return "Expiry must take one third of cash, add four Heat and leave the balance overdue."
+	var resumed := RunState.new()
+	resumed.from_dict(run.to_dict())
+	RunState.DebtLedger.advance_debt_clocks(resumed, 2)
+	if resumed.bankroll != 64 or resumed.suspicion_level() != 4 or not resumed.repay_debt("note").ok \
+			or resumed.bankroll != 44 or not resumed.debt.is_empty():
+		return "An overdue note must collect only the remaining balance after Continue."
 	return ""
 
 
