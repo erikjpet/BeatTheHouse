@@ -1368,10 +1368,10 @@ static func _manifest_semantic_row(row: Dictionary) -> Dictionary:
 
 
 static func _object_manifest_authority(environment: Dictionary) -> Dictionary:
-	var manifest := _dict(environment.get("object_manifest", {}))
+	var manifest := _dict_view(environment.get("object_manifest", {}))
 	var rows: Array = []
-	for row_value in _array(manifest.get("rows", [])):
-		var row := _dict(row_value)
+	for row_value in _array_view(manifest.get("rows", [])):
+		var row := _dict_view(row_value)
 		# Live occupants belong outside the immutable scenario baseline.
 		if not bool(row.get("active", false)) or not bool(row.get("physical", false)) \
 				or str(row.get("family", "")) == "scenario" \
@@ -1380,8 +1380,8 @@ static func _object_manifest_authority(environment: Dictionary) -> Dictionary:
 				or str(row.get("spot_field", "")) == "runtime_object_manifest_entries":
 			continue
 		rows.append(_manifest_semantic_row(row))
-	rows.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		return str(_dict(left_value).get("instance_object_id", "")) < str(_dict(right_value).get("instance_object_id", ""))
+	rows.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return left.instance_object_id < right.instance_object_id
 	)
 	var authority := {
 		"schema_version": int(manifest.get("schema_version", 0)),
