@@ -179,7 +179,7 @@ func evaluate_run_terminal_state(force: bool = false) -> Dictionary:
 		}
 	if force:
 		_pending_all_in_result = false
-	var result := _run_terminal_evaluator_evaluate_and_apply()
+	var result := RunTerminalEvaluatorScript.evaluate_terminal_and_apply(app.run_state, app.library)
 	if app.run_state.is_terminal() and _defer_terminal_game_result_presentation(result):
 		return result
 	route_ended_run_if_needed(result)
@@ -306,10 +306,6 @@ func _tutorial_coffee_item_ids() -> Array:
 		if not item_id.is_empty() and not result.has(item_id):
 			result.append(item_id)
 	return result
-
-
-func _run_terminal_evaluator_evaluate_and_apply() -> Dictionary:
-	return RunTerminalEvaluatorScript.evaluate_terminal_and_apply(app.run_state, app.library)
 
 
 func clear_pending_all_in_result() -> void:

@@ -104,13 +104,9 @@ static func _is_environment_test_session(run_state: RunState) -> bool:
 
 
 static func evaluate_terminal_and_apply(run_state: RunState, library: ContentLibrary = null) -> Dictionary:
-	return _evaluate_and_apply(run_state, library, true)
-
-
-static func _evaluate_and_apply(run_state: RunState, library: ContentLibrary, terminal_only: bool) -> Dictionary:
 	if run_state != null and not _is_environment_test_session(run_state):
 		run_state.handle_grand_casino_heat_reroute("terminal_evaluator")
-	var result := evaluate_terminal(run_state, library) if terminal_only else evaluate(run_state, library)
+	var result := evaluate_terminal(run_state, library)
 	if run_state == null or not bool(result.get("failed", false)):
 		return result
 	var reason := str(result.get("reason", ""))
