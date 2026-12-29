@@ -13,10 +13,12 @@ const TownGeneration := preload("res://scripts/core/run/world/town_generation.gd
 const TownStateScript := preload("res://scripts/core/town/town_state.gd")
 
 
-static func _scenario_preflight_environment_turn(run: RunState, amount: int) -> Dictionary:
-	var present := run.scenario_sequence_present()
-	if amount <= 0 or not present:
-		return {"ok": true, "inactive": true, "errors": []}
+static func _scenario_facts_active(run: RunState) -> bool:
+	var state: Variant = run.current_environment.get("scenario_sequence_state")
+	return state is Dictionary and str(state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
+
+
+static func _scenario_preflight_environment_turn(run: RunState, uses_expiry: bool) -> Dictionary:
 	if not run._scenario_semantic_ready():
 		return {"ok": false, "inactive": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
 	var state_value: Variant = run.current_environment.get("scenario_sequence_state", {})
@@ -26,10 +28,11 @@ static func _scenario_preflight_environment_turn(run: RunState, amount: int) -> 
 	if str(state.get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_ACTIVE:
 		return {"ok": true, "inactive": true, "errors": []}
 	var required_causes := 1 if ScenarioSession.observes_fact_type(run, "world_boundary") else 0
-	var uses_expiry := ScenarioSession.sequence_uses_expiry_boundary(run, "town_action")
 	if uses_expiry and not bool(state.get("expired", false)):
 		required_causes += 1
-	if ScenarioSequenceRuntimeScript._next_cause_ordinal(state) + JsonCoerceScript._copy_array(state.get("fact_queue", [])).size() + required_causes > ScenarioSequenceRuntimeScript.MAX_RECEIPTS:
+	var queue: Variant = state.get("fact_queue")
+	var queued: int = queue.size() if queue is Array else 0
+	if ScenarioSequenceRuntimeScript._next_cause_ordinal(state) + queued + required_causes > ScenarioSequenceRuntimeScript.MAX_RECEIPTS:
 		return {"ok": false, "inactive": false, "errors": ["scenario causal journal lifetime limit reached"]}
 	return {"ok": true, "inactive": false, "errors": []}
 
@@ -67,19 +70,20 @@ static func advance_environment_turns_candidate(run: RunState, amount: int) -> D
 static func advance_candidate_in_steps(run: RunState, amount: int, frame_boundary: Signal) -> Dictionary:
 	var staged := not frame_boundary.is_null()
 	var safe_amount := maxi(0, amount)
-	var scenario_facts_active := run.scenario_sequence_present() and str(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
-	var uses_v2_expiry := safe_amount > 0 and ScenarioSession.sequence_uses_expiry_boundary(run, "town_action")
-	var turn_preflight := _scenario_preflight_environment_turn(run, safe_amount)
-	if not bool(turn_preflight.get("ok", false)):
-		return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(turn_preflight.get("errors", []))}
+	var scenario_present := run.scenario_sequence_present()
+	var uses_v2_expiry := false
+	if safe_amount > 0 and scenario_present:
+		uses_v2_expiry = ScenarioSession.sequence_uses_expiry_boundary(run, "town_action")
+		var turn_preflight := _scenario_preflight_environment_turn(run, uses_v2_expiry)
+		if not bool(turn_preflight.get("ok", false)):
+			return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(turn_preflight.get("errors", []))}
 	var forced_failure := _environment_turn_test_failure(run, "preflight")
 	if not forced_failure.is_empty(): return forced_failure
 	if uses_v2_expiry:
 		var expiry_result := run.scenario_sequence_apply_expiry_boundary("town_action", safe_amount)
 		if not bool(expiry_result.get("ok", false)):
 			return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(expiry_result.get("errors", []))}
-		var post_expiry_state := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {}))
-		scenario_facts_active = str(post_expiry_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
+	var scenario_facts_active := scenario_present and _scenario_facts_active(run)
 	forced_failure = _environment_turn_test_failure(run, "expiry")
 	if not forced_failure.is_empty(): return forced_failure
 	if staged: await frame_boundary
