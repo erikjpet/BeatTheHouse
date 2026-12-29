@@ -428,7 +428,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 			continue
 		_add(exact, "actors", actor_identity)
 		_set_provenance(provenance, "actors", actor_identity, str(dynamic_actor.get("source_kind", "")), str(dynamic_actor.get("source_field", "")), str(dynamic_actor.get("source_record_id", "")), _dynamic_actor_payload(dynamic_actor))
-	var source := _instance_source_provenance(environment, base_interactions, base_actors)
+	var source := _instance_source_provenance(environment, layout_rects, base_interactions, base_actors)
 	return _sealed("instance", str(environment.get("id", "")), str(environment.get("current_layer_id", "")), exact, _empty_collections(), presentation_ids, errors, provenance, source)
 
 
@@ -1406,7 +1406,7 @@ static func _object_manifest_authority(environment: Dictionary) -> Dictionary:
 	return authority
 
 
-static func _instance_source_provenance(environment: Dictionary, base_interactions_value: Variant = null, base_actors_value: Variant = null) -> Dictionary:
+static func _instance_source_provenance(environment: Dictionary, layout_rects: Dictionary, base_interactions_value: Variant = null, base_actors_value: Variant = null) -> Dictionary:
 	var base_interactions := _array(environment.get("scenario_base_interactions", [])) if typeof(base_interactions_value) != TYPE_ARRAY else _array(base_interactions_value)
 	var base_actors := _array(environment.get("scenario_base_actors", [])) if typeof(base_actors_value) != TYPE_ARRAY else _array(base_actors_value)
 	# Sequence projection materializes current games, services and travel hooks.
@@ -1419,7 +1419,7 @@ static func _instance_source_provenance(environment: Dictionary, base_interactio
 	return {
 		"world_node_id": str(environment.get("world_node_id", "")),
 		"archetype_id": str(environment.get("archetype_id", "")),
-		"layout_object_rects": _base_layout_object_rects(environment),
+		"layout_object_rects": layout_rects,
 		"object_manifest_authority": _object_manifest_authority(environment),
 		"game_ids": _ids(source_game_ids),
 		"event_ids": _ids(source_event_ids),
@@ -1444,12 +1444,12 @@ static func _instance_source_provenance(environment: Dictionary, base_interactio
 
 
 static func _base_layout_object_rects(environment: Dictionary) -> Dictionary:
-	var layout := _dict(environment.get("layout", {}))
+	var layout := _dict_view(environment.get("layout", {}))
 	var source: Variant = environment.get("scenario_sequence_base_layout_object_rects", layout.get("object_rects", {}))
-	var result := _dict(source).duplicate(true)
+	var result := _dict(source)
 	var transient_presentations: Dictionary = {}
-	for row_value in _array(_dict(environment.get("object_manifest", {})).get("rows", [])):
-		var row := _dict(row_value)
+	for row_value in _array_view(_dict_view(environment.get("object_manifest", {})).get("rows", [])):
+		var row := _dict_view(row_value)
 		var presentation_id := str(row.get("presentation_object_id", row.get("object_id", ""))).strip_edges()
 		# Scenario-owned projection geometry never enters immutable base inventory.
 		if str(row.get("source_kind", "")) == "scenario_projection" \
@@ -1458,17 +1458,18 @@ static func _base_layout_object_rects(environment: Dictionary) -> Dictionary:
 				or str(row.get("spot_field", "")) == "runtime_object_manifest_entries":
 			if not presentation_id.is_empty():
 				transient_presentations[presentation_id] = true
-	for entry_value in _array(environment.get("runtime_object_manifest_entries", [])):
-		var entry := _dict(entry_value)
+	for entry_value in _array_view(environment.get("runtime_object_manifest_entries", [])):
+		var entry := _dict_view(entry_value)
 		if str(entry.get("runtime_owner", "")).strip_edges().is_empty() \
 				and str(entry.get("spot_field", "")) != "runtime_object_manifest_entries":
 			continue
 		var presentation_id := str(entry.get("presentation_object_id", entry.get("object_id", ""))).strip_edges()
 		if not presentation_id.is_empty():
 			transient_presentations[presentation_id] = true
-	for presentation_id_value in _dict(layout.get("slot_bindings", {})).keys():
+	var bindings := _dict_view(layout.get("slot_bindings", {}))
+	for presentation_id_value in bindings:
 		var presentation_id := str(presentation_id_value)
-		var binding := _dict(_dict(layout.get("slot_bindings", {})).get(presentation_id_value, {}))
+		var binding := _dict_view(bindings[presentation_id_value])
 		if str(binding.get("slot_family", binding.get("kind", ""))) == "scenario" and presentation_id.contains("::"):
 			transient_presentations[presentation_id] = true
 	for presentation_id_value in transient_presentations.keys():
@@ -1655,6 +1656,15 @@ static func _canonical(value: Variant) -> Variant:
 		for item in value as Array: result.append(_canonical(item))
 		return result
 	return value
+
+
+# Read-only views for local scans. Keep using _dict and _array for saved fields.
+static func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
+
+
+static func _array_view(value: Variant) -> Array:
+	return value if value is Array else []
 
 
 static func _dict(value: Variant) -> Dictionary:
