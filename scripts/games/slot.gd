@@ -169,12 +169,6 @@ func _tag_loss_has_pending_authority(machine: Dictionary) -> bool:
 	return machine.has(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
 
 
-func _write_owned_machine(environment: Dictionary, machine: Dictionary, consume_saved_checkpoint: bool = true) -> void:
-	if consume_saved_checkpoint:
-		machine.erase("slot_animation_resume_elapsed_msec")
-	StateScript.write_runtime_machine(environment, _machine_state_key(environment), machine)
-
-
 func active_item_command(item_id: String, run_state: RunState, environment: Dictionary, _rng: RngStream) -> Dictionary:
 	var machine: Dictionary = _ensure_machine_state(run_state, environment, run_state.create_rng("slot_active_item") if run_state != null else null)
 	match item_id:
@@ -455,7 +449,7 @@ func _set_plug(machine: Dictionary, environment: Dictionary, plug: Dictionary, d
 		else:
 			items[pair[0]] = pair[1]
 	machine["slot_item_state"] = items
-	_write_owned_machine(environment, machine)
+	_write_machine(environment, machine)
 
 
 func _new_plug(machine: Dictionary, run_state: RunState, now: int) -> Dictionary:
@@ -521,7 +515,7 @@ func _commit_bonus_trigger_reveal(environment: Dictionary, machine: Dictionary) 
 	if committed.is_empty():
 		return
 	committed["slot_bonus_trigger_revealed"] = true
-	_write_owned_machine(environment, committed, false)
+	_write_machine(environment, committed, false)
 
 
 func draw_surface(surface_canvas, surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
@@ -670,7 +664,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		# A free feature must never queue a paid wager on completion.
 		_stop_paid_auto(bonus_machine)
 		_schedule_bonus_auto(bonus_machine, _ui_state, run_state)
-		_write_owned_machine(environment, bonus_machine)
+		_write_machine(environment, bonus_machine)
 		var bonus_result_value: Variant = bonus_resolved.get("result", {})
 		return _cabinet_result(bonus_result_value, environment) if bonus_result_value is Dictionary else {}
 	if normalized_action == Plug.ID:
@@ -707,7 +701,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	elif bool(resolved_machine.get("slot_autoplay_active", false)):
 		resolved_machine["slot_autoplay_next_msec"] = _slot_autoplay_next_msec(resolved_machine, _ui_state, run_state)
 	_schedule_bonus_auto(resolved_machine, _ui_state, run_state)
-	_write_owned_machine(environment, resolved_machine)
+	_write_machine(environment, resolved_machine)
 	var result_value: Variant = resolved.get("result", {})
 	return _cabinet_result(result_value, environment) if result_value is Dictionary else {}
 
@@ -1026,7 +1020,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 		if next_msec <= 0:
 			machine = _read_machine(environment)
 			machine["slot_bonus_auto_next_msec"] = surface_time + _slot_bonus_auto_delay_msec(machine)
-			_write_owned_machine(environment, machine)
+			_write_machine(environment, machine)
 			return GameModule.surface_command({
 				"handled": true,
 				"environment_changed": true,
@@ -1053,7 +1047,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			surface_time = Time.get_ticks_msec()
 		machine = _read_machine(environment)
 		machine["slot_bonus_watchdog_since_msec"] = surface_time
-		_write_owned_machine(environment, machine)
+		_write_machine(environment, machine)
 		return GameModule.surface_command({
 			"handled": true,
 			"environment_changed": true,
@@ -1082,7 +1076,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 		machine = _read_machine(environment)
 		machine["slot_autoplay_active"] = false
 		machine["slot_autoplay_next_msec"] = 0
-		_write_owned_machine(environment, machine)
+		_write_machine(environment, machine)
 		return GameModule.surface_command({
 			"handled": true,
 			"environment_changed": true,
@@ -1097,7 +1091,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	if autoplay_next_msec <= 0:
 		machine = _read_machine(environment)
 		machine["slot_autoplay_next_msec"] = surface_time + _slot_autoplay_delay_msec(machine)
-		_write_owned_machine(environment, machine)
+		_write_machine(environment, machine)
 		return GameModule.surface_command({
 			"handled": true,
 			"environment_changed": true,
@@ -1197,7 +1191,7 @@ func environment_runtime_tick(run_state: RunState, environment: Dictionary, rng:
 	else:
 		resolved_machine["slot_autoplay_active"] = true
 		resolved_machine["slot_autoplay_next_msec"] = now_msec + _slot_autoplay_delay_msec(resolved_machine)
-	_write_owned_machine(environment, resolved_machine)
+	_write_machine(environment, resolved_machine)
 	var result_value: Variant = resolved.get("result", {})
 	var result: Dictionary = result_value as Dictionary if typeof(result_value) == TYPE_DICTIONARY else {}
 	if feature_pending:
@@ -1370,7 +1364,7 @@ func _table_state_preview(_run_state: RunState, environment: Dictionary) -> Dict
 
 
 func _update_environment_table(environment: Dictionary, machine: Dictionary) -> void:
-	_write_owned_machine(environment, machine, false)
+	_write_machine(environment, machine, false)
 
 
 func _empty_slot_result(action_id: String, environment: Dictionary, text: String) -> Dictionary:
