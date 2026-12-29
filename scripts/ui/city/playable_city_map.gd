@@ -194,7 +194,7 @@ var screen_from_world := Transform3D.IDENTITY
 var screen_middle := Vector2.ZERO
 var screen_pixels_per_unit := 1.0
 var _stop_pins: Dictionary[String, Vector3] = {}
-var route_screen_points := PackedVector2Array()
+var route_screen_points := PackedVector3Array()
 var route_screen_bounds := Rect2()
 var fit_limit_axes := Basis()
 var fit_limit_size := Vector2i.ZERO
@@ -1361,11 +1361,12 @@ func _rebuild_node_screen_position_cache() -> void:
 		return
 	# Project the route together. The ride still follows the same Curve3D.
 	var local := screen_from_world * street.waypoints
-	route_screen_points.resize(local.size())
 	for i in local.size():
 		var point := screen_middle + Vector2(local[i].x, -local[i].y) * screen_pixels_per_unit
-		route_screen_points[i] = point
+		local[i] = Vector3(point.x, point.y, 0.0)
 		route_screen_bounds = Rect2(point, Vector2.ZERO) if i == 0 else route_screen_bounds.expand(point)
+	# All fare card candidates test the same segments against a 3D slab.
+	route_screen_points = local
 	# The snapshot fixes each stop's door. Only the camera changes during a pan.
 	if _stop_pins.is_empty():
 		for id in nodes_by_id_cache:
@@ -1396,9 +1397,7 @@ func route_overlaps_card(card: Rect2, origin_rect: Rect2) -> bool:
 		return false
 	var slab := AABB(Vector3(padded.position.x, padded.position.y, -1), Vector3(padded.size.x, padded.size.y, 2))
 	for i in range(1, route_screen_points.size()):
-		var a := route_screen_points[i-1]
-		var b := route_screen_points[i]
-		if slab.intersects_segment(Vector3(a.x,a.y,0), Vector3(b.x,b.y,0)) != null:
+		if slab.intersects_segment(route_screen_points[i-1], route_screen_points[i]) != null:
 			return true
 	return false
 
