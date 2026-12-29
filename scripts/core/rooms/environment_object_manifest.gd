@@ -52,6 +52,7 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 				attached_action_owners[action_id] = declaration_id
 
 	var rows_by_id: Dictionary = {}
+	var instance_by_presentation: Dictionary = {}
 	var used_declarations: Dictionary = {}
 	var family_overrides := _dict(surface_map.get("object_family_ids", {}))
 	var scenario_owned := _scenario_owned_presentations(environment)
@@ -77,17 +78,17 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 		var row := _row_from_entry(environment, entry, family, surface_map)
 		if not declaration.is_empty():
 			row = _merge_declaration(row, declaration, surface_map)
-		_upsert_row(rows_by_id, row)
+		_upsert_row(rows_by_id, instance_by_presentation, row)
 
 	for declaration_index in range(declarations.size()):
 		if used_declarations.has(declaration_index):
 			continue
 		var row := _row_from_declaration(_dict(declarations[declaration_index]), surface_map)
-		_upsert_row(rows_by_id, row)
+		_upsert_row(rows_by_id, instance_by_presentation, row)
 
 	var scenario_rows := _scenario_rows(environment) if snapshot_present else _retained_scenario_rows(environment, retention_manifest)
 	for scenario_row_value in scenario_rows:
-		_upsert_row(rows_by_id, _dict(scenario_row_value))
+		_upsert_row(rows_by_id, instance_by_presentation, _dict(scenario_row_value))
 
 	# _upsert_row stores only normalized rows.
 	var rows := rows_by_id.values()
@@ -654,17 +655,19 @@ static func _normalize_row(source: Dictionary) -> Dictionary:
 	return result
 
 
-static func _upsert_row(rows_by_id: Dictionary, row: Dictionary) -> void:
+static func _upsert_row(rows_by_id: Dictionary, instance_by_presentation: Dictionary, row: Dictionary) -> void:
 	var normalized := _normalize_row(row)
 	if normalized.is_empty():
 		return
 	var instance_id := str(normalized.get("instance_object_id", ""))
 	var presentation_id := str(normalized.get("presentation_object_id", ""))
-	# Remove either collision before inserting the authoritative physical host.
-	for prior_id_value in rows_by_id.keys():
-		var prior := _dict(rows_by_id.get(prior_id_value, {}))
-		if str(prior.get("presentation_object_id", "")) == presentation_id and str(prior_id_value) != instance_id:
-			rows_by_id.erase(prior_id_value)
+	# A later row can replace a host, move an instance, or do both.
+	var prior_id: String = instance_by_presentation.get(presentation_id, "")
+	if not prior_id.is_empty() and prior_id != instance_id:
+		rows_by_id.erase(prior_id)
+	if rows_by_id.has(instance_id):
+		instance_by_presentation.erase(rows_by_id[instance_id].presentation_object_id)
+	instance_by_presentation[presentation_id] = instance_id
 	rows_by_id[instance_id] = normalized
 
 
