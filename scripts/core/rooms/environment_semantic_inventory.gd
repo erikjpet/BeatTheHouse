@@ -862,18 +862,19 @@ static func _sealed(kind: String, environment_id: String, layer_id: String, guar
 	var sorted_guaranteed := _sorted_collections(guaranteed)
 	var sorted_possible := _sorted_collections(possible)
 	var records: Array = []
-	var sealed_provenance: Dictionary = provenance.duplicate(true)
+	# Both builders pass their private provenance table. Each published record
+	# still receives its own payload so later edits cannot change the source.
 	for collection_name in ["guaranteed", "possible"]:
 		var collections := sorted_guaranteed if collection_name == "guaranteed" else sorted_possible
 		for collection_key in COLLECTION_KEYS:
 			for identity_value in _array(collections.get(collection_key, [])):
 				var parts := str(identity_value).split("::", false, 1)
 				var composite_key := "%s|%s" % [collection_key, str(identity_value)]
-				var source := _dict(provenance.get(composite_key, provenance.get(identity_value, {})))
-				var record_source := {"source_kind": str(source.get("source_kind", "%s_%s" % [kind, collection_name])), "source_field": str(source.get("source_field", collection_key)), "source_record_id": str(source.get("source_record_id", identity_value)), "record": _dict(source.get("record", {}))}
-				sealed_provenance[composite_key] = record_source
+				if not provenance.has(composite_key):
+					_set_provenance(provenance, collection_key, identity_value, "%s_%s" % [kind, collection_name], collection_key, identity_value)
+				var record_source: Dictionary = provenance[composite_key]
 				records.append({"collection": collection_key, "owner_namespace": str(parts[0]), "stable_object_id": str(parts[1]), "owned_identity": str(identity_value), "presentation_object_id": str(presentation_ids.get(composite_key, presentation_ids.get(identity_value, ""))), "availability": "exact" if kind == "instance" else collection_name, "source_kind": str(record_source.get("source_kind", "")), "source_field": str(record_source.get("source_field", "")), "source_record_id": str(record_source.get("source_record_id", "")), "record": _dict(record_source.get("record", {}))})
-	var result := {"schema_version": SCHEMA_VERSION, "kind": kind, "environment_id": environment_id.strip_edges(), "layer_id": layer_id.strip_edges(), "guaranteed": sorted_guaranteed, "possible": sorted_possible, "records": records, "presentation_ids": presentation_ids.duplicate(true), "provenance": sealed_provenance, "errors": errors.duplicate(true), "digest": ""}
+	var result := {"schema_version": SCHEMA_VERSION, "kind": kind, "environment_id": environment_id.strip_edges(), "layer_id": layer_id.strip_edges(), "guaranteed": sorted_guaranteed, "possible": sorted_possible, "records": records, "presentation_ids": presentation_ids.duplicate(true), "provenance": provenance, "errors": errors.duplicate(true), "digest": ""}
 	if kind == "instance":
 		result["source_provenance"] = source_provenance
 	result["digest"] = _digest(result)
