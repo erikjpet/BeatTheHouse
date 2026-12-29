@@ -35,7 +35,7 @@ static func initialize(ticket: Dictionary, ticket_type: Dictionary) -> void:
 	ticket["scratch"] = scratch
 	var regions := RegionModelScript.build(ticket)
 	var template := _template_for(str(ticket.get("type_id", "")), regions)
-	var mask: Array = (template.get("mask", []) as Array).duplicate()
+	var mask := Array(template.mask)
 	var sample_totals: Array = template.get("sample_totals", []) as Array
 	for region_index in range(regions.size()):
 		var region: Dictionary = regions[region_index]
@@ -58,7 +58,8 @@ static func _template_for(type_id: String, regions: Array) -> Dictionary:
 	var cached_value: Variant = _layout_templates.get(key, {})
 	if typeof(cached_value) == TYPE_DICTIONARY and not (cached_value as Dictionary).is_empty():
 		return cached_value as Dictionary
-	var mask: Array = []
+	# Store only the cached foil as bytes. Each live ticket gets its own ordinary array.
+	var mask := PackedByteArray()
 	mask.resize(MASK_COLUMNS * MASK_ROWS)
 	mask.fill(0)
 	var sample_totals: Array = []
@@ -289,7 +290,7 @@ static func sections_from_regions(regions: Array) -> Array:
 	return result
 
 
-static func _rasterize_region(mask: Array, region: Dictionary, alpha: int) -> int:
+static func _rasterize_region(mask: Variant, region: Dictionary, alpha: int) -> int:
 	var ranges := _region_ranges(region)
 	var left: int = ranges[0]
 	var right: int = ranges[1]
