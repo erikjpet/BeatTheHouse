@@ -317,37 +317,30 @@ func _render_detail() -> void:
 
 
 func _apply_search() -> void:
-	var all_items := JsonCoerceScript._dictionary_array(_model.get("items", []))
+	# The surface snapshots the result. Only the filtered lists and the
+	# first container change while we build it.
+	var all_items := _surface._rows(_model.get("items", []))
 	var visible_items: Array = []
+	var visible_keys := {}
 	var query := _search_query.strip_edges().to_lower()
-	for item_value in all_items:
-		var item: Dictionary = item_value
+	for item: Dictionary in all_items:
 		if query.is_empty() or _item_search_text(item).contains(query):
 			visible_items.append(item)
-	var filtered := _model.duplicate(true)
+			visible_keys[str(item.get("selection_key", ""))] = true
+	var filtered := _model.duplicate(false)
 	filtered["items"] = visible_items
-	var containers := JsonCoerceScript._dictionary_array(filtered.get("containers", []))
+	var containers := _surface._rows(_model.get("containers", []))
 	if not containers.is_empty():
-		var container: Dictionary = containers[0]
-		var visible_keys := {}
-		for item_value in visible_items:
-			visible_keys[str((item_value as Dictionary).get("selection_key", ""))] = true
+		var container: Dictionary = containers[0].duplicate(false)
 		var slots: Array = []
-		for slot_value in JsonCoerceScript._dictionary_array(container.get("slots", [])):
-			var slot: Dictionary = slot_value
+		for slot: Dictionary in _surface._rows(container.get("slots", [])):
 			if visible_keys.has(str(slot.get("selection_key", ""))):
 				slots.append(slot)
 		container["slots"] = slots
 		containers[0] = container
 		filtered["containers"] = containers
-	var selected := str(filtered.get("selected_key", ""))
-	var selection_visible := false
-	for item_value in visible_items:
-		if str((item_value as Dictionary).get("selection_key", "")) == selected:
-			selection_visible = true
-			break
-	if not selection_visible:
-		filtered["selected_key"] = str((visible_items[0] as Dictionary).get("selection_key", "")) if not visible_items.is_empty() else ""
+	if not visible_keys.has(str(filtered.get("selected_key", ""))):
+		filtered["selected_key"] = str(visible_items[0].get("selection_key", "")) if not visible_items.is_empty() else ""
 	_surface.update_model(filtered)
 	if _search_status_label != null:
 		_search_status_label.visible = not query.is_empty()
