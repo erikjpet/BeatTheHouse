@@ -69,23 +69,30 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 				elif quoted == 34:
 					break
 			continue
-		if code != 45 and not _digit(code):
+		if code != 45 and (code < 48 or code > 57):
 			index += 1
 			continue
 		var end := index + 1
-		while end < text_length and text[end] in "0123456789+-.eE":
+		var has_exponent := false
+		while end < text_length:
+			var next := text.unicode_at(end)
+			if next < 48 or next > 57:
+				if next == 69 or next == 101: # E or e
+					has_exponent = true
+				elif next != 43 and next != 45 and next != 46: # +, - or .
+					break
 			if end >= next_check:
 				next_check = end + PARSE_CHECK_INTERVAL
 				if Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 					await frame_boundary
 					frame_started = Time.get_ticks_usec()
 			end += 1
-		var token := text.substr(index, end - index)
 		# A plain decimal this short always fits _number's exact coefficient
 		# and scale limits, so it would keep the native value unchanged.
-		if token.length() <= 15 and not token.contains("e") and not token.contains("E"):
+		if end - index <= 15 and not has_exponent:
 			index = end
 			continue
+		var token := text.substr(index, end - index)
 		var approximate := token.to_float()
 		var corrected: float
 		if context.cache.has(token):
