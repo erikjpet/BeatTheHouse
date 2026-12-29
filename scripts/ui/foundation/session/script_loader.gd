@@ -4,6 +4,10 @@ const TRICK_SCRIPTS := ["RourkeEscortScript", "EndlessRushScript"]
 const MAP_CANVAS := "res://scripts/ui/world_map_canvas.gd"
 # Compile the larger dependencies on separate frames before their controls.
 const WEB_UI_DEPENDENCIES := {
+	"SfxPlayerScript": [
+		"res://scripts/games/cheats/shuffle.gd",
+		"res://scripts/games/roulette/table_audio.gd",
+	],
 	"RoomFocusStage": [
 		"res://scripts/ui/tickets/scratch_vendor_display.gd",
 		"res://scripts/ui/tickets/scratch_vendor_inspection.gd",
