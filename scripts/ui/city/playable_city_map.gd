@@ -1373,11 +1373,17 @@ func _rebuild_node_screen_position_cache() -> void:
 		node_screen_position_cache[snapshot.selected_node_id] = _screen_position(selection_anchor) - Vector2(0, ROOF_PIN_OFFSET)
 
 
-func route_overlaps_card(card: Rect2) -> bool:
+func route_origin_rect() -> Rect2:
+	var origin := str(snapshot.get("current_node_id", ""))
+	if route_screen_points.is_empty() or origin == snapshot.get("selected_node_id", ""):
+		return Rect2()
+	return local_visual_rect_for_node(origin)
+
+
+func route_overlaps_card(card: Rect2, origin_rect: Rect2) -> bool:
 	if route_screen_points.is_empty():
 		return false
-	var origin := str(snapshot.get("current_node_id", ""))
-	if origin != snapshot.get("selected_node_id", "") and card.intersects(local_visual_rect_for_node(origin)):
+	if origin_rect.has_area() and card.intersects(origin_rect):
 		return true
 	var padded := card.grow(10)
 	if not padded.intersects(route_screen_bounds, true):

@@ -206,12 +206,16 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 			detail_popup.hide()
 			return
 		center = nodes_layer.local_position_for_node(node_id)
+	# All candidates share the same origin marker and YOU tag for this camera pose.
+	var check_route := nodes_layer.has_method("route_overlaps_card")
+	var origin_rect: Rect2 = nodes_layer.route_origin_rect() if check_route else Rect2()
+	if venue_callout:
 		preferred_rect = Rect2(center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0), popup_size)
 		var above := _clamp_popup_rect(preferred_rect, bounds)
 		var shift := popup_size.x * 0.5 - 16.0
 		for offset: Vector2 in [Vector2.ZERO, Vector2(-shift,0), Vector2(shift,0), Vector2(0,bounds.position.y-above.position.y)]:
 			var option := _clamp_popup_rect(Rect2(above.position+offset,popup_size), bounds)
-			if option.end.y > center.y - 22.0 or option.intersects(reserved_rect) or nodes_layer.route_overlaps_card(option):
+			if option.end.y > center.y - 22.0 or option.intersects(reserved_rect) or nodes_layer.route_overlaps_card(option, origin_rect):
 				continue
 			detail_popup.position = option.position.round()
 			detail_popup.point_to(center.x - detail_popup.position.x)
@@ -250,7 +254,7 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		var score := icon_overlap_area * 1000000000.0 + reserved_overlap_area * 1000000.0 + movement_cost + float(candidate_index)
 		if score >= best_score:
 			continue
-		if nodes_layer.has_method("route_overlaps_card") and nodes_layer.route_overlaps_card(clamped):
+		if check_route and nodes_layer.route_overlaps_card(clamped, origin_rect):
 			score += 1.0e15
 		if score < best_score:
 			best_score = score
