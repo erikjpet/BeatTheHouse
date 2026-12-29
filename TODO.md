@@ -46,6 +46,8 @@ Include the in-game steps and what the player sees.
   twice, once in the room and again beside the pool table.
 - Fill Apartment storage and select five stored items of one collection and tier.
   Review trade says there’s no room even though the trade would free four slots.
+- Enter the Punchline with at least 75 Heat on the last turn of a police sweep there.
+  The officer never appears and you can leave immediately.
 
 ## Decide (Erik)
 
