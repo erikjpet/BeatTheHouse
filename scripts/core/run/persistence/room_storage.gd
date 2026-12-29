@@ -132,15 +132,19 @@ static func mark_scenario_restore_pending_trusted_rebuild(environment: Dictionar
 			if typeof(entry) == TYPE_DICTIONARY and str(entry.get("lifecycle", "")) in ["active", "cleanup_pending", "cleaned"]:
 				has_world_state = true
 				break
-	if not JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {})).is_empty() or has_world_state:
+	var sequence: Variant = environment.get("scenario_sequence_state")
+	if has_world_state or (sequence is Dictionary and not sequence.is_empty()):
 		environment["scenario_restore_pending_trusted_rebuild"] = true
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	for layer_id_value in layer_states.keys():
-		var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-		mark_scenario_restore_pending_trusted_rebuild(layer_body)
-		layer_states[layer_id_value] = layer_body
-	if not layer_states.is_empty():
-		environment["layer_states"] = layer_states
+	# The active room and its layers are already detached by normalize_environment.
+	var layers: Variant = environment.get("layer_states")
+	if layers is not Dictionary:
+		return
+	for layer_id in layers:
+		var body: Variant = layers[layer_id]
+		if body is Dictionary:
+			mark_scenario_restore_pending_trusted_rebuild(body)
+		else:
+			layers[layer_id] = {}
 
 
 static func scenario_restore_equivalence_snapshot(environment: Dictionary) -> Dictionary:
