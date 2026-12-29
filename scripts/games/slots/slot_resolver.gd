@@ -553,24 +553,23 @@ func _finalize_bonus_completion_state(machine: Dictionary, active_before: Dictio
 
 
 func _select_entry(machine: Dictionary, family, definition: Dictionary, rng: RngStream, free_spin: bool, item_effects: Dictionary = {}) -> Dictionary:
-	if str(machine.get("type_id", "")) == "buffalo":
+	if str(machine.get("type_id", "")) == "buffalo" and not free_spin and buffalo_script.spins_left(machine) == 1:
 		var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
 		var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
 		var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
 		var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
-		if not free_spin and buffalo_script.spins_left(machine) == 1:
-			bucket["must_hit_ready"] = false
-			bucket["must_hit_meter"] = 100
-			buckets[bet_id] = bucket
-			bonus_state["per_bet"] = buckets
-			bonus_state["must_hit_forces"] = maxi(0, int(bonus_state.get("must_hit_forces", 0))) + 1
-			machine["bonus_state"] = bonus_state
-			var table: Array = family.outcome_table(machine, definition, free_spin)
-			for entry_value in table:
-				var entry: Dictionary = entry_value
-				if str(entry.get("id", "")) == "free_games":
-					entry["forced_by_meter"] = true
-					return entry.duplicate(true)
+		bucket["must_hit_ready"] = false
+		bucket["must_hit_meter"] = 100
+		buckets[bet_id] = bucket
+		bonus_state["per_bet"] = buckets
+		bonus_state["must_hit_forces"] = maxi(0, int(bonus_state.get("must_hit_forces", 0))) + 1
+		machine["bonus_state"] = bonus_state
+		var table: Array = family.outcome_table(machine, definition, free_spin)
+		for entry_value in table:
+			var entry: Dictionary = entry_value
+			if str(entry.get("id", "")) == "free_games":
+				entry["forced_by_meter"] = true
+				return entry.duplicate(true)
 	return MathScript.weighted_pick(_slot_item_adjusted_outcome_table(machine, family, definition, free_spin, item_effects), rng)
 
 
