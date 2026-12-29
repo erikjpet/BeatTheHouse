@@ -64,7 +64,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 
 
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	var residents: Array = []
 	for resident_id in _string_array(environment.get("resident_member_ids", [])):
 		if CrewStateModelScript.MEMBER_IDS.has(resident_id) and not residents.has(resident_id):
@@ -94,7 +94,7 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 		"turn_order": [],
 		"turn_cursor": 0,
 		"current_bet": 0,
-		"last_raise_size": int(CrewPokerModelScript.config().get("raise_unit", 2)),
+		"last_raise_size": int(tuning.get("raise_unit", 2)),
 		"round_contributions": {},
 		"acted_since_raise": [],
 		"raise_count": 0,
@@ -194,7 +194,7 @@ func cheat_actions(_run_state: RunState, _environment: Dictionary) -> Array:
 
 func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
 	var state := _table_state(environment)
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	if _ordered_engine(environment):
 		match action_id:
 			"deal":
@@ -419,7 +419,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 					elif seat.member_id == winner:
 						highlighted = seat.showdown_hand.get("cards", [])
 	var posted := _actor_round_contribution(state, PLAYER_ID)
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 
 	var animation: Dictionary = ui_state.get("poker_animation", {}) if typeof(ui_state.get("poker_animation", {})) == TYPE_DICTIONARY else {}
 	var presentation_msec := int(ui_state.get("surface_presentation_time_msec", ui_state.get("surface_time_msec", 0)))
@@ -490,7 +490,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"turn_owner_name": _actor_name(str(state.get("turn_owner", ""))),
 		"button_index": int(state.get("button_index", 0)),
 		"current_bet": int(state.get("current_bet", 0)),
-		"last_raise_size": int(state.get("last_raise_size", CrewPokerModelScript.config().get("raise_unit", 2))),
+		"last_raise_size": int(state.get("last_raise_size", tuning.get("raise_unit", 2))),
 		"amount_to_call": maxi(0, int(state.get("current_bet", 0)) - _actor_round_contribution(state, PLAYER_ID)),
 		"minimum_raise_to": minimum_raise_to,
 		"maximum_raise_to": maximum_raise_to,
@@ -515,9 +515,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"ritual_actors": _ordered_ritual_actors(state),
 		"ritual_scene_objects": _ordered_ritual_objects(state),
 		"hand_number": int(state.get("hand_number", 0)),
-		"hand_cap": int(CrewPokerModelScript.config().get("session_hand_cap", 5)),
+		"hand_cap": int(tuning.get("session_hand_cap", 5)),
 		"session_swing": int(state.get("session_swing", 0)),
-		"swing_cap": int(CrewPokerModelScript.config().get("session_swing_cap", 60)),
+		"swing_cap": int(tuning.get("session_swing_cap", 60)),
 		"buy_in_open": _buy_in_open(run_state, state),
 		"observation": presentation,
 		"active_tell": active_tell,
@@ -857,7 +857,7 @@ func _ordered_legal_actions(state: Dictionary) -> Array:
 
 
 func _minimum_raise_to(state: Dictionary) -> int:
-	return int(state.get("current_bet", 0)) + maxi(1, int(state.get("last_raise_size", CrewPokerModelScript.config().get("raise_unit", 2))))
+	return int(state.get("current_bet", 0)) + maxi(1, int(state.get("last_raise_size", CrewPokerModelScript.config_view().get("raise_unit", 2))))
 
 
 func _maximum_raise_to(state: Dictionary) -> int:
@@ -881,7 +881,7 @@ func _resolve_ordered(action_id: String, run_state: RunState, environment: Dicti
 		"new_session":
 			_start_new_session(state, environment)
 			state["turn_engine"] = ORDERED_ENGINE
-			state["player_stack"] = int(CrewPokerModelScript.config().get("session_swing_cap", 60))
+			state["player_stack"] = int(CrewPokerModelScript.config_view().get("session_swing_cap", 60))
 			outcome["message"] = "A fresh night begins. The button moves. Same deck, same chairs."
 		"deal":
 			outcome = _deal_hand_ordered(run_state, state, rng)
@@ -939,7 +939,7 @@ func _resolve_ordered(action_id: String, run_state: RunState, environment: Dicti
 func _deal_hand_ordered(run_state: RunState, state: Dictionary, rng: RngStream) -> Dictionary:
 	if str(state.get("phase", "idle")) != "idle" or bool(state.get("session_settled", false)):
 		return {"ok": false, "delta": 0, "message": "Finish the live hand first."}
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	_decay_temperament(state)
 	state["hand_lines"] = _neutral_hand_lines()
 	var forced_blind := _player_forced_blind(state)
@@ -1016,7 +1016,7 @@ func _start_holdem_round(state: Dictionary, phase: String) -> void:
 	state["turn_owner"] = _first_actor_who_can_act(state, order)
 	if phase != "preflop":
 		state["current_bet"] = 0
-		state["last_raise_size"] = int(CrewPokerModelScript.config().get("big_blind", CrewPokerModelScript.config().get("raise_unit", 2)))
+		state["last_raise_size"] = int(CrewPokerModelScript.config_view().get("big_blind", CrewPokerModelScript.config_view().get("raise_unit", 2)))
 		state["round_contributions"] = {}
 		for index in range((state.get("seats", []) as Array).size()):
 			var seat: Dictionary = (state.get("seats", []) as Array)[index]
@@ -1045,7 +1045,7 @@ func _ordered_npc_turn(state: Dictionary, rng: RngStream, run_state: RunState) -
 	_clear_npc_turn_timer(state)
 	var phase := str(state.get("phase", ""))
 	var due := maxi(0, int(state.get("current_bet", 0)) - int(seat.get("round_contribution", 0)))
-	var minimum_raise_size := maxi(1, int(state.get("last_raise_size", CrewPokerModelScript.config().get("raise_unit", 2))))
+	var minimum_raise_size := maxi(1, int(state.get("last_raise_size", CrewPokerModelScript.config_view().get("raise_unit", 2))))
 	var minimum_raise_to := int(state.get("current_bet", 0)) + minimum_raise_size
 	var maximum_raise_to := int(seat.get("round_contribution", 0)) + maxi(0, int(seat.get("stack", 0)))
 	var can_raise := maximum_raise_to >= minimum_raise_to
@@ -1076,7 +1076,7 @@ func _ordered_npc_turn(state: Dictionary, rng: RngStream, run_state: RunState) -
 		"observed_fold_rate": _observed_fold_rate(state),
 		"tilt_level": int(temperament.get("tilt_level", 0)),
 		"win_streak": int(temperament.get("win_streak", 0)),
-		"stack_big_blinds": float(int(seat.get("stack", 0))) / float(maxi(1, int(CrewPokerModelScript.config().get("big_blind", 2)))),
+		"stack_big_blinds": float(int(seat.get("stack", 0))) / float(maxi(1, int(CrewPokerModelScript.config_view().get("big_blind", 2)))),
 	}
 	var decision := CrewPokerModelScript.holdem_decision(actor, _card_array(seat.get("cards", [])), _card_array(state.get("community_cards", [])), context, rng)
 	var action := str(decision.get("action", "call"))
@@ -1268,7 +1268,7 @@ func _tell_cues(emotion: String) -> Array:
 
 
 func _npc_think_delay_msec(state: Dictionary, seat: Dictionary, tell: Dictionary, rng: RngStream, reduce_motion: bool) -> int:
-	var tuning_value: Variant = CrewPokerModelScript.config().get("opponent_turn_timing", {})
+	var tuning_value: Variant = CrewPokerModelScript.config_view().get("opponent_turn_timing", {})
 	var tuning: Dictionary = tuning_value if typeof(tuning_value) == TYPE_DICTIONARY else {}
 	var minimum := int(tuning.get("minimum_msec", 850))
 	var maximum := maxi(minimum, int(tuning.get("maximum_msec", 2400)))
@@ -1313,7 +1313,7 @@ func _maybe_table_talk_request(state: Dictionary, member_id: String, action: Str
 	var phase := str(state.get("phase", ""))
 	if phase not in ["preflop", "flop", "turn", "river"]:
 		return {}
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	var active_opponents: Array = []
 	for actor_value in _active_actor_ids(state):
 		var actor := str(actor_value)
@@ -1417,7 +1417,7 @@ func _ordered_player_all_in(state: Dictionary, run_state: RunState, rng: RngStre
 	state["pot"] = int(state.get("pot", 0)) + cost
 	state["session_swing"] = int(state.get("session_swing", 0)) - cost
 	var all_in_total := int(rounds.get(PLAYER_ID, 0))
-	var minimum_full_raise := maxi(1, int(state.get("last_raise_size", CrewPokerModelScript.config().get("raise_unit", 2))))
+	var minimum_full_raise := maxi(1, int(state.get("last_raise_size", CrewPokerModelScript.config_view().get("raise_unit", 2))))
 	var raised := all_in_total >= prior_bet + minimum_full_raise
 	if all_in_total > prior_bet:
 		state["current_bet"] = all_in_total
@@ -1598,7 +1598,7 @@ func _commit_actor_chips(state: Dictionary, actor: String, wanted: int) -> int:
 	seat["contribution"] = int(seat.get("contribution", 0)) + npc_amount
 	seat["round_contribution"] = int(seat.get("round_contribution", 0)) + npc_amount
 	seat["all_in"] = int(seat.get("stack", 0)) == 0
-	seat["last_action"] = "big blind" if wanted == int(CrewPokerModelScript.config().get("big_blind", 2)) else "small blind"
+	seat["last_action"] = "big blind" if wanted == int(CrewPokerModelScript.config_view().get("big_blind", 2)) else "small blind"
 	seats[index] = seat
 	state["seats"] = seats
 	state["pot"] = int(state.get("pot", 0)) + npc_amount
@@ -1622,7 +1622,7 @@ func _player_forced_blind(state: Dictionary) -> int:
 	if actors.size() < 2:
 		return 0
 	var button := int(state.get("button_index", 0)) % actors.size()
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	if str(actors[(button + 1) % actors.size()]) == PLAYER_ID:
 		return int(tuning.get("small_blind", 1))
 	if str(actors[(button + 2) % actors.size()]) == PLAYER_ID:
@@ -1767,7 +1767,7 @@ func _decay_temperament(state: Dictionary) -> void:
 
 func _update_temperament_after_hand(state: Dictionary, awards: Dictionary) -> void:
 	var moods: Dictionary = state.get("seat_temperament", {}) if typeof(state.get("seat_temperament", {})) == TYPE_DICTIONARY else _neutral_temperament(_string_array(state.get("members", [])))
-	var big_blind := maxi(1, int(CrewPokerModelScript.config().get("big_blind", 2)))
+	var big_blind := maxi(1, int(CrewPokerModelScript.config_view().get("big_blind", 2)))
 	for seat_value in _dict_array(state.get("seats", [])):
 		var seat: Dictionary = seat_value
 		var member_id := str(seat.get("member_id", ""))
@@ -2008,7 +2008,7 @@ func _presentation_state_snapshot(state: Dictionary) -> Dictionary:
 
 
 func _animation_tuning() -> Dictionary:
-	var value: Variant = CrewPokerModelScript.config().get("animation", {})
+	var value: Variant = CrewPokerModelScript.config_view().get("animation", {})
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
@@ -2135,7 +2135,7 @@ func environment_object_state(_run_state: RunState, _environment: Dictionary) ->
 func _deal_hand(run_state: RunState, state: Dictionary, rng: RngStream) -> Dictionary:
 	if str(state.get("phase", "idle")) != "idle" or bool(state.get("session_settled", false)):
 		return {"ok": false, "delta": 0, "message": "Finish the live hand first."}
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	var ante := int(tuning.get("ante", 2))
 	if _loss_room(state, ante) != ante or run_state.bankroll < ante:
 		return {"ok": false, "delta": 0, "message": "The friendly ante is beyond this session's remaining cash."}
@@ -2164,7 +2164,7 @@ func _player_bet(state: Dictionary, raising: bool, run_state: RunState, rng: Rng
 	var phase := str(state.get("phase", ""))
 	if not ["before", "after"].has(phase):
 		return {"ok": false, "delta": 0, "message": "No bet is waiting."}
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	var cost := int(state.get("to_call", 0)) + (int(tuning.get("raise_unit", 2)) if raising else 0)
 	if _loss_room(state, cost) != cost or cost > run_state.bankroll:
 		return {"ok": false, "delta": 0, "message": "That call exceeds the friendly session limit."}
@@ -2218,7 +2218,7 @@ func _player_draw(state: Dictionary, held: Array, rng: RngStream) -> Dictionary:
 
 
 func _npc_betting_round(state: Dictionary, phase: String, facing_raise: bool, rng: RngStream) -> int:
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	var bet := int(tuning.get("bet_unit", 2))
 	var raise_unit := int(tuning.get("raise_unit", 2))
 	var highest := 0
@@ -2523,7 +2523,7 @@ func _finish_hand(state: Dictionary, run_state: RunState, last: Dictionary) -> v
 	if bool(state.get("migrate_to_holdem_after_hand", false)):
 		state["turn_engine"] = ORDERED_ENGINE
 		state.erase("migrate_to_holdem_after_hand")
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	var next_player_blind := _player_forced_blind(state)
 	if int(state.get("hand_number", 0)) >= int(tuning.get("session_hand_cap", 5)) \
 			or absi(int(state.get("session_swing", 0))) >= int(tuning.get("session_swing_cap", 60)) \
@@ -2562,12 +2562,12 @@ func _start_new_session(state: Dictionary, environment: Dictionary) -> void:
 	state["turn_order"] = []
 	state["turn_cursor"] = 0
 	state["current_bet"] = 0
-	state["last_raise_size"] = int(CrewPokerModelScript.config().get("big_blind", CrewPokerModelScript.config().get("raise_unit", 2)))
+	state["last_raise_size"] = int(CrewPokerModelScript.config_view().get("big_blind", CrewPokerModelScript.config_view().get("raise_unit", 2)))
 	state["round_contributions"] = {}
 	state["acted_since_raise"] = []
 	state["raise_count"] = 0
 	state["player_active"] = true
-	state["player_stack"] = int(CrewPokerModelScript.config().get("session_swing_cap", 60))
+	state["player_stack"] = int(CrewPokerModelScript.config_view().get("session_swing_cap", 60))
 	state["action_history"] = []
 	state["session_memory"] = {}
 	state["seat_temperament"] = _neutral_temperament(_string_array(state.get("members", [])))
@@ -2605,12 +2605,12 @@ func _buy_in_open(run_state: RunState, state: Dictionary) -> bool:
 
 
 func _loss_room(state: Dictionary, wanted: int) -> int:
-	var cap := int(CrewPokerModelScript.config().get("session_swing_cap", 60))
+	var cap := int(CrewPokerModelScript.config_view().get("session_swing_cap", 60))
 	return mini(maxi(0, wanted), maxi(0, cap + int(state.get("session_swing", 0))))
 
 
 func _win_room(state: Dictionary, wanted: int) -> int:
-	var cap := int(CrewPokerModelScript.config().get("session_swing_cap", 60))
+	var cap := int(CrewPokerModelScript.config_view().get("session_swing_cap", 60))
 	return mini(maxi(0, wanted), maxi(0, cap - int(state.get("session_swing", 0))))
 
 
@@ -2647,7 +2647,7 @@ func _table_state(environment: Dictionary) -> Dictionary:
 			if not migrated.has(key):
 				migrated[key] = 0
 		if not migrated.has("last_raise_size"):
-			migrated["last_raise_size"] = int(CrewPokerModelScript.config().get("big_blind", CrewPokerModelScript.config().get("raise_unit", 2)))
+			migrated["last_raise_size"] = int(CrewPokerModelScript.config_view().get("big_blind", CrewPokerModelScript.config_view().get("raise_unit", 2)))
 		if not migrated.has("turn_owner"):
 			migrated["turn_owner"] = ""
 		if not migrated.has("turn_engine"):
@@ -2655,7 +2655,7 @@ func _table_state(environment: Dictionary) -> Dictionary:
 		if not migrated.has("player_active"):
 			migrated["player_active"] = true
 		if not migrated.has("player_stack"):
-			migrated["player_stack"] = int(CrewPokerModelScript.config().get("session_swing_cap", 60))
+			migrated["player_stack"] = int(CrewPokerModelScript.config_view().get("session_swing_cap", 60))
 		if not migrated.has("public_memory_receipt_id"):
 			migrated["public_memory_receipt_id"] = ""
 		if not migrated.has("player_folded_hidden"):
@@ -2698,7 +2698,7 @@ func _table_state(environment: Dictionary) -> Dictionary:
 			migrated["turn_engine"] = "legacy_v1"
 			migrated["migrate_to_holdem_after_hand"] = true
 		return migrated
-	var empty_state := {"schema": STATE_SCHEMA, "version": STATE_VERSION, "producer_id": "poker", "game_id": get_id(), "members": [], "phase": "idle", "hand_number": 0, "session_swing": 0, "session_settled": false, "session_index": 0, "night_id": _night_id(environment), "action_ordinal": 0, "observation_queue": [], "verified_observation_receipts": [], "pot": 0, "shoe": [], "player_cards": [], "community_cards": [], "burn_cards": [], "seats": [], "x": [], "beat": {}, "last_result": {}, "action_history": [], "session_memory": {}, "public_memory_receipt_id": "", "player_folded_hidden": false, "turn_engine": ORDERED_ENGINE if _ordered_engine(environment) else "legacy_v1", "button_index": 0, "turn_owner": "", "turn_order": [], "turn_cursor": 0, "current_bet": 0, "last_raise_size": int(CrewPokerModelScript.config().get("big_blind", CrewPokerModelScript.config().get("raise_unit", 2))), "round_contributions": {}, "acted_since_raise": [], "raise_count": 0, "player_active": true, "player_all_in": false, "player_stack": int(CrewPokerModelScript.config().get("buy_in", 60)), "player_contribution": 0, "dealer_actor": "", "dealer_member_id": "", "small_blind_actor": "", "big_blind_actor": "", "player_signal": {}, "player_signal_history": [], "player_fake_tell_used_street": "", "tell_reputation": 50, "table_talk_history": [], "table_talk_hand_count": 0, "table_talk_last_ordinal": -999, "table_talk_members_this_hand": [], "npc_stacks": {}, "npc_turn_actor": "", "npc_turn_started_msec": 0, "npc_turn_due_msec": 0, "npc_turn_delay_msec": 0, "npc_turn_resume_pending": false}
+	var empty_state := {"schema": STATE_SCHEMA, "version": STATE_VERSION, "producer_id": "poker", "game_id": get_id(), "members": [], "phase": "idle", "hand_number": 0, "session_swing": 0, "session_settled": false, "session_index": 0, "night_id": _night_id(environment), "action_ordinal": 0, "observation_queue": [], "verified_observation_receipts": [], "pot": 0, "shoe": [], "player_cards": [], "community_cards": [], "burn_cards": [], "seats": [], "x": [], "beat": {}, "last_result": {}, "action_history": [], "session_memory": {}, "public_memory_receipt_id": "", "player_folded_hidden": false, "turn_engine": ORDERED_ENGINE if _ordered_engine(environment) else "legacy_v1", "button_index": 0, "turn_owner": "", "turn_order": [], "turn_cursor": 0, "current_bet": 0, "last_raise_size": int(CrewPokerModelScript.config_view().get("big_blind", CrewPokerModelScript.config_view().get("raise_unit", 2))), "round_contributions": {}, "acted_since_raise": [], "raise_count": 0, "player_active": true, "player_all_in": false, "player_stack": int(CrewPokerModelScript.config_view().get("buy_in", 60)), "player_contribution": 0, "dealer_actor": "", "dealer_member_id": "", "small_blind_actor": "", "big_blind_actor": "", "player_signal": {}, "player_signal_history": [], "player_fake_tell_used_street": "", "tell_reputation": 50, "table_talk_history": [], "table_talk_hand_count": 0, "table_talk_last_ordinal": -999, "table_talk_members_this_hand": [], "npc_stacks": {}, "npc_turn_actor": "", "npc_turn_started_msec": 0, "npc_turn_due_msec": 0, "npc_turn_delay_msec": 0, "npc_turn_resume_pending": false}
 	empty_state["seat_temperament"] = {}
 	empty_state["player_reads"] = _neutral_player_reads()
 	empty_state["hand_lines"] = _neutral_hand_lines()
@@ -2886,7 +2886,7 @@ func _banter_for_state(state: Dictionary) -> String:
 		return "The bare table waits."
 	var hand_number := int(state.get("hand_number", 0))
 	var dealer_id := str(state.get("dealer_member_id", ""))
-	var tuning := CrewPokerModelScript.config()
+	var tuning := CrewPokerModelScript.config_view()
 	var dealer_lines: Dictionary = tuning.get("dealer_banter", {}) if typeof(tuning.get("dealer_banter", {})) == TYPE_DICTIONARY else {}
 	var dealer_options: Array = dealer_lines.get(dealer_id, []) if typeof(dealer_lines.get(dealer_id, [])) == TYPE_ARRAY else []
 	if str(state.get("phase", "idle")) == "idle" and not dealer_options.is_empty():

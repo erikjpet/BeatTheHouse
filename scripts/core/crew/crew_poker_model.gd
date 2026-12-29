@@ -32,17 +32,21 @@ static var _pattern_cache: Dictionary = {}
 
 
 static func config() -> Dictionary:
+	return config_view().duplicate(true)
+
+
+# Read-only during a table action or refresh. Use config() for an owned copy.
+static func config_view() -> Dictionary:
 	if _config_cache.is_empty():
 		var rows := CrewStateModel.load_catalog_rows(POKER_PATH)
 		if not rows.is_empty() and typeof(rows[0]) == TYPE_DICTIONARY:
 			_config_cache = (rows[0] as Dictionary).duplicate(true)
-	return _config_cache.duplicate(true)
+	return _config_cache
 
 
 static func policy(member_id: String) -> Dictionary:
-	if _config_cache.is_empty():
-		config()
-	var policies: Dictionary = _config_cache.get("policies", {}) if typeof(_config_cache.get("policies", {})) == TYPE_DICTIONARY else {}
+	var tuning := config_view()
+	var policies: Dictionary = tuning.get("policies", {}) if typeof(tuning.get("policies", {})) == TYPE_DICTIONARY else {}
 	var value: Variant = policies.get(member_id, {})
 	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
 
@@ -128,7 +132,7 @@ static func unpack_observations(value: Variant) -> Dictionary:
 
 
 static func learned(observations: Dictionary, member_id: String) -> bool:
-	var threshold := maxi(1, int(config().get("learned_exposures", 3)))
+	var threshold := maxi(1, int(config_view().get("learned_exposures", 3)))
 	var counters: Dictionary = observations.get(member_id, {}) if typeof(observations.get(member_id, {})) == TYPE_DICTIONARY else {}
 	for value in patterns(member_id):
 		if typeof(value) != TYPE_DICTIONARY:
