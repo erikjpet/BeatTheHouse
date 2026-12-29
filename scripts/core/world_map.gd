@@ -352,18 +352,14 @@ static func is_node_visible(map_data: Dictionary, node_id: String) -> bool:
 
 
 static func neighbor_ids(map_data: Dictionary, node_id: String) -> Array:
-	return _neighbor_ids_with_visible_lookup(map_data, node_id, false, {})
-
-
-static func _neighbor_ids_with_visible_lookup(map_data: Dictionary, node_id: String, visible_only: bool, visible_lookup: Dictionary) -> Array:
 	var source_id := node_id.strip_edges()
 	var edges_value: Variant = map_data.get("edges", [])
 	if source_id.is_empty() or typeof(edges_value) != TYPE_ARRAY:
 		return []
-	return _neighbors_from_edges(edges_value, source_id, visible_only, visible_lookup)
+	return _neighbors_from_edges(edges_value, source_id)
 
 
-static func _neighbors_from_edges(edges: Array, source_id: String, visible_only: bool, visible_lookup: Dictionary) -> Array:
+static func _neighbors_from_edges(edges: Array, source_id: String) -> Array:
 	var result: Array = []
 	for edge_value in edges:
 		if typeof(edge_value) != TYPE_DICTIONARY:
@@ -377,8 +373,6 @@ static func _neighbors_from_edges(edges: Array, source_id: String, visible_only:
 		elif b == source_id:
 			other = a
 		if other.is_empty() or result.has(other):
-			continue
-		if visible_only and not visible_lookup.has(other):
 			continue
 		result.append(other)
 	return result
@@ -428,33 +422,41 @@ static func are_neighbors(map_data: Dictionary, a: String, b: String) -> bool:
 	return not edge_between(map_data, a, b).is_empty()
 
 
-static func has_path(map_data: Dictionary, a: String, b: String, visible_only: bool = true) -> bool:
-	return path_between(map_data, a, b, visible_only).size() >= 2
-
-
 static func path_between(map_data: Dictionary, a: String, b: String, visible_only: bool = true) -> Array:
+	var source_id := a.strip_edges()
+	var target_id := b.strip_edges()
+	if source_id.is_empty() or target_id.is_empty():
+		return []
+	if source_id == target_id:
+		return [source_id]
 	var normalized := normalize_topology(map_data)
-	return _path_between_normalized(normalized, a, b, visible_only)
+	var visible_lookup := _visible_node_lookup(normalized) if visible_only else {}
+	var previous := _route_predecessors(normalized, source_id, visible_only, visible_lookup)
+	return _reconstruct_path(previous, source_id, target_id)
 
 
 static func prepare_path_query(map_data: Dictionary, source_node_id: String, visible_only: bool = true) -> Dictionary:
 	var source_id := source_node_id.strip_edges()
 	var normalized := _enforce_beach_gateway_access(normalize_topology(map_data), source_id)
 	var visible_lookup := _visible_node_lookup(normalized)
-	var previous_by_node_id: Dictionary = {}
-	var query := {
+	return {
 		"normalized": normalized,
 		"source_node_id": source_id,
 		"visible_only": visible_only,
-		"previous_by_node_id": previous_by_node_id,
+		"previous_by_node_id": _route_predecessors(normalized, source_id, visible_only, visible_lookup),
 		"edges_by_id": _index_by_id(normalized.get("edges", [])),
 		"visible_node_ids": visible_lookup,
 	}
+
+
+# Visit neighbors in edge order so equal-length paths keep the same fares and stops.
+static func _route_predecessors(normalized: Dictionary, source_id: String, visible_only: bool, visible_lookup: Dictionary) -> Dictionary:
+	var previous_by_node_id: Dictionary = {}
 	if source_id.is_empty():
-		return query
+		return previous_by_node_id
 	previous_by_node_id[source_id] = ""
 	if visible_only and not visible_lookup.has(source_id):
-		return query
+		return previous_by_node_id
 	var adjacency: Dictionary = {}
 	var edges_value: Variant = normalized.get("edges", [])
 	if typeof(edges_value) == TYPE_ARRAY:
@@ -480,8 +482,7 @@ static func prepare_path_query(map_data: Dictionary, source_node_id: String, vis
 				continue
 			previous_by_node_id[neighbor_id] = current_id
 			queue.append(neighbor_id)
-	query["previous_by_node_id"] = previous_by_node_id
-	return query
+	return previous_by_node_id
 
 
 static func prepared_path(query: Dictionary, target_node_id: String) -> Array:
@@ -533,41 +534,6 @@ static func _append_query_neighbor(adjacency: Dictionary, source_id: String, nei
 	adjacency[source_id] = neighbors
 
 
-static func _path_between_normalized(normalized: Dictionary, a: String, b: String, visible_only: bool = true) -> Array:
-	var visible_lookup: Dictionary = _visible_node_lookup(normalized) if visible_only else {}
-	return _path_between_prepared(normalized, a, b, visible_only, visible_lookup)
-
-
-static func _path_between_prepared(map_data: Dictionary, a: String, b: String, visible_only: bool, visible_lookup: Dictionary) -> Array:
-	var source_id := a.strip_edges()
-	var target_id := b.strip_edges()
-	var result: Array = []
-	if source_id.is_empty() or target_id.is_empty():
-		return result
-	if source_id == target_id:
-		result.append(source_id)
-		return result
-	if visible_only:
-		if not visible_lookup.has(source_id) or not visible_lookup.has(target_id):
-			return result
-	var queue: Array = [source_id]
-	var previous_by_id: Dictionary = {}
-	previous_by_id[source_id] = ""
-	var head := 0
-	while head < queue.size():
-		var current_id := str(queue[head])
-		head += 1
-		for neighbor_value in _neighbor_ids_with_visible_lookup(map_data, current_id, visible_only, visible_lookup):
-			var neighbor_id := str(neighbor_value)
-			if previous_by_id.has(neighbor_id):
-				continue
-			previous_by_id[neighbor_id] = current_id
-			if neighbor_id == target_id:
-				return _reconstruct_path(previous_by_id, source_id, target_id)
-			queue.append(neighbor_id)
-	return result
-
-
 static func edge_between(map_data: Dictionary, a: String, b: String) -> Dictionary:
 	var edge_id := edge_id_for_nodes(a, b)
 	if edge_id.is_empty():
@@ -615,8 +581,9 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	var node_lookup := _index_by_id(normalized.get("nodes", []))
 	var edge_lookup := _index_by_id(normalized.get("edges", []))
 	var visited_path := JsonCoerceScript._string_array(normalized.get("visited_path", []))
-	var new_candidates := _travel_candidate_entries_prepared(normalized, source_id, false, enabled_lookup, visible_ids, visible_lookup, node_lookup, edge_lookup, visited_path)
-	var old_candidates := _travel_candidate_entries_prepared(normalized, source_id, true, enabled_lookup, visible_ids, visible_lookup, node_lookup, edge_lookup, visited_path)
+	var previous := _route_predecessors(normalized, source_id, true, visible_lookup)
+	var new_candidates := _travel_candidate_entries_prepared(normalized, source_id, false, enabled_lookup, visible_ids, previous, node_lookup, edge_lookup, visited_path)
+	var old_candidates := _travel_candidate_entries_prepared(normalized, source_id, true, enabled_lookup, visible_ids, previous, node_lookup, edge_lookup, visited_path)
 	var enabled_new_candidates := _filter_candidates_by_enabled(new_candidates, true)
 	var fallback_new_candidates := _filter_candidates_by_enabled(new_candidates, false)
 	var enabled_old_candidates := _filter_candidates_by_enabled(old_candidates, true)
@@ -1526,7 +1493,7 @@ func _route_is_spawn_open(archetype_id: String) -> bool:
 
 
 func _edge_neighbor_ids(edges: Array, source_id: String) -> Array:
-	var result := _neighbors_from_edges(edges, source_id, false, {})
+	var result := _neighbors_from_edges(edges, source_id)
 	result.sort()
 	return result
 
@@ -1834,7 +1801,7 @@ static func _ensure_visible_neighbor_target(result: Array, source_id: String, ta
 	return normalized_result
 
 
-static func _travel_candidate_entries_prepared(map_data: Dictionary, source_id: String, visited_only: bool, enabled_lookup: Dictionary, visible_ids: Array, visible_lookup: Dictionary, node_lookup: Dictionary, edge_lookup: Dictionary, visited_path: Array) -> Array:
+static func _travel_candidate_entries_prepared(map_data: Dictionary, source_id: String, visited_only: bool, enabled_lookup: Dictionary, visible_ids: Array, previous: Dictionary, node_lookup: Dictionary, edge_lookup: Dictionary, visited_path: Array) -> Array:
 	var entries: Array = []
 	for target_id_value in visible_ids:
 		var target_id := str(target_id_value)
@@ -1850,7 +1817,7 @@ static func _travel_candidate_entries_prepared(map_data: Dictionary, source_id: 
 		var is_visited := str(node.get("state", STATE_HIDDEN)) == STATE_VISITED
 		if is_visited != visited_only:
 			continue
-		var path := _path_between_prepared(map_data, source_id, target_id, true, visible_lookup)
+		var path := _reconstruct_path(previous, source_id, target_id)
 		if path.size() < 2:
 			if visited_only:
 				continue
