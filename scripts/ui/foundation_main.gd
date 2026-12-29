@@ -189,6 +189,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"TicketDeskScript": "res://scripts/ui/tickets/scratch_ticket_desk.gd",
 	"RourkeEscortScript": "res://scripts/ui/rourke/escort.gd",
 	"EndlessRushScript": "res://scripts/ui/rourke/endless_rush.gd",
+	"CrtPracticeMenuScript": "res://scripts/ui/crt_practice_menu.gd",
 	"MapControlsScript": "res://scripts/ui/city/map_controls.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
@@ -230,6 +231,7 @@ var ApartmentInteriorScript: Script
 var TicketDeskScript: Script
 var RourkeEscortScript: Script
 var EndlessRushScript: Script
+var CrtPracticeMenuScript: Script
 var MapControlsScript: Script
 var WorldMapCanvasScript: Script
 var RunInventoryScreenScript: Script

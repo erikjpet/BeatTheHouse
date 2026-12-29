@@ -1,7 +1,5 @@
 extends RefCounted
 
-const CrtPracticeMenuScript := preload("res://scripts/ui/crt_practice_menu.gd")
-
 var rush: Control
 var _rush_best := 0
 var app: FoundationMain
@@ -23,7 +21,7 @@ func _build_game_test_menu(_parent: Node) -> void:
 		crt_practice_overlay.add_theme_constant_override("margin_%s" % side, 16)
 	crt_practice_overlay.visible = false
 	app.add_child(crt_practice_overlay)
-	var console_menu := CrtPracticeMenuScript.new()
+	var console_menu = app.CrtPracticeMenuScript.new()
 	console_menu.configure(app)
 	console_menu.user_selection_changed.connect(app.game_audio.on_crt_user_selection_changed)
 	console_menu.launch_accepted.connect(app.game_audio.on_crt_launch_accepted)
@@ -36,6 +34,9 @@ func _ensure_game_test_menu_built() -> void:
 	if app.game_test_menu != null:
 		return
 	if app.start_menu_stack == null:
+		return
+	# The developer launcher can open before the Home controls are ready.
+	if not app.script_loader.ensure_scripts(["CrtPracticeMenuScript"]):
 		return
 	app.run_start.ensure_full_content_library_loaded()
 	_build_game_test_menu(app.start_menu_stack)
