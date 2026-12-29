@@ -140,8 +140,10 @@ static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> D
 		var encoded: Variant
 		var split: bool = bool(frame["split"]) or (pending.size() == 1 and key in ["world_map", "town_state", "grand_casino_room_states"])
 		var seeded: bool = source is Dictionary and key == SEEDED_SCENARIO_DEFINITIONS_KEY and value is Dictionary
-		if frame.has("room_ref"):
-			encoded = _encode_dictionary_child(source, key, registry, fingerprints, true)
+		if value is String or value is bool or value is float or value == null:
+			encoded = value
+		elif frame.has("room_ref"):
+			encoded = _encode_dictionary_child(source, key, value, registry, fingerprints, true)
 		elif bool(frame["seeded"]):
 			encoded = _encode_seeded_scenario_definition(value)
 		elif seeded and split:
@@ -160,7 +162,7 @@ static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> D
 			encoded = []
 			pending.append(_encoding_container(value, encoded, true))
 		else:
-			encoded = _encode_dictionary_child(source, key, registry, fingerprints, false) if source is Dictionary \
+			encoded = _encode_dictionary_child(source, key, value, registry, fingerprints, false) if source is Dictionary \
 				else _encode_value(value, registry, fingerprints, false)
 		var target: Variant = frame["target"]
 		if target is Dictionary:
@@ -708,31 +710,33 @@ static func _encode_value(value: Variant, registry: Dictionary, fingerprints: Di
 		if not inside_environment and _looks_like_environment(source):
 			return _encode_environment_reference(source, registry, fingerprints)
 		var encoded_dict: Dictionary = {}
+		# Exact integer fields need their key. Text, flags, floats and
+		# null pass through both encoders unchanged.
 		for key_value in source:
-			encoded_dict[key_value] = _encode_dictionary_child(source, key_value, registry, fingerprints, inside_environment)
+			var child: Variant = source[key_value]
+			if child is String or child is bool or child is float or child == null:
+				encoded_dict[key_value] = child
+			else:
+				encoded_dict[key_value] = _encode_dictionary_child(source, key_value, child, registry, fingerprints, inside_environment)
 		return encoded_dict
 	if typeof(value) == TYPE_ARRAY:
 		var source_array: Array = value
 		var encoded_array: Array = []
-		for index in range(source_array.size()):
-			encoded_array.append(_encode_value(source_array[index], registry, fingerprints, inside_environment))
+		for child in source_array:
+			encoded_array.append(child if typeof(child) <= TYPE_STRING else _encode_value(child, registry, fingerprints, inside_environment))
 		return encoded_array
 	if typeof(value) >= TYPE_PACKED_BYTE_ARRAY:
 		return value.duplicate()
 	return value
 
 
-static func _encode_dictionary_child(source: Dictionary, key_value: Variant, registry: Dictionary, fingerprints: Dictionary, inside_environment: bool) -> Variant:
-	var child: Variant = source[key_value]
-	# These leaves pass through both regular and exact-integer encoding unchanged.
-	if child is String or child is bool or child is float or child == null:
-		return child
+static func _encode_dictionary_child(source: Dictionary, key_value: Variant, child: Variant, registry: Dictionary, fingerprints: Dictionary, inside_environment: bool) -> Variant:
 	var key := str(key_value)
 	if key == SEEDED_SCENARIO_DEFINITIONS_KEY and child is Dictionary:
 		return _encode_seeded_scenario_definitions(child)
 	if _uses_exact_integer_encoding(source, key):
 		return _encode_exact_integers(child)
-	return _encode_value(child, registry, fingerprints, inside_environment)
+	return child if child is int else _encode_value(child, registry, fingerprints, inside_environment)
 
 
 static func _uses_exact_integer_encoding(source: Variant, key_value: Variant) -> bool:
