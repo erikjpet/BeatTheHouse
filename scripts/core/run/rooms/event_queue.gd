@@ -228,42 +228,46 @@ static func update_pending_talk_dialogue_node(run: RunState, event_id: String, n
 
 
 static func next_pending_talk_event(run: RunState) -> Dictionary:
-	if run.rourke_showdown_pending_or_active():
+	if run.pending_triggered_events.is_empty() or run.rourke_showdown_pending_or_active():
 		return {}
 	if run.is_tutorial_run():
-		for entry_value in run.pending_triggered_events:
-			var intervention_entry := SaveNormalization.normalize_triggered_event_entry(entry_value, false)
-			var intervention_context: Dictionary = intervention_entry.get("context", {}) if typeof(intervention_entry.get("context", {})) == TYPE_DICTIONARY else {}
-			var intervention_source := str(intervention_entry.get("source", intervention_context.get("source", "")))
-			if str(intervention_entry.get("presentation", "modal")) == "talk" and intervention_source == "tutorial_intervention":
-				return intervention_entry
-		var family_loan_entry: Dictionary = {}
-		var family_debt_guide_pending := false
-		for entry_value in run.pending_triggered_events:
-			var ordered_entry := SaveNormalization.normalize_triggered_event_entry(entry_value, false)
-			if str(ordered_entry.get("presentation", "modal")) != "talk":
-				continue
-			var ordered_event_id := str(ordered_entry.get("event_id", ""))
-			if ordered_event_id == "family_loan":
-				family_loan_entry = ordered_entry
-			elif ordered_event_id == "tutorial_guide:tutorial_family_debt":
-				family_debt_guide_pending = true
-		if not family_loan_entry.is_empty() and family_debt_guide_pending:
-			return family_loan_entry
-		for entry_value in run.pending_triggered_events:
-			var tutorial_entry := SaveNormalization.normalize_triggered_event_entry(entry_value, false)
-			var tutorial_context: Dictionary = tutorial_entry.get("context", {}) if typeof(tutorial_entry.get("context", {})) == TYPE_DICTIONARY else {}
-			var is_guide_entry := str(tutorial_entry.get("source", "")) == "tutorial_guide" \
-				or str(tutorial_context.get("source", "")) == "tutorial_guide" \
-				or not str(tutorial_context.get("tutorial_lesson_id", "")).strip_edges().is_empty()
-			if str(tutorial_entry.get("presentation", "modal")) == "talk" and is_guide_entry:
-				return tutorial_entry
+		return SaveNormalization.normalize_triggered_event_entry(_tutorial_talk(run), false)
 	for entry_value in run.pending_triggered_events:
 		var entry := SaveNormalization.normalize_triggered_event_entry(entry_value, false)
 		if str(entry.get("event_id", "")) == "crew_favor_delivery" and (run.delivery_has_active_run() or not run.crew_package_scene_allows_offer()): continue
 		if str(entry.get("presentation", "modal")) == "talk":
 			return entry
 	return {}
+
+
+# Only the selected talk needs its speaker, portrait and timing data prepared.
+static func _tutorial_talk(run: RunState) -> Dictionary:
+	var first: Dictionary = {}
+	var guide: Dictionary = {}
+	var family_loan: Dictionary = {}
+	var debt_guide_pending := false
+	for value in run.pending_triggered_events:
+		if not RunState._is_pending_triggered_talk(value):
+			continue
+		var entry: Dictionary = value
+		var source := str(entry.get("source", ""))
+		if source == "tutorial_intervention":
+			return entry
+		var event_id := str(entry.get("event_id", entry.get("id", ""))).strip_edges()
+		if event_id == "family_loan":
+			family_loan = entry
+		elif event_id == "tutorial_guide:tutorial_family_debt":
+			debt_guide_pending = true
+		if guide.is_empty():
+			var context: Dictionary = entry.context if entry.get("context") is Dictionary else {}
+			if source == "tutorial_guide" or str(context.get("source", "")) == "tutorial_guide" \
+					or not str(context.get("tutorial_lesson_id", "")).strip_edges().is_empty():
+				guide = entry
+		if first.is_empty() and (event_id != "crew_favor_delivery" or (not run.delivery_has_active_run() and run.crew_package_scene_allows_offer())):
+			first = entry
+	if debt_guide_pending and not family_loan.is_empty():
+		return family_loan
+	return first if guide.is_empty() else guide
 
 
 static func neutral_dialogue_dismissal_context(run: RunState, event_id: String) -> Dictionary:
