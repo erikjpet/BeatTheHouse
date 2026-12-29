@@ -221,13 +221,15 @@ static func active_bonus_incomplete(machine: Dictionary) -> bool:
 
 
 static func canonical_geometry(definition: Dictionary, family_id: String, format_id: String) -> Dictionary:
-	for format_value in JsonCoerceScript._dictionary_array(definition.get("slot_formats", [])):
-		var format: Dictionary = format_value
-		if str(format.get("id", "")) != format_id:
+	var formats: Variant = definition.get("slot_formats")
+	for format in (formats if formats is Array else []):
+		if format is not Dictionary or str(format.get("id", "")) != format_id:
 			continue
-		var geometries: Dictionary = JsonCoerceScript._copy_dict(format.get("geometry", {}))
-		var geometry: Dictionary = JsonCoerceScript._copy_dict(geometries.get(family_id, {}))
-		if not geometry.is_empty():
+		var geometries: Variant = format.get("geometry")
+		if geometries is not Dictionary:
+			continue
+		var geometry: Variant = geometries.get(family_id)
+		if geometry is Dictionary and not geometry.is_empty():
 			return {
 				"reel_count": maxi(1, int(geometry.get("reel_count", 3))),
 				"row_count": maxi(1, int(geometry.get("row_count", 1))),
