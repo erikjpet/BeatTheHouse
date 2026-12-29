@@ -47,7 +47,8 @@ static func _reconcile(
 	var scenario_owned := _scenario_owned_presentations(environment)
 	var snapshot_present := _has_scenario_renderer_snapshot(environment)
 	# Retain ordinals only from a valid room envelope.
-	var retention_manifest := existing if _manifest_can_seed_scenario_retention(existing, environment, source_digest) else {}
+	var existing_valid := validate(existing).is_empty()
+	var retention_manifest := existing if existing_valid and _manifest_can_seed_scenario_retention(existing, environment, source_digest) else {}
 	for entry_value in active_entries:
 		var entry := _dict(entry_value)
 		var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
@@ -91,7 +92,7 @@ static func _reconcile(
 		return str(left.get("instance_object_id", "")) < str(right.get("instance_object_id", ""))
 	)
 
-	if _manifest_matches(existing, environment, rows, source_digest):
+	if existing_valid and _manifest_matches(existing, environment, rows, source_digest):
 		return existing
 	var revision := 1
 	if int(existing.get("schema_version", 0)) == SCHEMA_VERSION:
@@ -447,7 +448,7 @@ static func _row_is_runtime_projection(row: Dictionary) -> bool:
 
 
 static func _manifest_can_seed_scenario_retention(existing: Dictionary, environment: Dictionary, source_digest: String) -> bool:
-	if not validate(existing).is_empty() or str(existing.get("source_digest", "")) != source_digest:
+	if str(existing.get("source_digest", "")) != source_digest:
 		return false
 	var environment_id := str(environment.get("id", environment.get("world_node_id", environment.get("archetype_id", "")))).strip_edges()
 	if str(existing.get("environment_id", "")) != environment_id:
@@ -805,8 +806,6 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 
 
 static func _manifest_matches(existing: Dictionary, environment: Dictionary, rows: Array, source_digest: String) -> bool:
-	if not validate(existing).is_empty():
-		return false
 	if str(existing.get("environment_id", "")) != str(environment.get("id", environment.get("world_node_id", environment.get("archetype_id", "")))):
 		return false
 	if str(existing.get("archetype_id", "")) != str(environment.get("archetype_id", "")):
