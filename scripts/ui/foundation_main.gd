@@ -189,6 +189,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"TicketDeskScript": "res://scripts/ui/tickets/scratch_ticket_desk.gd",
 	"RourkeEscortScript": "res://scripts/ui/rourke/escort.gd",
 	"EndlessRushScript": "res://scripts/ui/rourke/endless_rush.gd",
+	"MapControlsScript": "res://scripts/ui/city/map_controls.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
 	"MetaItemInteractionScreenScript": "res://scripts/ui/collection/meta_item_interaction_screen.gd",
@@ -229,6 +230,7 @@ var ApartmentInteriorScript: Script
 var TicketDeskScript: Script
 var RourkeEscortScript: Script
 var EndlessRushScript: Script
+var MapControlsScript: Script
 var WorldMapCanvasScript: Script
 var RunInventoryScreenScript: Script
 var MetaItemInteractionScreenScript: Script
@@ -588,12 +590,9 @@ var travel_transition_overlay: Control
 var world_map_overlay: Control
 var world_map_holder: Control
 var world_map_nodes_layer: Control
-const MapVenueCard := preload("res://scripts/ui/city/map_venue_card.gd")
-
-const MapControls := preload("res://scripts/ui/city/map_controls.gd")
-var city_map_controls: MapControls
+var city_map_controls: HBoxContainer
 var world_map_title_label: Label
-var world_map_detail_popup: MapVenueCard
+var world_map_detail_popup: PanelContainer
 var world_map_detail_label: Label
 var world_map_badge_slot: VBoxContainer
 var world_map_confirm_button: Button

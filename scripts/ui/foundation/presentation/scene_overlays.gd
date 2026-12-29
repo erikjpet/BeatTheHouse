@@ -140,8 +140,9 @@ func build_world_map_overlay() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	app.world_map_overlay.add_child(dim)
 
+	var card: Script = app.MapControlsScript.Card
 	world_map_panel = PanelContainer.new()
-	world_map_panel.add_theme_stylebox_override("panel", FoundationMain.MapVenueCard.surface(FoundationMain.MapVenueCard.INK, FoundationMain.MapVenueCard.EDGE, 8, 8, 8))
+	world_map_panel.add_theme_stylebox_override("panel", card.surface(card.INK, card.EDGE, 8, 8, 8))
 	world_map_panel.custom_minimum_size = Vector2.ZERO
 	world_map_panel.anchor_left = 0.5
 	world_map_panel.anchor_top = 0.5
@@ -169,16 +170,16 @@ func build_world_map_overlay() -> void:
 	title.add_theme_constant_override("separation", 0)
 	header.add_child(title)
 	var map_name := app._label("City map", 21)
-	map_name.add_theme_font_override("font", FoundationMain.MapVenueCard.DISPLAY)
-	app._set_control_font_color(map_name, FoundationMain.MapVenueCard.PAPER)
+	map_name.add_theme_font_override("font", card.DISPLAY)
+	app._set_control_font_color(map_name, card.PAPER)
 	title.add_child(map_name)
 	app.world_map_title_label = app._label("", 13)
 	app.world_map_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	app.world_map_title_label.clip_text = true
 	app.world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	app._set_control_font_color(app.world_map_title_label, FoundationMain.MapVenueCard.MUTED)
+	app._set_control_font_color(app.world_map_title_label, card.MUTED)
 	title.add_child(app.world_map_title_label)
-	app.city_map_controls = FoundationMain.MapControls.new()
+	app.city_map_controls = app.MapControlsScript.new()
 	header.add_child(app.city_map_controls)
 	app.city_map_controls.destination_requested.connect(app.city_travel.preview_destination)
 	app.city_map_controls.overview_requested.connect(app.city_travel.show_overview)
@@ -187,7 +188,7 @@ func build_world_map_overlay() -> void:
 	app.world_map_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	app.world_map_close_button.custom_minimum_size = Vector2(76, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	header.add_child(app.world_map_close_button)
-	FoundationMain.MapVenueCard.style_button(app.world_map_close_button)
+	card.style_button(app.world_map_close_button)
 
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -214,7 +215,7 @@ func build_world_map_overlay() -> void:
 	app.city_map_controls.bind_map(app.world_map_nodes_layer)
 	app.world_map_overlay.hidden.connect(app.world_map_overlay_controller.cancel_navigation_gesture)
 
-	app.world_map_detail_popup = FoundationMain.MapVenueCard.new()
+	app.world_map_detail_popup = card.new()
 	app.world_map_detail_popup.name = "WorldMapDetailPopup"
 	app.world_map_detail_popup.custom_minimum_size = Vector2(340, 0)
 	app.world_map_detail_popup.size = Vector2(340, 0)
@@ -227,7 +228,7 @@ func build_world_map_overlay() -> void:
 	app.world_map_confirm_button = app._button("Travel", app.city_travel.queue_player_map_travel)
 	app.world_map_confirm_button.custom_minimum_size = Vector2(84, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	app.world_map_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	FoundationMain.MapVenueCard.style_button(app.world_map_confirm_button, true)
+	card.style_button(app.world_map_confirm_button, true)
 	app.world_map_detail_popup.footer.add_child(app.world_map_confirm_button)
 	app.world_map_detail_popup.minimum_size_changed.connect(app._on_world_map_canvas_layout_changed)
 	app.world_map_detail_label.minimum_size_changed.connect(app._on_world_map_canvas_layout_changed)
