@@ -614,15 +614,15 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 	if has_full_preview:
 		detail_lines.append_array(preview.get("lines", []))
 	app.world_map_detail_label.max_lines_visible = -1
-	var delivery_layer := app.run_state.delivery_map_layer()
-	if not delivery_layer.is_empty():
-		for target_value in FoundationMain.JsonCoerceScript._copy_array(delivery_layer.get("targets", [])):
-			if typeof(target_value) == TYPE_DICTIONARY and str((target_value as Dictionary).get("node_id", "")) == app.selected_world_map_node_id:
-				detail_lines.append("Courier target · %s · %s" % [
-					str((target_value as Dictionary).get("timing_text", delivery_layer.get("timing_text", ""))),
-					str((target_value as Dictionary).get("status", "pending")),
-				])
-				break
+	if app.run_state.delivery_has_active_run():
+		# The popup only needs the selected stop's appointment.
+		for target in app.run_state.delivery_snapshot().get("targets", []):
+			if str(target.get("node_id", "")) != app.selected_world_map_node_id:
+				continue
+			var window := CrewDeliverySchedule.window_for(app.run_state.active_delivery_run, app.selected_world_map_node_id)
+			var timing := app.run_state.delivery_timing_text() if window.is_empty() else CrewDeliverySchedule.window_text(window)
+			detail_lines.append("Courier target · %s · %s" % [timing, str(target.get("status", "pending"))])
+			break
 	var can_travel := app.selected_world_map_node_id != current_id and not choice.is_empty() and bool(choice.get("enabled", true)) and not bool(choice.get("locked", false))
 	if not can_travel and app.selected_world_map_node_id != current_id:
 		var disabled_reason := str(choice.get("disabled_reason", "")).strip_edges()
