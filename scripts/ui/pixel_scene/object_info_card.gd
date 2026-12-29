@@ -64,6 +64,7 @@ var _badge_hit_entries: Array = []
 var _badge_hover_text := ""
 var _badge_hover_local_position := Vector2.ZERO
 var _action_index := 0
+var _cycled_action := false
 ## The text and size of the open card, kept until something they show changes.
 var _measured_from := 0
 var _measured_lines: Array = []
@@ -77,6 +78,7 @@ func _init(target: PixelSceneCanvas) -> void:
 
 func selection_changed() -> void:
 	_action_index = 0
+	_cycled_action = false
 	_badge_hit_entries.clear()
 	_badge_hover_text = ""
 	_reveal_elapsed = 0.0 if not canvas.reduce_motion and not canvas.selected_object_id.is_empty() else REVEAL_SECONDS
@@ -928,10 +930,15 @@ func cycle_action(direction: int) -> bool:
 	if entries.is_empty():
 		return false
 	_action_index = posmod(_action_index + direction, entries.size())
+	_cycled_action = true
 	return true
 
 
 func activate_authored_input(event: InputEvent) -> bool:
+	# After navigating the list, let the canvas confirm the highlighted
+	# action. Otherwise keep the room's original confirm shortcut.
+	if _cycled_action and event.is_action_pressed("ui_accept"):
+		return false
 	var entries := _action_entries_from_info(selection())
 	for index in range(entries.size()):
 		var entry := JsonCoerceScript._copy_dict(entries[index])
@@ -939,6 +946,7 @@ func activate_authored_input(event: InputEvent) -> bool:
 		if input_action.is_empty() or not InputMap.has_action(input_action):
 			continue
 		if event.is_action_pressed(input_action):
+			_cycled_action = false
 			_action_index = index
 			return _activate_selected_info_action_entry(entry)
 	return false

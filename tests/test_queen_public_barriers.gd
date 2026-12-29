@@ -38,6 +38,8 @@ func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: 
 	for command in commands:
 		if not await _advance(app, str(command)):
 			return "%s did not offer or accept %s." % [scenario_id, command]
+	if scenario == "wedding_charter" and not _confirm_highlighted_action(app):
+		return "Confirm ignored the highlighted wedding action."
 	var moved := _barrier(app.run_state, stable_id)
 	if moved.is_empty() or moved.get("short_description") == first.get("short_description") \
 			or _inspect_description(app, stable_id) != moved.get("short_description"):
@@ -54,6 +56,29 @@ func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: 
 			or not app.generator.travel_environment_result(app.run_state, venue, true).get("ok", false):
 		return "%s blocked a return to the venue after cleanup." % scenario_id
 	return "" if _barrier(app.run_state, stable_id).is_empty() else "%s brought back an expired barrier." % scenario_id
+
+
+func _confirm_highlighted_action(app: FoundationMain) -> bool:
+	# Exercise the room controls without settling the wedding before the save.
+	var room := PixelSceneCanvas.new()
+	root.add_child(room)
+	room.size = app.environment_canvas.size
+	room.render_environment_snapshot(app._environment_view_snapshot())
+	var activated: Array[String] = []
+	room.object_activated.connect(func(id: String): activated.append(id))
+	for record in app._interactable_object_view_list():
+		var choices: Array = record.get("inline_actions", [])
+		if choices.size() == 3 and choices[1].id == "recover_ring_case":
+			room.set_selected_object(record.object_id)
+			for action in ["ui_accept", "ui_down", "ui_accept"]:
+				var event := InputEventAction.new()
+				event.action = action
+				event.pressed = true
+				room._gui_input(event)
+			room.free()
+			return activated == [choices[1].emit_object_id, choices.back().emit_object_id]
+	room.free()
+	return false
 
 
 func _barrier(run: RunState, stable_id: String) -> Dictionary:
