@@ -179,8 +179,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"cabinet_cashout": int(cabinet_quote.get("gross", 0)),
 		"scratch_current_winnings": _visible_pending_payout(machine),
 		"scratch_active_price": int(active_ticket.get("price", 0)),
-		"scratch_winner_count": _dictionary_array(machine.get("winner_pile", [])).size(),
-		"scratch_loser_count": _dictionary_array(machine.get("loser_pile", [])).size() + maxi(0, int(machine.get("loser_archive_count", 0))),
+		"scratch_winner_count": _ticket_count(machine.get("winner_pile")),
+		"scratch_loser_count": _ticket_count(machine.get("loser_pile")) + maxi(0, int(machine.get("loser_archive_count", 0))),
 		"scratch_winner_pile": machine.get("winner_pile", []),
 		"scratch_loser_pile": machine.get("loser_pile", []),
 		"scratch_last_settled_ticket": _copy_dict(machine.get("last_settled_ticket", {})),
@@ -1080,17 +1080,17 @@ func _resolve_redemption(run_state: RunState, environment: Dictionary, rng: RngS
 
 
 func _scratch_counter_ritual(machine: Dictionary, active_ticket: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	var winners := _dictionary_array(machine.get("winner_pile", []))
-	var losers := _dictionary_array(machine.get("loser_pile", []))
+	var winners := _ticket_count(machine.get("winner_pile"))
+	var losers := _ticket_count(machine.get("loser_pile"))
 	var suspicion := run_state.suspicion_level() if run_state != null else 0
 	var transaction := _copy_dict(machine.get("last_counter_transaction", {}))
 	var stock_total := _stock_total(machine)
 	var phase := "selection"
-	if not winners.is_empty():
+	if winners > 0:
 		phase = "redemption_ready"
 	elif not active_ticket.is_empty():
 		phase = "file" if bool(active_ticket.get("result_ready", false)) else "play"
-	elif not _dictionary_array(machine.get("tray_stack", [])).is_empty():
+	elif _ticket_count(machine.get("tray_stack")) > 0:
 		phase = "handover"
 	elif str(transaction.get("phase", "")) == "handover":
 		phase = "handover"
@@ -1129,7 +1129,7 @@ func _scratch_counter_ritual(machine: Dictionary, active_ticket: Dictionary, run
 		"objects": [
 			{"id": "ticket_rack", "state": "stocked" if stock_total > 0 else "empty", "stock": rack_rows, "material_energy": "interactive" if stock_total > 0 else "spent"},
 			{"id": "counter", "state": phase, "material_energy": "active" if phase in ["handover", "redemption_ready"] else "ambient"},
-			{"id": "losing_ticket_pile", "count": losers.size() + maxi(0, int(machine.get("loser_archive_count", 0))), "visible": true, "material_energy": "spent"},
+			{"id": "losing_ticket_pile", "count": losers + maxi(0, int(machine.get("loser_archive_count", 0))), "visible": true, "material_energy": "spent"},
 		],
 		"transaction": transaction,
 		"attention": {"tier": staff_state, "suspicion": suspicion, "reveals_hidden_outcomes": false},
@@ -1347,7 +1347,7 @@ func _fortune_tier(ticket: Dictionary) -> String:
 
 
 func _machine_empty_rules(machine: Dictionary, stock: Array) -> String:
-	var tray_count := _dictionary_array(machine.get("tray_stack", [])).size()
+	var tray_count := _ticket_count(machine.get("tray_stack"))
 	if tray_count > 0:
 		return "%d delivered ticket%s waiting. Click the machine tray to move %s into the play area." % [tray_count, "" if tray_count == 1 else "s", "it" if tray_count == 1 else "them"]
 	for slot_value in stock:

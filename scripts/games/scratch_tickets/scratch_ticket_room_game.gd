@@ -95,7 +95,7 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 	# Project on a detached machine. Actions own persistence.
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var payout := _pending_payout(machine)
-	var winners := _dictionary_array(machine.get("winner_pile", [])).size()
+	var winners := _ticket_count(machine.get("winner_pile"))
 	var label := _redeemer_label(environment)
 	var host_object_id := _counter_host_object_id(environment)
 	var redeem_record := {
@@ -208,7 +208,7 @@ func environment_runtime_state(run_state: RunState, environment: Dictionary) -> 
 	var active := _dict_ref(machine.get("active_ticket", {}))
 	var payout := _pending_payout(machine)
 	var pending := RunState.scratch_ticket_resolution_pending(machine)
-	var unresolved_count := _dictionary_array(machine.get("tray_stack", [])).size() + _dictionary_array(machine.get("pending_queue", [])).size() + (0 if active.is_empty() else 1)
+	var unresolved_count := _ticket_count(machine.get("tray_stack")) + _ticket_count(machine.get("pending_queue")) + (0 if active.is_empty() else 1)
 	return {
 		"active": pending,
 		"bankroll_zero_failure_deferred": run_state != null and run_state.bankroll <= 0 and pending,
@@ -783,7 +783,10 @@ func _portable_ticket_player_state(machine: Dictionary) -> Dictionary:
 
 
 func _portable_ticket_count(state: Dictionary) -> int:
-	return (0 if _dict_ref(state.get("active_ticket", {})).is_empty() else 1) + _dictionary_array(state.get("tray_stack", [])).size() + _dictionary_array(state.get("pending_queue", [])).size() + _dictionary_array(state.get("winner_pile", [])).size() + _dictionary_array(state.get("loser_pile", [])).size() + maxi(0, int(state.get("loser_archive_count", 0)))
+	var count := 0 if _dict_ref(state.get("active_ticket")).is_empty() else 1
+	for key in ["tray_stack", "pending_queue", "winner_pile", "loser_pile"]:
+		count += _ticket_count(state.get(key))
+	return count + maxi(0, int(state.get("loser_archive_count", 0)))
 
 
 func _stamp_ticket_origin(ticket: Dictionary, environment: Dictionary) -> void:
@@ -819,10 +822,19 @@ func _ticket_type(type_id: String) -> Dictionary:
 	return {}
 
 
+func _ticket_count(value: Variant) -> int:
+	var count := 0
+	for ticket in _array_ref(value):
+		if ticket is Dictionary:
+			count += 1
+	return count
+
+
 func _pending_payout(machine: Dictionary) -> int:
 	var total := 0
-	for value in _dictionary_array(machine.get("winner_pile", [])):
-		total += maxi(0, int((value as Dictionary).get("payout", 0)))
+	for ticket in _array_ref(machine.get("winner_pile")):
+		if ticket is Dictionary:
+			total += maxi(0, int(ticket.get("payout", 0)))
 	return total
 
 
