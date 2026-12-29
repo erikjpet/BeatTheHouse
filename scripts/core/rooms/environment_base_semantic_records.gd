@@ -279,12 +279,7 @@ static func from_interactable_records(records_value: Array) -> Dictionary:
 			errors.append("base interactable %s cannot promote presentation metadata into a semantic actor." % presentation_id)
 	var resolved := OperationRegistryScript.resolve_interactions(interactions, [])
 	if not bool(resolved.get("ok", false)): errors.append_array(_array(resolved.get("errors", [])))
-	var identity_projection: Array = []
-	for interaction_value in interactions:
-		var interaction := interaction_value as Dictionary
-		identity_projection.append({"owner_namespace": interaction.get("owner_namespace"), "stable_object_id": interaction.get("stable_object_id"), "presentation_object_id": interaction.get("presentation_object_id"), "source_kind": interaction.get("source_kind"), "source_field": interaction.get("source_field"), "source_record_id": interaction.get("source_record_id")})
-	identity_projection.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(a) < JSON.stringify(b))
-	return {"ok": errors.is_empty(), "interactions": interactions if errors.is_empty() else [], "actors": actors if errors.is_empty() else [], "digest": JSON.stringify(identity_projection).sha256_text(), "errors": errors}
+	return {"ok": errors.is_empty(), "interactions": interactions if errors.is_empty() else [], "actors": actors if errors.is_empty() else [], "errors": errors}
 
 
 static func is_dynamic_interaction_record(record: Dictionary) -> bool:
