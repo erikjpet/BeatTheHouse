@@ -39,15 +39,17 @@ func register_mesh(building: MeshInstance3D) -> void:
 		building.show()
 		return
 	if building.has_meta("street_sector_member"):
+		# The sector draws this building until reveal() paints its cutaway.
 		item_sectors[building] = building.get_meta("street_sector_member")
 		building.hide()
+	else:
+		_paint(building, false)
 	var title := String(building.name)
 	var owner: String = FIXED_VENUES.get(title, "")
 	if title.begins_with("Lease "):
 		owner = title.trim_prefix("Lease ")
 		leases[owner] = building
 		baseline[building] = building.position
-	_paint(building, false)
 	if building.has_meta("city_static_batch"):
 		return
 	var box := building.global_transform * building.get_aabb()
