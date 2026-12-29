@@ -239,12 +239,13 @@ static func _pawn_counter_item_details(run_state: RunState, run_action_service: 
 	var result: Array = []
 	if run_state == null or run_action_service == null:
 		return result
+	var selected_id := run_action_service.selected_active_item_id()
 	for cash_value in run_action_service.portable_ticket_cash_options(lender_id):
 		if typeof(cash_value) != TYPE_DICTIONARY:
 			continue
 		var cash_quote := cash_value as Dictionary
 		var pile_item_id := str(cash_quote.get("item_id", "")).strip_edges()
-		var pile_detail := run_action_service.inventory_item_detail(pile_item_id)
+		var pile_detail := run_action_service.inventory_item_detail(pile_item_id, selected_id)
 		if pile_detail.is_empty():
 			continue
 		pile_detail["storage_source"] = "carried"
@@ -259,7 +260,7 @@ static func _pawn_counter_item_details(run_state: RunState, run_action_service: 
 			continue
 		var quote := quote_value as Dictionary
 		var item_id := str(quote.get("item_id", "")).strip_edges()
-		var detail := run_action_service.inventory_item_detail(item_id)
+		var detail := run_action_service.inventory_item_detail(item_id, selected_id)
 		if detail.is_empty():
 			continue
 		detail["storage_source"] = "carried"
@@ -272,7 +273,7 @@ static func _pawn_counter_item_details(run_state: RunState, run_action_service: 
 			continue
 		var ticket := ticket_value as Dictionary
 		var item_id := str(ticket.get("item_id", "")).strip_edges()
-		var detail := run_action_service.inventory_item_detail(item_id)
+		var detail := run_action_service.inventory_item_detail(item_id, selected_id)
 		if detail.is_empty():
 			detail = {
 				"id": item_id,
@@ -298,11 +299,12 @@ static func _held_container_inventory_details(run_state: RunState, run_action_se
 	var result: Array = []
 	if run_state == null or run_action_service == null:
 		return result
+	var selected_id := run_action_service.selected_active_item_id()
 	for item_id in JsonCoerceScript._string_array(run_state.inventory):
 		var option := RunActionService.container_item_option(run_action_service.library, item_id)
 		if option.is_empty():
 			continue
-		var detail := run_action_service.inventory_item_detail(item_id)
+		var detail := run_action_service.inventory_item_detail(item_id, selected_id)
 		if detail.is_empty():
 			continue
 		detail["storage_source"] = "carried"
@@ -315,6 +317,7 @@ static func _home_container_inventory_details(run_state: RunState, run_action_se
 	var result: Array = []
 	if run_state == null or run_action_service == null:
 		return result
+	var selected_id := run_action_service.selected_active_item_id()
 	var containers := JsonCoerceScript._dictionary_array(run_state.current_home_containers())
 	var destinations := _storage_destinations(containers)
 	var stored_item_counts := _stored_item_counts(containers)
@@ -324,7 +327,7 @@ static func _home_container_inventory_details(run_state: RunState, run_action_se
 		if stored_count > 0:
 			stored_item_counts[clean_item_id] = stored_count - 1
 			continue
-		var carried_detail := run_action_service.inventory_item_detail(clean_item_id)
+		var carried_detail := run_action_service.inventory_item_detail(clean_item_id, selected_id)
 		if carried_detail.is_empty():
 			continue
 		carried_detail["storage_source"] = "carried"
@@ -339,7 +342,7 @@ static func _home_container_inventory_details(run_state: RunState, run_action_se
 		var other_destinations := _storage_destinations(containers, home_container_id)
 		for item_index in range(stored_items.size()):
 			var item_id := str(stored_items[item_index])
-			var stored_detail := run_action_service.inventory_item_detail(item_id)
+			var stored_detail := run_action_service.inventory_item_detail(item_id, selected_id)
 			if stored_detail.is_empty():
 				continue
 			stored_detail["storage_source"] = "loadout" if meta_loadout else "container"
