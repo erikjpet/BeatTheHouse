@@ -125,6 +125,8 @@ var _inspection_warmup_pending := false
 var _inspection_warmup_stops: Array[String] = []
 var _next_inspection_warmup_stop := 0
 var survey := Survey.new()
+var _district_bounds := _survey_rect(survey.data.bounds)
+var _terrain_bounds := _survey_rect(survey.data.terrainBounds)
 var buildings := Buildings.new()
 var city_view := SubViewport.new()
 var city_surface := CanvasTexture.new()
@@ -587,7 +589,7 @@ func _add_train_shed(tip: Vector3, neighbor: Vector3) -> void:
 		[Vector3(0,0,5.8), Vector3(8,4,5), Color("#27384e")],
 		[Vector3(0,1.7,-8.5), Vector3(8,0.35,0.25), Color("#ffc566")],
 	]
-	if tip.x > _survey_rect().get_center().x:
+	if tip.x > _district_bounds.get_center().x:
 		# The eastern line terminates on a pier in the bay.
 		sections.append([Vector3(0,-8.5,0), Vector3(16,1.8,23), Color("#566879")])
 		for side: int in [-1, 1]:
@@ -924,7 +926,7 @@ func show_whole_city(animate := true) -> void:
 	framing = Framing.CITY
 	if _active_city():
 		has_view = true
-		var middle := _survey_rect().get_center()
+		var middle := _district_bounds.get_center()
 		var axes := _view_axes(goal_tilt, goal_bearing)
 		_frame(Vector3(middle.x, CITY_ROOF_HEIGHT * 0.5, middle.y), _span_limit(axes), animate)
 
@@ -961,8 +963,7 @@ func _on_ground(vector: Vector3) -> Vector3:
 	return _ground_at(vector,camera.global_basis)
 
 
-func _survey_rect(terrain := false) -> Rect2:
-	var limits: Array = survey.data.terrainBounds if terrain else survey.data.bounds
+static func _survey_rect(limits: Array) -> Rect2:
 	return Rect2(Vector2(limits[0],limits[1]),Vector2(limits[2]-limits[0],limits[3]-limits[1])).grow(-3.0)
 
 
@@ -984,12 +985,12 @@ func _span_limit(axes: Basis) -> float:
 		return fit_limit_span
 	# Project the entire playable district, independent of this run's revealed
 	# pins. Leave enough room for the tallest venue and its marker at any yaw.
-	var district := _survey_rect().size
+	var district := _district_bounds.size
 	var extent := Vector3(district.x, CITY_ROOF_HEIGHT, district.y)
 	var viewport := Vector2(bounds)
 	var usable := viewport - Vector2.ONE * minf(72.0, viewport.y * 0.24)
 	var required := maxf(axes.x.abs().dot(extent) / usable.x, axes.y.abs().dot(extent) / usable.y)
-	var terrain_limit := _survey_rect(true).size / (_footprint_per_unit(axes) * 2.0)
+	var terrain_limit := _terrain_bounds.size / (_footprint_per_unit(axes) * 2.0)
 	var limit := minf(required * viewport.y, minf(terrain_limit.x, terrain_limit.y))
 	fit_limit_axes = axes
 	fit_limit_size = bounds
@@ -1005,8 +1006,8 @@ func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
 	var key := [axes, _render_size(), fitted]
 	if pan_limit_key != key:
 		pan_limit_key = key
-		var district := _survey_rect()
-		var terrain := _survey_rect(true)
+		var district := _district_bounds
+		var terrain := _terrain_bounds
 		var footprint := _footprint_per_unit(axes) * fitted
 		var roof := _ground_at(Vector3.UP * CITY_ROOF_HEIGHT, axes)
 		var inset := district.size * 0.32 * pow(fitted / _span_limit(axes), 2.0)
@@ -1158,12 +1159,12 @@ func _update_camera() -> void:
 	var target := ride_camera if trip_elapsed >= 0 else camera
 	var bounds := _render_size()
 	if whole_city_active and orbit_drag and not moving_view and trip_elapsed < 0:
-		var middle := _survey_rect().get_center()
+		var middle := _district_bounds.get_center()
 		center = _ground_at(Vector3(middle.x, CITY_ROOF_HEIGHT * 0.5, middle.y), axes)
 		span = _span_limit(axes)
 	var rendered_span := span
 	if trip_elapsed < 0 and (inspecting_venue or moving_view or orbit_drag):
-		var rect := _survey_rect(true)
+		var rect := _terrain_bounds
 		var ground := Vector2(center.x, center.z)
 		var room := (ground - rect.position).min(rect.end - ground) / _footprint_per_unit(axes)
 		rendered_span = minf(span, minf(room.x, room.y))
@@ -1220,7 +1221,7 @@ func _visible_depth_limit(view_center: Vector3, axes: Basis, distance: float,
 	var floor_center := _ground_at(view_center - Vector3.UP * GROUND_DEPTH_FLOOR, axes)
 	var half_footprint := _footprint_per_unit(axes) * view_span
 	var footprint := Rect2(Vector2(floor_center.x, floor_center.z) - half_footprint, half_footprint * 2.0)
-	if not _survey_rect(true).encloses(footprint):
+	if not _terrain_bounds.encloses(footprint):
 		return original_far
 	var top := view_center.y + absf(axes.y.y) * view_span * 0.5
 	return minf(original_far, distance + (top - GROUND_DEPTH_FLOOR) / axes.z.y)
