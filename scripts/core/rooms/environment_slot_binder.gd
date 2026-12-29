@@ -30,19 +30,8 @@ const CONCRETE_SCENARIO_ART_KEYS := [
 	"room_vehicle", "rowdy_regular", "security_camera", "side_door", "trunk_offer",
 ]
 
-const ABSTRACT_SCENARIO_ROLES := [
-	"barrier", "decision_route", "exit", "game_lane",
-	"ledger", "primary_task", "route",
-	"route_hazard", "route_marker", "task_station", "task_zone",
-]
-
 const ATTACHED_SCENARIO_CONTROL_ROLES := [
 	"decision_route", "task_station", "task_zone",
-]
-
-const ABSTRACT_SCENARIO_ID_TOKENS := [
-	"barrier", "choice", "ledger", "marker", "route", "seal", "task",
-	"trace", "work_zone", "zone",
 ]
 
 const BASE_ALWAYS_PHYSICAL_TYPES := [
@@ -1104,21 +1093,7 @@ static func scenario_visual_art_key(surface_map: Dictionary, entry: Dictionary) 
 	var authored_payload_key := str(semantic.get("icon_key", "")).strip_edges()
 	if authored_payload_key in CONCRETE_SCENARIO_ART_KEYS:
 		return authored_payload_key
-	if _scenario_semantic_is_abstract(stable_id, semantic):
-		return ""
 	return ""
-
-
-static func _scenario_semantic_is_abstract(stable_id: String, semantic: Dictionary) -> bool:
-	if str(semantic.get("role", "")).strip_edges().to_lower() in ABSTRACT_SCENARIO_ROLES:
-		return true
-	var normalized_id := stable_id.strip_edges().to_lower()
-	for token_value in ABSTRACT_SCENARIO_ID_TOKENS:
-		var token := str(token_value)
-		if normalized_id == token or normalized_id.begins_with("%s_" % token) \
-				or normalized_id.ends_with("_%s" % token) or normalized_id.contains("_%s_" % token):
-			return true
-	return false
 
 
 static func slot_map_digest(surface_map: Dictionary) -> String:
