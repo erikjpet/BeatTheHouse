@@ -1,6 +1,5 @@
 extends RefCounted
 
-const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const EnvironmentInstanceScript := preload("res://scripts/core/rooms/environment_instance.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/rooms/environment_object_manifest.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
@@ -476,21 +475,6 @@ static func validate_in_steps(environment: Dictionary, require_renderer_proofs: 
 			errors.append("Object slot authority is invalid.")
 		return {"ok": false, "layout_authority": {}, "errors": errors}
 	if not frame_boundary.is_null(): await frame_boundary
-	var scenario_proof_inputs := {}
-	for key in ["scenario_layout_authority", "scenario_layout_authority_digest", "scenario_layout_audit", "scenario_render_snapshot"]:
-		if environment.has(key):
-			scenario_proof_inputs[key] = environment[key]
-	scenario_proof_inputs["scenario_sequence_projection"] = {
-		"semantic_state": _dict(environment.get("scenario_sequence_projection", {})).get("semantic_state", {}),
-	}
-	return PureValueMemo.get_value(&"room_publication",
-		[manifest_rows, layout_authority, errors, scenario_proof_inputs, require_renderer_proofs],
-		_join_verified_layout.bind(manifest_rows, layout_authority, errors, scenario_proof_inputs, require_renderer_proofs))
-
-
-static func _join_verified_layout(manifest_rows: Array, layout_authority: Dictionary, manifest_errors: Array,
-		scenario_proof_inputs: Dictionary, require_renderer_proofs: bool) -> Dictionary:
-	var errors := manifest_errors.duplicate()
 	var base_rows: Array = []
 	var scenario_rows: Array = []
 	for row_value in manifest_rows:
@@ -504,7 +488,7 @@ static func _join_verified_layout(manifest_rows: Array, layout_authority: Dictio
 		_dict(layout_authority.get("slot_bindings", {}))
 	))
 	if not scenario_rows.is_empty():
-		var scenario_authority_result := _validated_manifest_scenario_authority(scenario_proof_inputs, require_renderer_proofs)
+		var scenario_authority_result := _validated_manifest_scenario_authority(environment, require_renderer_proofs)
 		errors.append_array(_array(scenario_authority_result.get("errors", [])))
 		if bool(scenario_authority_result.get("ok", false)):
 			errors.append_array(_manifest_layout_correlation_errors(
