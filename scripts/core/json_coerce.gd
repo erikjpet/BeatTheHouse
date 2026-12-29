@@ -144,6 +144,21 @@ static func coerce_enum(value: Variant, allowed: Array, fallback: String) -> Str
 	return candidate if allowed.has(candidate) else fallback
 
 
+# JSON already sorts string keys. Callers that normalize integer-valued
+# floats also need to convert restored numbers before encoding.
+static func can_encode_directly(value: Variant, allow_floats: bool) -> bool:
+	if typeof(value) == TYPE_DICTIONARY:
+		var source := value as Dictionary
+		for key in source:
+			if typeof(key) != TYPE_STRING or not can_encode_directly(source[key], allow_floats):
+				return false
+	elif typeof(value) == TYPE_ARRAY:
+		for item in value as Array:
+			if not can_encode_directly(item, allow_floats):
+				return false
+	return allow_floats or typeof(value) != TYPE_FLOAT
+
+
 static func matches_fields(value: Dictionary, required: Array, optional: Array) -> bool:
 	for key in required:
 		if not value.has(key): return false

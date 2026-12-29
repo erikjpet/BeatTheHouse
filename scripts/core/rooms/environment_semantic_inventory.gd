@@ -727,7 +727,7 @@ static func _validate_object_manifest_authority(value: Variant, errors: Array) -
 			errors.append("instance semantic inventory object manifest action_ids must be unique strings.")
 	var unsigned := authority.duplicate(true)
 	unsigned.erase("digest")
-	if str(authority.get("digest", "")) != JSON.stringify(_canonical(unsigned)).sha256_text():
+	if str(authority.get("digest", "")) != _digest_uncached(unsigned):
 		errors.append("instance semantic inventory object manifest authority digest is stale.")
 
 
@@ -918,7 +918,7 @@ static func _digest(inventory: Dictionary) -> String:
 
 
 static func _digest_uncached(body: Dictionary) -> String:
-	return JSON.stringify(_canonical(body)).sha256_text()
+	return JSON.stringify(body if JsonCoerceScript.can_encode_directly(body, true) else _canonical(body)).sha256_text()
 
 
 # Schema-2 native/Web builds used different 15-significant-digit tie rounding.
@@ -1402,7 +1402,7 @@ static func _object_manifest_authority(environment: Dictionary) -> Dictionary:
 		"layer_id": str(manifest.get("layer_id", "")),
 		"rows": rows,
 	}
-	authority["digest"] = JSON.stringify(_canonical(authority)).sha256_text()
+	authority["digest"] = _digest_uncached(authority)
 	return authority
 
 
