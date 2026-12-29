@@ -44,6 +44,8 @@ Include the in-game steps and what the player sees.
   Counter’s Notes appear together, one pickup label covers part of the other.
 - Enter the Bar on Pool Night. While Mara’s invitation is open, Dot can appear
   twice, once in the room and again beside the pool table.
+- Fill Apartment storage and select five stored items of one collection and tier.
+  Review trade says there’s no room even though the trade would free four slots.
 
 ## Decide (Erik)
 
