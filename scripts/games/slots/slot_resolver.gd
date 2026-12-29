@@ -427,13 +427,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 			bonus_plan["feature_duration_msec"] = maxi(int(bonus_plan.get("feature_duration_msec", 0)), replay_duration)
 		if family_id == "buffalo":
 			bonus_plan = _cap_buffalo_animation_plan(machine, bonus_plan)
-		machine["slot_animation_id"] = str(bonus_plan.get("id", ""))
-		machine["slot_animation_duration_msec"] = int(bonus_plan.get("duration_msec", 0))
-		machine["slot_animation_started_msec"] = 0
-		machine["slot_animation_plan"] = bonus_plan.duplicate(true)
-		machine["slot_reel_stop_times"] = JsonCoerceScript._copy_array(bonus_plan.get("reel_stop_times", []))
-		machine["slot_reel_timeline"] = JsonCoerceScript._copy_array(bonus_plan.get("reel_timeline", []))
-		machine["slot_bonus_start_time"] = float(bonus_plan.get("bonus_start_time", 0.0))
+		_apply_animation_plan_to_machine(machine, bonus_plan)
 		var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
 		bonus_state["feature_completions"] = maxi(0, int(bonus_state.get("feature_completions", 0))) + 1
 		var bet_id := str(active_before.get("bet_id", "bet_2"))
