@@ -52,6 +52,8 @@ Include the in-game steps and what the player sees.
   games at the Grand and the room shows you redirected the audit.
 - In Engine Trouble on the Delta Queen, seal the lane, diagnose pressure and fetch the key.
   Ration Limited Engine Power reopens travel as if you had restarted the engine.
+- At the Grand, keep $1 in cash and 100 chips. At 65 Heat, choose Buy a round.
+  Cash falls to −$11, the chips stay put and the negative balance survives Continue.
 
 ## Decide (Erik)
 
