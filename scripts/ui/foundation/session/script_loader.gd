@@ -1,7 +1,7 @@
 extends RefCounted
 
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
-	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "RunReportScreenScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
+	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "ApartmentInteriorScript", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "RunReportScreenScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
 	1: ["TalkDockScript", "SealedActionHostScript"],
 	4: ["RourkeEscortScript", "EndlessRushScript"],
 	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],

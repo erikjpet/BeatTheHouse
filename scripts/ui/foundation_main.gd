@@ -185,6 +185,7 @@ const CharacterRosterScript := preload("res://scripts/core/characters/character_
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
 	"RoomFocusStage": "res://scripts/ui/rooms/room_focus_stage.gd",
+	"ApartmentInteriorScript": preload("res://scripts/ui/home/home_interiors.gd").INTERIORS["apartment"],
 	"TicketDeskScript": "res://scripts/ui/tickets/scratch_ticket_desk.gd",
 	"RourkeEscortScript": "res://scripts/ui/rourke/escort.gd",
 	"EndlessRushScript": "res://scripts/ui/rourke/endless_rush.gd",
@@ -222,6 +223,7 @@ const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart t
 
 var GameSurfaceCanvasScript: Script
 var RoomFocusStage: Script
+var ApartmentInteriorScript: Script
 var TicketDeskScript: Script
 var RourkeEscortScript: Script
 var EndlessRushScript: Script

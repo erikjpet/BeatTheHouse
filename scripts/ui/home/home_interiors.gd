@@ -1,8 +1,7 @@
 extends RefCounted
 
-const Apartment := preload("res://scripts/ui/apartment/apartment_interior.gd")
 const Scene := preload("res://scripts/ui/home/scene_interior.gd")
-const INTERIORS := {"apartment": Apartment}
+const INTERIORS := {"apartment": "res://scripts/ui/apartment/apartment_interior.gd"}
 const TICKET_DISPLAYS := {
 	"back_alley": Rect2(211, 39, 164, 112),
 	"motel_room": Rect2(436, 5, 115, 78),
@@ -20,8 +19,8 @@ static func has_interior(id: String) -> bool:
 
 static func create(id: String):
 	if previews.has(id): return preview(previews[id])
-	var script = INTERIORS.get(id)
-	return script.new() if script != null else null
+	# The run UI warms the script. Standalone canvases can load it here too.
+	return load(INTERIORS[id]).new() if INTERIORS.has(id) else null
 
 
 static func preview(scene: PackedScene):
