@@ -161,13 +161,28 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
 	shell["turns"] = previous
-	if not _proof_reuse_safe or shell != _environment \
-			or _game_authority_input_view(environment) != _authority_game_inputs:
+	# Repeat Slot spins advance the room scheduler without changing placement.
+	# A cabinet change still needs the full publication path.
+	var revision: Variant = environment.get("environment_runtime_revision")
+	var prior: Variant = _environment.get("environment_runtime_revision")
+	var slot_write: bool = revision is int and prior is int and int(revision) > int(prior) \
+			and _environment.get("active_game_id") == "slot" \
+			and bool(_dict(_authority_game_inputs.get("slot")).get("installed", false))
+	if slot_write:
+		shell["environment_runtime_revision"] = prior
+	var game_inputs := _game_authority_input_view(environment)
+	if not _proof_reuse_safe or shell != _environment or game_inputs != _authority_game_inputs:
+		return null
+	if slot_write and (not bool(_proof.get("ok", false)) or var_to_bytes(shell) != var_to_bytes(_environment) \
+			or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
+			or var_to_bytes(EnvironmentPlacementScript.surface_map(environment)) != _surface_input_bytes):
 		return null
 	# Private roots can share immutable child graphs. Every public snapshot and proof is detached.
 	var publication: RefCounted = get_script().new({}, {})
 	publication._environment = _environment.duplicate(false)
 	publication._environment["turns"] = next
+	if slot_write:
+		publication._environment["environment_runtime_revision"] = revision
 	publication._proof = _proof
 	publication._authority_game_inputs = _authority_game_inputs
 	publication._proof_reuse_safe = _proof_reuse_safe
