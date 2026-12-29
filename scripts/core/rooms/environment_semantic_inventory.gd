@@ -428,10 +428,8 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 			continue
 		_add(exact, "actors", actor_identity)
 		_set_provenance(provenance, "actors", actor_identity, str(dynamic_actor.get("source_kind", "")), str(dynamic_actor.get("source_field", "")), str(dynamic_actor.get("source_record_id", "")), _dynamic_actor_payload(dynamic_actor))
-	var result := _sealed("instance", str(environment.get("id", "")), str(environment.get("current_layer_id", "")), exact, _empty_collections(), presentation_ids, errors, provenance)
-	result["source_provenance"] = _instance_source_provenance(environment, base_interactions, base_actors)
-	result["digest"] = _digest(result)
-	return result
+	var source := _instance_source_provenance(environment, base_interactions, base_actors)
+	return _sealed("instance", str(environment.get("id", "")), str(environment.get("current_layer_id", "")), exact, _empty_collections(), presentation_ids, errors, provenance, source)
 
 
 static func exact_collections(inventory: Dictionary) -> Dictionary:
@@ -890,7 +888,7 @@ static func _without_exact_hosted_actions(records: Array, exact_action_host_ids:
 	return result
 
 
-static func _sealed(kind: String, environment_id: String, layer_id: String, guaranteed: Dictionary, possible: Dictionary, presentation_ids: Dictionary, errors: Array, provenance: Dictionary = {}) -> Dictionary:
+static func _sealed(kind: String, environment_id: String, layer_id: String, guaranteed: Dictionary, possible: Dictionary, presentation_ids: Dictionary, errors: Array, provenance: Dictionary = {}, source_provenance: Dictionary = {}) -> Dictionary:
 	var sorted_guaranteed := _sorted_collections(guaranteed)
 	var sorted_possible := _sorted_collections(possible)
 	var records: Array = []
@@ -906,17 +904,20 @@ static func _sealed(kind: String, environment_id: String, layer_id: String, guar
 				sealed_provenance[composite_key] = record_source
 				records.append({"collection": collection_key, "owner_namespace": str(parts[0]), "stable_object_id": str(parts[1]), "owned_identity": str(identity_value), "presentation_object_id": str(presentation_ids.get(composite_key, presentation_ids.get(identity_value, ""))), "availability": "exact" if kind == "instance" else collection_name, "source_kind": str(record_source.get("source_kind", "")), "source_field": str(record_source.get("source_field", "")), "source_record_id": str(record_source.get("source_record_id", "")), "record": _dict(record_source.get("record", {}))})
 	var result := {"schema_version": SCHEMA_VERSION, "kind": kind, "environment_id": environment_id.strip_edges(), "layer_id": layer_id.strip_edges(), "guaranteed": sorted_guaranteed, "possible": sorted_possible, "records": records, "presentation_ids": presentation_ids.duplicate(true), "provenance": sealed_provenance, "errors": errors.duplicate(true), "digest": ""}
+	if kind == "instance":
+		result["source_provenance"] = source_provenance
 	result["digest"] = _digest(result)
 	return result
 
 
 static func _digest(inventory: Dictionary) -> String:
-	return PureValueMemo.get_value(&"digest", inventory, _digest_uncached.bind(inventory))
-
-
-static func _digest_uncached(inventory: Dictionary) -> String:
+	# Sealing and validation hash the same fields. The digest is an output.
 	var body := inventory.duplicate(false)
 	body.erase("digest")
+	return PureValueMemo.get_value(&"digest", body, _digest_uncached.bind(body))
+
+
+static func _digest_uncached(body: Dictionary) -> String:
 	return JSON.stringify(_canonical(body)).sha256_text()
 
 
