@@ -142,7 +142,14 @@ struct PresentationMotionBody {
   String id, support;
   int64_t y = 0;
 };
-PackedInt64Array pack_presentation_bodies(const std::vector<Body> &source) {
+// godot-cpp constructs a String for each comparison with a C string.
+struct BodyLabels {
+  const String platform{"platform"}, deck{"deck"}, body{"body"};
+  const String resting{"resting"}, falling{"falling"}, coin{"coin"};
+};
+
+PackedInt64Array pack_presentation_bodies(const std::vector<Body> &source,
+                                         const BodyLabels &labels) {
   PackedInt64Array packed;
   packed.resize(source.size() * 9);
   for (int64_t i = 0; i < int64_t(source.size()); ++i) {
@@ -155,8 +162,8 @@ PackedInt64Array pack_presentation_bodies(const std::vector<Body> &source) {
     packed[offset + 4] = q.z;
     packed[offset + 5] = q.r;
     packed[offset + 6] = q.falling ? 1 : 0;
-    packed[offset + 7] = q.kind == "coin" ? 0 : q.kind == "rider" ? 1 : q.kind == "puck" ? 2 : q.kind == "fragment" ? 3 : 4;
-    packed[offset + 8] = q.support == "platform" ? 1 : q.support == "deck" ? 2 : q.support == "body" ? 3 : q.support.is_empty() ? 0 : 4;
+    packed[offset + 7] = q.kind == labels.coin ? 0 : q.kind == "rider" ? 1 : q.kind == "puck" ? 2 : q.kind == "fragment" ? 3 : 4;
+    packed[offset + 8] = q.support == labels.platform ? 1 : q.support == labels.deck ? 2 : q.support == labels.body ? 3 : q.support.is_empty() ? 0 : 4;
   }
   return packed;
 }
@@ -259,6 +266,7 @@ struct GodotStringHash {
 };
 
 struct Kernel {
+  const BodyLabels labels;
   Dictionary state;
   Geo g;
   std::vector<Body> b;
@@ -333,7 +341,7 @@ struct Kernel {
       q.sleep_ticks = r.get("sleep_ticks", 0);
       q.sleeping = r.get("sleeping", false);
       q.rest = r.get("rest_state", "falling");
-      q.falling = q.rest == "falling";
+      q.falling = q.rest == labels.falling;
       q.support = r.get("support_kind", "");
       Array source_support_ids = r.get("support_ids", Array());
       q.support_ids.reserve(source_support_ids.size());
@@ -422,9 +430,9 @@ struct Kernel {
         return false;
       marks[size_t(index)] = 1;
       const Body &q = b[size_t(index)];
-      bool result = q.support == "platform" ||
+      bool result = q.support == labels.platform ||
                     (std::abs(q.z - g.top) <= SUPPORT_TOL && q.y >= oldf);
-      if (!result && q.support == "body") {
+      if (!result && q.support == labels.body) {
         for (const String &support_id : q.support_ids) {
           auto found = body_index_scratch.find(support_id);
           if (found != body_index_scratch.end() && resolve_root(found->second)) {
@@ -446,9 +454,9 @@ struct Kernel {
       if (terminal(q))
         continue;
       String previous = q.support;
-      bool direct = previous == "platform" ||
+      bool direct = previous == labels.platform ||
                     (std::abs(q.z - g.top) <= SUPPORT_TOL && q.y >= oldf),
-           inherited = q.carried && previous == "body",
+           inherited = q.carried && previous == labels.body,
            riding = direct || inherited;
       if (riding) {
         int64_t proposed =
@@ -465,7 +473,7 @@ struct Kernel {
           q.plate_blocked = false;
         q.y = proposed;
         if (proposed >= newf)
-          q.support = direct ? String("platform") : previous;
+          q.support = direct ? labels.platform : previous;
         else if (direct) {
           q.pending_deposit = true;
           q.support = "";
@@ -858,8 +866,8 @@ struct Kernel {
       if (i == incoming_index)
         continue;
       Body &candidate = b[i];
-      if (terminal(candidate) || candidate.kind != "coin" ||
-          !(candidate.support == "platform" || candidate.carried) ||
+      if (terminal(candidate) || candidate.kind != labels.coin ||
+          !(candidate.support == labels.platform || candidate.carried) ||
           std::abs(candidate.z - incoming.z) > SUPPORT_TOL)
         continue;
       int64_t dx = candidate.x - incoming.x, dy = candidate.y - incoming.y;
@@ -901,11 +909,11 @@ struct Kernel {
       if (q.sleeping || terminal(q))
         continue;
       support_indices.clear();
-      String prev = q.pending_deposit ? String("platform") : q.support;
+      String prev = q.pending_deposit ? labels.platform : q.support;
       bool previous_platform_root =
-          prev == "platform" || (prev == "body" && q.carried);
+          prev == labels.platform || (prev == labels.body && q.carried);
       int64_t surface_z = q.y >= f ? g.top : deck_surface_z(q.y);
-      String surface = q.y >= f ? String("platform") : String("deck");
+      String surface = q.y >= f ? labels.platform : labels.deck;
       bool stable = q.z <= surface_z + SUPPORT_TOL;
       int64_t support_top = surface_z, count = 0, cx = 0, cy = 0,
               support_position_x = 0, support_position_y = 0;
@@ -949,7 +957,7 @@ struct Kernel {
             cy += dy;
             support_position_x += s.x;
             support_position_y += s.y;
-            bool carried = s.carried || s.support == "platform";
+            bool carried = s.carried || s.support == labels.platform;
             top_carried |= carried;
           }
       if (count) {
@@ -975,10 +983,10 @@ struct Kernel {
         q.z = support_top;
         q.vz = 0;
         q.zr = 0;
-        q.support = support_top == surface_z ? surface : "body";
+        q.support = support_top == surface_z ? surface : labels.body;
         q.carried =
-            q.support == "platform" || (q.support == "body" && top_carried);
-        if (q.support == "body") {
+            q.support == labels.platform || (q.support == labels.body && top_carried);
+        if (q.support == labels.body) {
           q.support_ids.clear();
           q.support_ids.reserve(support_indices.size());
           for (int support_index = 0; support_index < int(support_indices.size()); ++support_index)
@@ -986,22 +994,22 @@ struct Kernel {
         } else {
           q.support_ids.clear();
         }
-        q.has_support_anchor = q.support == "body";
+        q.has_support_anchor = q.support == labels.body;
         if (q.has_support_anchor) {
           q.support_anchor_x = divi(support_position_x, count);
           q.support_anchor_y = divi(support_position_y, count);
         }
-        q.rest = "resting";
+        q.rest = labels.resting;
         q.falling = false;
         if (falling) {
           Dictionary e;
           e["kind"] = "impact";
           e["body_id"] = q.id;
           e["support"] = q.support;
-          e["support_root"] = q.support == "platform" || (q.support == "body" && top_carried) ? String("platform") : String("deck");
+          e["support_root"] = q.support == labels.platform || (q.support == labels.body && top_carried) ? labels.platform : labels.deck;
           bool first_support = bool(q.meta.get("inserted", false)) && !bool(q.meta.get("first_support_recorded", false));
           e["first_support"] = first_support;
-          String landing_quality = first_support ? (q.support == "body" ? String("supported_bad") : String("bed_level_good")) : String();
+          String landing_quality = first_support ? (q.support == labels.body ? String("supported_bad") : String("bed_level_good")) : String();
           e["landing_quality"] = landing_quality;
           if (first_support)
             q.meta["landing_quality"] = landing_quality;
@@ -1034,12 +1042,12 @@ struct Kernel {
         q.support_ids.clear();
         q.has_support_anchor = false;
         q.carried = false;
-        q.rest = "falling";
+        q.rest = labels.falling;
         q.falling = true;
         q.sleep_ticks = 0;
         q.sleeping = false;
       }
-      if (previous_platform_root && q.support == "deck") {
+      if (previous_platform_root && q.support == labels.deck) {
         Dictionary e;
         e["kind"] = "platform_deposit";
         e["body_id"] = q.id;
@@ -1054,7 +1062,7 @@ struct Kernel {
       return;
     for (int i = int(b.size()) - 1; i >= 0; --i) {
       Body &q = b[i];
-      if (terminal(q) || q.kind != "coin" || !q.falling ||
+      if (terminal(q) || q.kind != labels.coin || !q.falling ||
           std::abs(q.y - g.drop_y) > q.r)
         continue;
       for (int target_index = 0; target_index < g.targets.size(); ++target_index) {
@@ -1092,7 +1100,7 @@ struct Kernel {
   void advect_supported() {
     bool has_supported_body = false;
     for (const Body &q : b) {
-      if (!terminal(q) && q.support == "body" && !q.carried &&
+      if (!terminal(q) && q.support == labels.body && !q.carried &&
           q.has_support_anchor && !q.support_ids.empty()) {
         has_supported_body = true;
         break;
@@ -1107,7 +1115,7 @@ struct Kernel {
     for (int index = 0; index < static_cast<int>(b.size()); ++index)
       body_index.emplace(b[index].id, index);
     for (Body &q : b) {
-      if (terminal(q) || q.support != "body" || q.carried || !q.has_support_anchor || q.support_ids.empty())
+      if (terminal(q) || q.support != labels.body || q.carried || !q.has_support_anchor || q.support_ids.empty())
         continue;
       int64_t cx = 0, cy = 0, count = 0;
       for (int id_index = 0; id_index < q.support_ids.size(); ++id_index) {
@@ -1145,7 +1153,7 @@ struct Kernel {
         Dictionary entry;
         entry["body_id"] = q.id;
         entry["kind"] = q.kind;
-        entry["value"] = q.meta.get("value", q.kind == "coin" ? 1 : 0);
+        entry["value"] = q.meta.get("value", q.kind == labels.coin ? 1 : 0);
         entry["item_id"] = q.meta.get("item_id", "");
         entry["provenance"] = q.meta.get("provenance", Dictionary());
         Array ledger = state.get(
@@ -1235,7 +1243,7 @@ struct Kernel {
     q.id_number = next_id;
     q.id_hash = q.id.hash();
     state["next_body_id"] = next_id + 1;
-    q.kind = "coin";
+    q.kind = labels.coin;
     q.x = clampi(x + jitter, g.coin_r, g.width - g.coin_r);
     q.y = g.drop_y;
     q.z = g.drop_z;
@@ -1246,7 +1254,7 @@ struct Kernel {
     q.r = g.coin_r;
     q.h = g.coin_h;
     q.m = g.coin_m * std::max<int64_t>(1, density);
-    q.rest = "falling";
+    q.rest = labels.falling;
     q.falling = true;
     q.meta["value"] = g.coin_value;
     q.meta["provenance"] = provenance.duplicate(true);
@@ -1343,7 +1351,7 @@ struct Kernel {
           q.vx = left ? 900 : -900;
           q.vy = 300;
           q.vz = 0;
-          q.rest = "falling";
+          q.rest = labels.falling;
           q.falling = true;
           q.support = "";
           q.fall_start_z = q.z;
@@ -1491,7 +1499,7 @@ struct Kernel {
         if (capture_previous_views)
           presentation_previous = b;
         if (capture_previous_packed)
-          presentation_previous_packed = pack_presentation_bodies(b);
+          presentation_previous_packed = pack_presentation_bodies(b, labels);
         presentation_previous_face_y = state.get("face_y", face_y(g, 0));
       }
       inputs(trace, cursor);
@@ -1533,7 +1541,7 @@ struct Kernel {
       grid.rebuild(b);
       nestle_work += resolve_supports(newf, grid);
       for (Body &q : b)
-        if (!q.sleeping && q.rest == "resting" && !q.support.is_empty())
+        if (!q.sleeping && q.rest == labels.resting && !q.support.is_empty())
           update_sleep(q);
       exits();
       state["tick"] = int64_t(state.get("tick", 0)) + 1;
@@ -1577,7 +1585,7 @@ struct Kernel {
       if (!q.sleeping) {
         steady_without_motor = false;
         steady_with_motor = false;
-      } else if (q.support == "platform" && !q.carried) {
+      } else if (q.support == labels.platform && !q.carried) {
         steady_with_motor = false;
       }
     }
@@ -1602,17 +1610,17 @@ struct Kernel {
     out["events"] = events;
     out["metrics"] = m;
     out["invariants"] = inv;
-    auto presentation_capture = [](const std::vector<Body> &source, bool include_views, bool include_packed) {
+    auto presentation_capture = [this](const std::vector<Body> &source, bool include_views, bool include_packed) {
       Array views;
       if (include_views)
         views.resize(source.size());
       PackedInt64Array packed;
       if (include_packed)
-        packed = pack_presentation_bodies(source);
+        packed = pack_presentation_bodies(source, labels);
       int64_t feature_count = 0;
       for (int64_t i = 0; i < int64_t(source.size()); ++i) {
         const Body &q = source[size_t(i)];
-        feature_count += q.kind != "coin";
+        feature_count += q.kind != labels.coin;
         if (include_views) {
           Dictionary view;
           view["id"] = q.id;
@@ -1622,9 +1630,9 @@ struct Kernel {
           view["z"] = q.z;
           view["rest_state"] = q.rest;
           view["support_kind"] = q.support;
-          view["support_root"] = q.support == "platform" || (q.support == "body" && q.carried)
-                                     ? String("platform")
-                                 : !q.support.is_empty() ? String("deck")
+          view["support_root"] = q.support == labels.platform || (q.support == labels.body && q.carried)
+                                     ? labels.platform
+                                 : !q.support.is_empty() ? labels.deck
                                                          : String();
           views[i] = view;
         }
@@ -1656,11 +1664,11 @@ struct Kernel {
             plate_block_count = moving_under_face = -1;
             break;
           }
-          if (face_delta > 0 && before.support == "platform" && current.support == "platform" &&
+          if (face_delta > 0 && before.support == labels.platform && current.support == labels.platform &&
               std::abs(current.y - (g.plate - g.coin_r)) <= 100 &&
               current.y - before.y < std::max<int64_t>(1, face_delta / 4))
             ++plate_block_count;
-          if (face_delta < 0 && current.support == "deck" && current.y < before.y - 25 &&
+          if (face_delta < 0 && current.support == labels.deck && current.y < before.y - 25 &&
               std::abs(current.y - current_face_y) <= 12000)
             ++moving_under_face;
         }
