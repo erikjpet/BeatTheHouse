@@ -215,6 +215,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"MetaItemInteractionViewModelScript": "res://scripts/ui/collection/meta_item_interaction_view_model.gd",
 	"BagOpenReelViewModelScript": "res://scripts/ui/collection/bag_open_reel_view_model.gd",
 	"RunJournalViewModelScript": "res://scripts/ui/reports/run_journal_view_model.gd",
+	"TravelCinematicOverlayScript": "res://scripts/ui/travel_cinematic_overlay.gd",
 	"FoundationTravelViewModelScript": "res://scripts/ui/foundation_travel_view_model.gd",
 }
 const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart the game and try again."
@@ -248,6 +249,7 @@ var RunInventoryViewModelScript: Script
 var MetaItemInteractionViewModelScript: Script
 var BagOpenReelViewModelScript: Script
 var RunJournalViewModelScript: Script
+var TravelCinematicOverlayScript: Script
 var FoundationTravelViewModelScript: Script
 
 var ActionAuthorityScript: Script:

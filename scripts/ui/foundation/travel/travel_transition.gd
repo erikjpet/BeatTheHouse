@@ -1,6 +1,5 @@
 extends RefCounted
 
-const TravelCinematicOverlayScript := preload("res://scripts/ui/travel_cinematic_overlay.gd")
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
 
 var app: FoundationMain
@@ -40,7 +39,7 @@ func should_use_atomic_web_travel_transition() -> bool:
 func build_travel_cinematic_overlay() -> void:
 	if app.travel_cinematic_overlay != null:
 		return
-	app.travel_cinematic_overlay = TravelCinematicOverlayScript.new()
+	app.travel_cinematic_overlay = app.TravelCinematicOverlayScript.new()
 	app.travel_cinematic_overlay.name = "TravelCinematic"
 	app.travel_cinematic_overlay.focus_scope = app.modal_focus_scope
 	app.travel_cinematic_overlay.completion_ready = app._travel_destination_preparation_ready_for_acknowledgement
