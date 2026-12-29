@@ -154,8 +154,12 @@ static func selected_bet(machine: Dictionary) -> Dictionary:
 	return _selected_option(machine.get("bet_ladder")).duplicate(true)
 
 
+static func ladder_bet_id(ladder: Variant) -> String:
+	return str(ladder.get("selected_id", "bet_2")) if ladder is Dictionary else "bet_2"
+
+
 static func _selected_option(ladder: Variant) -> Dictionary:
-	var selected_id := str(ladder.get("selected_id", "bet_2")) if ladder is Dictionary else "bet_2"
+	var selected_id := ladder_bet_id(ladder)
 	for option: Dictionary in BET_OPTIONS:
 		if option.id == selected_id:
 			return option

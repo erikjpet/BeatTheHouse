@@ -551,7 +551,7 @@ func _finalize_bonus_completion_state(machine: Dictionary, active_before: Dictio
 
 func _select_entry(machine: Dictionary, family, definition: Dictionary, rng: RngStream, free_spin: bool, item_effects: Dictionary = {}) -> Dictionary:
 	if str(machine.get("type_id", "")) == "buffalo" and not free_spin and buffalo_script.spins_left(machine) == 1:
-		var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
+		var bet_id := StateScript.ladder_bet_id(machine.get("bet_ladder"))
 		var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
 		var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
 		var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))

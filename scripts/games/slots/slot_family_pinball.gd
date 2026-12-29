@@ -135,7 +135,7 @@ func open_feature(machine: Dictionary, stake: int, rng: RngStream, definition: D
 		"cap": _session_cap(stake, mode, feature_scale),
 		"feature_scale": feature_scale,
 		"item_effects": _pinball_item_effects(item_effects),
-		"bet_id": str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2")),
+		"bet_id": SlotMachineState.ladder_bet_id(machine.get("bet_ladder")),
 	})
 
 

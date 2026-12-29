@@ -66,7 +66,7 @@ const FEATURE_LIMIT := 45
 
 
 static func spins_left(machine: Dictionary) -> int:
-	var id := str(machine.get("bet_ladder", {}).get("selected_id", "bet_2"))
+	var id := SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var bucket: Dictionary = machine.get("bonus_state", {}).get("per_bet", {}).get(id, {})
 	if bool(bucket.get("must_hit_ready", false)):
 		return 1
@@ -231,7 +231,7 @@ func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, _definit
 
 
 func apply_grid_side_effects(machine: Dictionary, grid: Array, stake: int, entry: Dictionary = {}, definition: Dictionary = {}) -> Dictionary:
-	var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
+	var bet_id := SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
 	var buckets := _dict_view(bonus_state.get("per_bet"))
 	var bucket := _dict_view(buckets.get(bet_id))
@@ -565,7 +565,7 @@ func _dict_view(value: Variant) -> Dictionary:
 
 
 func _free_games_feature(machine: Dictionary, stake: int, feature_scale: float, scatter_count: int, step_bonus: int) -> Dictionary:
-	var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
+	var bet_id := SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var grand_prize := current_grand_prize(machine, stake, bet_id)
 	var format_id := str(machine.get("format_id", ""))
 	var profile := _free_games_profile(format_id)
@@ -624,7 +624,7 @@ func _hold_feature(machine: Dictionary, stake: int, feature_scale: float, step_b
 	var reel_count := maxi(1, int(machine.get("reel_count", 5)))
 	var row_count := maxi(1, int(machine.get("row_count", 3)))
 	var max_cells := maxi(1, reel_count * row_count)
-	var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
+	var bet_id := SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var grand_prize := current_grand_prize(machine, stake, bet_id)
 	var session_cap := maxi(1, stake * 55)
 	var current_total := _hold_lock_total(locks, stake, max_cells, bet_id, grand_prize)
@@ -663,7 +663,7 @@ func _hold_feature(machine: Dictionary, stake: int, feature_scale: float, step_b
 
 
 func _wheel_feature(machine: Dictionary, stake: int, feature_scale: float, rng: RngStream) -> Dictionary:
-	var bet_id := str(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2"))
+	var bet_id := SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var choices: Array = [
 		{"id": "free_games", "label": "Free Games", "route": "free_games"},
 		{"id": "hold_and_spin", "label": "Coin Link", "route": "hold_and_spin"},
@@ -771,7 +771,7 @@ func _complete_stalled_feature(machine: Dictionary, active: Dictionary, message_
 	var completed: Dictionary = active.duplicate(true)
 	var mode := str(completed.get("mode", ""))
 	var stake := maxi(1, int(completed.get("stake", 1)))
-	var bet_id := str(completed.get("bet_id", JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2")))
+	var bet_id := str(completed.bet_id) if completed.has("bet_id") else SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var locks: Array = JsonCoerceScript._dictionary_array(completed.get("locks", []))
 	var max_cells := maxi(1, int(completed.get("max_cells", maxi(1, locks.size()))))
 	var grand_prize := maxi(current_grand_prize(machine, stake, bet_id), int(completed.get("grand_prize", 0)))
@@ -889,7 +889,7 @@ func _step_hold(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dict
 func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dictionary:
 	var history := _step_history(active)
 	var stake := maxi(1, int(active.get("stake", 1)))
-	var bet_id := str(active.get("bet_id", JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_id", "bet_2")))
+	var bet_id := str(active.bet_id) if active.has("bet_id") else SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var reel_count := maxi(1, int(machine.get("reel_count", 5)))
 	var row_count := maxi(1, int(machine.get("row_count", 4)))
 	var reel_strips_value: Variant = machine.get("bonus_reel_strips", machine.get("reel_strips", []))
@@ -1398,7 +1398,7 @@ func _grand_prize_eligible(bet_id: String) -> bool:
 func _initial_locks(machine: Dictionary) -> Array:
 	var locks: Array = []
 	var grid: Array = machine.get("last_grid", [])
-	var stake := int(JsonCoerceScript._copy_dict(machine.get("bet_ladder", {})).get("selected_total", 10))
+	var stake := int(_dict_view(machine.get("bet_ladder")).get("selected_total", 10))
 	var cell_index := 0
 	for reel_index in range(grid.size()):
 		var column: Array = grid[reel_index] as Array
