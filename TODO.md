@@ -40,8 +40,6 @@ Include the in-game steps and what the player sees.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
 - Open the Web game on a slower phone, then press Play as soon as the title
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
-- Start in a Motel Room you don’t own and inspect Storage. It tells you to store
-  items there even though Storage is locked.
 - Start in the House on Web at 1280×720 with guides on. When Side-Bet Chart and
   Counter’s Notes appear together, one pickup label covers part of the other.
 - Inspect Slot at the Gas Station Casino on Web at 1280×720. The risk advice

@@ -17,6 +17,7 @@ func _run() -> void:
 	var library := ContentLibrary.new()
 	library.load()
 	_owned_homes(library)
+	_motel_storage(library)
 	_wear()
 	_price()
 	_away()
@@ -43,6 +44,23 @@ func _owned_homes(library: ContentLibrary) -> void:
 		check(run.bankroll == 100 and run.home_state.get("owned", false), "Wrong start at " + tier)
 		RunState.HomeManagement.advance_day_rollovers(run, 1, 31)
 		check(not run.lose_home().ok and run.home_is_active() and run.home_state.tenure.is_empty(), "Lost " + tier)
+
+
+func _motel_storage(library: ContentLibrary) -> void:
+	const Objects := preload("res://scripts/core/home/home_objects.gd")
+	var storage := {}
+	for owned in [false, true]:
+		var run := RunState.new()
+		run.start_new("MOTEL-STORAGE", {"modifiers": {"home_archetype_id": "motel_room", "owned": owned}})
+		run.begin_act(1)
+		RunGenerator.new(library).next_environment(run)
+		var home := Objects.State.build(run, MetaCollectionService.new(), false)
+		for row in Objects.list_for(home):
+			if row.object_type == "home_storage":
+				storage[owned] = row
+	check(storage.size() == 2 and storage[true].enabled and not storage[false].enabled \
+		and storage[false].available_actions.is_empty() and not storage[false].short_description.is_empty() \
+		and storage[false].short_description != storage[true].short_description, "Locked motel storage offered the owner's packing instructions")
 
 
 func _wear() -> void:

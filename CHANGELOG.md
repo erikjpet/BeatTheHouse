@@ -20,6 +20,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Home Storage uses less memory and lists your items faster.
 
+- Storage in a rented Motel Room now says it’s locked.
+
 - Continue spends less time restoring rooms you’ve already visited.
 
 - The “Not saving” warning stays visible when scratch tickets restock.

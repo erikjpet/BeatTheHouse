@@ -48,7 +48,10 @@ static func list_for(home: Dictionary) -> Array:
 	else:
 		var bill: Dictionary = home.rent
 		entries.append(_entry("home_tenure:status", "Rent", home.bill, "home_tenure_action", bill.get("label", "Read"), "paper_note", "" if bill.get("enabled", false) else bill.get("disabled_reason", home.bill)))
-	entries.append(_entry("home_storage:place", "Storage", "Choose a bag and pack for the next night." if between else "Store items here or take them with you tonight.", "open_home_storage", "Open", "crate", lock if not home.tutorial else "Carry a container first."))
+	var storage_line := "Choose a bag and pack for the next night." if between else "Store items here or take them with you tonight."
+	if not home.owned and not home.tutorial:
+		storage_line = "Storage is locked."
+	entries.append(_entry("home_storage:place", "Storage", storage_line, "open_home_storage", "Open", "crate", lock if not home.tutorial else "Carry a container first."))
 	for i in home.containers.size():
 		var bag: Dictionary = home.containers[i]
 		var item := str(bag.get("item_id", "bag"))
