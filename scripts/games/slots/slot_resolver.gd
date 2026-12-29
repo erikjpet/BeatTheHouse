@@ -9,7 +9,6 @@ const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const HeatScript := preload("res://scripts/games/slots/slot_heat.gd")
 const BonusRecoveryScript := preload("res://scripts/games/slots/slot_bonus_recovery.gd")
 const PinballScript := preload("res://scripts/games/slots/slot_family_pinball.gd")
-const BuffaloScript := preload("res://scripts/games/slots/slot_family_buffalo.gd")
 
 const SPIN_ACTION := "spin"
 const Token := preload("res://scripts/games/slots/slot_token.gd")
@@ -17,13 +16,18 @@ const BONUS_WATCHDOG_ACTION := "slot_bonus_watchdog"
 const HOST_APPLY_FLAG := "host_apply_result"
 const WIN_REVEAL_BEAT_SEC := 0.18
 const BUFFALO_BONUS_MAX_ANIMATION_MSEC := 10000
-var pinball
-var buffalo
+static var buffalo_script: Script:
+	get:
+		if buffalo_script == null:
+			buffalo_script = load(GameModuleRegistry.BUFFALO_FAMILY_PATH) as Script
+		return buffalo_script
 
-
-func _init() -> void:
-	pinball = PinballScript.new()
-	buffalo = BuffaloScript.new()
+var pinball = PinballScript.new()
+var buffalo:
+	get:
+		if buffalo == null:
+			buffalo = buffalo_script.new()
+		return buffalo
 
 
 func machine_has_feature_entry(machine: Dictionary, definition: Dictionary) -> bool:
@@ -554,7 +558,7 @@ func _select_entry(machine: Dictionary, family, definition: Dictionary, rng: Rng
 		var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
 		var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
 		var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
-		if not free_spin and BuffaloScript.spins_left(machine) == 1:
+		if not free_spin and buffalo_script.spins_left(machine) == 1:
 			bucket["must_hit_ready"] = false
 			bucket["must_hit_meter"] = 100
 			buckets[bet_id] = bucket

@@ -176,7 +176,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_win_reason": str(machine.get("slot_win_reason", "")),
 		"slot_celebration_tier": str(machine.get("slot_celebration_tier", "none")),
 		"slot_tease_events": JsonCoerceScript._copy_array(machine.get("last_tease_events", [])),
-		"slot_bonus_limit": SlotFamilyBuffalo.spins_left(machine) if machine.type_id == "buffalo" else 0,
+		"slot_bonus_limit": SlotResolver.buffalo_script.spins_left(machine) if machine.type_id == "buffalo" else 0,
 		"slot_jackpot_won": str(machine.get("slot_celebration_tier", "")) in ["jackpot", "grand"],
 		"slot_autoplay_active": StateScript.auto_enabled(machine),
 		"slot_free_spins": int(machine.get("free_spins", 0)),

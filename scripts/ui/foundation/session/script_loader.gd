@@ -240,9 +240,11 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 		var module_path := str((definition_value as Dictionary).get("module_path", "")).strip_edges()
 		if not GameModuleRegistry.is_game_script_path(module_path):
 			continue
-		if module_path == GameModuleRegistry.SLOT_MODULE_PATH and not ResourceLoader.has_cached(GameModuleRegistry.PINBALL_FEATURE_PATH) \
-				and (game_ids.is_empty() or app.run_state == null or GameModuleRegistry.needs_pinball_feature(app.run_state.current_environment)):
-			_queue_script_prewarm_request(app.game_module_script_prewarm_requests, GameModuleRegistry.PINBALL_FEATURE_PATH)
+		if module_path == GameModuleRegistry.SLOT_MODULE_PATH:
+			var room := app.run_state.current_environment if not game_ids.is_empty() and app.run_state != null else {}
+			for path: String in GameModuleRegistry.slot_family_paths(room):
+				if not ResourceLoader.has_cached(path):
+					_queue_script_prewarm_request(app.game_module_script_prewarm_requests, path)
 		if app.game_module_script_cache.has(module_path):
 			if app.generator != null:
 				app.generator.cache_game_module_script(module_path, app.game_module_script_cache.get(module_path) as Script)
@@ -260,7 +262,7 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 		if OS.has_feature("web"):
 			var order: Array = FoundationMain.WEB_CABINET_LOAD_ORDER.get(game_id, [])
 			for path: String in order:
-				if path != module_path and path != GameModuleRegistry.PINBALL_FEATURE_PATH and not ResourceLoader.has_cached(path):
+				if path != module_path and path not in GameModuleRegistry.SLOT_FAMILY_PATHS and not ResourceLoader.has_cached(path):
 					_queue_script_prewarm_request(app.game_module_script_prewarm_requests, path)
 		_queue_script_prewarm_request(app.game_module_script_prewarm_requests, module_path)
 

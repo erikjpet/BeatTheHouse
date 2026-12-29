@@ -5,8 +5,11 @@ const SCRIPT_CACHE_MAX_ENTRIES := 32
 const SLOT_MODULE_PATH := "res://scripts/games/slot.gd"
 const SLOT_ROOM_SOURCE_PATH := "res://scripts/games/slots/slot_room_game.gd"
 const PINBALL_FEATURE_PATH := "res://scripts/games/slots/pinball/pinball_feature.gd"
+const BUFFALO_FAMILY_PATH := "res://scripts/games/slots/slot_family_buffalo.gd"
+const SLOT_FAMILY_PATHS := [PINBALL_FEATURE_PATH, BUFFALO_FAMILY_PATH]
 const SLOT_MODULE_LOAD_ORDER := [
 	PINBALL_FEATURE_PATH,
+	BUFFALO_FAMILY_PATH,
 	"res://scripts/games/slots/slot_resolver.gd",
 	"res://scripts/games/slots/slot_presentation.gd",
 	"res://scripts/games/slots/slot_renderer.gd",
@@ -90,19 +93,24 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 		await _prepare_slot_in_steps(frame_boundary)
 
 
-static func needs_pinball_feature(environment: Dictionary) -> bool:
-	# Only skip the travel preload for a known Buffalo-only room.
+# Prewarm both for mixed rooms and for saves with an unknown cabinet.
+static func slot_family_paths(environment: Dictionary) -> Array:
 	var states: Variant = environment.get("game_states")
 	if states is not Dictionary:
-		return true
-	var found := false
+		return SLOT_FAMILY_PATHS
+	var family := ""
 	for key in states:
 		if key != "slot" and not str(key).begins_with("slot:"):
 			continue
-		if states[key] is not Dictionary or states[key].get("type_id") != "buffalo":
-			return true
-		found = true
-	return not found
+		var machine: Variant = states[key]
+		if machine is not Dictionary or machine.get("type_id") not in ["buffalo", "pinball"]:
+			return SLOT_FAMILY_PATHS
+		if not family.is_empty() and family != machine.type_id:
+			return SLOT_FAMILY_PATHS
+		family = machine.type_id
+	if family.is_empty():
+		return SLOT_FAMILY_PATHS
+	return [PINBALL_FEATURE_PATH if family == "pinball" else BUFFALO_FAMILY_PATH]
 
 
 static func _prepare_slot_in_steps(frame_boundary: Signal) -> void:

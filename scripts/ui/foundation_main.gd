@@ -2196,8 +2196,8 @@ func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
 	for id in JsonCoerceScript._raw_string_array(environment.get("game_ids", [])):
 		var path := str(library.game(id).get("module_path", ""))
 		if GameModuleRegistryScript.is_game_script_path(path) and not paths.has(path):
-			if path == GameModuleRegistryScript.SLOT_MODULE_PATH and GameModuleRegistryScript.needs_pinball_feature(environment):
-				paths.append(GameModuleRegistryScript.PINBALL_FEATURE_PATH)
+			if path == GameModuleRegistryScript.SLOT_MODULE_PATH:
+				paths.append_array(GameModuleRegistryScript.slot_family_paths(environment))
 			paths.append(path)
 	return paths
 
@@ -2242,8 +2242,8 @@ func _prewarm_travel_modules_in_steps(environment: Dictionary, frame_boundary: S
 				paths = order
 				break
 		for path: String in paths:
-			# Pinball has its own entry when the room needs it.
-			if path == GameModuleRegistryScript.PINBALL_FEATURE_PATH and path != module_path:
+			# The required Slot families already have their own entries.
+			if path in GameModuleRegistryScript.SLOT_FAMILY_PATHS and path != module_path:
 				continue
 			if not ResourceLoader.has_cached(path):
 				await frame_boundary
