@@ -54,13 +54,16 @@ func is_ready() -> bool:
 	return library != null and run_state != null
 
 
+func _item_offers_view() -> Array:
+	var offers: Variant = run_state.current_environment.get("item_offers")
+	return offers if offers is Array else []
+
+
 func item_offer_view_list(selected_item_id: String = "", only_item_id: String = "") -> Array:
 	if not is_ready():
 		return []
 	var offers: Array = []
-	var item_offers_value: Variant = run_state.current_environment.get("item_offers", [])
-	var item_offers: Array = item_offers_value if typeof(item_offers_value) == TYPE_ARRAY else []
-	for offer in item_offers:
+	for offer in _item_offers_view():
 		if typeof(offer) != TYPE_DICTIONARY:
 			continue
 		var offer_data := offer as Dictionary
@@ -824,11 +827,11 @@ func item_sale_price_breakdown(item_definition: Dictionary) -> Dictionary:
 func shopkeeper_available() -> bool:
 	if run_state == null:
 		return false
-	for offer_value in JsonCoerceScript._copy_array(run_state.current_environment.get("item_offers", [])):
+	for offer_value in _item_offers_view():
 		if typeof(offer_value) == TYPE_DICTIONARY and not bool((offer_value as Dictionary).get("pickup", false)):
 			return true
-	if str(run_state.current_environment.get("kind", "")) == "shop":
-		var archetype := _environment_archetype(str(run_state.current_environment.get("archetype_id", "")))
+	if library != null and str(run_state.current_environment.get("kind", "")) == "shop":
+		var archetype := library.environment_archetype(str(run_state.current_environment.get("archetype_id", "")))
 		return not JsonCoerceScript._string_array(archetype.get("item_pool", [])).is_empty()
 	return false
 
@@ -2236,15 +2239,6 @@ func _jazz_no_item_flag(musician_id: String) -> String:
 func _jazz_glasses_used_flag(location_id: String) -> String:
 	var safe_location := location_id if not location_id.strip_edges().is_empty() else "unknown"
 	return "jazz_glasses_cleared_%s" % safe_location
-
-
-func _environment_archetype(archetype_id: String) -> Dictionary:
-	if library == null or archetype_id.is_empty():
-		return {}
-	for archetype in library.environment_archetypes:
-		if typeof(archetype) == TYPE_DICTIONARY and str((archetype as Dictionary).get("id", "")) == archetype_id:
-			return (archetype as Dictionary).duplicate(true)
-	return {}
 
 
 func _service_success(result: Dictionary) -> Dictionary:
