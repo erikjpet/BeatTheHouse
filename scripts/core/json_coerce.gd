@@ -54,7 +54,16 @@ static func _raw_string_array(value: Variant, omit_empty: bool = true) -> Array:
 
 
 static func _literal_string_array(value: Variant) -> Array:
-	return _raw_string_array(value, false)
+	if value is not Array:
+		return []
+	# Reel strips are usually all strings. Copy them together and keep
+	# the original conversion for mixed values from older saves.
+	for entry in value:
+		if entry is not String:
+			return _raw_string_array(value, false)
+	var result: Array = []
+	result.assign(value)
+	return result
 
 
 static func _unique_string_array(value: Variant) -> Array:
