@@ -653,14 +653,13 @@ func _sync_condition_rumor_facts() -> void:
 		source_signature.append([source_id, display_name, condition_line, start_action, end_action])
 	var node_ids: Array = living_world.node_metadata.keys()
 	node_ids.sort()
-	var cass_modifiers: Dictionary = {}
+	var cass_modifiers := living_world.departed_traveler_modifiers("cass_rival_counter")
 	var traveler_signature: Array = []
 	for node_id_value in node_ids:
 		var node_id := str(node_id_value)
-		var cass_modifier := living_world.departed_traveler_modifier(node_id, "cass_rival_counter")
+		var cass_modifier: Dictionary = cass_modifiers.get(node_id, {})
 		if cass_modifier.is_empty():
 			continue
-		cass_modifiers[node_id] = cass_modifier
 		traveler_signature.append([node_id, int(cass_modifier.get("departed_action", action_index)), action_index + maxi(1, int(cass_modifier.get("remaining_actions", 1)))])
 	var silas_state := living_world.traveler_state("silas_snitch")
 	var silas_node := str(silas_state.get("node_id", ""))
@@ -682,8 +681,10 @@ func _sync_condition_rumor_facts() -> void:
 				"condition:%s:%s" % [source_id.replace(":", "_"), node_id],
 				payload
 			)
-	for node_id_value in cass_modifiers.keys():
+	for node_id_value in node_ids:
 		var node_id := str(node_id_value)
+		if not cass_modifiers.has(node_id):
+			continue
 		var cass_modifier: Dictionary = cass_modifiers[node_id]
 		living_world.register_owned_rumor_fact(TownNetworkScript.RUMOR_CLASS_CONDITION, "condition:cass_left:%s" % node_id, {
 			"target_node_id": node_id,

@@ -356,6 +356,11 @@ func traveler_context_line(character_id: String) -> String:
 
 
 func departed_traveler_modifier(node_id: String, character_id: String) -> Dictionary:
+	return departed_traveler_modifiers(character_id).get(node_id, {})
+
+
+# Several rooms can still feel a traveler's effects on the same turn.
+func departed_traveler_modifiers(character_id: String) -> Dictionary:
 	var definition := _itinerary_definition(character_id)
 	var modifier := _dictionary(definition.get("departed_modifier", {}))
 	if modifier.is_empty():
@@ -364,23 +369,24 @@ func departed_traveler_modifier(node_id: String, character_id: String) -> Dictio
 	var schedule_value: Variant = itinerary_schedules.get(character_id, [])
 	if typeof(schedule_value) != TYPE_ARRAY:
 		return {}
-	var best_departure := -1
+	var recent := {}
 	for segment_value in schedule_value as Array:
 		if typeof(segment_value) != TYPE_DICTIONARY:
 			continue
 		var segment: Dictionary = segment_value
 		var departed_at := int(segment.get("end_action", 0))
-		if str(segment.get("node_id", "")) != node_id or action_index < departed_at or action_index >= departed_at + decay_actions:
+		if departed_at < 0 or action_index < departed_at or action_index >= departed_at + decay_actions:
 			continue
-		best_departure = maxi(best_departure, departed_at)
-	if best_departure < 0:
-		return {}
-	var result := modifier.duplicate(true)
-	result["character_id"] = character_id
-	result["node_id"] = node_id
-	result["departed_action"] = best_departure
-	result["remaining_actions"] = maxi(0, best_departure + decay_actions - action_index)
-	return result
+		var node_id := str(segment.get("node_id", ""))
+		if recent.has(node_id) and departed_at <= int(recent[node_id].departed_action):
+			continue
+		var result := modifier.duplicate(true)
+		result["character_id"] = character_id
+		result["node_id"] = node_id
+		result["departed_action"] = departed_at
+		result["remaining_actions"] = departed_at + decay_actions - action_index
+		recent[node_id] = result
+	return recent
 
 
 func record_reputation_incident(incident_type: String, node_id: String, magnitude: float = 1.0, context: Dictionary = {}) -> Dictionary:
