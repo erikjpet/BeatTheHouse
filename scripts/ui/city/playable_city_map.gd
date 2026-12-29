@@ -185,7 +185,6 @@ var last_selection := ""
 var last_selected_node_id := ""
 var selection_points := PackedVector3Array()
 var selection_anchor := Vector3.ZERO
-var roof_geometry := {}
 var roof_anchors := {}
 var selection_rect_dirty := true
 var selection_screen_rect := Rect2()
@@ -461,7 +460,8 @@ func _advance_city_installation() -> void:
 			var item := _pending_city_meshes[_next_city_mesh] as MeshInstance3D
 			buildings.register_mesh(item)
 			if buildings.owners.has(item):
-				_cache_roof_geometry(item.mesh)
+				# Warm the mesh's triangle data before the first venue inspection.
+				item.mesh.generate_triangle_mesh()
 			_next_city_mesh += 1
 			if Time.get_ticks_usec() >= deadline:
 				break
@@ -839,21 +839,17 @@ func _project_roof(axes: Basis) -> Vector3:
 	var best := -INF
 	var anchor := selection_points[0]
 	for part: MeshInstance3D in buildings.venue_meshes.get(survey.venue(last_selection), []):
-		_cache_roof_geometry(part.mesh)
-		var geometry: Array = roof_geometry[part.mesh]
-		var vertices: PackedVector3Array = geometry[0]
-		var indices: PackedInt32Array = geometry[1]
 		var to_view := Transform3D(to_camera, Vector3.ZERO) * part.global_transform
-		var projected := to_view * vertices
-		for i in range(0, indices.size(), 3):
+		var projected := to_view * part.mesh.get_faces()
+		for i in range(0, projected.size(), 3):
 			# Only triangles crossing the pin's vertical line can support it.
-			var a := projected[indices[i + 2]]
-			var bx := projected[indices[i]].x
-			var cx := projected[indices[i + 1]].x
+			var a := projected[i + 2]
+			var bx := projected[i].x
+			var cx := projected[i + 1].x
 			if (a.x < middle and bx < middle and cx < middle) or (a.x > middle and bx > middle and cx > middle):
 				continue
 			for j in 3:
-				var b := projected[indices[i + j]]
+				var b := projected[i + j]
 				var width := b.x-a.x
 				if absf(width) > 0.0001 and middle >= minf(a.x,b.x) and middle <= maxf(a.x,b.x):
 					var hit := a.lerp(b, (middle-a.x)/width)
@@ -862,21 +858,6 @@ func _project_roof(axes: Basis) -> Vector3:
 						anchor = axes * hit
 				a = b
 	return anchor
-
-func _cache_roof_geometry(mesh: Mesh) -> void:
-	if roof_geometry.has(mesh):
-		return
-	# Project each position once when finding the roof anchor. Keep the
-	# original triangle order and edge directions for the silhouette test.
-	var points := PackedVector3Array()
-	var indices := PackedInt32Array()
-	var by_position := {}
-	for point in mesh.get_faces():
-		if not by_position.has(point):
-			by_position[point] = points.size()
-			points.append(point)
-		indices.append(by_position[point])
-	roof_geometry[mesh] = [points, indices]
 
 
 func _selected_building_rect() -> Rect2:
