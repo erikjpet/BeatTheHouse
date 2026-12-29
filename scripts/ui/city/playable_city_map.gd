@@ -445,7 +445,12 @@ func _advance_city_installation() -> void:
 		city.hide()
 		city_view.add_child(metric)
 		metric.add_child(city)
-		_pending_city_meshes = city.find_children("*", "MeshInstance3D", true, false)
+		if city.has_meta("city_registration"):
+			for path: NodePath in city.get_meta("city_registration"):
+				_pending_city_meshes.append(city.get_node(path))
+			city.remove_meta("city_registration")
+		else:
+			_pending_city_meshes = city.find_children("*", "MeshInstance3D", true, false)
 		return
 	if city.has_meta("city_facade_images"):
 		var banks: Array = city.get_meta("city_facade_images")

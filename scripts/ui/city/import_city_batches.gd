@@ -95,7 +95,23 @@ func _post_import(scene: Node) -> Object:
 				chunk = Vector3i(cell.x, band, cell.y)
 		_add_to_group(instance_groups, [item.get_parent(), item.mesh, chunk], item)
 	_build_ward_instances(scene, instance_groups)
+	var registration: Array[NodePath] = []
+	for item: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		if not _ready_scenery(item):
+			registration.append(scene.get_path_to(item))
+	scene.set_meta("city_registration", registration)
 	return scene
+
+
+# Static batches never block a venue. Only a material conversion or a
+# surface override would give register_mesh() any work to do for them.
+func _ready_scenery(item: MeshInstance3D) -> bool:
+	if not item.has_meta("city_static_batch") or not item.mesh or String(item.name).begins_with("Lease "):
+		return false
+	for i in item.mesh.get_surface_count():
+		if not item.mesh.surface_get_material(i) is ShaderMaterial or item.get_surface_override_material(i):
+			return false
+	return true
 
 
 func _playable_footprint(models: Array[Node]) -> Rect2:
