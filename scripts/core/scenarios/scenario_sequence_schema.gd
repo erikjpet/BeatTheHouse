@@ -883,7 +883,7 @@ static func _validate_aftermath(label: String, authored: Dictionary, aftermaths:
 						errors.append("%s aftermath %s: %s" % [label, outcome_id, str(operation_error)])
 				var valid_on_every_path := not outcome_paths.is_empty()
 				for path_value in outcome_paths:
-					if not _operation_has_material_target(family, operation, _dict(path_value)):
+					if not _operation_has_material_target(family, operation, path_value):
 						valid_on_every_path = false
 						break
 				if operation_errors.is_empty() and valid_on_every_path:
@@ -997,7 +997,7 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 		var family := str(cleanup.get("family", ""))
 		for paths_value in outcomes.values():
 			for path_value in _array(paths_value):
-				if _cleanup_operation_has_obligation(family, cleanup, _dict(path_value), base_targets):
+				if _cleanup_operation_has_obligation(family, cleanup, path_value, base_targets):
 					terminal_obligations[str(cleanup.get("receipt_id", ""))] = true
 	var cleaned_outcomes: Dictionary = {}
 	for outcome_value in outcomes.keys():
@@ -1022,7 +1022,7 @@ static func _operation_has_material_target(family: String, operation: Dictionary
 	if family == "transition_ops": return true
 	var op_id := str(operation.get("op", ""))
 	var collection_key := _operation_collection_key(family)
-	var targets := _dict(known_targets.get(collection_key, {}))
+	var targets: Dictionary = known_targets.get(collection_key, {})
 	var source_key := "%s::%s" % [str(operation.get("owner_namespace", "")), str(operation.get("stable_object_id", ""))]
 	if family == "interaction_ops" and not ["add", "remove"].has(op_id):
 		var target_key := "%s::%s" % [str(operation.get("target_owner_namespace", "")), str(operation.get("target_stable_object_id", ""))]
@@ -1030,7 +1030,7 @@ static func _operation_has_material_target(family: String, operation: Dictionary
 			return false
 		if not targets.has(source_key):
 			return true
-		var existing_overlay := _dict(targets.get(source_key, {}))
+		var existing_overlay: Dictionary = targets.get(source_key, {})
 		return _material_target_live(targets, source_key) \
 			and str(existing_overlay.get("material_kind", "")) == "interaction_overlay" \
 			and str(existing_overlay.get("overlay_target_identity", "")) == target_key
@@ -1103,29 +1103,29 @@ static func _material_created_state(family: String, operation: Dictionary, ident
 
 
 static func _material_target_live(targets: Dictionary, identity: String) -> bool:
-	return targets.has(identity) and bool(_dict(targets.get(identity, {})).get("present", false))
+	return targets.has(identity) and bool(targets[identity].get("present", false))
 
 
 static func _cleanup_operation_has_obligation(family: String, operation: Dictionary, known_targets: Dictionary, base_targets: Dictionary) -> bool:
 	if family == "transition_ops": return true
 	var collection_key := _operation_collection_key(family)
-	var targets := _dict(known_targets.get(collection_key, {}))
-	var baseline := _dict(base_targets.get(collection_key, {}))
+	var targets: Dictionary = known_targets.get(collection_key, {})
+	var baseline: Dictionary = base_targets.get(collection_key, {})
 	var source_key := "%s::%s" % [str(operation.get("owner_namespace", "")), str(operation.get("stable_object_id", ""))]
 	var op_id := str(operation.get("op", ""))
 	if family == "interaction_ops" and not ["add", "remove"].has(op_id):
 		var target_key := "%s::%s" % [str(operation.get("target_owner_namespace", "")), str(operation.get("target_stable_object_id", ""))]
-		var existing_overlay := _dict(targets.get(source_key, {}))
+		var existing_overlay: Dictionary = targets.get(source_key, {})
 		var restores_overlay := _material_target_live(targets, source_key) \
 			and str(existing_overlay.get("material_kind", "")) == "interaction_overlay" \
 			and str(existing_overlay.get("overlay_target_identity", "")) == target_key \
 			and baseline.has(target_key) \
-			and bool(_dict(targets.get(target_key, {})).get("material_dirty", false))
+			and bool(targets.get(target_key, {}).get("material_dirty", false))
 		var installs_terminal_overlay := not targets.has(source_key) \
 			and baseline.has(target_key) \
 			and _material_target_live(targets, target_key)
 		return restores_overlay or installs_terminal_overlay
-	var current := _dict(targets.get(source_key, {}))
+	var current: Dictionary = targets.get(source_key, {})
 	if baseline.has(source_key): return bool(current.get("material_dirty", false))
 	return ["remove", "despawn"].has(op_id) and _material_target_live(targets, source_key) and str(current.get("material_origin", "")) == "sequence"
 
