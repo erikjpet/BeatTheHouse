@@ -370,18 +370,12 @@ func _variant(state: Dictionary) -> Dictionary:
 	var variant: Dictionary = (VARIANTS[variant_id] as Dictionary).duplicate(true)
 	variant["id"] = variant_id
 	var tier_id := str(state.get("paytable_tier_id", "standard"))
-	var tier: Dictionary = _paytable_tier({"paytable_tier_id": tier_id})
-	var all_overrides: Dictionary = _copy_dict(tier.get("overrides", {}))
-	var variant_overrides: Dictionary = _copy_dict(all_overrides.get(variant_id, {}))
-	var rows: Array = []
-	for row_value in variant.get("rows", []):
-		var row: Dictionary = row_value if typeof(row_value) == TYPE_DICTIONARY else {}
-		var next_row: Dictionary = row.duplicate(true)
-		var row_key := str(next_row.get("key", ""))
-		if variant_overrides.has(row_key):
-			next_row["mult"] = int(variant_overrides.get(row_key, int(next_row.get("mult", 0))))
-		rows.append(next_row)
-	variant["rows"] = rows
+	var tier := _paytable_tier(state)
+	var overrides: Dictionary = tier.overrides.get(variant_id, {})
+	# The variant already owns its rows and wild ranks.
+	for row: Dictionary in variant.rows:
+		if overrides.has(row.key):
+			row.mult = int(overrides[row.key])
 	variant["paytable_tier_id"] = tier_id
 	variant["paytable_tier_label"] = str(tier.get("label", "Standard"))
 	return variant
@@ -389,11 +383,7 @@ func _variant(state: Dictionary) -> Dictionary:
 
 func _paytable_tier(state: Dictionary) -> Dictionary:
 	var tier_id := str(state.get("paytable_tier_id", "standard"))
-	if not PAYTABLE_TIERS.has(tier_id):
-		tier_id = "standard"
-	var tier: Dictionary = (PAYTABLE_TIERS[tier_id] as Dictionary).duplicate(true)
-	tier["id"] = tier_id
-	return tier
+	return PAYTABLE_TIERS.get(tier_id, PAYTABLE_TIERS.standard)
 
 
 func _normalize_denominations(value: Variant) -> Array:
