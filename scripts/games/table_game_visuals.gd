@@ -252,20 +252,9 @@ static func event_vector(value: Variant, fallback: Vector2) -> Vector2:
 	return fallback
 
 
-static func flight_progress(elapsed_msec: float, delay_msec: float, duration_msec: float) -> float:
-	return clampf((elapsed_msec - delay_msec) / maxf(1.0, duration_msec), 0.0, 1.0)
-
-
 static func flight_position(from_position: Vector2, to_position: Vector2, progress: float, arc_height: float = 18.0) -> Vector2:
 	var eased := 1.0 - pow(1.0 - clampf(progress, 0.0, 1.0), 3.0)
 	return from_position.lerp(to_position, eased) + Vector2(0, -arc_height * sin(progress * PI))
-
-
-static func card_flip_width_scale(progress: float, flip_start: float = 0.72) -> float:
-	if progress <= flip_start:
-		return 1.0
-	var local := clampf((progress - flip_start) / maxf(0.01, 1.0 - flip_start), 0.0, 1.0)
-	return maxf(0.08, absf(cos(local * PI)))
 
 
 const PAR_HOOD_SHADOW := Color("#0b0710")
