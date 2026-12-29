@@ -1003,12 +1003,16 @@ static func _storage_numeric_refinement(left: Variant, right: Variant, depth: in
 		if is_same(left, right) or depth > NATIVE_EQUALITY_MAX_RECURSION:
 			return true
 		if kind == TYPE_DICTIONARY:
+			# Most fields in a scenario are text. Equal strings have no
+			# numeric distinctions to check in the other tree.
 			for key in left:
-				if not _storage_numeric_refinement(left.get(key), right.get(key), depth + 2):
+				var child: Variant = left[key]
+				if child is not String and not _storage_numeric_refinement(child, right.get(key), depth + 2):
 					return false
 		else:
 			for index in range(left.size()):
-				if not _storage_numeric_refinement(left[index], right[index], depth + 2):
+				var child: Variant = left[index]
+				if child is not String and not _storage_numeric_refinement(child, right[index], depth + 2):
 					return false
 	elif kind == TYPE_PACKED_FLOAT32_ARRAY or kind == TYPE_PACKED_FLOAT64_ARRAY:
 		for index in range(left.size()):
