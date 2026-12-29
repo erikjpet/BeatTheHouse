@@ -83,7 +83,8 @@ func record_paid_spin(machine: Dictionary, bet_id: String, feature: bool) -> voi
 
 func outcome_table(machine: Dictionary, definition: Dictionary, _free_spin: bool) -> Array:
 	var config: Dictionary = _buffalo_config(definition)
-	var tables: Dictionary = JsonCoerceScript._copy_dict(config.get("outcome_tables", {}))
+	var raw_tables: Variant = config.get("outcome_tables")
+	var tables: Dictionary = raw_tables if raw_tables is Dictionary else {}
 	var format_id := str(machine.get("format_id", "classic_3_reel"))
 	var table_id := "video_feature" if format_id == "video_feature" else "base"
 	var table: Array = JsonCoerceScript._dictionary_array(tables.get(table_id, []))
@@ -1450,8 +1451,7 @@ func _heritage_table(table: Array) -> Array:
 	var result: Array = []
 	var removed_weight := 0
 	var free_index := -1
-	for entry_value in table:
-		var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
+	for entry: Dictionary in table:
 		if str(entry.get("classification", "")) == "hold_and_spin" or str(entry.get("classification", "")) == "monster_feature":
 			removed_weight += int(entry.get("weight", 0))
 			continue
@@ -1466,9 +1466,8 @@ func _heritage_table(table: Array) -> Array:
 
 
 func _adjusted_table(table: Array, math_id: String) -> Array:
-	var result: Array = []
-	for entry_value in table:
-		var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
+	# _dictionary_array already gave this spin private entries.
+	for entry: Dictionary in table:
 		var id := str(entry.get("id", ""))
 		var weight := int(entry.get("weight", 0))
 		if math_id == "steady":
@@ -1486,8 +1485,7 @@ func _adjusted_table(table: Array, math_id: String) -> Array:
 			elif id == "monster_feature" or id == "hold_and_spin":
 				weight = int(round(float(weight) * 1.25))
 		entry["weight"] = maxi(0, weight)
-		result.append(entry)
-	return MathScript.normalize_weight_table(result, 10000)
+	return MathScript.normalize_weight_table(table, 10000)
 
 
 func _bonus_step_result(complete: bool, award: int, message: String, active: Dictionary) -> Dictionary:

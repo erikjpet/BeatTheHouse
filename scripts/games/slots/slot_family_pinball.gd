@@ -195,9 +195,8 @@ func _starting_balls(machine: Dictionary, stake: int) -> int:
 
 
 func _adjusted_table(table: Array, math_id: String) -> Array:
-	var result: Array = []
-	for entry_value in table:
-		var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
+	# _dictionary_array already gave this spin private entries.
+	for entry: Dictionary in table:
 		var id := str(entry.get("id", ""))
 		var weight := int(entry.get("weight", 0))
 		if math_id == "steady":
@@ -215,8 +214,7 @@ func _adjusted_table(table: Array, math_id: String) -> Array:
 			elif id == "bonus":
 				weight = int(round(float(weight) * 1.20))
 		entry["weight"] = maxi(0, weight)
-		result.append(entry)
-	return MathScript.normalize_weight_table(result, 1000)
+	return MathScript.normalize_weight_table(table, 1000)
 
 
 func _fill_nonpaying_grid(grid: Array, rng: RngStream = null) -> void:
