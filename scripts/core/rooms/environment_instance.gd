@@ -1190,10 +1190,10 @@ static func _count(requested_count: Variant, rng: RngStream) -> int:
 	return int(requested_count)
 
 
-static func _game_layout_entries(environment_data: Dictionary) -> Array:
+static func _game_layout_entries(environment_data: Dictionary, layout: Dictionary) -> Array:
 	var entries: Array = []
-	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
-	var fixture_counts := JsonCoerceScript._copy_dict(layout.get("game_fixture_counts", {}))
+	var counts: Variant = layout.get("game_fixture_counts")
+	var fixture_counts: Dictionary = counts if counts is Dictionary else {}
 	var layout_index := 0
 	var counter_tabs := EnvironmentPlacementScript.gas_tabs_at_counter(environment_data)
 	for game_id in JsonCoerceScript._string_array(environment_data.get("game_ids", [])):
@@ -1212,8 +1212,9 @@ static func _game_layout_entries(environment_data: Dictionary) -> Array:
 
 
 static func _active_object_layout_entries(environment_data: Dictionary, surface_map: Dictionary) -> Array:
-	var entries: Array = []
-	entries.append_array(_game_layout_entries(environment_data))
+	var source: Variant = environment_data.get("layout")
+	var layout: Dictionary = source if source is Dictionary else {}
+	var entries := _game_layout_entries(environment_data, layout)
 	var resolved_event_ids: Dictionary = {}
 	for event_id_value in JsonCoerceScript._copy_array(environment_data.get("resolved_event_ids", [])):
 		var resolved_event_id := str(event_id_value).strip_edges()
@@ -1240,7 +1241,6 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 			active_event_ids.append(event_id)
 	_append_string_layout_entries(entries, "event", active_event_ids, "event_spots")
 	entries.append_array(_environment_layer_layout_entries(environment_data))
-	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
 	var prioritize_services := bool(layout.get("prioritize_service_spots", false))
 	if not prioritize_services:
 		_append_item_offer_layout_entries(entries, JsonCoerceScript._copy_array(environment_data.get("item_offers", [])))
@@ -1277,7 +1277,8 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 		_append_item_offer_layout_entries(entries, JsonCoerceScript._copy_array(environment_data.get("item_offers", [])))
 	_attach_lottery_counter_manifest_actions(entries, environment_data, surface_map)
 	var filtered := _filter_unique_object_layout_entries(entries)
-	var placement_hints := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment_data.get("layout", {})).get("object_placement_hints", {}))
+	var hints: Variant = layout.get("object_placement_hints")
+	var placement_hints: Dictionary = hints if hints is Dictionary else {}
 	var class_overrides := JsonCoerceScript._copy_dict(surface_map.get("class_overrides", {}))
 	for entry_value in filtered:
 		if typeof(entry_value) != TYPE_DICTIONARY:
