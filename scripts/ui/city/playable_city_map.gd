@@ -438,6 +438,16 @@ func _exit_tree() -> void:
 		city.free()
 
 
+func _city_nodes(index: StringName, node_type: String) -> Array[Node]:
+	if not city.has_meta(index):
+		return city.find_children("*", node_type, true, false)
+	var nodes: Array[Node] = []
+	for path: NodePath in city.get_meta(index):
+		nodes.append(city.get_node(path))
+	city.remove_meta(index)
+	return nodes
+
+
 func _advance_city_installation() -> void:
 	if city.get_parent() == null:
 		var metric := Node3D.new()
@@ -445,12 +455,7 @@ func _advance_city_installation() -> void:
 		city.hide()
 		city_view.add_child(metric)
 		metric.add_child(city)
-		if city.has_meta("city_registration"):
-			for path: NodePath in city.get_meta("city_registration"):
-				_pending_city_meshes.append(city.get_node(path))
-			city.remove_meta("city_registration")
-		else:
-			_pending_city_meshes = city.find_children("*", "MeshInstance3D", true, false)
+		_pending_city_meshes = _city_nodes(&"city_registration", "MeshInstance3D")
 		return
 	if city.has_meta("city_facade_images"):
 		var banks: Array = city.get_meta("city_facade_images")
@@ -481,7 +486,7 @@ func _advance_city_installation() -> void:
 
 func _finish_city_installation() -> void:
 	buildings.place(survey)
-	for anim in city.find_children("*","AnimationPlayer",true,false):
+	for anim: AnimationPlayer in _city_nodes(&"city_animation_players", "AnimationPlayer"):
 		for animation in anim.get_animation_list():
 			if animation != "RESET":
 				anim.get_animation(animation).loop_mode = Animation.LOOP_LINEAR

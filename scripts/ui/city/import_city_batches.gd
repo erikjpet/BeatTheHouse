@@ -45,7 +45,12 @@ func _post_import(scene: Node) -> Object:
 	SurfaceTiles.split(scene)
 	var models := scene.find_children("*", "MeshInstance3D", true, false)
 	var playable_bounds := _playable_footprint(models)
-	var animated := _animated_nodes(scene)
+	var players := scene.find_children("*", "AnimationPlayer", true, false)
+	var player_paths: Array[NodePath] = []
+	for player in players:
+		player_paths.append(scene.get_path_to(player))
+	scene.set_meta("city_animation_players", player_paths)
+	var animated := _animated_nodes(players)
 	for item: MeshInstance3D in models:
 		if not item.mesh:
 			continue
@@ -192,9 +197,9 @@ func _build_ward_instances(scene: Node, groups: Dictionary) -> void:
 		batch.custom_aabb = bounds.grow(0.01)
 
 
-func _animated_nodes(scene: Node) -> Dictionary:
+func _animated_nodes(players: Array[Node]) -> Dictionary:
 	var nodes := {}
-	for player: AnimationPlayer in scene.find_children("*", "AnimationPlayer", true, false):
+	for player: AnimationPlayer in players:
 		var root := player.get_node_or_null(player.root_node)
 		if root == null:
 			continue
