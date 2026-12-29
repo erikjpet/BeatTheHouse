@@ -1,9 +1,10 @@
 extends RefCounted
 
+const TRICK_SCRIPTS := ["RourkeEscortScript", "EndlessRushScript"]
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "ApartmentInteriorScript", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "VictoryCheckoutScript", "LossCloseoutScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
 	1: ["TalkDockScript", "SealedActionHostScript"],
-	4: ["RourkeEscortScript", "EndlessRushScript", "CrtPracticeMenuScript"],
+	4: ["CrtPracticeMenuScript"],
 	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
 	7: ["MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],
 	8: ["RunJournalViewModelScript"],
@@ -223,9 +224,11 @@ func queue_current_room_game_scripts() -> void:
 	var game_ids := FoundationMain.JsonCoerceScript._raw_string_array(app.run_state.current_environment.get("game_ids", []))
 	game_ids.append("scratch_tickets")
 	app._request_game_module_script_prewarm(game_ids)
-	# Prepare the recap on the desktop worker once the first room is open.
-	if not OS.has_feature("web") and app.RunReportScreenScript == null:
-		_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path("RunReportScreenScript"))
+	# The desktop worker can prepare later screens once the first room is open.
+	if not OS.has_feature("web"):
+		for field: String in ["RunReportScreenScript"] + TRICK_SCRIPTS:
+			if app.get(field) == null:
+				_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path(field))
 
 
 func queue_game_scripts(game_ids: Array = []) -> void:
@@ -297,6 +300,9 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 func _stage_fields(stage_index: int) -> Array:
 	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
 	if OS.has_feature("web"):
+		# Keep single-threaded loading out of play.
+		if stage_index == 4:
+			return TRICK_SCRIPTS + stage_fields
 		# Keep view models available for shortcuts and pending rewards.
 		# Compiling the hidden inventory controls can wait.
 		stage_fields = stage_fields.filter(func(field: String) -> bool:

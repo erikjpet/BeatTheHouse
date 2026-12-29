@@ -242,6 +242,8 @@ func capture_event_choice_popup_button_press(button: Button, callback: Callable)
 
 func show_escort(option: Dictionary, review: String) -> bool:
 	if escort == null:
+		if not app.script_loader.ensure_scripts(["RourkeEscortScript"]):
+			return false
 		escort = app.RourkeEscortScript.new(app)
 		app.event_choice_popup_overlay.add_child(escort)
 		decision = escort.panel
