@@ -15,29 +15,11 @@ const PUBLIC_AUTHORITY_FIELDS := [
 ]
 
 
-static func normalize_state(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY: return {}
-	var source := value as Dictionary
-	var phase_id := str(source.get("phase_id", ""))
-	if int(source.get("schema_version", 0)) != STATE_VERSION or str(source.get("ritual_id", "")) != RITUAL_ID or not PHASES.has(phase_id): return {}
-	return {
-		"schema_version": STATE_VERSION,
-		"ritual_id": RITUAL_ID,
-		"phase_id": phase_id,
-		"phase_entry_receipts": GameRitualRuntime.phase_receipts(source.get("phase_entry_receipts", []), 24),
-		"transition_receipts": GameRitualRuntime.receipt_map(source.get("transition_receipts", {}), 48),
-		"one_shot_receipts": GameRitualRuntime.receipt_map(source.get("one_shot_receipts", {}), 48),
-		"authority_ref": _public_authority(JsonCoerce._copy_dict(source.get("authority_ref", {}))),
-		"authoritative_result_ref": str(source.get("authoritative_result_ref", "")),
-		"settlement_receipt": str(source.get("settlement_receipt", "")),
-	}
-
-
 static func public_projection(ritual_state_value: Dictionary, authority: Dictionary) -> Dictionary:
-	var state := normalize_state(ritual_state_value)
-	if state.is_empty(): return {}
+	var phase_id := str(ritual_state_value.get("phase_id", ""))
+	if int(ritual_state_value.get("schema_version", 0)) != STATE_VERSION or str(ritual_state_value.get("ritual_id", "")) != RITUAL_ID or not PHASES.has(phase_id):
+		return {}
 	var public := _public_authority(authority)
-	var phase_id := str(state.get("phase_id", ""))
 	var cover_status := str(public.get("cover_status", "pending"))
 	if not COVER_STATES.has(cover_status): cover_status = "pending"
 	var outcome := str(public.get("outcome", ""))

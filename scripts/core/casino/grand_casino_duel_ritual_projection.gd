@@ -17,45 +17,13 @@ const PRODUCT_PROJECTION_KEYS := [
 ]
 
 
-static func initial_state(authority_ref: Dictionary) -> Dictionary:
-	return {
-		"schema_version": STATE_VERSION,
-		"ritual_id": RITUAL_ID,
-		"phase_id": "approach",
-		"phase_entry_receipts": ["receipt:phase_entry:approach"],
-		"transition_receipts": {},
-		"one_shot_receipts": {},
-		"authoritative_duel_ref": _public_authority_ref(authority_ref),
-		"authoritative_result_ref": "",
-		"selected_ending": "",
-		"outcome_receipt": "",
-	}
-
-
-static func normalize_state(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY: return {}
-	var source := value as Dictionary
-	var phase_id := str(source.get("phase_id", ""))
-	if int(source.get("schema_version", 0)) != STATE_VERSION or str(source.get("ritual_id", "")) != RITUAL_ID or not PHASES.has(phase_id): return {}
-	var normalized := {
-		"schema_version": STATE_VERSION,
-		"ritual_id": RITUAL_ID,
-		"phase_id": phase_id,
-		"phase_entry_receipts": GameRitualRuntime.phase_receipts(source.get("phase_entry_receipts", []), 32),
-		"transition_receipts": GameRitualRuntime.receipt_map(source.get("transition_receipts", {}), 64),
-		"one_shot_receipts": GameRitualRuntime.receipt_map(source.get("one_shot_receipts", {}), 64),
-		"authoritative_duel_ref": _public_authority_ref(JsonCoerce._copy_dict(source.get("authoritative_duel_ref", {}))),
-		"authoritative_result_ref": str(source.get("authoritative_result_ref", "")),
-		"selected_ending": str(source.get("selected_ending", "")),
-		"outcome_receipt": str(source.get("outcome_receipt", "")),
-	}
-	if not normalized.selected_ending.is_empty() and not _valid_ending(normalized.selected_ending): return {}
-	return normalized
-
-
-static func public_projection(duel_state: Dictionary, ritual_state_value: Dictionary, authority: Dictionary, public_crew: Array = []) -> Dictionary:
-	var ritual_state := normalize_state(ritual_state_value)
-	if ritual_state.is_empty(): return {}
+static func public_projection(duel_state: Dictionary, ritual_state: Dictionary, authority: Dictionary, public_crew: Array = []) -> Dictionary:
+	var phase_id := str(ritual_state.get("phase_id", ""))
+	if int(ritual_state.get("schema_version", 0)) != STATE_VERSION or str(ritual_state.get("ritual_id", "")) != RITUAL_ID or not PHASES.has(phase_id):
+		return {}
+	var selected := str(ritual_state.get("selected_ending", ""))
+	if not selected.is_empty() and not _valid_ending(selected):
+		return {}
 	var public_edge := _public_edge(JsonCoerce._copy_dict(authority.get("current_edge", {})))
 	var public_duel := duel_state.duplicate(true)
 	public_duel["current_edge"] = public_edge
@@ -72,15 +40,15 @@ static func public_projection(duel_state: Dictionary, ritual_state_value: Dictio
 	var room := _room_projection(hand_index, hand_limit, margin, outcome, route_id)
 	return {
 		"ritual_id": RITUAL_ID,
-		"phase_id": str(ritual_state.get("phase_id", "")),
+		"phase_id": phase_id,
 		"authoritative_result_ref": str(ritual_state.get("authoritative_result_ref", "")),
 		"selected_ending": ending,
-		"rourke_actor": {"id":"actor.rourke","behavior_state":rourke_state,"pose":_rourke_pose(str(ritual_state.get("phase_id", "")), outcome),"bark":str(duel_state.get("last_bark", ""))},
+		"rourke_actor": {"id":"actor.rourke","behavior_state":rourke_state,"pose":_rourke_pose(phase_id, outcome),"bark":str(duel_state.get("last_bark", ""))},
 		"room_state": room,
 		"player_stakes": {"player_stack":player_stack,"rourke_stack":rourke_stack,"margin":margin,"ante":maxi(0, int(duel_state.get("ante", 0))),"hand_number":mini(hand_index + 1, hand_limit),"hand_limit":hand_limit,"outcome":outcome},
 		"current_edge": public_edge,
 		"public_crew_actors": _public_crew(public_crew),
-		"available_controls": _controls_for_phase(str(ritual_state.get("phase_id", ""))),
+		"available_controls": _controls_for_phase(phase_id),
 		"energy_tier": _energy_tier(margin),
 		"reduced_motion_equivalent": true,
 		"colorblind_state_labels": [rourke_state, str(room.get("crowd_state", "")), str(room.get("security_state", ""))],
@@ -97,16 +65,12 @@ static func sealed_product_projection(duel_state: Dictionary, blackjack_phase: S
 	if int(authority.get("attempt", -1)) != int(public_duel.get("attempt", 0)): return {}
 	var phase_id := _product_phase(blackjack_phase, public_duel)
 	if phase_id.is_empty(): return {}
-	var ritual_state := initial_state({
-		"duel_id": str(authority.get("duel_id", "")),
-		"route_id": "pit_boss_showdown",
-		"duel_content_fingerprint": expected_duel_fingerprint,
-		"attempt": int(public_duel.get("attempt", 0)),
-		"result_serial": int(authority.get("result_serial", 0)),
-	})
-	ritual_state["phase_id"] = phase_id
-	ritual_state["phase_entry_receipts"] = ["product:phase_entry:%s" % phase_id]
-	ritual_state["authoritative_result_ref"] = str(authority.get("authoritative_result_ref", ""))
+	var ritual_state := {
+		"schema_version": STATE_VERSION,
+		"ritual_id": RITUAL_ID,
+		"phase_id": phase_id,
+		"authoritative_result_ref": str(authority.get("authoritative_result_ref", "")),
+	}
 	var projection_authority := {
 		"route_id": "pit_boss_showdown",
 		"outcome": str(public_duel.get("outcome", "")),
@@ -282,15 +246,6 @@ static func _public_crew(value: Array) -> Array:
 			if source.has(key): public[key] = source.get(key)
 		if str(public.get("member_id", "")).is_empty() or not PUBLIC_CREW_STATES.has(str(public.get("public_state", ""))): continue
 		result.append(public)
-	return result
-
-
-static func _public_authority_ref(value: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	for key in ["duel_id", "route_id", "duel_content_fingerprint"]:
-		if value.has(key): result[key] = str(value.get(key, ""))
-	for key in ["attempt", "result_serial"]:
-		if value.has(key): result[key] = int(value.get(key, 0))
 	return result
 
 
