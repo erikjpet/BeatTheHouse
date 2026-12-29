@@ -36,21 +36,10 @@ static func effect_total(run: RunState, key: String, game_family: String = "", a
 	var cache_key := "%s|%s|%s" % [effect_key, family_key, action_key]
 	if run._item_effect_total_cache.has(cache_key):
 		return int(run._item_effect_total_cache.get(cache_key, 0))
-	var owned_lookup := _owned_item_lookup(run)
-	var total := 0
-	for inventory_entry in run.inventory:
-		var item_id := RunState._inventory_item_id(inventory_entry)
-		if item_id.is_empty():
-			continue
-		var effect := _entry_effect(inventory_entry)
-		if effect.is_empty():
-			effect = _entry_effect(definition_index(run).get(item_id))
-		if effect.is_empty():
-			continue
-		total += _modifier_total(effect, effect.get("families"), effect_key, family_key, action_key)
-		total += _synergy_effect_total(effect, effect_key, family_key, action_key, owned_lookup)
-	run._item_effect_total_cache[cache_key] = total
-	return total
+	var totals := {effect_key: 0}
+	_sum_carried(run, totals, family_key, action_key)
+	run._item_effect_total_cache[cache_key] = totals[effect_key]
+	return totals[effect_key]
 
 
 static func effect_totals(run: RunState, keys: Array, game_family: String = "", action_kind: String = "") -> Dictionary:
@@ -67,9 +56,19 @@ static func effect_totals(run: RunState, keys: Array, game_family: String = "", 
 	var cache_key := "%s|%s|%s" % [family_key, action_key, ",".join(normalized_keys)]
 	if run._item_effect_bundle_cache.has(cache_key):
 		return (run._item_effect_bundle_cache.get(cache_key, {}) as Dictionary).duplicate(false)
-	var totals: Dictionary = {}
+	var totals := {}
+	var missing := {}
+	var suffix := "|%s|%s" % [family_key, action_key]
 	for effect_key in normalized_keys:
-		totals[effect_key] = effect_total(run, effect_key, family_key, action_key)
+		var cached: Variant = run._item_effect_total_cache.get(effect_key + suffix)
+		totals[effect_key] = cached
+		if cached == null:
+			missing[effect_key] = 0
+	if not missing.is_empty():
+		_sum_carried(run, missing, family_key, action_key)
+		for effect_key in missing:
+			totals[effect_key] = missing[effect_key]
+			run._item_effect_total_cache[effect_key + suffix] = missing[effect_key]
 	run._item_effect_bundle_cache[cache_key] = totals
 	return totals.duplicate(false)
 
@@ -94,28 +93,39 @@ static func _owned_item_lookup(run: RunState) -> Dictionary:
 	return run._owned_item_lookup_cache
 
 
-static func _modifier_total(values: Variant, families: Variant, effect_key: String, family_key: String, action_key: String) -> int:
-	var total := 0
-	if values is Dictionary:
-		total += _numeric_effect_value(values, effect_key)
-		if action_key == "cheat" or action_key == "legal":
-			total += _numeric_effect_value(values, "%s_%s" % [action_key, effect_key])
-	if not family_key.is_empty() and families is Dictionary:
-		var family: Variant = families.get(family_key)
+# Resolve each carried item and its combinations once per group of missing keys.
+static func _sum_carried(run: RunState, totals: Dictionary, family_key: String, action_key: String) -> void:
+	var owned_lookup := _owned_item_lookup(run)
+	var prefix := action_key + "_" if action_key == "cheat" or action_key == "legal" else ""
+	for inventory_entry in run.inventory:
+		var item_id := RunState._inventory_item_id(inventory_entry)
+		if item_id.is_empty():
+			continue
+		var effect := _entry_effect(inventory_entry)
+		if effect.is_empty():
+			effect = _entry_effect(definition_index(run).get(item_id))
+		if effect.is_empty():
+			continue
+		_add_modifiers(totals, effect, effect.get("families"), family_key, prefix)
+		var synergies: Variant = effect.get("synergies")
+		if synergies is Array:
+			for pair in synergies:
+				if pair is Dictionary and _synergy_requirements_met(pair, owned_lookup):
+					_add_modifiers(totals, pair.get("effects"), pair.get("families"), family_key, prefix)
+
+
+static func _add_modifiers(totals: Dictionary, values: Variant, families: Variant, family_key: String, prefix: String) -> void:
+	var family: Variant = families.get(family_key) if not family_key.is_empty() and families is Dictionary else null
+	for key: String in totals:
+		var amount := 0
+		if values is Dictionary:
+			amount = _numeric_effect_value(values, key)
+			if not prefix.is_empty():
+				amount += _numeric_effect_value(values, prefix + key)
 		if family is Dictionary:
-			total += _numeric_effect_value(family, effect_key)
-	return total
-
-
-static func _synergy_effect_total(effect: Dictionary, effect_key: String, family_key: String, action_key: String, owned_lookup: Dictionary) -> int:
-	var synergies: Variant = effect.get("synergies")
-	if not synergies is Array:
-		return 0
-	var total := 0
-	for synergy in synergies:
-		if synergy is Dictionary and _synergy_requirements_met(synergy, owned_lookup):
-			total += _modifier_total(synergy.get("effects"), synergy.get("families"), effect_key, family_key, action_key)
-	return total
+			amount += _numeric_effect_value(family, key)
+		if amount:
+			totals[key] += amount
 
 
 static func _synergy_requirements_met(synergy: Dictionary, owned_lookup: Dictionary) -> bool:
