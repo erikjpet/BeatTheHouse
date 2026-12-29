@@ -200,6 +200,7 @@ static func _cabinet_mounts(environment: Dictionary) -> Dictionary:
 
 
 static func surface_map(environment: Dictionary) -> Dictionary:
+	_ensure_surface_maps()
 	var authority_revision := DeveloperPlacementStoreScript.authority_revision()
 	if authority_revision != _runtime_surface_revision:
 		_runtime_surface_maps.clear()
@@ -250,7 +251,6 @@ static func _with_claw_cabinet_slot(surface: Dictionary) -> Dictionary:
 
 
 static func _shipping_surface_map(environment: Dictionary) -> Dictionary:
-	_ensure_surface_maps()
 	var archetype_id := str(environment.get("archetype_id", environment.get("id", ""))).strip_edges()
 	var layer_id := str(environment.get("current_layer_id", environment.get("layer_id", ""))).strip_edges()
 	var layered_key := "%s:%s" % [archetype_id, layer_id]
@@ -602,6 +602,8 @@ static func _ensure_surface_maps() -> void:
 	if int(layout_root.get("schema_version", 0)) != 1 \
 			or int(layout_root.get("slot_schema_version", 0)) != SLOT_SCHEMA_VERSION:
 		return
+	# Index the same source data for override validation before loading overrides.
+	DeveloperPlacementStoreScript.index_catalog(root, layout_root)
 	for map_id_value in _array(layout_root.get("maps_with_catalog_scenarios", [])):
 		_maps_with_catalog_scenarios[str(map_id_value)] = true
 	for layout_value in _array(layout_root.get("layouts", [])):

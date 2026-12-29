@@ -1079,6 +1079,12 @@ static func _supported_slot_id(slot_id: String) -> bool:
 
 
 static func _ensure_catalog() -> void:
+	if not _catalog_loaded:
+		# The workshop can request coverage before the first room opens.
+		index_catalog(_read_resource_json(PLACEMENT_SURFACES_PATH), _read_resource_json(SCENARIO_LAYOUTS_PATH))
+
+
+static func index_catalog(surfaces: Dictionary, authority: Dictionary) -> void:
 	if _catalog_loaded:
 		return
 	_catalog_loaded = true
@@ -1090,9 +1096,7 @@ static func _ensure_catalog() -> void:
 	_expected_base_layout_ids = []
 	_expected_scenario_layout_ids = []
 	var surface_scenario_slot_ids: Dictionary = {}
-	var authority := _read_resource_json(SCENARIO_LAYOUTS_PATH)
 	var authored_base_layout_ids := _array_to_set(_array(authority.get("base_layout_ids", [])))
-	var surfaces := _read_resource_json(PLACEMENT_SURFACES_PATH)
 	for map_value in _array(surfaces.get("maps", [])):
 		var surface_map := _dict(map_value)
 		var map_id := str(surface_map.get("id", "")).strip_edges()
