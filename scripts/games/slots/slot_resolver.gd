@@ -8,7 +8,6 @@ const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const HeatScript := preload("res://scripts/games/slots/slot_heat.gd")
 const BonusRecoveryScript := preload("res://scripts/games/slots/slot_bonus_recovery.gd")
-const PinballScript := preload("res://scripts/games/slots/slot_family_pinball.gd")
 
 const SPIN_ACTION := "spin"
 const Token := preload("res://scripts/games/slots/slot_token.gd")
@@ -22,7 +21,11 @@ static var buffalo_script: Script:
 			buffalo_script = load(GameModuleRegistry.BUFFALO_FAMILY_PATH) as Script
 		return buffalo_script
 
-var pinball = PinballScript.new()
+var pinball:
+	get:
+		if pinball == null:
+			pinball = GameModuleRegistry.pinball_family.new()
+		return pinball
 var buffalo:
 	get:
 		if buffalo == null:
