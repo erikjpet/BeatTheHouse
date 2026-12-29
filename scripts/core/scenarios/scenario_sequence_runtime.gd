@@ -1607,23 +1607,6 @@ static func _phase_command_ids(state: Dictionary, definition: Dictionary, phase_
 	return result
 
 
-static func _definition_creation_owner_namespaces(definition: Dictionary) -> Array:
-	var result: Array = []
-	var authored := SequenceSchemaScript.sequence(definition)
-	for phase_value in _array(_dict(authored.get("phase_graph", {})).get("phases", [])):
-		var phase_data := _dict(phase_value)
-		for family in ["scene_ops", "interaction_ops", "actor_ops", "service_ops", "game_ops"]:
-			for operation_value in _array(phase_data.get(family, [])):
-				var operation := _dict(operation_value)
-				var op_id := str(operation.get("op", ""))
-				var creates: bool = family == "scene_ops" and op_id == "spawn" or family == "interaction_ops" and op_id == "add" or family == "actor_ops" and op_id == "spawn" or family in ["service_ops", "game_ops"] and op_id == "add"
-				var owner := str(operation.get("owner_namespace", ""))
-				if creates and not owner.is_empty() and not result.has(owner): result.append(owner)
-	if result.is_empty(): result.append("scenario")
-	result.sort()
-	return result
-
-
 static func _public_objectives(state: Dictionary, definition: Dictionary) -> Array:
 	var result: Array = []
 	var progress := _dict(state.get("objective_progress", {}))
