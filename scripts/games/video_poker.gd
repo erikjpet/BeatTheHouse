@@ -1796,6 +1796,7 @@ func _natural_scoring_indices(ranks: Array, base: String, rank_counts: Dictionar
 
 
 # One- and two-card draws are exhaustive; larger draws use a deterministic capped sample.
+# Only used when this deal cannot use the incremental numeric evaluator.
 func _best_odds_holds(hand: Array, variant: Dictionary, state: Dictionary, coin_count: int, coin_value: int, is_max_bet: bool) -> Array:
 	if hand.size() != HAND_SIZE:
 		return []
@@ -1810,7 +1811,7 @@ func _best_odds_holds(hand: Array, variant: Dictionary, state: Dictionary, coin_
 		for index in range(HAND_SIZE):
 			if (mask & (1 << index)) != 0:
 				holds.append(index)
-		var score := _hold_expected_pay(hand, deck, holds, variant, state, coin_count, coin_value, is_max_bet, cache_key)
+		var score := _hold_expected_pay_generic(hand, deck, holds, variant, state, coin_count, coin_value, is_max_bet, cache_key)
 		if score > best_average + 0.000001 or (is_equal_approx(score, best_average) and holds.size() > best_holds.size()):
 			best_average = score
 			best_holds = holds
@@ -1980,57 +1981,6 @@ func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> 
 
 
 # Strategy scratch data never enters settlement or saves.
-func _hold_expected_pay(hand: Array, deck: Array, holds: Array, variant: Dictionary, state: Dictionary, coin_count: int, coin_value: int, is_max_bet: bool, seed_key: String) -> float:
-	var wild_ranks := _wild_ranks(variant)
-	var completed := _strategy_encode_cards(hand, wild_ranks)
-	var encoded_deck := _strategy_encode_cards(deck, wild_ranks)
-	if completed.size() != HAND_SIZE or encoded_deck.size() != deck.size():
-		return _hold_expected_pay_generic(hand, deck, holds, variant, state, coin_count, coin_value, is_max_bet, seed_key)
-	var context := _strategy_numeric_context(variant, state, coin_count, coin_value, is_max_bet)
-	if not bool(context.supported):
-		return _hold_expected_pay_generic(hand, deck, holds, variant, state, coin_count, coin_value, is_max_bet, seed_key)
-	var pays: PackedInt64Array = context.pays
-	var wild_order: PackedInt32Array = context.wild_order
-	var draw_slots: Array = []
-	for index in range(HAND_SIZE):
-		if not holds.has(index):
-			draw_slots.append(index)
-	var draw_count := draw_slots.size()
-	var variant_id := _variant_id_of(variant)
-	var progressive := int(context.progressive)
-	var sequential := int(context.sequential)
-	var is_wild := not wild_ranks.is_empty()
-	if draw_count == 0:
-		return float(_strategy_numeric_pay(completed, pays, wild_order, is_wild, variant_id, progressive, sequential))
-	var total := 0.0
-	var samples := 0
-	if draw_count == 1:
-		for first in range(encoded_deck.size()):
-			completed[int(draw_slots[0])] = encoded_deck[first]
-			total += _strategy_numeric_pay(completed, pays, wild_order, is_wild, variant_id, progressive, sequential)
-			samples += 1
-	elif draw_count == 2:
-		for first in range(encoded_deck.size() - 1):
-			completed[int(draw_slots[0])] = encoded_deck[first]
-			for second in range(first + 1, encoded_deck.size()):
-				completed[int(draw_slots[1])] = encoded_deck[second]
-				total += _strategy_numeric_pay(completed, pays, wild_order, is_wild, variant_id, progressive, sequential)
-				samples += 1
-	else:
-		var sample_rng := RngStream.new()
-		sample_rng.configure(JsonCoerceScript._stable_hash("%s|%s" % [seed_key, JSON.stringify(holds)]))
-		var pool := PackedInt32Array()
-		for _sample in range(STRATEGY_SAMPLE_CAP):
-			pool = encoded_deck.duplicate()
-			for draw_index in range(draw_count):
-				var pick := sample_rng.randi_range(0, pool.size() - 1)
-				completed[int(draw_slots[draw_index])] = pool[pick]
-				pool.remove_at(pick)
-			total += _strategy_numeric_pay(completed, pays, wild_order, is_wild, variant_id, progressive, sequential)
-			samples += 1
-	return total / float(maxi(1, samples))
-
-
 enum StrategyPay {
 	ROYAL_FLUSH,
 	NATURAL_ROYAL,
