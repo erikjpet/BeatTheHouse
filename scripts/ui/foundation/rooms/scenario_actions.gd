@@ -101,8 +101,12 @@ func execute_scenario_sequence_action(object_data: Dictionary, action: Dictionar
 	var action_id := str(action.get("id", ""))
 	if action_id.is_empty():
 		return false
-	var sequence_state := FoundationMain.JsonCoerceScript._copy_dict(app.run_state.current_environment.get("scenario_sequence_state", {}))
-	var receipt_ordinal := FoundationMain.JsonCoerceScript._copy_array(sequence_state.get("command_receipts", [])).size()
+	var stored: Variant = app.run_state.current_environment.get("scenario_sequence_state")
+	var sequence_state: Dictionary = stored if stored is Dictionary else {}
+	var previous_phase := str(sequence_state.get("phase_id", ""))
+	var previous_status := str(sequence_state.get("status", ""))
+	var receipts: Variant = sequence_state.get("command_receipts")
+	var receipt_ordinal: int = receipts.size() if receipts is Array else 0
 	var visit_id := str(app.run_state.current_environment.get("environment_visit_id", "visit"))
 	var receipt_id := "scenario:%s:%s:%s:%d" % [visit_id, str(object_data.get("object_id", "interaction")), action_id, receipt_ordinal]
 	var host_availability := _scenario_host_interaction_availability()
@@ -125,8 +129,8 @@ func execute_scenario_sequence_action(object_data: Dictionary, action: Dictionar
 		app._refresh()
 		return false
 	var next_sequence_state: Dictionary = app.run_state.current_environment.get("scenario_sequence_state", {})
-	if str(next_sequence_state.get("phase_id", "")) != str(sequence_state.get("phase_id", "")) \
-			or str(next_sequence_state.get("status", "")) != str(sequence_state.get("status", "")):
+	if str(next_sequence_state.get("phase_id", "")) != previous_phase \
+			or str(next_sequence_state.get("status", "")) != previous_status:
 		app.room_catalog.clear_interaction_focus(false, false)
 		if app.environment_canvas != null:
 			app.environment_canvas.set_selected_object("")
@@ -288,15 +292,20 @@ func resume_pending_world_sequence_outcomes() -> Dictionary:
 func _scenario_host_interaction_availability() -> Dictionary:
 	var availability: Dictionary = {}
 	var records := app.interactable_object_view_cache if app.interactable_object_view_cache_valid else app._interactable_object_view_list()
-	for record_value in records:
-		var record := FoundationMain.JsonCoerceScript._copy_dict(record_value)
+	for record in records:
+		if record is not Dictionary:
+			continue
 		var owner := str(record.get("owner_namespace", "")).strip_edges()
 		var stable_id := str(record.get("stable_object_id", "")).strip_edges()
 		if owner.is_empty() or stable_id.is_empty():
 			continue
 		availability["%s::%s" % [owner, stable_id]] = bool(record.get("enabled", true)) and bool(record.get("interactive", true))
-		for action_value in FoundationMain.JsonCoerceScript._copy_array(record.get("scenario_sequence_actions", [])):
-			var action := FoundationMain.JsonCoerceScript._copy_dict(action_value)
+		var actions: Variant = record.get("scenario_sequence_actions")
+		if actions is not Array:
+			continue
+		for action in actions:
+			if action is not Dictionary:
+				continue
 			var attached_owner := str(action.get("attached_owner_namespace", "")).strip_edges()
 			var attached_stable_id := str(action.get("attached_stable_object_id", "")).strip_edges()
 			if not attached_owner.is_empty() and not attached_stable_id.is_empty():
