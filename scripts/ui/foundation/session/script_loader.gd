@@ -1,6 +1,15 @@
 extends RefCounted
 
 const TRICK_SCRIPTS := ["RourkeEscortScript", "EndlessRushScript"]
+# The advice engine and observer each preload several policies. Compile
+# the larger branches on separate frames before building the Crystal Ball.
+const WEB_ADVICE_SCRIPTS := [
+	"res://scripts/core/run_solver/opening_policy.gd",
+	"res://scripts/core/run_solver/crew_brain.gd",
+	"res://scripts/core/run_solver/gold_brain.gd",
+	"res://scripts/core/run_solver/run_solver_engine.gd",
+	"res://scripts/core/run_solver/runtime_observer.gd",
+]
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "ApartmentInteriorScript", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "VictoryCheckoutScript", "LossCloseoutScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
 	1: ["TalkDockScript", "SealedActionHostScript"],
@@ -282,8 +291,13 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 	# A cold first stage otherwise compiles all fifteen scripts in one frame.
 	if OS.has_feature("web") and OS.has_feature("nothreads"):
 		for field: String in stage_fields:
-			if not app.get(field) is Script:
-				_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path(field))
+			if app.get(field) is Script:
+				continue
+			if field == "CrystalBallServiceScript":
+				for path: String in WEB_ADVICE_SCRIPTS:
+					if not ResourceLoader.has_cached(path):
+						_queue_script_prewarm_request(run_ui_script_prewarm_requests, path)
+			_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path(field))
 	poll_script_prewarm_worker()
 	for field_name_value in stage_fields:
 		var field_name := str(field_name_value)
