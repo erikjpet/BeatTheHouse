@@ -72,21 +72,6 @@ static func count_symbol(grid: Array, symbol_id: String) -> int:
 	return total
 
 
-static func count_symbols(grid: Array, symbol_ids: Array) -> int:
-	var lookup := {}
-	for symbol in symbol_ids:
-		lookup[str(symbol)] = true
-	var total := 0
-	for column_value in grid:
-		if typeof(column_value) != TYPE_ARRAY:
-			continue
-		var column: Array = column_value
-		for cell in column:
-			if bool(lookup.get(str(cell), false)):
-				total += 1
-	return total
-
-
 static func cell_symbol(grid: Array, reel_index: int, row_index: int) -> String:
 	if reel_index < 0 or reel_index >= grid.size() or typeof(grid[reel_index]) != TYPE_ARRAY:
 		return "BLANK"

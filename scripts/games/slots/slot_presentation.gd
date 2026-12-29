@@ -554,11 +554,6 @@ func _selected_actions(ui_state: Dictionary) -> Array:
 	return []
 
 
-func _surface_spin_active(ui_state: Dictionary) -> bool:
-	var spin := _surface_animation_status_view(ui_state, "slot_spin")
-	return bool(spin.get("active", false))
-
-
 func _surface_animation_status_view(ui_state: Dictionary, channel_id: String) -> Dictionary:
 	var runtime_value: Variant = ui_state.get("surface_runtime_status", {})
 	if typeof(runtime_value) != TYPE_DICTIONARY:
