@@ -959,7 +959,7 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 			if not outcome_id.is_empty():
 				var paths := _array(outcomes.get(outcome_id, []))
 				if not terminal_fingerprint_ready:
-					terminal_fingerprint = JSON.stringify(DefaultOperationRegistryScript.canonical_variant(targets))
+					terminal_fingerprint = _material_fingerprint(targets)
 					terminal_fingerprint_ready = true
 				var duplicate := false
 				var fingerprints: Dictionary = {}
@@ -978,7 +978,7 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 							fingerprint_cache_bytes = 0
 				if not fingerprint_cache_enabled:
 					for path_value in paths:
-						if JSON.stringify(DefaultOperationRegistryScript.canonical_variant(path_value)) == terminal_fingerprint: duplicate = true
+						if _material_fingerprint(path_value) == terminal_fingerprint: duplicate = true
 				if not duplicate:
 					# Cleanup takes a private copy of each terminal path.
 					paths.append(targets)
@@ -1006,6 +1006,16 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 			cleaned_paths.append(_proven_cleanup_projection(authored, _dict(path_value), base_targets, "terminal path for outcome %s" % str(outcome_value), errors, terminal_obligations))
 		cleaned_outcomes[outcome_value] = cleaned_paths
 	return cleaned_outcomes
+
+
+static func _material_fingerprint(targets: Dictionary) -> String:
+	# Shape validation guarantees string keys and bounded nesting. Only
+	# interaction overlays can add depth by wrapping another target.
+	for interaction: Dictionary in targets.interactions.values():
+		if interaction.has("overlay_target_snapshot"):
+			return JSON.stringify(DefaultOperationRegistryScript.canonical_variant(targets))
+	# JSON already sorts dictionary keys at every level.
+	return JSON.stringify(targets)
 
 
 static func _operation_has_material_target(family: String, operation: Dictionary, known_targets: Dictionary) -> bool:
