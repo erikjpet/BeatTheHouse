@@ -1172,12 +1172,8 @@ static func _assign_z_order(scenes: Dictionary, actors: Dictionary) -> void:
 				continue
 			var rect := _pixel_rect(_dict(semantic.get("normalized_hit_rect", {})))
 			entries.append({"identity": str(identity_value), "collection": collection, "bottom": rect.end.y})
-	entries.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := _dict(left_value)
-		var right := _dict(right_value)
-		var left_bottom := float(left.get("bottom", 0.0))
-		var right_bottom := float(right.get("bottom", 0.0))
-		return left_bottom < right_bottom if not is_equal_approx(left_bottom, right_bottom) else str(left.get("identity", "")) < str(right.get("identity", ""))
+	entries.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return left.bottom < right.bottom if not is_equal_approx(left.bottom, right.bottom) else left.identity < right.identity
 	)
 	for index in range(entries.size()):
 		var entry: Dictionary = entries[index]
