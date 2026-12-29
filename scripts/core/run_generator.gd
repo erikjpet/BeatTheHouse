@@ -384,10 +384,6 @@ func _grand_casino_room_result_steps(run_state: RunState, target_archetype_id: S
 	return {"ok": true, "errors": [], "source_id": source_id, "target_id": target_id, "environment": run_state.current_environment.duplicate(true), "scenario_finalized": true}
 
 
-func _commit_travel_departure(_run_state: RunState, _source_id: String, _target_id: String, _travel_kind: String) -> Dictionary:
-	return {"ok": true, "inactive": true, "errors": []}
-
-
 func _travel_rollback_snapshot(run_state: RunState) -> Dictionary:
 	return run_state.capture_runtime_rollback()
 
@@ -536,11 +532,6 @@ func _enter_grand_casino_room_steps(run_state: RunState, target_archetype_id: St
 	if source_room_id != target_id and not source_preflight_complete and not bool(run_state.scenario_preflight_environment_change(source_room_id, target_id, "grand_room").get("ok", false)):
 		return false
 	var rollback := prepared_rollback if not prepared_rollback.is_empty() else (_travel_rollback_snapshot(run_state) if restore_on_failure else {})
-	if source_room_id != target_id:
-		if not bool(_commit_travel_departure(run_state, source_room_id, target_id, "grand_room").get("ok", false)):
-			if restore_on_failure:
-				_restore_travel_snapshot(run_state, rollback)
-			return false
 	run_state.store_grand_casino_room_environment(run_state.current_environment)
 	if not frame_boundary.is_null():
 		await frame_boundary
@@ -672,11 +663,6 @@ func enter_layer_in_steps(run_state: RunState, target_layer_id: String, advance_
 	if run_state.has_world_map():
 		_apply_world_travel_targets(layer_state, run_state, run_state.world_map, run_state.current_world_node_id())
 	layer_state["layout"] = EnvironmentInstance.ensure_generated_layout(layer_state, library)
-	if source_layer_id != target_id:
-		var departed := _commit_travel_departure(run_state, source_layer_id, target_id, "layer")
-		if not bool(departed.get("ok", false)):
-			_restore_travel_snapshot(run_state, rollback)
-			return {"ok": false, "message": str(JsonCoerceScript._copy_array(departed.get("errors", []))[0]) if not JsonCoerceScript._copy_array(departed.get("errors", [])).is_empty() else "The room departure could not be recorded."}
 	if not run_state.install_environment_layer_state(target_id, layer_state, library):
 		_restore_travel_snapshot(run_state, rollback)
 		return {"ok": false, "message": "The room could not be entered."}
@@ -913,14 +899,6 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 			if restore_on_failure:
 				_restore_travel_snapshot(run_state, rollback)
 			return EnvironmentInstance.from_dict(run_state.current_environment)
-	if run_state.has_world_map() and not run_state.current_environment.is_empty():
-		if current_node_id != target_id:
-			var departure := _commit_travel_departure(run_state, current_node_id, target_id, "world")
-			if not bool(departure.get("ok", false)):
-				_last_environment_install_errors = JsonCoerceScript._copy_array(departure.get("errors", []))
-				if restore_on_failure:
-					_restore_travel_snapshot(run_state, rollback)
-				return EnvironmentInstance.from_dict(run_state.current_environment)
 	if _world_environment_timing_enabled:
 		perf_stages["route_departure"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
@@ -1091,12 +1069,6 @@ func _legacy_next_environment(run_state: RunState, target_archetype_id: String, 
 	CrewRecruitmentModelScript.apply_to_environment(run_state, environment_data)
 	environment_data["game_states"] = _generated_game_states(run_state, environment_data, rng)
 	environment_data["layout"] = EnvironmentInstance.ensure_generated_layout(environment_data, library)
-	if had_source:
-		var departure := _commit_travel_departure(run_state, source_id, destination_id, "legacy")
-		if not bool(departure.get("ok", false)):
-			_last_environment_install_errors = JsonCoerceScript._copy_array(departure.get("errors", []))
-			_restore_travel_snapshot(run_state, rollback)
-			return EnvironmentInstance.from_dict(run_state.current_environment)
 	run_state.save_rng(rng)
 	var installed := _install_environment_with_rollback(run_state, environment_data, rollback, false)
 	if not bool(installed.get("ok", false)):
