@@ -849,8 +849,15 @@ static func sequence_projection(environment: Dictionary, definition: Dictionary 
 	if not SequenceSchemaScript.is_sequence(definition): return {}
 	var host_semantics := sequence_host_semantics(environment)
 	if not JsonCoerceScript._copy_array(host_semantics.get("inventory_errors", [])).is_empty(): return {}
-	var state := SequenceRuntimeScript.normalize_state(environment.get("scenario_sequence_state", {}), definition, host_semantics)
-	return SequenceRuntimeScript.public_projection(state, definition) if not state.is_empty() else {}
+	var stored: Variant = environment.get("scenario_sequence_state")
+	var state := SequenceRuntimeScript.normalize_state(stored, definition, host_semantics)
+	if state.is_empty():
+		return {}
+	# Only reuse the first validation if normalization left the state intact.
+	# Check injected event choices too, since StringName compares equal to
+	# String but is not a valid saved value.
+	var unchanged: bool = state == stored and OperationRegistryScript.validate_bounded_variant("scenario event choices", host_semantics.event_choices).is_empty()
+	return SequenceRuntimeScript.public_projection(state, definition, unchanged)
 
 
 static func sequence_reentry(environment: Dictionary, definition: Dictionary, visit_id: String) -> Dictionary:
