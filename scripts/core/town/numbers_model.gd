@@ -813,17 +813,6 @@ func _refresh_knowledge() -> void:
 	knowledge["assembled"] = bool(knowledge.get("silas_tip", false)) and JsonCoerceScript._string_array(knowledge.get("staggered_close_rumor_ids", [])).size() >= required
 
 
-func _slip_index(slip_id: String) -> int:
-	for index in range(slips.size()):
-		if str(_dictionary(slips[index]).get("id", "")) == slip_id.strip_edges(): return index
-	return -1
-
-
-func _slip_by_id(slip_id: String) -> Dictionary:
-	var index := _slip_index(slip_id)
-	return _dictionary(slips[index]).duplicate(true) if index >= 0 else {}
-
-
 func _new_physical_slip_state(slip_id: String, node_id: String, holder_id: String, possession: String, visibility: String, cause_sequence: int) -> Dictionary:
 	return {
 		"schema_version": DEPTH_SCHEMA_VERSION,
@@ -953,18 +942,24 @@ func _migrate_legacy_depth() -> void:
 
 
 func _depth_state_is_valid() -> bool:
-	if depth_causes.size() > 4096 or slips.size() > 4096 or not _depth_causes_are_closed():
+	if depth_causes.size() > 4096 or slips.size() > 4096:
 		return false
-	var seen_slips: Dictionary = {}
+	# Issuance and settlement both refer to the same saved slip.
+	var slips_by_id := {}
 	for slip_value in slips:
 		var slip := _dictionary(slip_value)
 		var slip_id := str(slip.get("id", ""))
-		if slip_id.is_empty() or slip_id.length() > 128 or seen_slips.has(slip_id) or not _core_slip_is_valid(slip) or not _physical_slip_is_valid(slip):
+		if slip_id.is_empty() or slip_id.length() > 128 or slips_by_id.has(slip_id):
 			return false
-		seen_slips[slip_id] = true
+		slips_by_id[slip_id] = slip
+	if not _depth_causes_are_closed(slips_by_id):
+		return false
+	for slip in slips:
+		if not _core_slip_is_valid(slip) or not _physical_slip_is_valid(slip):
+			return false
 	if not _draw_occasions_are_valid():
 		return false
-	return _bookmaker_aftermath_matches(_expected_bookmaker_aftermath()) and _all_slip_causes_are_referenced()
+	return _bookmaker_aftermath_matches(_expected_bookmaker_aftermath(slips_by_id)) and _all_slip_causes_are_referenced()
 
 
 func _bookmaker_aftermath_matches(expected: Dictionary) -> bool:
@@ -1007,7 +1002,7 @@ func _core_slip_is_valid(slip: Dictionary) -> bool:
 	return str(slip.get("status", "")) in ["open", "settled", "confiscated"]
 
 
-func _depth_causes_are_closed() -> bool:
+func _depth_causes_are_closed(slips_by_id: Dictionary) -> bool:
 	var pending_closures := {}
 	for index in range(depth_causes.size()):
 		var cause := _dictionary(depth_causes[index])
@@ -1023,7 +1018,7 @@ func _depth_causes_are_closed() -> bool:
 		if subject_id.is_empty() or subject_id.length() > 128 or str(cause.get("venue_id", "")).length() > 128 or int(cause.get("day", -1)) < 0 or int(cause.get("day", 0)) > day_at(action_index) + 1 or context.is_empty() or JSON.stringify(context).length() > 1024:
 			return false
 		if kind.begins_with("slip_") or kind == "legacy_slip_projection":
-			var slip := _slip_by_id(subject_id)
+			var slip: Dictionary = slips_by_id.get(subject_id.strip_edges(), {})
 			if slip.is_empty() or str(slip.get("venue_id", "")) != str(cause.get("venue_id", "")) or int(slip.get("day", -1)) != int(cause.get("day", -2)):
 				return false
 			if kind == "slip_issued":
@@ -1139,13 +1134,13 @@ func _draw_occasions_are_valid() -> bool:
 	return true
 
 
-func _expected_bookmaker_aftermath() -> Dictionary:
+func _expected_bookmaker_aftermath(slips_by_id: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
 	for cause_value in depth_causes:
 		var cause := _dictionary(cause_value)
 		if str(cause.get("kind", "")) != "slip_settled":
 			continue
-		var slip := _slip_by_id(str(cause.get("subject_id", "")))
+		var slip: Dictionary = slips_by_id.get(str(cause.get("subject_id", "")).strip_edges(), {})
 		var venue_id := str(slip.get("venue_id", ""))
 		var memory := _dictionary(result.get(venue_id, {})).duplicate(true)
 		if bool(slip.get("detected", false)):
