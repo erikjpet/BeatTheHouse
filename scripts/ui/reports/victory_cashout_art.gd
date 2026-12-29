@@ -15,6 +15,12 @@ var board := Transform2D.IDENTITY
 var field := Vector2(1000, 580)
 var props: Dictionary = {}
 var _rosettes: Dictionary = {}
+var _wrapped_sizes: Dictionary = {}
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_TRANSLATION_CHANGED:
+		_wrapped_sizes.clear()
 
 
 func prepare_plates() -> void:
@@ -35,9 +41,16 @@ func _ink(text: String, baseline: Vector2, width: float, points: int, color: Col
 func _wrapped(text: String, rect: Rect2, points: int, ink: Color, lines := 2, centered := false, display := false) -> void:
 	var font := DISPLAY if display else ThemeDB.fallback_font
 	var align := HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
-	var text_size := points
-	while text_size > 12 and font.get_multiline_string_size(text, align, rect.size.x, text_size).y > rect.size.y + 1:
-		text_size -= 1
+	var key := [font, text, rect.size, points, align]
+	var text_size: int = _wrapped_sizes.get(key, 0)
+	if text_size == 0:
+		text_size = points
+		while text_size > 12 and font.get_multiline_string_size(text, align, rect.size.x, text_size).y > rect.size.y + 1:
+			text_size -= 1
+		# The score changes while counting up and the cards resize with the window.
+		if _wrapped_sizes.size() >= 32:
+			_wrapped_sizes.clear()
+		_wrapped_sizes[key] = text_size
 	draw_multiline_string(font, rect.position + Vector2(0, font.get_ascent(text_size)), text, align, rect.size.x, text_size, lines, ink)
 
 
