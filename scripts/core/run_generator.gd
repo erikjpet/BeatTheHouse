@@ -25,7 +25,6 @@ var _world_environment_build_stages_usec: Dictionary = {}
 var _world_environment_install_stages_usec: Dictionary = {}
 var _world_scenario_prime_stages_usec: Dictionary = {}
 var _world_scenario_select_stages_usec: Dictionary = {}
-var _caller_owns_result_rollback := false
 
 
 func set_world_environment_timing_enabled(enabled: bool) -> void:
@@ -288,11 +287,7 @@ func prepare_player_world_travel(run_state: RunState, target_id: String) -> Dict
 
 
 func travel_environment_result_with_caller_rollback(run_state: RunState, target_archetype_id: String, target_prevalidated: bool = false) -> Dictionary:
-	var previous_owner := _caller_owns_result_rollback
-	_caller_owns_result_rollback = true
-	var result := travel_environment_result(run_state, target_archetype_id, target_prevalidated)
-	_caller_owns_result_rollback = previous_owner
-	return result
+	return _travel_environment_result_steps.call(run_state, target_archetype_id, target_prevalidated, true)
 
 
 func prepare_staged_player_world_travel(run_state: RunState, target_id: String, frame_boundary: Signal) -> Dictionary:
@@ -308,7 +303,7 @@ func prepare_staged_player_world_travel(run_state: RunState, target_id: String, 
 
 
 func travel_environment_result(run_state: RunState, target_archetype_id: String, target_prevalidated: bool = false) -> Dictionary:
-	return _travel_environment_result_steps.call(run_state, target_archetype_id, target_prevalidated, _caller_owns_result_rollback)
+	return _travel_environment_result_steps.call(run_state, target_archetype_id, target_prevalidated, false)
 
 
 func _travel_environment_result_steps(run_state: RunState, target_archetype_id: String, target_prevalidated: bool, caller_owns_rollback: bool, frame_boundary: Signal = Signal()) -> Dictionary:
@@ -352,15 +347,11 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 
 
 func enter_grand_casino_room_result_with_caller_rollback(run_state: RunState, target_archetype_id: String) -> Dictionary:
-	var previous_owner := _caller_owns_result_rollback
-	_caller_owns_result_rollback = true
-	var result := enter_grand_casino_room_result(run_state, target_archetype_id)
-	_caller_owns_result_rollback = previous_owner
-	return result
+	return _grand_casino_room_result_steps.call(run_state, target_archetype_id, true)
 
 
 func enter_grand_casino_room_result(run_state: RunState, target_archetype_id: String) -> Dictionary:
-	return _grand_casino_room_result_steps.call(run_state, target_archetype_id, _caller_owns_result_rollback)
+	return _grand_casino_room_result_steps.call(run_state, target_archetype_id, false)
 
 
 func prepare_staged_player_grand_casino_room(run_state: RunState, target_id: String, frame_boundary: Signal) -> Dictionary:
