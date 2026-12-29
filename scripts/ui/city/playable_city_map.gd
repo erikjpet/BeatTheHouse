@@ -863,9 +863,10 @@ func _selected_building_rect() -> Rect2:
 	if selection_points.is_empty():
 		return Rect2()
 	if selection_rect_dirty:
-		selection_screen_rect = Rect2(_screen_position(selection_points[0]), Vector2.ZERO)
-		for i in range(1, selection_points.size()):
-			selection_screen_rect = selection_screen_rect.expand(_screen_position(selection_points[i]))
+		var local := screen_from_world * selection_points
+		for i in local.size():
+			var point := screen_middle + Vector2(local[i].x, -local[i].y) * screen_pixels_per_unit
+			selection_screen_rect = Rect2(point, Vector2.ZERO) if i == 0 else selection_screen_rect.expand(point)
 		selection_rect_dirty = false
 	return selection_screen_rect
 
