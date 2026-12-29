@@ -150,8 +150,7 @@ static func finish_room_catalog_at_boundary(host: Variant, inputs: Dictionary) -
 		var projected := project_finalized_sequence_interaction_result(sealed, finalized)
 		if not bool(projected.get("ok", false)):
 			return _fail_closed_room_records(live, "Committed room projection is invalid.")
-		result = restore_live_presentation_fields(_array(projected.get("records", [])), live, _array(environment.get("resolved_event_ids", [])))
-		result = append_unsealed_live_records(result, live, sealed, environment)
+		result = _restore_live_records(_array(projected.get("records", [])), live, sealed, environment)
 	result = _join_object_manifest(result, environment, false, proof)
 	return _attach_action_only_records(_attach_delivery_handoff_to_contact(host, result))
 
@@ -349,12 +348,7 @@ static func compile_room_catalog_at_boundary(host: Variant) -> Array:
 		var committed_result := committed_projection_status_result(host.run_state, projection_result, trusted_base_result)
 		result = _array(committed_result.get("records", trusted_base_result))
 		if bool(committed_result.get("ok", false)):
-			result = restore_live_presentation_fields(
-				result,
-				trusted_base_result,
-				JsonCoerceScript._copy_array(host.run_state.current_environment.get("resolved_event_ids", []))
-			)
-			result = append_unsealed_live_records(result, trusted_base_result, sealed_base_records, host.run_state.current_environment)
+			result = _restore_live_records(result, trusted_base_result, sealed_base_records, host.run_state.current_environment)
 	elif world_sequence_active:
 		var world_finalized: Dictionary = _dict(host.run_state.world_sequence_finalize_base_semantics(result, host.library, layout_context))
 		if not bool(world_finalized.get("ok", false)):
@@ -369,12 +363,7 @@ static func compile_room_catalog_at_boundary(host: Variant) -> Array:
 		var committed_world_result := committed_projection_status_result(host.run_state, world_projection_result, trusted_base_result)
 		result = _array(committed_world_result.get("records", trusted_base_result))
 		if bool(committed_world_result.get("ok", false)):
-			result = restore_live_presentation_fields(
-				result,
-				trusted_base_result,
-				JsonCoerceScript._copy_array(host.run_state.current_environment.get("resolved_event_ids", []))
-			)
-			result = append_unsealed_live_records(result, trusted_base_result, sealed_world_base_records, host.run_state.current_environment)
+			result = _restore_live_records(result, trusted_base_result, sealed_world_base_records, host.run_state.current_environment)
 	else:
 		host.run_state.current_environment.erase("scenario_sequence_lifecycle_errors")
 		host.run_state.current_environment.erase("scenario_layout_audit")
@@ -1058,7 +1047,14 @@ static func _without_resolved_event_presence(records: Array, resolved_event_ids:
 
 
 # Use live availability with sealed geometry.
-static func restore_live_presentation_fields(projected_records: Array, live_records: Array, resolved_event_ids: Array = []) -> Array:
+static func _restore_live_records(projected_records: Array, live_records: Array, sealed_base_records: Array, environment: Dictionary) -> Array:
+	var resolved_event_ids := _array(environment.get("resolved_event_ids"))
+	# Keep sealed IDs even when the projection hid those records.
+	var represented_ids := {}
+	for entry in sealed_base_records:
+		var id := str(_dict(entry).get("object_id", "")).strip_edges()
+		if not id.is_empty():
+			represented_ids[id] = true
 	var live_by_id: Dictionary = {}
 	for live_value in live_records:
 		var live := _dict(live_value)
@@ -1088,7 +1084,18 @@ static func restore_live_presentation_fields(projected_records: Array, live_reco
 			if not scenario_augmented_inline_actions.is_empty():
 				record["inline_actions"] = _base_inline_actions_with_scenario_augments(live, scenario_augmented_inline_actions)
 		result.append(record)
-	return result
+		represented_ids[object_id] = true
+
+	var appended_ids := {}
+	for record_value in live_records:
+		if typeof(record_value) != TYPE_DICTIONARY: continue
+		var record := record_value as Dictionary
+		var object_id := str(record.get("object_id", "")).strip_edges()
+		if object_id.is_empty() or represented_ids.has(object_id): continue
+		result.append(record.duplicate(true))
+		represented_ids[object_id] = true
+		appended_ids[object_id] = true
+	return _reconcile_unsealed_record_slots(result, appended_ids, environment)
 
 
 static func _restore_live_cabinet_state(record: Dictionary, live: Dictionary) -> void:
@@ -1124,30 +1131,6 @@ static func _requires_live_membership(record: Dictionary) -> bool:
 	if not LIVE_MEMBERSHIP_OBJECT_TYPES.has(object_type):
 		return false
 	return str(record.get("object_id", "")).strip_edges().begins_with("%s:" % object_type)
-
-
-static func append_unsealed_live_records(projected_records: Array, live_records: Array, sealed_base_records: Array, environment: Dictionary = {}) -> Array:
-	var result := projected_records.duplicate(true)
-	var sealed_ids: Dictionary = {}
-	var visible_ids: Dictionary = {}
-	var appended_ids: Dictionary = {}
-	for record_value in sealed_base_records:
-		var record := _dict(record_value)
-		var object_id := str(record.get("object_id", "")).strip_edges()
-		if not object_id.is_empty(): sealed_ids[object_id] = true
-	for record_value in result:
-		var record := _dict(record_value)
-		var object_id := str(record.get("object_id", "")).strip_edges()
-		if not object_id.is_empty(): visible_ids[object_id] = true
-	for record_value in live_records:
-		if typeof(record_value) != TYPE_DICTIONARY: continue
-		var record := (record_value as Dictionary).duplicate(true)
-		var object_id := str(record.get("object_id", "")).strip_edges()
-		if object_id.is_empty() or sealed_ids.has(object_id) or visible_ids.has(object_id): continue
-		result.append(record)
-		visible_ids[object_id] = true
-		appended_ids[object_id] = true
-	return _reconcile_unsealed_record_slots(result, appended_ids, environment)
 
 
 static func _reconcile_unsealed_record_slots(records: Array, appended_ids: Dictionary, environment: Dictionary) -> Array:
