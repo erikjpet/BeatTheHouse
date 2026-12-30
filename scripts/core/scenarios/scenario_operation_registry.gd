@@ -371,7 +371,8 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 	var records: Dictionary = {}
 	var tainted: Dictionary = {}
 	var errors: Array = []
-	# Reject cycles/oversize graphs before any recursive duplicate.
+	# Check both complete graphs before copying any record. This covers
+	# each subtree ingested below, including nested action payloads.
 	var input_errors := validate_bounded_variant("base interaction records", base_records)
 	input_errors.append_array(validate_bounded_variant("overlay interaction records", overlay_records))
 	if not input_errors.is_empty(): return {"ok": false, "records": [], "errors": input_errors}
@@ -508,10 +509,6 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 static func _ingest_interaction_record(records: Dictionary, tainted: Dictionary, errors: Array, source_value: Variant, overlay: bool) -> void:
 	if typeof(source_value) != TYPE_DICTIONARY:
 		errors.append("interaction record must be a dictionary.")
-		return
-	var bounded_errors := validate_bounded_variant("interaction record", source_value)
-	if not bounded_errors.is_empty():
-		errors.append_array(bounded_errors)
 		return
 	var source := (source_value as Dictionary).duplicate(true)
 	var key := identity_from(source)
