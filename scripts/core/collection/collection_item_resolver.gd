@@ -281,6 +281,15 @@ func resolve_run_item(instance: Dictionary) -> Dictionary:
 	}
 
 
+# The resolver only reads float bindings. Keep returned bands and effects independent.
+func _binding_view(definition: Dictionary, key: String) -> Dictionary:
+	var bindings: Variant = definition.get("float_bindings")
+	if bindings is not Dictionary:
+		return {}
+	var binding: Variant = bindings.get(key)
+	return binding if binding is Dictionary else {}
+
+
 func condition_band(definition: Dictionary, instance: Dictionary) -> Dictionary:
 	if definition.get("item_class") == ITEM_CLASS_KEEPSAKE:
 		return {"id": "kept", "display_name": "Brought home", "value_multiplier": 1.0}
@@ -294,24 +303,25 @@ func condition_band(definition: Dictionary, instance: Dictionary) -> Dictionary:
 			"value_multiplier": 1.0,
 		}
 	var condition := clampf(float(instance.get("condition", 0.0)), 0.0, 1.0)
-	var condition_binding := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(definition.get("float_bindings", {})).get("condition", {}))
-	var bands := JsonCoerceScript._copy_array(condition_binding.get("bands", []))
-	var fallback: Dictionary = {"id": "unknown", "display_name": "Unknown", "value_multiplier": 1.0}
-	for band_value in bands:
-		var band := JsonCoerceScript._copy_dict(band_value)
-		if band.is_empty():
-			continue
-		fallback = band
-		var max_value := clampf(float(band.get("max", 1.0)), 0.0, 1.0)
-		if condition <= max_value:
-			return band
-	return fallback
+	var condition_binding := _binding_view(definition, "condition")
+	var bands: Variant = condition_binding.get("bands")
+	var selected: Dictionary = {}
+	if bands is Array:
+		for band in bands:
+			if band is not Dictionary or band.is_empty():
+				continue
+			selected = band
+			if condition <= clampf(float(band.get("max", 1.0)), 0.0, 1.0):
+				break
+	if selected.is_empty():
+		return {"id": "unknown", "display_name": "Unknown", "value_multiplier": 1.0}
+	return selected.duplicate(true)
 
 
 func value_multiplier(definition: Dictionary, instance: Dictionary) -> float:
 	if str(definition.get("item_class", ITEM_CLASS_COLLECTION)) != ITEM_CLASS_COLLECTION:
 		return 1.0
-	var condition_binding := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(definition.get("float_bindings", {})).get("condition", {}))
+	var condition_binding := _binding_view(definition, "condition")
 	var spent_value_multiplier := maxf(0.0, float(condition_binding.get("spent_value_multiplier", 0.08)))
 	var usage := clampf(float(instance.get("usage", 0.0)), 0.0, 1.0)
 	if usage <= 0.0:
@@ -432,16 +442,15 @@ func _index_collection(collection: Dictionary, collection_id: String, used_itemd
 
 func _scaled_effect(definition: Dictionary, instance: Dictionary) -> Dictionary:
 	var effect := JsonCoerceScript._copy_dict(definition.get("base_effect", {}))
-	var bindings := JsonCoerceScript._copy_dict(definition.get("float_bindings", {}))
-	var potency := JsonCoerceScript._copy_dict(bindings.get("potency", {}))
+	var potency := _binding_view(definition, "potency")
 	var effect_key := str(potency.get("effect_key", ""))
 	if not effect_key.is_empty():
 		var raw_value := lerpf(float(potency.get("min", 0)), float(potency.get("max", 0)), clampf(float(instance.get("potency", 0.0)), 0.0, 1.0))
 		if float(instance.get("usage", 0.0)) <= 0.0:
-			var condition_binding := JsonCoerceScript._copy_dict(bindings.get("condition", {}))
+			var condition_binding := _binding_view(definition, "condition")
 			raw_value *= clampf(float(condition_binding.get("spent_potency_factor", 0.35)), 0.0, 1.0)
 		effect[effect_key] = int(round(raw_value))
-	var resonance := JsonCoerceScript._copy_dict(bindings.get("resonance", {}))
+	var resonance := _binding_view(definition, "resonance")
 	var resonance_key := str(resonance.get("effect_key", ""))
 	if not resonance_key.is_empty() and clampf(float(instance.get("resonance", 0.0)), 0.0, 1.0) >= clampf(float(resonance.get("threshold", 1.0)), 0.0, 1.0):
 		effect[resonance_key] = int(effect.get(resonance_key, 0)) + int(resonance.get("value", 0))
