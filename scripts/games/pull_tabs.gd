@@ -2108,7 +2108,7 @@ func _convert_ticket_to_tarot_loser(ticket: Dictionary, deal: Dictionary, deal_i
 	var burned_label := str(ticket.get("prize_label", ""))
 	var seed_key := "tarot:%s:%s" % [str(ticket.get("id", "")), str(deal.get("serial", ""))]
 	if _dictionary_array(ticket.get("prize_rows", [])).is_empty():
-		ticket["prize_rows"] = _prize_rows_for_view(_dictionary_array(deal.get("prizes", [])))
+		ticket["prize_rows"] = _prize_rows_for_view(_array_view(deal.get("prizes", [])))
 	ticket["rows"] = _ticket_rows({}, _seeded_rng(seed_key))
 	ticket["winning_row_index"] = -1
 	ticket["prize_label"] = ""
@@ -2142,7 +2142,7 @@ func _draw_ticket_from_deal(deal: Dictionary, _machine: Dictionary, is_cheat: bo
 		deal["prizes"] = _normalize_prizes(prizes)
 	var rows := _ticket_rows_for_sleeve_entry(deal, winning_prize, ticket_number)
 	var ticket_id := "%s:%s:%03d" % [str(deal.get("serial", "deal")), str(deal.get("id", "")), ticket_number]
-	var prize_rows := _prize_rows_for_view(_dictionary_array(deal.get("prizes", [])))
+	var prize_rows := _prize_rows_for_view(_array_view(deal.get("prizes", [])))
 	return {
 		"id": ticket_id,
 		"deal_id": str(deal.get("id", "")),
@@ -2248,7 +2248,7 @@ func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dic
 		var deal: Dictionary = deals[index]
 		var price := int(deal.get("price", 1))
 		var remaining := int(deal.get("remaining", 0))
-		var prizes := _dictionary_array(deal.get("prizes", []))
+		var prizes := _array_view(deal.get("prizes", []))
 		var tension := _deal_tension_state(deal)
 		var xray_target: Dictionary = marks.get(index, {})
 		var view: Dictionary = {
@@ -2734,12 +2734,10 @@ func _ticket_display_payload(ticket: Dictionary, deal: Dictionary) -> Dictionary
 
 
 func _ticket_prize_rows_for_view(ticket: Dictionary, deal: Dictionary) -> Array:
-	var ticket_prizes := _dictionary_array(ticket.get("prize_rows", []))
-	if not ticket_prizes.is_empty():
-		return _prize_rows_for_view(ticket_prizes)
-	if not deal.is_empty():
-		return _prize_rows_for_view(_dictionary_array(deal.get("prizes", [])))
-	return []
+	var rows := _prize_rows_for_view(_array_view(ticket.get("prize_rows", [])))
+	if not rows.is_empty() or deal.is_empty():
+		return rows
+	return _prize_rows_for_view(_array_view(deal.get("prizes", [])))
 
 
 func _prize_rows_for_view(prizes: Array) -> Array:
