@@ -308,10 +308,7 @@ func _render_detail() -> void:
 	if not info.is_empty():
 		_add_detail_heading("Item details")
 		_add_detail_copy("  ·  ".join(info))
-	var badges: Array = card.get("badges", [])
-	if not badges.is_empty():
-		AttributeBadgeRowScript.warm_cache(badges, 16)
-		_detail_box.add_child(AttributeBadgeRowScript.control_row(badges, 16))
+	AttributeBadgeRowScript.add_to(_detail_box, card.badges)
 	_add_detail_copy(str(item.get("description", "")))
 	_add_detail_copy(str(item.get("disabled_reason", "")))
 

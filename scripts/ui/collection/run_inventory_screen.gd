@@ -649,7 +649,7 @@ func _add_item_effect_copy(item: Dictionary) -> void:
 
 func _add_item_reference_details(item: Dictionary) -> void:
 	var synergy_lines := JsonCoerceScript._copy_array(item.get("synergy_lines", []))
-	_add_attribute_badges(item)
+	AttributeBadgeRowScript.add_to(_detail_box, ItemCardViewModelScript.detail_badges(item))
 	_add_collection_float_rows(item)
 	for synergy_value in synergy_lines:
 		var synergy := Counter.label("• %s" % str(synergy_value), 13, Counter.CREAM)
@@ -848,14 +848,6 @@ func _render_home_storage_actions(item: Dictionary) -> void:
 		_detail_row("Store", "Every available home container is full.", true)
 	else:
 		_add_storage_destination_buttons(item, "")
-
-
-func _add_attribute_badges(item: Dictionary) -> void:
-	var badges := ItemCardViewModelScript.detail_badges(item)
-	if badges.is_empty():
-		return
-	AttributeBadgeRowScript.warm_cache(badges, 16)
-	_detail_box.add_child(AttributeBadgeRowScript.control_row(badges, 16))
 
 
 func _queue_popup_layout() -> void:
