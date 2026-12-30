@@ -381,8 +381,8 @@ static func save_layout(
 	slot_ids.sort()
 	for slot_value in slot_ids:
 		var slot_id := str(slot_value).strip_edges()
-		var normalized := _normalized_position(full_positions.get(slot_value))
-		if slot_id.is_empty() or normalized.is_empty():
+		var normalized: Variant = _normalized_slot_value(field, full_positions.get(slot_value))
+		if slot_id.is_empty() or normalized == null:
 			return _save_layout_error("Every saved slot requires a valid identity and finite position.", [slot_id])
 		var scope := _slot_scope(key, scenario_id, slot_id)
 		if scope == "shared":
@@ -1009,22 +1009,33 @@ static func _slot_field_valid(value: Variant, key: String, scenario_id: String, 
 		var slot_id := raw_slot_id.strip_edges()
 		if raw_slot_id != slot_id or slot_id.is_empty() or _catalog_slot_scope(slot_id, shared, scenario_id, scenario) != expected_scope:
 			return false
-		if typeof(_normalized_slot_value(field, (value as Dictionary).get(slot_value))) == TYPE_NIL:
+		if not _slot_value_valid(field, (value as Dictionary).get(slot_value)):
 			return false
 	return true
 
 
-static func _normalized_slot_value(field: String, value: Variant) -> Variant:
+static func _slot_value_valid(field: String, value: Variant) -> bool:
 	if field == SLOT_LAYER_FIELD:
-		if not _numeric(value) \
-				or not is_equal_approx(float(value), roundf(float(value))) \
-				or int(value) not in SLOT_LAYER_VALUES:
-			return null
+		return _numeric(value) and is_equal_approx(float(value), roundf(float(value))) and int(value) in SLOT_LAYER_VALUES
+	if field == SLOT_SCALE_FIELD:
+		return _scale_valid(value)
+	if value is Vector2i:
+		return true
+	if value is Vector2:
+		return value.is_finite()
+	return value is Array and value.size() == 2 \
+			and _numeric(value[0]) and _numeric(value[1]) \
+			and is_finite(float(value[0])) and is_finite(float(value[1]))
+
+
+static func _normalized_slot_value(field: String, value: Variant) -> Variant:
+	if not _slot_value_valid(field, value):
+		return null
+	if field == SLOT_LAYER_FIELD:
 		return int(value)
 	if field == SLOT_SCALE_FIELD:
-		return snappedf(float(value), 0.01) if _scale_valid(value) else null
-	var position := _normalized_position(value)
-	return null if position.is_empty() else position
+		return snappedf(float(value), 0.01)
+	return [snappedf(float(value[0]), 1.0), snappedf(float(value[1]), 1.0)]
 
 
 static func _position_ids_match(value: Variant, expected_ids: Dictionary) -> bool:
@@ -1275,23 +1286,6 @@ static func _sanitized_slot_field(value: Variant, field: String, scenario_only: 
 	return result
 
 
-static func _normalized_position(value: Variant) -> Array:
-	if typeof(value) == TYPE_VECTOR2:
-		var vector := value as Vector2
-		return [] if not is_finite(vector.x) or not is_finite(vector.y) else [snappedf(vector.x, 1.0), snappedf(vector.y, 1.0)]
-	if typeof(value) == TYPE_VECTOR2I:
-		var vector := value as Vector2i
-		return [float(vector.x), float(vector.y)]
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	var values := value as Array
-	if values.size() != 2 or not _numeric(values[0]) or not _numeric(values[1]):
-		return []
-	var x := float(values[0])
-	var y := float(values[1])
-	return [] if not is_finite(x) or not is_finite(y) else [snappedf(x, 1.0), snappedf(y, 1.0)]
-
-
 static func _save_layout_error(message: String, invalid_slot_ids: Array = []) -> Dictionary:
 	return {
 		"ok": false,
@@ -1343,7 +1337,7 @@ static func _expected_saved_count(expected: Array, saved: Dictionary) -> int:
 
 
 static func _numeric(value: Variant) -> bool:
-	return typeof(value) in [TYPE_INT, TYPE_FLOAT]
+	return value is int or value is float
 
 
 static func _scale_valid(value: Variant) -> bool:
