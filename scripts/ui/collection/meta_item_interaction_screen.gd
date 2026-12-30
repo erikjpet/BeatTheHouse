@@ -107,9 +107,7 @@ func close() -> void:
 		modal_focus_scope.call("pop_scope", self)
 	visible = false
 	_model = {}
-	storage.search.clear()
-	storage.filter.clear()
-	storage.data = {}
+	storage.clear_items()
 	_search_query = ""
 	_search_matches.clear()
 	_search_terms.clear()

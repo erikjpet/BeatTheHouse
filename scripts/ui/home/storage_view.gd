@@ -142,6 +142,22 @@ func refresh(model: Dictionary, art: Callable) -> void:
 	_render()
 
 
+func clear_items() -> void:
+	if data.is_empty(): return
+	# Item buttons hold the rows and their actions until they leave the tree.
+	data = {}
+	search.clear()
+	filter.clear()
+	filters.clear()
+	bag.clear()
+	_clear_rows()
+
+
+func _clear_rows() -> void:
+	for side in sides: _clear(side.box)
+	_clear(detail)
+
+
 func _clear(box: Control) -> void:
 	for node in box.get_children():
 		# Keep the pressed control in the tree through the touch release.
@@ -153,8 +169,7 @@ func _render() -> void:
 	if data.is_empty(): return
 	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var restore := focus != null and is_ancestor_of(focus) and focus is Button and not focus is OptionButton
-	for side in sides: _clear(side.box)
-	_clear(detail)
+	_clear_rows()
 	detail.get_parent().scroll_vertical = 0
 	var field: String = ["name", "tier", "collection", "newest"][sort.selected]
 	var rows: Array = data.rows.duplicate()
