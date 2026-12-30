@@ -191,10 +191,12 @@ func _build_preview_mesh(edges: Dictionary) -> Mesh:
 func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 	var points := PackedVector3Array([Vector3(start.x,0.56,start.y)])
 	var at := start
-	while not adjacent[at].is_empty():
-		var next: Vector2 = adjacent[at].pop_back()
-		var degree: int = adjacent[next].size()
-		adjacent[next].erase(at)
+	var links: Array = adjacent[at]
+	while not links.is_empty():
+		var next: Vector2 = links.pop_back()
+		links = adjacent[next]
+		var degree := links.size()
+		links.erase(at)
 		points.append(Vector3(next.x,0.56,next.y))
 		at = next
 		if degree != 2:
