@@ -2495,12 +2495,11 @@ func _dispense_events_for_tickets(tickets: Array, deal_indices: Array, base_star
 
 
 func _dispense_event_view_list(machine: Dictionary, ui_state: Dictionary = {}) -> Array:
+	var now_msec := int(machine.get("dispense_started_msec", 0))
 	if ui_state.has("surface_presentation_time_msec") or ui_state.has("surface_time_msec"):
-		return _active_dispense_events(machine, maxi(1, _pull_tab_presentation_time_msec(ui_state)))
-	var started_msec := int(machine.get("dispense_started_msec", 0))
-	if started_msec > 0:
-		return _active_dispense_events(machine, started_msec)
-	return _active_dispense_events(machine, Time.get_ticks_msec())
+		now_msec = maxi(1, _pull_tab_presentation_time_msec(ui_state))
+	# The counter preview has already normalized and detached the event list.
+	return _active_dispense_events(machine, now_msec, true)
 
 
 func _pull_tab_presentation_time_msec(ui_state: Dictionary, run_state: RunState = null) -> int:
@@ -2509,15 +2508,15 @@ func _pull_tab_presentation_time_msec(ui_state: Dictionary, run_state: RunState 
 	return GameModule.deterministic_time_msec(run_state, ui_state)
 
 
-func _active_dispense_events(machine: Dictionary, now_msec: int) -> Array:
+func _active_dispense_events(machine: Dictionary, now_msec: int, normalized: bool = false) -> Array:
 	var started_msec := int(machine.get("dispense_started_msec", 0))
 	# An old visual receipt must not keep purchased tickets trapped in the tray.
 	if started_msec <= 0 or now_msec < started_msec:
 		return []
 	var elapsed_msec := maxi(0, now_msec - started_msec)
 	var result: Array = []
-	for event_value in _dispense_event_array(machine.get("last_dispense_events", [])):
-		var event: Dictionary = event_value
+	var events: Array = machine.last_dispense_events if normalized else _dispense_event_array(machine.get("last_dispense_events", []))
+	for event: Dictionary in events:
 		var event_end_msec := _dispense_end(event)
 		if elapsed_msec <= event_end_msec:
 			result.append(event)
