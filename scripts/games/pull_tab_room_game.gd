@@ -213,9 +213,13 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng_o
 	if machine_rng == null:
 		machine_rng = _seeded_rng("pull_tabs:%s" % environment_id)
 	var deals: Array = []
-	var templates := _selected_deal_templates(_deal_templates(), environment)
-	for index in range(templates.size()):
-		var template: Dictionary = (templates[index] as Dictionary).duplicate(true)
+	# Read the rotated columns directly. Only the palette enters the deal by copy.
+	var templates := _array_view(definition.get("pull_tab_deals")).filter(func(row): return row is Dictionary)
+	var start := 0
+	if templates.size() > PULL_TAB_MACHINE_COLUMN_COUNT:
+		start = _deal_template_rotation_start(environment, templates.size())
+	for index in mini(templates.size(), PULL_TAB_MACHINE_COLUMN_COUNT):
+		var template: Dictionary = templates[(start + index) % templates.size()]
 		var count := _generated_deal_ticket_count(template)
 		var serial := "%03d-%05d" % [index + 1, machine_rng.randi_range(10000, 99999)]
 		var prizes := _build_deal_prizes(template, count, machine_rng)
@@ -249,7 +253,7 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng_o
 		"version": 1,
 		"machine_name": _machine_name_for_environment(environment),
 		"deals": deals,
-		"deal_template_count": _deal_templates().size(),
+		"deal_template_count": templates.size(),
 		"item_state": item_state,
 		"environment_hooks": _default_environment_hooks(environment),
 		"tray_stack": [],
@@ -305,24 +309,6 @@ func _apply_tutorial_xray_item_target(deals: Array, item_state: Dictionary, run_
 			break
 	item_state["xray_targets"] = targets
 	return _sync_legacy_xray_fields(item_state)
-
-
-func _deal_templates() -> Array:
-	return _dictionary_array(definition.get("pull_tab_deals", []))
-
-
-func _selected_deal_templates(templates: Array, environment: Dictionary) -> Array:
-	var source := _dictionary_array(templates)
-	if source.size() <= PULL_TAB_MACHINE_COLUMN_COUNT:
-		return source
-	var start_index := _deal_template_rotation_start(environment, source.size())
-	var result: Array = []
-	for offset in range(source.size()):
-		var source_index := (start_index + offset) % source.size()
-		result.append((source[source_index] as Dictionary).duplicate(true))
-		if result.size() >= PULL_TAB_MACHINE_COLUMN_COUNT:
-			break
-	return result
 
 
 func _deal_template_rotation_start(environment: Dictionary, template_count: int) -> int:
