@@ -46,7 +46,7 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 
 
 func environment_object_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _room_machine_summary(run_state, environment)
 	var rows := _stock_view(machine)
 	var public_rows: Array = []
 	var stock_total := 0
@@ -92,8 +92,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 
 func environment_interactable_objects(run_state: RunState, environment: Dictionary) -> Array:
-	# Project on a detached machine. Actions own persistence.
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _room_machine_summary(run_state, environment)
 	var payout := _pending_payout(machine)
 	var winners := _ticket_count(machine.get("winner_pile"))
 	var label := _redeemer_label(environment)
@@ -204,7 +203,7 @@ static func _finish_detached_membership(candidate: RunState, frame_boundary: Sig
 
 
 func environment_runtime_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _room_machine_summary(run_state, environment)
 	var active := _dict_ref(machine.get("active_ticket", {}))
 	var payout := _pending_payout(machine)
 	var pending := RunState.scratch_ticket_resolution_pending(machine)
@@ -371,7 +370,7 @@ static func restock_count_for_roll(roll: int, run: RunState = null, boundary := 
 
 
 func restock_notice(run: RunState, environment: Dictionary) -> String:
-	return _restock_result(_ensure_machine_state(run, environment, false))
+	return _restock_result(_room_machine_summary(run, environment))
 
 
 func _restock_result(machine: Dictionary) -> String:
@@ -664,7 +663,13 @@ func _ticket_region_upgrade_needed(ticket: Dictionary) -> bool:
 	return int(first_region.get("sample_total", 0)) <= 0
 
 
-func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, reconcile_membership: bool = true) -> Dictionary:
+# Room readouts only count tickets or inspect payouts. Never give their
+# borrowed piles to game actions, the scratch surface or a saved machine.
+func _room_machine_summary(run_state: RunState, environment: Dictionary) -> Dictionary:
+	return _ensure_machine_state(run_state, environment, false, true, true)
+
+
+func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, reconcile_membership: bool = true, summary_only: bool = false) -> Dictionary:
 	var states_value: Variant = environment.get("game_states", {})
 	var states: Dictionary = states_value as Dictionary if typeof(states_value) == TYPE_DICTIONARY else {}
 	if environment.get("inventory_mat", false):
@@ -677,37 +682,37 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 		var portable := run_state.portable_ticket_state(get_id(), environment)
 		if not portable.is_empty(): RunState._apply_portable_ticket_state_to_machine(get_id(),portable,mat)
 		return mat
-	var value: Variant = states.get(get_id(), {})
-	if typeof(value) == TYPE_DICTIONARY and not (value as Dictionary).is_empty():
-		var machine := value as Dictionary if persist else (value as Dictionary).duplicate(true)
-		var copied_from: Dictionary = {}
-		if not persist and _machine_state_is_current(machine):
-			copied_from = value
-		else:
-			_normalize_machine_state(machine, run_state)
-		# Persistent callers commit the same projection.
-		_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
-		_advance_restock_schedule(run_state, environment, machine, reconcile_membership)
-		if persist:
-			_sync_portable_ticket_state(run_state, environment, machine)
-		else:
-			_merge_portable_ticket_state_readonly(run_state, environment, machine, copied_from)
-		return machine
-	var generated := _generate_machine_state(run_state, environment, null)
-	_normalize_machine_state(generated, run_state)
-	_refresh_scalper_for_visit(run_state, environment, generated, reconcile_membership)
-	_advance_restock_schedule(run_state, environment, generated, reconcile_membership)
-	if persist:
-		_sync_portable_ticket_state(run_state, environment, generated)
+	var stored := _dict_ref(states.get(get_id()))
+	var generated := stored.is_empty()
+	var machine: Dictionary
+	var copied_from: Dictionary = {}
+	if generated:
+		machine = _generate_machine_state(run_state, environment, null)
+	elif persist:
+		machine = stored
+	elif _machine_state_is_current(stored):
+		copied_from = stored
+		machine = stored.duplicate(not summary_only)
+		if summary_only:
+			# Only stock changes in place during the visit and restock projection.
+			machine.stock = (stored.stock as Array).duplicate(true)
 	else:
-		_merge_portable_ticket_state_readonly(run_state, environment, generated)
-	if persist:
+		machine = stored.duplicate(true)
+	if copied_from.is_empty():
+		_normalize_machine_state(machine, run_state)
+	_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
+	_advance_restock_schedule(run_state, environment, machine, reconcile_membership)
+	if not persist:
+		_merge_portable_ticket_state_readonly(run_state, environment, machine, copied_from)
+		return machine
+	_sync_portable_ticket_state(run_state, environment, machine)
+	if generated:
 		var writable_states := states.duplicate(false)
-		writable_states[get_id()] = generated
+		writable_states[get_id()] = machine
 		environment["game_states"] = writable_states
 		if reconcile_membership:
 			_reconcile_scalper_membership(environment, run_state)
-	return generated
+	return machine
 
 
 func _reconcile_persisted_scalper_transition(environment: Dictionary, machine: Dictionary, run_state: RunState, prior_present: bool) -> void:
@@ -758,7 +763,7 @@ func _merge_portable_ticket_state_readonly(run_state: RunState, environment: Dic
 	for field in ["active_ticket", "tray_stack", "pending_queue", "winner_pile", "loser_pile", "loser_archive_count", "pending_penalty", "penalty_shields_remaining", "last_settled_ticket", "last_settled_pile", "last_file_id", "file_started_msec", "last_sweep_id", "last_sweep_section", "sweep_started_msec"]:
 		if portable.has(field):
 			var value: Variant = portable[field]
-			# The stock and Vince updates leave the detached ticket piles untouched.
+			# Visit and stock updates leave the projected ticket piles untouched.
 			if copied_from.has(field) and is_same(value, copied_from[field]):
 				continue
 			if typeof(value) == TYPE_DICTIONARY:
