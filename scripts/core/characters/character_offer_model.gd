@@ -183,7 +183,7 @@ static func synchronize(run_state: RunState) -> void:
 	if run_state == null or run_state.current_environment.is_empty():
 		return
 	var previous := _dict(run_state.narrative_flags.get(STATE_KEY, {}))
-	var cycles := previous.duplicate(true)
+	var cycles := previous
 	var now := run_state.game_clock_minutes
 	var venue := _archetype(str(run_state.current_environment.get("archetype_id", "")))
 	var present := {}
@@ -199,24 +199,28 @@ static func synchronize(run_state: RunState) -> void:
 		var offer: Dictionary = offers[0]
 		var here := present.has(character_id)
 		var cycle := EnvironmentHoursScript.operating_cycle_id(_cycle_archetype(offer), now) if here else ""
-		var state := _dict(cycles.get(character_id, {})).duplicate(true)
+		var state := _dict(previous.get(character_id, {}))
 		var new_cycle := here and str(state.get("cycle_id", "")) != cycle
-		if str(state.get("status", "")) == "available" and (
-				not here or new_cycle or str(state.get("visit_id", "")) != _visit_id(run_state)):
-			state["status"] = "expired"
-		if new_cycle and not run_state.is_terminal():
+		var roll_due := new_cycle and not run_state.is_terminal()
+		var expires := str(state.get("status", "")) == "available" and (
+				not here or new_cycle or str(state.get("visit_id", "")) != _visit_id(run_state))
+		if not roll_due and not expires:
+			continue
+		# Detach all offer records on the first write to protect in-flight saves.
+		if is_same(cycles, previous):
+			cycles = previous.duplicate(true)
+		if roll_due:
 			var rng := RngStreamScript.new()
 			rng.configure(RngStreamScript.derive_seed(run_state.seed_value, run_state.seed_value, "character_offer:%s:%s" % [character_id, cycle]))
 			var roll := rng.randi_range(1, 100)
-			state = {
+			cycles[character_id] = {
 				"offer_id": str(offer.get("id", "")) if offers.size() == 1 else "", "cycle_id": cycle,
 				"roll": roll, "status": "available" if roll <= int(offer.get("chance_percent", 0)) else "missed",
 				"visit_id": _visit_id(run_state),
 			}
-		if not state.is_empty():
-			cycles[character_id] = state
-	# Replace nested values rather than mutating an in-flight save snapshot.
-	if cycles != previous:
+		else:
+			cycles[character_id]["status"] = "expired"
+	if not is_same(cycles, previous):
 		run_state.narrative_flags[STATE_KEY] = cycles
 
 
