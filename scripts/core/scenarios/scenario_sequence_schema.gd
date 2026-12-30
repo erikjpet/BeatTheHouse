@@ -1559,41 +1559,42 @@ static func _normalized_topology(graph: Dictionary) -> Array:
 
 
 static func _validate_shape_bounds(label: String, value: Variant, errors: Array) -> void:
-	var counter := {"count": 0}
-	_validate_bounded_value(label, value, 0, counter, [], errors)
+	_validate_bounded_value(label, value, 0, [], errors)
 
 
-static func _validate_bounded_value(label: String, value: Variant, depth: int, counter: Dictionary, ancestors: Array, errors: Array) -> void:
-	counter["count"] = int(counter.get("count", 0)) + 1
-	if int(counter.get("count", 0)) > MAX_TOTAL_VALUES:
+static func _validate_bounded_value(label: String, value: Variant, count: int, ancestors: Array, errors: Array) -> int:
+	count += 1
+	if count > MAX_TOTAL_VALUES:
 		if not _contains_error(errors, "total value limit"):
 			errors.append("%s exceeds the total value limit." % label)
-		return
-	if depth > MAX_DATA_DEPTH:
+		return count
+	if ancestors.size() > MAX_DATA_DEPTH:
 		if not _contains_error(errors, "nesting depth"):
 			errors.append("%s exceeds the maximum nesting depth." % label)
-		return
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
+		return count
+	var kind := typeof(value)
+	if kind == TYPE_DICTIONARY or kind == TYPE_ARRAY:
 		for ancestor in ancestors:
 			if is_same(ancestor, value):
 				errors.append("%s contains a recursive container cycle." % label)
-				return
-		ancestors = ancestors.duplicate(false)
+				return count
 		ancestors.append(value)
-	match typeof(value):
+	match kind:
 		TYPE_DICTIONARY:
 			if (value as Dictionary).size() > MAX_COLLECTION_ENTRIES:
 				errors.append("%s contains an oversized dictionary." % label)
-			for key_value in (value as Dictionary).keys():
+			for key_value in value as Dictionary:
 				if typeof(key_value) != TYPE_STRING or str(key_value).length() > MAX_TEXT_LENGTH:
 					errors.append("%s contains an invalid or oversized dictionary key." % label)
 					continue
-				_validate_bounded_value(label, (value as Dictionary).get(key_value), depth + 1, counter, ancestors, errors)
+				count = _validate_bounded_value(label, (value as Dictionary).get(key_value), count, ancestors, errors)
+			ancestors.pop_back()
 		TYPE_ARRAY:
 			if (value as Array).size() > MAX_COLLECTION_ENTRIES:
 				errors.append("%s contains an oversized array." % label)
 			for nested in value as Array:
-				_validate_bounded_value(label, nested, depth + 1, counter, ancestors, errors)
+				count = _validate_bounded_value(label, nested, count, ancestors, errors)
+			ancestors.pop_back()
 		TYPE_STRING:
 			if str(value).length() > MAX_TEXT_LENGTH:
 				errors.append("%s contains text longer than %d characters." % [label, MAX_TEXT_LENGTH])
@@ -1604,6 +1605,7 @@ static func _validate_bounded_value(label: String, value: Variant, depth: int, c
 			pass
 		_:
 			errors.append("%s contains unsupported Variant type %d." % [label, typeof(value)])
+	return count
 
 
 static func _contains_error(errors: Array, needle: String) -> bool:
