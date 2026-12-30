@@ -106,6 +106,13 @@ func _post_import(scene: Node) -> Object:
 	for item: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		if not _ready_scenery(item):
 			registration.append(scene.get_path_to(item))
+			continue
+		# The registration list now separates finished scenery from runtime work.
+		# Leave any additional author metadata intact.
+		item.remove_meta("city_static_batch")
+		var extras: Dictionary = item.get_meta("extras", {})
+		if extras.size() == 1 and extras.has("ward_chunk"):
+			item.remove_meta("extras")
 	scene.set_meta("city_registration", registration)
 	return scene
 
