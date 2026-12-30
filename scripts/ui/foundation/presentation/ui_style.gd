@@ -91,10 +91,10 @@ func apply_accessibility_minimum_size(control: Control, control_scale: float) ->
 
 
 func _apply_accessibility_styleboxes(control: Control) -> void:
-	for style_name in ["panel", "normal", "hover", "pressed", "disabled", "focus", "read_only"]:
-		var key := "%s%s" % [ACCESSIBILITY_STYLEBOX_META_PREFIX, style_name]
+	for style_name: String in ["panel", "normal", "hover", "pressed", "disabled", "focus", "read_only"]:
 		if not control.has_theme_stylebox_override(style_name):
 			continue
+		var key := ACCESSIBILITY_STYLEBOX_META_PREFIX + style_name
 		if not control.has_meta(key):
 			var style_box := control.get_theme_stylebox(style_name)
 			var flat_style := style_box as StyleBoxFlat
