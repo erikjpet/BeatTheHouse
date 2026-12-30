@@ -89,8 +89,14 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
   const int64_t board_y = board.get("y", 0);
   const double board_bottom = board.get("z_bottom", 0.0);
   const Dictionary body_colors = config.get("body_colors", Dictionary());
-  const Color default_color = Color::from_string(
-      String(body_colors.get("default", "#c9c5b8")), Color(0.788, 0.773, 0.722));
+  const String default_text = body_colors.get("default", "#c9c5b8");
+  const Color default_color =
+      Color::from_string(default_text, Color(0.788, 0.773, 0.722));
+  const auto color_for = [&](const String &kind) {
+    return Color::from_string(String(body_colors.get(kind, default_text)), default_color);
+  };
+  const String coin{"coin"};
+  const Color coin_color = color_for(coin);
 
   // Reuse Godot keys across both snapshots for the duration of the batch.
   const Variant id_key{"id"}, kind_key{"kind"}, rest_key{"rest_state"};
@@ -137,7 +143,8 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
     const int64_t body_index = entry.index;
     Dictionary body = current[body_index];
     const String &id = entry.id;
-    const String kind = body.get(kind_key, "coin");
+    const String kind = body.get(kind_key, coin);
+    const bool is_coin = kind == coin;
     double x = int64_t(body.get(x_key, 0));
     double y = int64_t(body.get(y_key, 0));
     double z = int64_t(body.get(z_key, 0));
@@ -158,9 +165,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
                                               world_back_y, coin_height)
                               : project(x, y, z, world_width, world_back_y,
                                         coin_height);
-    const String color_text = body_colors.get(
-        kind, body_colors.get("default", "#c9c5b8"));
-    const Color color = Color::from_string(color_text, default_color);
+    const Color color = is_coin ? coin_color : color_for(kind);
     const int64_t frame = ((id.hash() % 4) + 4) % 4;
     const double rotation = ROTATIONS[frame];
     const double depth_scale =
@@ -181,7 +186,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
       shadow["scale"] = visual_scale;
       shadows.append(shadow);
     }
-    if (kind != "coin") {
+    if (!is_coin) {
       Dictionary feature;
       feature["kind"] = kind;
       feature["body_id"] = id;
