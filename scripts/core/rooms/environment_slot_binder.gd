@@ -1441,7 +1441,7 @@ static func authored_entry_slot_family(
 ) -> String:
 	# The active catalog layout owns mapped objects.
 	if bool(surface_map.get("scenario_layout_scoped", false)):
-		var instance_objects := _dict(surface_map.get("scenario_instance_object_slot_ids", {}))
+		var instance_objects := _dict_view(surface_map.get("scenario_instance_object_slot_ids", {}))
 		for key_value in [
 			object_id,
 			str(entry.get("source_id", "")),
@@ -1454,8 +1454,8 @@ static func authored_entry_slot_family(
 	var explicit := _entry_slot_family(entry)
 	if not explicit.is_empty():
 		return explicit
-	var family_value: Variant = _dict(surface_map.get("object_family_ids", {})).get(object_id, "")
-	var object_family := str(_dict(family_value).get("family", "")) if typeof(family_value) == TYPE_DICTIONARY else str(family_value)
+	var family_value: Variant = _dict_view(surface_map.get("object_family_ids", {})).get(object_id, "")
+	var object_family := str(_dict_view(family_value).get("family", "")) if typeof(family_value) == TYPE_DICTIONARY else str(family_value)
 	if object_family in SLOT_FAMILIES:
 		return object_family
 	var preference_keys: Array = [object_id]
@@ -1464,7 +1464,7 @@ static func authored_entry_slot_family(
 		preference_keys.append(source_id)
 	var object_candidates: Dictionary = {}
 	for family in SLOT_FAMILIES:
-		var object_preferences := _dict(surface_map.get("%s_object_slot_ids" % family, {}))
+		var object_preferences := _dict_view(surface_map.get("%s_object_slot_ids" % family, {}))
 		for preference_key_value in preference_keys:
 			if object_preferences.has(str(preference_key_value)):
 				object_candidates[family] = true
@@ -1483,7 +1483,7 @@ static func authored_entry_slot_family(
 		category_keys.append("%s:%d" % [spot_field, int(entry.get("index", entry.get("layout_index", 0)))])
 	var category_candidates: Dictionary = {}
 	for family in SLOT_FAMILIES:
-		var category_preferences := _dict(surface_map.get("%s_category_slot_ids" % family, {}))
+		var category_preferences := _dict_view(surface_map.get("%s_category_slot_ids" % family, {}))
 		for category_key_value in category_keys:
 			if category_preferences.has(str(category_key_value)):
 				category_candidates[family] = true
