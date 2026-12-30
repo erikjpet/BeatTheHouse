@@ -271,10 +271,32 @@ static func validate_bounded_variant(label: String, value: Variant) -> Array:
 	return errors
 
 
+# Every batch checks its result before returning. Only the initial
+# state needs a separate input check when chaining batches here.
+static func apply_operation_families(state_value: Dictionary, source: Dictionary, families: Array, boundary_id: String) -> Dictionary:
+	var state := state_value
+	for index in families.size():
+		var family: String = families[index]
+		var operations := _array(source.get(family, []))
+		var result: Dictionary
+		if index == 0:
+			result = apply_operations(state, family, operations, boundary_id)
+		else:
+			result = _apply_bounded_operations(state, family, operations, boundary_id)
+		if not result.ok:
+			return result
+		state = result.state
+	return {"ok": true, "state": state, "errors": []}
+
+
 static func apply_operations(state_value: Dictionary, family: String, operations: Array, boundary_id: String, cleanup_restore: bool = false) -> Dictionary:
 	var state_validation := validate_bounded_variant("scenario semantic state", state_value)
 	if not state_validation.is_empty():
 		return {"ok": false, "state": state_value, "applied": [], "errors": state_validation}
+	return _apply_bounded_operations(state_value, family, operations, boundary_id, cleanup_restore)
+
+
+static func _apply_bounded_operations(state_value: Dictionary, family: String, operations: Array, boundary_id: String, cleanup_restore: bool = false) -> Dictionary:
 	var original := _normalize_semantic_state(state_value)
 	if not OP_FAMILIES.has(family):
 		return {"ok": false, "state": original, "applied": [], "errors": ["operation family is unregistered: %s." % family]}

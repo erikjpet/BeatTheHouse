@@ -1338,11 +1338,11 @@ static func _enter_phase(state: Dictionary, definition: Dictionary, phase_id: St
 		return {"ok": true, "state": next, "errors": [], "replayed": true}
 	if transition_receipts.size() >= MAX_RECEIPTS:
 		return {"ok": false, "state": state, "errors": ["scenario transition lifetime receipt limit reached"]}
-	for family in ["scene_ops", "interaction_ops", "actor_ops", "transition_ops"]:
-		var applied := OperationRegistryScript.apply_operations(semantic, family, _array(phase_data.get(family, [])), boundary_id)
-		if not bool(applied.get("ok", false)):
-			return {"ok": false, "state": state, "errors": _array(applied.get("errors", []))}
-		semantic = _dict(applied.get("state", semantic))
+	var families := ["scene_ops", "interaction_ops", "actor_ops", "transition_ops"]
+	var applied := OperationRegistryScript.apply_operation_families(semantic, phase_data, families, boundary_id)
+	if not applied.ok:
+		return {"ok": false, "state": state, "errors": _array(applied.get("errors", []))}
+	semantic = applied.state
 	next["phase_id"] = phase_id
 	next["phase_action_counter"] = 0
 	# A UI command is followed by its turn boundary, which must not count twice.
@@ -1374,11 +1374,11 @@ static func _resolve_outcome(state: Dictionary, definition: Dictionary, outcome:
 	var aftermath_scope := "%s:%s:aftermath:%s" % [str(next.get("scenario_id", "")), str(next.get("node_id", "")), outcome]
 	if not _valid_persisted_text(aftermath_scope):
 		return {"ok": false, "state": state, "errors": ["scenario aftermath boundary exceeds the persisted text boundary"]}
-	for family in ["scene_ops", "interaction_ops", "actor_ops", "service_ops", "game_ops", "route_ops"]:
-		var applied := OperationRegistryScript.apply_operations(semantic, family, _array(aftermath.get(family, [])), aftermath_scope)
-		if not bool(applied.get("ok", false)):
-			return {"ok": false, "state": state, "errors": _array(applied.get("errors", []))}
-		semantic = _dict(applied.get("state", semantic))
+	var families := ["scene_ops", "interaction_ops", "actor_ops", "service_ops", "game_ops", "route_ops"]
+	var applied := OperationRegistryScript.apply_operation_families(semantic, aftermath, families, aftermath_scope)
+	if not applied.ok:
+		return {"ok": false, "state": state, "errors": _array(applied.get("errors", []))}
+	semantic = applied.state
 	var outcomes := JsonCoerceScript._unique_string_array(next.get("resolved_outcomes", []))
 	if not outcomes.has(outcome): outcomes.append(outcome)
 	next["resolved_outcomes"] = outcomes
