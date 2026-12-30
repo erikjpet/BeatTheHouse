@@ -184,8 +184,9 @@ static func _public_duel_state(value: Dictionary) -> Dictionary:
 	if not ["active", "complete"].has(status): return {}
 	if not outcome.is_empty() and not DUEL_OUTCOMES.has(outcome): return {}
 	var hands: Array = []
-	for hand_value in JsonCoerce._copy_array(value.get("hands", [])):
-		var hand := JsonCoerce._copy_dict(hand_value)
+	var history: Variant = value.get("hands")
+	for hand_value in history if history is Array else []:
+		var hand: Dictionary = hand_value if hand_value is Dictionary else {}
 		hands.append({
 			"hand_index": maxi(0, int(hand.get("hand_index", 0))),
 			"transfer": int(hand.get("transfer", 0)),
@@ -194,9 +195,10 @@ static func _public_duel_state(value: Dictionary) -> Dictionary:
 			"player_cheat_caught": bool(hand.get("player_cheat_caught", false)),
 		})
 	var hand_index := maxi(0, int(value.get("hand_index", 0)))
-	var schedule := JsonCoerce._copy_array(value.get("edge_schedule", []))
+	var schedule: Variant = value.get("edge_schedule")
 	var current_edge: Dictionary = {}
-	if hand_index < schedule.size(): current_edge = _public_edge(JsonCoerce._copy_dict(schedule[hand_index]))
+	if schedule is Array and hand_index < schedule.size():
+		current_edge = _public_edge(JsonCoerce._copy_dict(schedule[hand_index]))
 	return {
 		"version": int(value.get("version", 1)),
 		"status": status,
