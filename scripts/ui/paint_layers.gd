@@ -933,13 +933,24 @@ func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void
 
 
 func _record_strip(points: PackedVector2Array, colors: PackedColorArray) -> void:
-	var triangles := PackedInt32Array()
-	triangles.resize((points.size() - 2) * 3)
-	for index in points.size() - 2:
-		triangles[index * 3] = index
-		triangles[index * 3 + 1] = index + 1
-		triangles[index * 3 + 2] = index + 2
-	_record_shape(points, colors, triangles)
+	# A strip already has a color for each vertex. Build its consecutive
+	# triangles directly in the batch, starting at the first new point.
+	var batch := _batch_for(SHAPES, _around(points, 0.0))
+	var first := batch.points.size()
+	batch.only_rects = false
+	batch.points.append_array(points)
+	batch.colors.append_array(colors)
+	_append_strip_indices(batch.indices, first, points.size() - 2)
+
+
+static func _append_strip_indices(indices: PackedInt32Array, first: int, count: int) -> void:
+	var offset := indices.size()
+	indices.resize(offset + count * 3)
+	for index in range(first, first + count):
+		indices[offset] = index
+		indices[offset + 1] = index + 1
+		indices[offset + 2] = index + 2
+		offset += 3
 
 
 func _record_polyline(points: PackedVector2Array, colors: PackedColorArray, width: float, smooth: bool) -> void:
