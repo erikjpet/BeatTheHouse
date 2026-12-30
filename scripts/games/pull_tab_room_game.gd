@@ -627,8 +627,8 @@ func _penlight_view(machine: Dictionary, light: Dictionary, run_state: RunState,
 		return {}
 	var glints := []
 	for i in machine.deals.size():
-		var winner := _closest_winner_target(machine.deals[i], i)
-		glints.append(Penlight.glints(machine.deals[i], i, int(winner.get("offset", -1))))
+		var offset := _closest_winner_offset(machine.deals[i])
+		glints.append(Penlight.glints(machine.deals[i], i, offset))
 	return {"light": light, "glints": glints, "eyes": Penlight.eyes(run_state, environment)}
 
 
@@ -653,9 +653,9 @@ func _public_signal(machine: Dictionary, column: int) -> Dictionary:
 	var deals: Array = machine.get("deals", [])
 	if column < 0 or column >= deals.size(): return {}
 	var deal: Dictionary = deals[column]
-	var hit := _closest_winner_target(deal, column)
-	if hit.is_empty(): return {}
-	var pulls := int(hit.tickets_until)
+	var offset := _closest_winner_offset(deal)
+	if offset < 0: return {}
+	var pulls := offset + 1
 	return {"deal_index": column, "tickets_until": pulls, "total_cost": pulls * int(deal.price)}
 
 
@@ -708,10 +708,9 @@ func _nearest_winner_column(machine: Dictionary, skip := -1) -> int:
 	var best_price := 999999
 	for i in deals.size():
 		if i == skip or typeof(deals[i]) != TYPE_DICTIONARY: continue
-		var target := _closest_winner_target(deals[i], i)
-		if target.is_empty(): continue
+		var offset := _closest_winner_offset(deals[i])
+		if offset < 0: continue
 		var price := int(deals[i].price)
-		var offset := int(target.offset)
 		if offset < best_offset or (offset == best_offset and price < best_price):
 			best_offset = offset
 			best_price = price
@@ -719,17 +718,17 @@ func _nearest_winner_column(machine: Dictionary, skip := -1) -> int:
 	return best
 
 
-func _closest_winner_target(deal: Dictionary, deal_index: int) -> Dictionary:
-	var sleeve := _int_array(deal.get("ticket_sleeve", []))
-	var prizes := _dictionary_array(deal.get("prizes", []))
-	for offset in range(sleeve.size()):
+func _closest_winner_offset(deal: Dictionary) -> int:
+	var sleeve := _array_view(deal.get("ticket_sleeve"))
+	# Prize indices count dictionary entries only, including in older saves.
+	var prizes := _array_view(deal.get("prizes")).filter(func(prize): return prize is Dictionary)
+	for offset in sleeve.size():
 		var prize_index := int(sleeve[offset])
 		if prize_index < 0 or prize_index >= prizes.size():
 			continue
-		if int((prizes[prize_index] as Dictionary).get("payout", 0)) <= 0:
-			continue
-		return _winner_target_payload(deal, deal_index, prize_index, offset)
-	return {}
+		if int(prizes[prize_index].get("payout", 0)) > 0:
+			return offset
+	return -1
 
 
 func _tab_detector_purchase_heat(machine: Dictionary, ticket: Dictionary, run_state: RunState) -> int:

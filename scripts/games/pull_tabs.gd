@@ -282,8 +282,8 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 			elif not Penlight.spent(light, now):
 				var column := Penlight.lit(light)
 				var deal: Dictionary = machine.deals[column]
-				var winner := _closest_winner_target(deal, column)
-				if not winner.is_empty() and absf(Penlight.height_of(deal, column, int(winner.offset)) - Penlight.beam(light, deal, now)) <= Penlight.GOOD:
+				var offset := _closest_winner_offset(deal)
+				if offset >= 0 and absf(Penlight.height_of(deal, column, offset) - Penlight.beam(light, deal, now)) <= Penlight.GOOD:
 					peek_highlight_index = column
 			peek_succeeded = peek_highlight_index >= 0
 			item_state.erase("light")
