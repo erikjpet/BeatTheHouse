@@ -2739,10 +2739,7 @@ func _opening_feature_support(simulation: Dictionary, requested_x: int, requeste
 
 func _feature_views(simulation: Dictionary, kind: String) -> Array:
 	var result: Array = []
-	for body_value in CoinPusherSolverScript.body_views(simulation):
-		if typeof(body_value) != TYPE_DICTIONARY or str((body_value as Dictionary).get("kind", "")) != kind:
-			continue
-		var body: Dictionary = body_value
+	for body: Dictionary in CoinPusherSolverScript.body_views(simulation, kind):
 		var metadata: Dictionary = body.get("metadata", {}) if typeof(body.get("metadata", {})) == TYPE_DICTIONARY else {}
 		var view := body.duplicate(true)
 		for key in metadata.keys():

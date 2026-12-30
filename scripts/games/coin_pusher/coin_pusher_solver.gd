@@ -657,13 +657,16 @@ static func face_y_for_phase(definition: Dictionary, phase: int) -> int:
 	return extended + _divi((retracted - extended) * (FP - cosine), 2 * FP)
 
 
-static func body_views(state: Dictionary) -> Array:
+static func body_views(state: Dictionary, only_kind: String = "") -> Array:
 	var views: Array = []
 	for body_value in state.get("bodies", []):
 		var body: Dictionary = body_value
+		var kind := str(body.get("kind", "coin"))
+		if not only_kind.is_empty() and kind != only_kind:
+			continue
 		views.append({
 			"id": str(body.get("id", "")),
-			"kind": str(body.get("kind", "coin")),
+			"kind": kind,
 			"x": int(body.get("x", 0)),
 			"y": int(body.get("y", 0)),
 			"z": int(body.get("z", 0)),
