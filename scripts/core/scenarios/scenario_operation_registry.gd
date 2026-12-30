@@ -1242,25 +1242,26 @@ static func _validate_and_track_target(family: String, operation: Dictionary, kn
 
 
 static func _contains_forbidden_path(value: Variant) -> bool:
-	return _contains_forbidden_path_inner(value, 0, [])
+	return _contains_forbidden_path_inner(value, [])
 
 
-static func _contains_forbidden_path_inner(value: Variant, depth: int, ancestors: Array) -> bool:
-	if depth > MAX_VARIANT_DEPTH:
+static func _contains_forbidden_path_inner(value: Variant, ancestors: Array) -> bool:
+	if ancestors.size() > MAX_VARIANT_DEPTH:
 		return true
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
+	var value_type := typeof(value)
+	if value_type == TYPE_DICTIONARY or value_type == TYPE_ARRAY:
 		for ancestor in ancestors:
 			if is_same(ancestor, value):
 				return true
-		var next_ancestors := ancestors.duplicate(false)
-		next_ancestors.append(value)
-		if typeof(value) == TYPE_DICTIONARY:
+		ancestors.append(value)
+		if value_type == TYPE_DICTIONARY:
 			for nested in (value as Dictionary).values():
-				if _contains_forbidden_path_inner(nested, depth + 1, next_ancestors): return true
+				if _contains_forbidden_path_inner(nested, ancestors): return true
 		else:
 			for nested in value as Array:
-				if _contains_forbidden_path_inner(nested, depth + 1, next_ancestors): return true
-	elif typeof(value) == TYPE_STRING:
+				if _contains_forbidden_path_inner(nested, ancestors): return true
+		ancestors.pop_back()
+	elif value_type == TYPE_STRING:
 		var source_text := str(value)
 		return source_text.begins_with("res://") or source_text.begins_with("user://") or source_text.contains("../") or source_text.contains("/root/") or source_text.contains("get_node(")
 	return false
@@ -1329,26 +1330,28 @@ static func canonical_json(value: Variant) -> String:
 
 
 static func canonical_variant(value: Variant) -> Variant:
-	return _canonical_variant_inner(value, 0, [])
+	return _canonical_variant_inner(value, [])
 
 
-static func _canonical_variant_inner(value: Variant, depth: int, ancestors: Array) -> Variant:
-	if depth > MAX_VARIANT_DEPTH:
+static func _canonical_variant_inner(value: Variant, ancestors: Array) -> Variant:
+	if ancestors.size() > MAX_VARIANT_DEPTH:
 		return "<depth-limit>"
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
+	var value_type := typeof(value)
+	if value_type == TYPE_DICTIONARY or value_type == TYPE_ARRAY:
 		for ancestor in ancestors:
 			if is_same(ancestor, value):
 				return "<cycle>"
-		var next_ancestors := ancestors.duplicate(false)
-		next_ancestors.append(value)
-		if typeof(value) == TYPE_DICTIONARY:
+		ancestors.append(value)
+		if value_type == TYPE_DICTIONARY:
 			var result: Dictionary = {}
 			for key_value in sorted_keys(value as Dictionary):
-				result[str(key_value)] = _canonical_variant_inner((value as Dictionary).get(key_value), depth + 1, next_ancestors)
+				result[str(key_value)] = _canonical_variant_inner((value as Dictionary).get(key_value), ancestors)
+			ancestors.pop_back()
 			return result
 		var result_array: Array = []
 		for item_value in value as Array:
-			result_array.append(_canonical_variant_inner(item_value, depth + 1, next_ancestors))
+			result_array.append(_canonical_variant_inner(item_value, ancestors))
+		ancestors.pop_back()
 		return result_array
 	return value
 
