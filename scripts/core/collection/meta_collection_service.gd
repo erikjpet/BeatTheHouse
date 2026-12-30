@@ -1250,6 +1250,14 @@ func sale_quote(kind: String, instance_id: int) -> Dictionary:
 	return _item_sale_quote(instance_id)
 
 
+func _tier_sale_price(kind: String, tier: String) -> int:
+	var prices: Variant = _meta_home_config().get("sale_prices")
+	if prices is not Dictionary:
+		return 1
+	var tiers: Variant = prices.get(kind)
+	return maxi(1, int(tiers.get(tier, 1))) if tiers is Dictionary else 1
+
+
 func ordinary_collection_price_breakdown(instance: Dictionary, listing_mode: String = LISTING_MODE_PAWN) -> Dictionary:
 	var definition := _collection_resolver().item_definition(int(instance.get("itemdef_id", -1)))
 	return _collection_price(instance, definition, listing_mode)
@@ -1291,8 +1299,7 @@ func _collection_price(instance: Dictionary, definition: Dictionary, listing_mod
 		3.0
 	), 0.000000000001)
 	var tier := str(definition.get("tier", "blue"))
-	var prices := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(_meta_home_config().get("sale_prices", {})).get("items", {}))
-	var tier_base := maxi(1, int(prices.get(tier, 1)))
+	var tier_base := _tier_sale_price("items", tier)
 	var pawn_quote := maxi(1, int(round(float(tier_base) * rarity_multiplier * usage_score)))
 	var mode := listing_mode.strip_edges().to_lower()
 	if not [LISTING_MODE_PAWN, LISTING_MODE_NORMAL, LISTING_MODE_STARTER_DISCOUNT, LISTING_MODE_STARTER_BUYBACK, LISTING_MODE_MOCKING_RELIST].has(mode):
@@ -2812,10 +2819,11 @@ func _bag_sale_quote(instance_id: int) -> Dictionary:
 	var resolver: Variant = _collection_resolver()
 	var definition: Dictionary = resolver.bag_definition(int(bag.get("bagdef_id", -1)))
 	var tier := str(definition.get("tier", bag.get("tier", "blue")))
-	var prices := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(_meta_home_config().get("sale_prices", {})).get("bags", {}))
-	var price := maxi(1, int(prices.get(tier, 1)))
+	var price: int
 	if TicketCollection.PRODUCTS.has(bag.get("product", "")):
 		price = TicketCollection.product_price(bag.product, bag.get("series", TicketCollection.Series.LEGACY)) / 2
+	else:
+		price = _tier_sale_price("bags", tier)
 	return {
 		"ok": true,
 		"kind": SALE_KIND_BAG,
