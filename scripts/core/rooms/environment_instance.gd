@@ -1240,6 +1240,9 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 		var event_id := str(event_id_value).strip_edges()
 		if event_id.is_empty():
 			continue
+		if not resolved_event_ids.has(event_id):
+			active_event_ids.append(event_id)
+			continue
 		var presentation_id := "event:%s" % event_id
 		var authored_family := EnvironmentSlotBinderScript.authored_entry_slot_family(
 			surface_map,
@@ -1252,7 +1255,7 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 			"event",
 			false
 		)
-		if not resolved_event_ids.has(event_id) or authored_family == "fixed":
+		if authored_family == "fixed":
 			active_event_ids.append(event_id)
 	_append_string_layout_entries(entries, "event", active_event_ids, "event_spots")
 	entries.append_array(_environment_layer_layout_entries(environment_data))
