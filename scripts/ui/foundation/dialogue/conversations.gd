@@ -77,7 +77,16 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 	app.talk_queue.refresh_talk_dock()
 	app._show_message("Talking to %s." % str(speaker.get("name", dialogue.get("display_name", "the room"))))
 	app.autosaves.save_run("Autosaved.")
-	app._refresh()
+	# Pal speaks as soon as Home is ready. The talk dock already reserves its
+	# space on the canvas. Keep the room if nothing else changed.
+	if not tutorial_lesson_id.is_empty() and app.run_state.is_tutorial_run() \
+			and app.current_screen == FoundationMain.SCREEN_ENVIRONMENT and not app._is_meta_session() \
+			and app.run_state.is_current_home_environment() and app.selected_object_id.is_empty() \
+			and not app.input_policy.world_map_overlay_is_visible() \
+			and not app.room_catalog.environment_canvas_snapshot_is_stale():
+		app._refresh_over_room()
+	else:
+		app._refresh()
 	return true
 
 

@@ -2728,7 +2728,14 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 ## For input that only moved something on the open table. The room around it is
 ## drawn from the run, so it stays as it was unless the run boundary changed it.
 func _refresh_table() -> void:
-	if run_state == null or current_screen != SCREEN_GAME or current_game == null or _room_catalog_publication.is_empty() \
+	if current_screen != SCREEN_GAME or current_game == null:
+		_refresh()
+		return
+	_refresh_over_room()
+
+
+func _refresh_over_room() -> void:
+	if run_state == null or _room_catalog_publication.is_empty() \
 			or not _rourke_resolution.is_empty() or not _event_response_transaction.is_empty():
 		_refresh()
 		return
