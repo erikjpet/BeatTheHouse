@@ -491,6 +491,8 @@ func _finish_city_installation() -> void:
 				anim.get_animation(animation).loop_mode = Animation.LOOP_LINEAR
 				anim.play(animation)
 				break
+	# Train cars derive their heading from the next position.
+	railway.up_vector_enabled = false
 	for p: Array in survey.data.rail:
 		railway.add_point(Vector3(p[0],8.9,p[1]))
 	for i: int in [0, railway.point_count-1]:

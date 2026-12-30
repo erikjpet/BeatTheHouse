@@ -89,6 +89,8 @@ func prepare_trip(legs: Array) -> TripVisual:
 	if _trip_visuals.has(legs):
 		return _trip_visuals[legs]
 	var visual := TripVisual.new()
+	# Labels and rides sample positions. The rider faces the next point.
+	visual.path.up_vector_enabled = false
 	var points := PackedVector3Array()
 	var length := 0.0
 	for leg: Array in legs:
