@@ -171,7 +171,8 @@ func begin_room_presentation_boundary(run_state: RunState, environment: Dictiona
 	if not bool(prior_proof.get("ok", false)):
 		return {"ok": false, "changed": false, "errors": JsonCoerceScript._copy_array(prior_proof.get("errors", []))}
 	var prior: Dictionary = _dict_ref(_dict_ref(environment.get("game_states", {})).get(get_id(), {}))
-	var projected := _ensure_machine_state(run_state, environment, false)
+	# The comparison borrows the piles. Any update gets its own candidate below.
+	var projected := _room_machine_summary(run_state, environment)
 	if projected == prior:
 		return {"ok": true, "changed": false, "errors": []}
 	# Commit even a negative visit roll before publishing the room.
@@ -674,8 +675,8 @@ func _ticket_region_upgrade_needed(ticket: Dictionary) -> bool:
 	return int(first_region.get("sample_total", 0)) <= 0
 
 
-# Room readouts only count tickets or inspect payouts. Never give their
-# borrowed piles to game actions, the scratch surface or a saved machine.
+# Read-only room checks can borrow ticket piles. Keep them out of
+# game actions, the scratch surface and saved machines.
 func _room_machine_summary(run_state: RunState, environment: Dictionary) -> Dictionary:
 	return _ensure_machine_state(run_state, environment, false, true, true)
 
