@@ -84,8 +84,13 @@ func compact_run_hud_enabled() -> bool:
 func apply_accessibility_to_node(node: Node, font_scale: float, control_scale: float) -> void:
 	var control := node as Control
 	if control != null:
+		var text_control := FoundationWidgets.uses_text(control)
+		if text_control:
+			control.begin_bulk_theme_override()
 		FoundationWidgets.apply_accessibility(control, font_scale, control_scale, is_small_screen(), VisualStyle.high_contrast_enabled)
 		_apply_accessibility_styleboxes(control)
+		if text_control:
+			control.end_bulk_theme_override()
 	for child in node.get_children():
 		apply_accessibility_to_node(child, font_scale, control_scale)
 
