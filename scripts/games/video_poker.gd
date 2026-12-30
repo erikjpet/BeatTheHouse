@@ -2079,16 +2079,6 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 	var d := hand[3] & 15
 	var e := hand[4] & 15
 	var sequential_royal := a == 10 and b == 11 and c == 12 and d == 13 and e == 14
-	var suit := -1
-	var flush := true
-	var wilds := 0
-	for card in hand:
-		if (card & 15) == 0:
-			wilds += 1
-		elif suit < 0:
-			suit = card >> 4
-		elif suit != card >> 4:
-			flush = false
 	var swap := 0
 	if a > b:
 		swap = a; a = b; b = swap
@@ -2108,6 +2098,21 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 		swap = b; b = d; d = swap
 	if b > c:
 		swap = b; b = c; c = swap
+	# Encoded wild cards sort first. Only those hands need to skip suits.
+	var flush := true
+	var wilds := 0
+	if a > 0:
+		var suit := hand[0] >> 4
+		flush = hand[1] >> 4 == suit and hand[2] >> 4 == suit and hand[3] >> 4 == suit and hand[4] >> 4 == suit
+	else:
+		var suit := -1
+		for card in hand:
+			if (card & 15) == 0:
+				wilds += 1
+			elif suit < 0:
+				suit = card >> 4
+			elif suit != card >> 4:
+				flush = false
 	var ab := a > 0 and a == b
 	var bc := b > 0 and b == c
 	var cd := c > 0 and c == d
