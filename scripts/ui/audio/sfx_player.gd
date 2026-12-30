@@ -882,7 +882,7 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 		if spin_audio_active and not feature_active:
 			var start_cue := _cue_by_phase(cue_stream, "spin_start")
 			if not start_cue.is_empty():
-				_trigger_cue(incoming_id, start_cue, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
+				_trigger_cue(_cue_marker(incoming_id, start_cue), start_cue, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
 			else:
 				var start_event := str(profile.get("lever_event", "lever"))
 				_play(start_event, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
@@ -896,10 +896,13 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 		for cue in stop_cues:
 			if not (elapsed >= _cue_time(cue, 0.0)):
 				continue
+			var marker := _cue_marker(incoming_id, cue)
+			if _played_markers.has(marker):
+				continue
 			var reel_index := int(cue.get("reel_index", 0))
 			var pitch := float(profile.get("stop_pitch", 1.0)) + float(reel_index) * float(profile.get("stop_pitch_step", -0.035))
 			var volume := float(profile.get("stop_volume_db", -2.5)) + minf(0.9, float(reel_index) * 0.12)
-			_trigger_cue(incoming_id, cue, volume, pitch)
+			_trigger_cue(marker, cue, volume, pitch)
 	else:
 		for index in range(reel_stop_times.size()):
 			var stop_time := float(reel_stop_times[index])
@@ -1407,17 +1410,20 @@ func _sync_slot_audio_cues(active_id: String, cues: Array, elapsed: float, profi
 			continue
 		if not (elapsed >= _cue_time(cue, 0.0)):
 			continue
+		var marker := _cue_marker(active_id, cue)
+		if _played_markers.has(marker):
+			continue
 		var default_pitch := float(profile.get("bonus_pitch", profile.get("final_pitch", 1.0)))
 		var default_volume := -2.5
 		if phase == "final_loss":
 			default_volume = -6.0
 		elif phase == "jackpot":
 			default_volume = -1.0
-		_trigger_cue(active_id, cue, default_volume, default_pitch)
+		_trigger_cue(marker, cue, default_volume, default_pitch)
 
 
-func _trigger_cue(active_id: String, cue: Dictionary, volume_db: float, pitch: float) -> void:
-	_trigger(_cue_marker(active_id, cue), true, _cue_id(cue), float(cue.get("volume_db", volume_db)), float(cue.get("pitch", pitch)))
+func _trigger_cue(marker: String, cue: Dictionary, volume_db: float, pitch: float) -> void:
+	_trigger(marker, true, _cue_id(cue), float(cue.get("volume_db", volume_db)), float(cue.get("pitch", pitch)))
 
 
 func _slot_audio_cues(slot_state: Dictionary) -> Array:
@@ -1466,11 +1472,10 @@ func _cue_time(cue: Dictionary, fallback: float) -> float:
 
 
 func _cue_marker(active_id: String, cue: Dictionary) -> String:
-	var cue_id := _cue_id(cue)
 	var scene_id := str(cue.get("scene_id", "base"))
 	var stage_id := str(cue.get("stage_id", cue.get("phase", "")))
-	var marker := str(cue.get("marker", cue_id))
-	return "%s|%s|%s|%s" % [active_id, scene_id, stage_id, marker]
+	var marker := str(cue.marker) if cue.has("marker") else _cue_id(cue)
+	return active_id + "|" + scene_id + "|" + stage_id + "|" + marker
 
 
 func _slot_reel_stop_times(slot_state: Dictionary) -> Array:
