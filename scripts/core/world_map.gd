@@ -1089,6 +1089,7 @@ func _enforce_beach_delta_adjacency(positions: Dictionary) -> Dictionary:
 
 func _build_edges(ids: Array, archetypes_by_id: Dictionary, positions: Dictionary, start_id: String) -> Array:
 	var edges_by_id: Dictionary = {}
+	var degrees: Dictionary = {}
 	for source_id_value in ids:
 		var source_id := str(source_id_value)
 		var source: Dictionary = archetypes_by_id.get(source_id, {})
@@ -1097,21 +1098,21 @@ func _build_edges(ids: Array, archetypes_by_id: Dictionary, positions: Dictionar
 			var target_id := str(target_id_value)
 			if not archetypes_by_id.has(target_id):
 				continue
-			if _node_degree(edges_by_id, source_id) >= _target_degree(source_id, archetypes_by_id):
+			if int(degrees.get(source_id, 0)) >= _target_degree(source_id):
 				break
-			if _node_degree(edges_by_id, target_id) >= _target_degree(target_id, archetypes_by_id) + 1:
+			if int(degrees.get(target_id, 0)) >= _target_degree(target_id) + 1:
 				continue
-			_add_edge(edges_by_id, source_id, target_id, positions)
+			_add_edge(edges_by_id, source_id, target_id, positions, degrees)
 	for source_id_value in ids:
 		var source_id := str(source_id_value)
-		var target_degree := mini(_target_degree(source_id, archetypes_by_id), 2 if ids.size() > 5 else 1)
-		if _node_degree(edges_by_id, source_id) >= target_degree:
+		var target_degree := mini(_target_degree(source_id), 2 if ids.size() > 5 else 1)
+		if int(degrees.get(source_id, 0)) >= target_degree:
 			continue
 		for target_id in _nearest_ids(source_id, ids, archetypes_by_id, positions):
-			if _node_degree(edges_by_id, str(target_id)) >= _target_degree(str(target_id), archetypes_by_id) + 1:
+			if int(degrees.get(str(target_id), 0)) >= _target_degree(str(target_id)) + 1:
 				continue
-			_add_edge(edges_by_id, source_id, str(target_id), positions)
-			if _node_degree(edges_by_id, source_id) >= target_degree:
+			_add_edge(edges_by_id, source_id, str(target_id), positions, degrees)
+			if int(degrees.get(source_id, 0)) >= target_degree:
 				break
 	_guarantee_start_edges(edges_by_id, ids, archetypes_by_id, positions, start_id)
 	_guarantee_progression_edges(edges_by_id, ids, archetypes_by_id, positions)
@@ -1182,7 +1183,7 @@ func _guarantee_progression_edges(edges_by_id: Dictionary, ids: Array, archetype
 		_add_edge(edges_by_id, str(tier_one[0]), GRAND_CASINO_ID, positions)
 
 
-func _add_edge(edges_by_id: Dictionary, a: String, b: String, positions: Dictionary) -> void:
+func _add_edge(edges_by_id: Dictionary, a: String, b: String, positions: Dictionary, degrees: Variant = null) -> void:
 	var edge_id := edge_id_for_nodes(a, b)
 	if edge_id.is_empty() or edges_by_id.has(edge_id):
 		return
@@ -1213,6 +1214,10 @@ func _add_edge(edges_by_id: Dictionary, a: String, b: String, positions: Diction
 		"travel_method_kind": method_kind,
 		"travel_method": _travel_method_for_band(band),
 	}
+	# Only the first two passes limit connections. Count accepted roads once.
+	if degrees != null:
+		degrees[a] = int(degrees.get(a, 0)) + 1
+		degrees[b] = int(degrees.get(b, 0)) + 1
 
 
 func _nearest_ids(source_id: String, ids: Array, archetypes_by_id: Dictionary, positions: Dictionary) -> Array:
@@ -1285,24 +1290,8 @@ func _sort_score_entry(a: Variant, b: Variant) -> bool:
 	return float(entry_a.get("score", 0.0)) < float(entry_b.get("score", 0.0))
 
 
-func _node_degree(edges_by_id: Dictionary, node_id: String) -> int:
-	var count := 0
-	for edge_value in edges_by_id.values():
-		if typeof(edge_value) != TYPE_DICTIONARY:
-			continue
-		var edge: Dictionary = edge_value
-		if str(edge.get("a", "")) == node_id or str(edge.get("b", "")) == node_id:
-			count += 1
-	return count
-
-
-func _target_degree(node_id: String, archetypes_by_id: Dictionary) -> int:
-	if node_id == GRAND_CASINO_ID:
-		return 2
-	var archetype: Dictionary = archetypes_by_id.get(node_id, {})
-	if int(archetype.get("tier", 1)) >= 2:
-		return 3
-	return 3
+func _target_degree(node_id: String) -> int:
+	return 2 if node_id == GRAND_CASINO_ID else 3
 
 
 func _connect_components(edges_by_id: Dictionary, ids: Array, positions: Dictionary) -> void:
