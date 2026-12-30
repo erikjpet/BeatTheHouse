@@ -110,6 +110,8 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 	for line_index in range(MathScript.payline_count(row_count)):
 		var line_symbols := _payline_symbols(grid, row_count, line_index)
 		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
+			if not _can_start_pinball_line(line_symbols, start_index):
+				continue
 			var segment: Array = line_symbols.slice(start_index, line_symbols.size())
 			best = maxi(best, _line_payout(segment, safe_stake, safe_stake_cost, symbols))
 	return best
@@ -332,6 +334,8 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 	for line_index in range(MathScript.payline_count(row_count)):
 		var line_symbols := _payline_symbols(grid, row_count, line_index)
 		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
+			if not _can_start_pinball_line(line_symbols, start_index):
+				continue
 			var first_non_wild := ""
 			for probe_index in range(start_index, line_symbols.size()):
 				var probe_symbol: String = line_symbols[probe_index]
@@ -475,6 +479,20 @@ func _line_payout(line_symbols: Array, stake: int, stake_cost: int, symbols: Dic
 		var pay := int(symbol_def.get(pay_key, symbol_def.get("triple", 0)))
 		best = maxi(best, stake * pay * multiplier)
 	return best
+
+
+# Every winning segment starts with three compatible reels, even when
+# the first few symbols are wild.
+func _can_start_pinball_line(line_symbols: Array, start_index: int) -> bool:
+	var candidate: String = line_symbols[start_index]
+	for index in range(start_index + 1, start_index + MIN_LINE_MATCH):
+		var symbol: String = line_symbols[index]
+		if symbol == candidate or _pinball_wild(symbol):
+			continue
+		if not _pinball_wild(candidate):
+			return false
+		candidate = symbol
+	return true
 
 
 func _pinball_wild(symbol: String) -> bool:
