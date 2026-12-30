@@ -1803,7 +1803,7 @@ func wallet_environment(run: RunState, key: String) -> Dictionary:
 
 
 func mat_tickets(run: RunState, environment: Dictionary, ui_state: Dictionary) -> Array[Dictionary]:
-	var machine := _read_machine_state(run, environment)
+	var machine := _read_machine_state(run, environment, Preview.ROOM)
 	_restore_purchase_order(machine)
 	var tickets: Array = machine.ticket_stack
 	var reveals: Dictionary = ui_state.get("pull_tab_reveals", {})
