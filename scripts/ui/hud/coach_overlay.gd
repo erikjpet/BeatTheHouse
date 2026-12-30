@@ -76,7 +76,6 @@ var reduce_motion := false
 var small_screen := false
 var focus_visual_enabled := true
 var panel_suppressed := false
-var _object_property_names_by_instance: Dictionary = {}
 
 var focus_layer: FocusLayer
 var panel: Panel
@@ -275,24 +274,25 @@ func _evaluate_normal_action_boundary(action_id: String) -> void:
 func _with_public_system_context(context: Dictionary) -> Dictionary:
 	var observed := context.duplicate(false)
 	var host := get_parent()
-	var run_state_value: Variant = _object_property(host, "run_state")
-	if typeof(run_state_value) != TYPE_OBJECT:
+	var run_state_value: Variant = host.get("run_state") if host != null else null
+	if typeof(run_state_value) != TYPE_OBJECT or not is_instance_valid(run_state_value):
 		return observed
+	var run := run_state_value as Object
 	var run_context := _dict(observed.get("run", {})).duplicate(false)
 	var ui_context := _dict(observed.get("ui", {})).duplicate(false)
-	var environment := _dict(_object_property(run_state_value, "current_environment"))
+	var environment := _dict(run.get("current_environment"))
 	var scenario_id := str(environment.get("scenario_id", "")).strip_edges()
 	if scenario_id.is_empty():
 		scenario_id = str(_dict(environment.get("scenario_state", {})).get("id", "")).strip_edges()
 	run_context["scenario_active"] = not scenario_id.is_empty()
 	var delivery_snapshot: Dictionary = {}
-	if (run_state_value as Object).has_method("delivery_has_active_run") \
-			and bool((run_state_value as Object).call("delivery_has_active_run")) \
-			and (run_state_value as Object).has_method("delivery_snapshot"):
-		delivery_snapshot = _dict((run_state_value as Object).call("delivery_snapshot"))
+	if run.has_method("delivery_has_active_run") \
+			and bool(run.call("delivery_has_active_run")) \
+			and run.has_method("delivery_snapshot"):
+		delivery_snapshot = _dict(run.call("delivery_snapshot"))
 	run_context["delivery_active"] = not delivery_snapshot.is_empty() and str(delivery_snapshot.get("status", "")) == "active"
 	var resolved_job := false
-	var crew_jobs := _dict(_object_property(run_state_value, "crew_jobs"))
+	var crew_jobs := _dict(run.get("crew_jobs"))
 	for job_value in crew_jobs.values():
 		if typeof(job_value) == TYPE_DICTIONARY and str((job_value as Dictionary).get("status", "")) == "resolved":
 			resolved_job = true
@@ -300,42 +300,13 @@ func _with_public_system_context(context: Dictionary) -> Dictionary:
 	run_context["crew_job_resolved"] = resolved_job
 	run_context["venue_depth_surface"] = str(environment.get("archetype_id", "")) == "small_underground_casino" \
 			and str(environment.get("current_layer_id", "club")) == "club"
-	var current_context_mode := str(_object_property(host, "current_context_mode"))
-	var popup_snapshot := _dict(_object_property(host, "pending_event_choice_popup_snapshot"))
+	var current_context_mode := str(host.get("current_context_mode"))
+	var popup_snapshot := _dict(host.get("pending_event_choice_popup_snapshot"))
 	ui_context["numbers_encountered"] = current_context_mode == "numbers" \
 			or str(popup_snapshot.get("popup_type", "")) == "numbers_surface"
 	observed["run"] = run_context
 	observed["ui"] = ui_context
 	return observed
-
-
-func _object_property(source: Variant, property_name: String) -> Variant:
-	if typeof(source) != TYPE_OBJECT:
-		return null
-	var object_value := source as Object
-	if not is_instance_valid(object_value):
-		return null
-	var instance_id := object_value.get_instance_id()
-	var cache_entry: Dictionary = _object_property_names_by_instance.get(instance_id, {}) \
-			if typeof(_object_property_names_by_instance.get(instance_id, {})) == TYPE_DICTIONARY else {}
-	var cached_ref: WeakRef = cache_entry.get("object_ref") as WeakRef if cache_entry.get("object_ref") is WeakRef else null
-	if cached_ref == null or not is_same(cached_ref.get_ref(), object_value):
-		for cached_instance_id in _object_property_names_by_instance.keys():
-			var stale_entry_value: Variant = _object_property_names_by_instance.get(cached_instance_id, {})
-			var stale_entry: Dictionary = stale_entry_value if typeof(stale_entry_value) == TYPE_DICTIONARY else {}
-			var stale_ref_value: Variant = stale_entry.get("object_ref")
-			if not stale_ref_value is WeakRef or (stale_ref_value as WeakRef).get_ref() == null:
-				_object_property_names_by_instance.erase(cached_instance_id)
-		var property_names: Dictionary = {}
-		for property_value in object_value.get_property_list():
-			if typeof(property_value) == TYPE_DICTIONARY:
-				property_names[str((property_value as Dictionary).get("name", ""))] = true
-		cache_entry = {"object_ref": weakref(object_value), "property_names": property_names}
-		_object_property_names_by_instance[instance_id] = cache_entry
-	var cached_names: Dictionary = cache_entry.get("property_names", {}) if typeof(cache_entry.get("property_names", {})) == TYPE_DICTIONARY else {}
-	if bool(cached_names.get(property_name, false)):
-		return object_value.get(property_name)
-	return null
 
 
 func notify_dialogue_completed(lesson_id: String) -> bool:
