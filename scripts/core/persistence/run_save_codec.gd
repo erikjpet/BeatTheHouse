@@ -348,7 +348,7 @@ static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionar
 static func pack_for_storage(encoded_state: Dictionary) -> Dictionary:
 	# Preserve exact physics floats and signed zero.
 	var storage_limit := _storage_write_limit()
-	var source := StorageNumericJsonScript.stringify(encoded_state, storage_limit).to_utf8_buffer()
+	var source := StorageNumericJsonScript.stringify_utf8(encoded_state, storage_limit)
 	return _pack_storage_bytes(source, storage_limit)
 
 

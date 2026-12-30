@@ -147,13 +147,13 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 	return {"error": OK, "data": result}
 
 
-static func stringify(value: Variant, byte_limit: int = 33554432) -> String:
+static func stringify_utf8(value: Variant, byte_limit: int) -> PackedByteArray:
 	var original := JSON.stringify(value, "", true, true)
-	if original.to_utf8_buffer().size() > byte_limit:
-		return original
-	if not _has_negative_zero(value, original.length()):
-		return original
-	return _stringify_with_negative_zero(value, original)
+	var source := original.to_utf8_buffer()
+	if source.size() > byte_limit or not scan_for_negative_zero([value], original.length() + 1):
+		return source
+	source.clear()
+	return _stringify_with_negative_zero(value, original).to_utf8_buffer()
 
 
 static func _stringify_with_negative_zero(value: Variant, original: String) -> String:
@@ -233,10 +233,6 @@ static func _restore_numbers(value: Variant, replacements: Dictionary) -> void:
 					item[index] = replacements[child]
 				elif child is Dictionary or child is Array:
 					pending.append(child)
-
-
-static func _has_negative_zero(value: Variant, max_nodes: int) -> bool:
-	return scan_for_negative_zero([value], max_nodes + 1)
 
 
 # Leaves the unvisited values in place so a Web save can resume next frame.
