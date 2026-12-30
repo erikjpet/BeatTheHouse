@@ -434,9 +434,8 @@ func _line_payout(line_symbols: Array, stake: int, stake_cost: int, symbols: Dic
 	if line_symbols.is_empty():
 		return 0
 	var candidates: Array = []
-	var seen_candidates: Dictionary = {}
-	for symbol_value in line_symbols:
-		var symbol := str(symbol_value)
+	for index in line_symbols.size():
+		var symbol := str(line_symbols[index])
 		if _pinball_wild(symbol):
 			continue
 		if not symbols.has(symbol):
@@ -445,10 +444,12 @@ func _line_payout(line_symbols: Array, stake: int, stake_cost: int, symbols: Dic
 		var symbol_def: Dictionary = symbol_definition_value as Dictionary if typeof(symbol_definition_value) == TYPE_DICTIONARY else {}
 		if str(symbol_def.get("role", "")) == "bonus_scatter":
 			continue
-		if seen_candidates.has(symbol):
-			continue
-		seen_candidates[symbol] = true
-		candidates.append(symbol)
+		if not candidates.has(symbol):
+			candidates.append(symbol)
+		# Every win must cover the first three reels of this segment.
+		# Only a wild prefix that long can pay as multiple symbols.
+		if index < MIN_LINE_MATCH:
+			break
 	if candidates.is_empty():
 		candidates = ["BALL"]
 	var best := 0
