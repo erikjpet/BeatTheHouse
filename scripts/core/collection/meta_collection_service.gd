@@ -2816,13 +2816,14 @@ func _item_sale_quote(instance_id: int) -> Dictionary:
 
 
 func _bag_sale_quote(instance_id: int) -> Dictionary:
-	_ensure_store_ready()
-	if ticket_shelf().container_leases.has(str(instance_id)) or ticket_shelf().container_packed.has(str(instance_id)):
+	var shelf: Dictionary = _store.ticket_shelf
+	var id := str(instance_id)
+	if shelf.container_leases.has(id) or shelf.container_packed.has(id):
 		return {"ok": false, "message": "Unpack this container at home before selling it."}
-	var bag := JsonCoerceScript._copy_dict(_unopened_bag_index.get(instance_id, {}))
+	var bag: Dictionary = _unopened_bag_index.get(instance_id, {})
 	if bag.is_empty():
 		return {"ok": false, "message": "That bag is not unopened."}
-	if bag.get("seal_broken",false) or ticket_shelf().broken_seals.has(TicketCollection.wrapper_key(bag)):
+	if bag.get("seal_broken",false) or shelf.broken_seals.has(TicketCollection.wrapper_key(bag)):
 		return {"ok":false,"message":TicketCollection.seal_condition(bag,true) + ". Finish opening it on the scratch mat."}
 	var resolver: Variant = _collection_resolver()
 	var definition: Dictionary = resolver.bag_definition(int(bag.get("bagdef_id", -1)))
