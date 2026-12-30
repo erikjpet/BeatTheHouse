@@ -17,6 +17,7 @@ const REAL_RUN_ROURKE := "rourke_table"
 const REAL_RUN_GOLD := "gold_card_ready"
 
 enum ScenarioUse { ROOM, TOWN, PREVIEW }
+enum WorldRequest { INSTANCE, FIRST_ROOM, TRAVEL }
 
 var library: ContentLibrary
 var _last_environment_install_errors: Array = []
@@ -317,7 +318,7 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 	var rollback := {} if caller_owns_rollback else _travel_rollback_snapshot(run_state)
 	_last_environment_install_errors = []
 	if run_state.has_world_map() or run_state.current_environment.is_empty():
-		await _next_world_environment_steps(run_state, target_id, run_state.create_rng(), target_prevalidated, true, frame_boundary)
+		await _next_world_environment_steps(run_state, target_id, run_state.create_rng(), target_prevalidated, WorldRequest.TRAVEL, frame_boundary)
 	else:
 		next_environment(run_state, target_id, target_prevalidated)
 	if not frame_boundary.is_null():
@@ -383,9 +384,9 @@ func _restore_travel_snapshot(run_state: RunState, rollback: Dictionary) -> void
 	run_state.restore_runtime_rollback(rollback)
 
 
-func prepare_staged_first_room(run_state: RunState, frame_boundary: Signal) -> EnvironmentInstance:
+func prepare_first_room(run_state: RunState, frame_boundary: Signal = Signal()) -> void:
 	_last_environment_install_failure = {}
-	return await _next_world_environment_steps(run_state, "", run_state.create_rng(), false, false, frame_boundary)
+	await _next_world_environment_steps(run_state, "", run_state.create_rng(), false, WorldRequest.FIRST_ROOM, frame_boundary)
 
 
 func next_environment(run_state: RunState, target_archetype_id: String = "", target_prevalidated: bool = false) -> EnvironmentInstance:
@@ -841,15 +842,15 @@ func world_map_snapshot(run_state: RunState, selected_id: String = "") -> Dictio
 
 func _next_world_environment(run_state: RunState, target_archetype_id: String, rng: RngStream, target_prevalidated: bool = false) -> EnvironmentInstance:
 	# Without a frame signal the shared implementation completes synchronously.
-	return _next_world_environment_steps.call(run_state, target_archetype_id, rng, target_prevalidated, false)
+	return _next_world_environment_steps.call(run_state, target_archetype_id, rng, target_prevalidated, WorldRequest.INSTANCE)
 
 
-func _next_world_environment_steps(run_state: RunState, target_archetype_id: String, rng: RngStream, target_prevalidated: bool, travel_request: bool, frame_boundary: Signal = Signal()) -> EnvironmentInstance:
+func _next_world_environment_steps(run_state: RunState, target_archetype_id: String, rng: RngStream, target_prevalidated: bool, request: WorldRequest, frame_boundary: Signal = Signal()) -> EnvironmentInstance:
 	var perf_total_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 	var perf_stage_started_usec := perf_total_started_usec
 	var perf_stages: Dictionary = {}
 	# Travel already handles departure checks, rollback and its own result.
-	var restore_on_failure := not travel_request
+	var restore_on_failure := request != WorldRequest.TRAVEL
 	var rollback := _travel_rollback_snapshot(run_state) if restore_on_failure else {}
 	var had_source := not run_state.current_environment.is_empty()
 	var map := WorldMap.new(library)
@@ -891,7 +892,7 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 		_last_environment_install_errors = ["Travel destination node %s is missing from the active map." % target_id]
 		if had_source and restore_on_failure: _restore_travel_snapshot(run_state, rollback)
 		return EnvironmentInstance.from_dict(run_state.current_environment) if not run_state.current_environment.is_empty() else _legacy_next_environment(run_state, target_archetype_id, rng)
-	if not run_state.current_environment.is_empty() and not travel_request:
+	if not run_state.current_environment.is_empty() and restore_on_failure:
 		var arrival_preflight := run_state.scenario_preflight_environment_change(current_node_id, target_id, "world")
 		if not bool(arrival_preflight.get("ok", false)):
 			_last_environment_install_errors = JsonCoerceScript._copy_array(arrival_preflight.get("errors", []))
@@ -956,7 +957,7 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 		run_state.set_world_map(_apply_tutorial_initial_map_targets(run_state.world_map, run_state))
 	run_state.save_rng(rng)
 	var result: EnvironmentInstance
-	if travel_request:
+	if request != WorldRequest.INSTANCE:
 		# Refresh the inventory as from_dict does. Only next_environment
 		# needs a separate instance with its own layout and game states.
 		EnvironmentInstance.reconcile_object_manifest(run_state.current_environment)

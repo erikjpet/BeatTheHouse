@@ -50,7 +50,7 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 		starting_run.game_clock_minutes = FirstNightDemo.OPENING
 	var starting_generator := RunGenerator.new(app.library)
 	app.script_loader.publish_cached_game_module_scripts_to_generator(starting_generator)
-	var generate := starting_generator.next_environment.bind(starting_run)
+	var generate := starting_generator.prepare_first_room.bind(starting_run)
 	if not real_run_preset.is_empty():
 		generate = starting_generator.prepare_environment_real_run.bind(starting_run, real_run_preset)
 	var staged := player_request and app.current_screen == FoundationMain.SCREEN_START
@@ -72,10 +72,10 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 func _prepare_web_first_room(run: RunState, generator: RunGenerator, accept: Callable) -> void:
 	# Keep input guarded and the new run private until the whole room is ready.
 	app._pending_player_start = _advance_web_first_room
-	var room := await generator.prepare_staged_first_room(run, first_room_step)
+	await generator.prepare_first_room(run, first_room_step)
 	app._pending_player_start = Callable()
 	if not app.script_prewarm_stopping:
-		accept.call(room)
+		accept.call(null)
 
 
 func _advance_web_first_room(drain := false) -> void:
