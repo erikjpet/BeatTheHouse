@@ -880,8 +880,9 @@ static func _encode_environment_reference(environment: Dictionary, registry: Dic
 	return _register_encoded_environment_reference(encoded, registry, fingerprints, str(environment.get("id", "environment")))
 
 
-static func _register_encoded_environment_reference(encoded: Dictionary, registry: Dictionary, fingerprints: Dictionary, environment_id: String) -> Dictionary:
-	var fingerprint := str(hash(encoded))
+static func _register_encoded_environment_reference(encoded: Dictionary, registry: Dictionary, fingerprints: Dictionary, environment_id: String, fingerprint: String = "") -> Dictionary:
+	if fingerprint.is_empty():
+		fingerprint = str(hash(encoded))
 	var candidate_refs: Array = fingerprints.get(fingerprint, []) if typeof(fingerprints.get(fingerprint, [])) == TYPE_ARRAY else []
 	for candidate_ref_value in candidate_refs:
 		var candidate_ref := str(candidate_ref_value)

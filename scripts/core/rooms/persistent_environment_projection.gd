@@ -4,6 +4,8 @@ var _source: Dictionary
 var _placement_revision := -1
 var _projection: Dictionary
 var _encoded_projection: Dictionary = {}
+var _encoded_fingerprint := ""
+var _fingerprint_mutex := Mutex.new()
 var retained_bytes := 0
 var _source_receipt := PackedByteArray()
 
@@ -97,9 +99,23 @@ func snapshot() -> Dictionary:
 	return _projection.duplicate(true)
 
 
+# Both native workers and staged saves can use this private, fixed room.
+# Hash it on the first save so Continue only prepares the room itself.
+func _room_fingerprint() -> String:
+	_fingerprint_mutex.lock()
+	if _encoded_fingerprint.is_empty():
+		_encoded_fingerprint = str(hash(_encoded_projection))
+	var fingerprint := _encoded_fingerprint
+	_fingerprint_mutex.unlock()
+	return fingerprint
+
+
 func encode_into(registry: Dictionary, fingerprints: Dictionary) -> Dictionary:
 	# Never lend the cached projection to caller callbacks.
 	var codec: Script = load("res://scripts/core/persistence/run_save_codec.gd")
 	if not _encoded_projection.is_empty():
-		return codec._register_encoded_environment_reference(_encoded_projection.duplicate(true), registry, fingerprints, str(_projection.get("id", "environment")))
+		return codec._register_encoded_environment_reference(
+			_encoded_projection.duplicate(true), registry, fingerprints,
+			str(_projection.get("id", "environment")), _room_fingerprint()
+		)
 	return codec._encode_environment_reference(_projection, registry, fingerprints)
