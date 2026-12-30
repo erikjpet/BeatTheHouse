@@ -88,10 +88,9 @@ func item_definitions_for_collection_tier(collection_id: String, tier: String) -
 	var clean_collection_id := collection_id.strip_edges()
 	var clean_tier := tier.strip_edges()
 	var items: Array = []
-	for item_value in _items_by_itemdef_id.values():
-		var item := JsonCoerceScript._copy_dict(item_value)
+	for item: Dictionary in _items_by_itemdef_id.values():
 		if str(item.get("collection_id", "")) == clean_collection_id and str(item.get("tier", "")) == clean_tier:
-			items.append(item)
+			items.append(item.duplicate(true))
 	items.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return int(left.get("itemdef_id", 0)) < int(right.get("itemdef_id", 0))
 	)
@@ -103,13 +102,12 @@ func bag_item_definitions(collection_id: String = "", tier: String = "") -> Arra
 	var clean_collection_id := collection_id.strip_edges()
 	var clean_tier := tier.strip_edges()
 	var bags: Array = []
-	for bag_value in _bags_by_itemdef_id.values():
-		var bag := JsonCoerceScript._copy_dict(bag_value)
+	for bag: Dictionary in _bags_by_itemdef_id.values():
 		if not clean_collection_id.is_empty() and str(bag.get("collection_id", "")) != clean_collection_id:
 			continue
 		if not clean_tier.is_empty() and str(bag.get("tier", "")) != clean_tier:
 			continue
-		bags.append(bag)
+		bags.append(bag.duplicate(true))
 	bags.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return int(left.get("itemdef_id", 0)) < int(right.get("itemdef_id", 0))
 	)
