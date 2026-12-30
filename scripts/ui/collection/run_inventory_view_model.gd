@@ -6,14 +6,16 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
 static func build(run_state: RunState, run_action_service: RunActionService, mode: String, container_id: String, selected: Dictionary) -> Dictionary:
-	var items := _stack_item_models(_inventory_popup_item_view_list(run_state, run_action_service, mode, container_id))
-	var containers := _spatial_container_models(run_state, mode, container_id, items)
+	# Home returns a fresh normalized snapshot, including packed item definitions.
+	var home := run_state.current_home_containers() if mode == "home_container" and run_state != null else []
+	var items := _stack_item_models(_inventory_popup_item_view_list(run_state, run_action_service, mode, container_id, home))
+	var containers := _spatial_container_models(run_state, mode, home, items)
 	var spatial_items := _flatten_container_items(containers)
 	var selected_key := _selected_spatial_key(spatial_items, selected)
 	return {
 		"mode": mode,
 		"title": _title_text(run_state, mode, container_id),
-		"summary": _summary_text(run_state, run_action_service, mode, container_id),
+		"summary": _summary_text(run_state, run_action_service, mode, container_id, home),
 		"container_id": container_id,
 		"selected": selected.duplicate(true),
 		"empty_text": _empty_text(mode),
@@ -63,7 +65,7 @@ static func _flatten_container_items(containers: Array) -> Array:
 	return result
 
 
-static func _spatial_container_models(run_state: RunState, mode: String, container_id: String, items: Array) -> Array:
+static func _spatial_container_models(run_state: RunState, mode: String, home: Array, items: Array) -> Array:
 	var carried: Array = []
 	var stored: Array = []
 	var tickets: Array = []
@@ -81,8 +83,7 @@ static func _spatial_container_models(run_state: RunState, mode: String, contain
 	var result: Array = []
 	if mode == "home_container":
 		result.append(_container_model("run_carried", "loose_carry", "Carried Items", 0, carried, false))
-		for home_container_value in JsonCoerceScript._dictionary_array(run_state.current_home_containers() if run_state != null else []):
-			var home_container: Dictionary = home_container_value
+		for home_container: Dictionary in home:
 			var home_container_id := str(home_container.get("id", ""))
 			var container_type := str(home_container.get("item_id", "home_storage")).strip_edges().to_lower()
 			if container_type.is_empty():
@@ -223,13 +224,13 @@ static func _active_container_key(containers: Array, selected_key: String) -> St
 	return ""
 
 
-static func _inventory_popup_item_view_list(run_state: RunState, run_action_service: RunActionService, mode: String, container_id: String) -> Array:
+static func _inventory_popup_item_view_list(run_state: RunState, run_action_service: RunActionService, mode: String, container_id: String, home: Array) -> Array:
 	if mode == "pawn_counter":
 		return _pawn_counter_item_details(run_state, run_action_service, container_id)
 	if mode == "place_container":
 		return _held_container_inventory_details(run_state, run_action_service)
 	if mode == "home_container":
-		return _home_container_inventory_details(run_state, run_action_service, container_id)
+		return _home_container_inventory_details(run_state, run_action_service, home)
 	if run_action_service == null:
 		return []
 	return run_action_service.inventory_item_view_list()
@@ -313,12 +314,11 @@ static func _held_container_inventory_details(run_state: RunState, run_action_se
 	return result
 
 
-static func _home_container_inventory_details(run_state: RunState, run_action_service: RunActionService, container_id: String) -> Array:
+static func _home_container_inventory_details(run_state: RunState, run_action_service: RunActionService, containers: Array) -> Array:
 	var result: Array = []
 	if run_state == null or run_action_service == null:
 		return result
 	var selected_id := run_action_service.selected_active_item_id()
-	var containers := JsonCoerceScript._dictionary_array(run_state.current_home_containers())
 	var destinations := _storage_destinations(containers)
 	var stored_item_counts := _stored_item_counts(containers)
 	for item_id in _storable_inventory_item_ids(run_state, run_action_service):
@@ -393,7 +393,7 @@ static func _all_destinations_full(destinations: Array) -> bool:
 	return true
 
 
-static func _summary_text(run_state: RunState, run_action_service: RunActionService, mode: String, container_id: String) -> String:
+static func _summary_text(run_state: RunState, run_action_service: RunActionService, mode: String, container_id: String, home: Array) -> String:
 	if mode == "merchant_sale":
 		return "Choose an item to see the offer and repair price."
 	if mode == "pawn_counter":
@@ -401,19 +401,17 @@ static func _summary_text(run_state: RunState, run_action_service: RunActionServ
 	if mode == "place_container":
 		return "Select a carried container to place it as home storage."
 	if mode == "home_container":
-		var selected_container := RunActionService.home_container_by_id(run_state, container_id)
-		if not selected_container.is_empty():
-			var used := JsonCoerceScript._string_array(selected_container.get("items", [])).size()
-			var capacity := maxi(0, int(selected_container.get("capacity", 0)))
-			if bool(selected_container.get("meta_loadout", false)):
-				return "%d/%d packed from the meta-home. Packed item effects apply during this run; items are read-only here." % [used, capacity]
-			return "%d/%d stored in %s. Stored item effects do not apply until moved back to inventory." % [used, capacity, str(selected_container.get("display_name", "this container"))]
 		var total_stored := 0
 		var total_capacity := 0
-		for container_value in JsonCoerceScript._dictionary_array(run_state.current_home_containers() if run_state != null else []):
-			var home_container: Dictionary = container_value
-			total_stored += JsonCoerceScript._string_array(home_container.get("items", [])).size()
-			total_capacity += maxi(0, int(home_container.get("capacity", 0)))
+		for container: Dictionary in home:
+			var used: int = container.items.size()
+			var capacity: int = container.capacity
+			if container.id == container_id:
+				if bool(container.get("meta_loadout", false)):
+					return "%d/%d packed from the meta-home. Packed item effects apply during this run; items are read-only here." % [used, capacity]
+				return "%d/%d stored in %s. Stored item effects do not apply until moved back to inventory." % [used, capacity, container.display_name]
+			total_stored += used
+			total_capacity += capacity
 		return "%d/%d stored across home containers. Stored item effects do not apply until moved back to inventory." % [total_stored, total_capacity]
 	var count := 0
 	if run_action_service != null:
