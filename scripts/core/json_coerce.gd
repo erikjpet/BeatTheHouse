@@ -155,15 +155,17 @@ static func coerce_enum(value: Variant, allowed: Array, fallback: String) -> Str
 
 # JSON already sorts string keys. Callers that normalize integer-valued
 # floats also need to convert restored numbers before encoding.
-static func can_encode_directly(value: Variant, allow_floats: bool) -> bool:
+static func can_encode_directly(value: Variant, allow_floats: bool, depth_left: int = 0x7fffffff) -> bool:
+	if depth_left < 0:
+		return false
 	if typeof(value) == TYPE_DICTIONARY:
 		var source := value as Dictionary
 		for key in source:
-			if typeof(key) != TYPE_STRING or not can_encode_directly(source[key], allow_floats):
+			if typeof(key) != TYPE_STRING or not can_encode_directly(source[key], allow_floats, depth_left - 1):
 				return false
 	elif typeof(value) == TYPE_ARRAY:
 		for item in value as Array:
-			if not can_encode_directly(item, allow_floats):
+			if not can_encode_directly(item, allow_floats, depth_left - 1):
 				return false
 	return allow_floats or typeof(value) != TYPE_FLOAT
 

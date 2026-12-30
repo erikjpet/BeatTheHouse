@@ -2039,6 +2039,9 @@ static func _fingerprint(value: Variant) -> String:
 
 
 static func _fingerprint_uncached(value: Variant) -> String:
+	# JSON sorts string keys. Leave cycles, deep values and key conversion to the registry.
+	if JsonCoerceScript.can_encode_directly(value, true, OperationRegistryScript.MAX_VARIANT_DEPTH):
+		return JSON.stringify(value).sha256_text()
 	return JSON.stringify(OperationRegistryScript.canonical_variant(value)).sha256_text()
 
 
