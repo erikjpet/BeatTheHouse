@@ -234,18 +234,24 @@ func slot_object_scale(slot: Dictionary) -> float:
 
 func placement_surface_map() -> Dictionary:
 	if not _placement_surface_map_cache_valid:
-		_placement_surface_map_cache = EnvironmentPlacementScript.surface_map(slot_environment())
+		_placement_surface_map_cache = EnvironmentPlacementScript.surface_map(_slot_environment_view())
 		_placement_surface_map_cache_valid = true
 	return _placement_surface_map_cache
 
 
+# Editor requests outlive the current snapshot. Only the immediate
+# surface lookup can borrow its scenario dictionaries.
 func slot_environment() -> Dictionary:
+	return _slot_environment_view().duplicate(true)
+
+
+func _slot_environment_view() -> Dictionary:
 	return {
 		"archetype_id": str(canvas.foundation_snapshot.get("archetype_id", canvas.foundation_snapshot.get("id", canvas.environment_id))),
 		"current_layer_id": str(canvas.foundation_snapshot.get("current_layer_id", canvas.foundation_snapshot.get("layer_id", ""))),
 		"scenario_id": str(canvas.foundation_snapshot.get("scenario_id", "")),
-		"scenario_state": JsonCoerce._copy_dict(canvas.foundation_snapshot.get("scenario_state", {})),
-		"scenario_sequence_state": JsonCoerce._copy_dict(canvas.foundation_snapshot.get("scenario_sequence_state", {})),
+		"scenario_state": RoomObjects.dictionary_view(canvas.foundation_snapshot.get("scenario_state")),
+		"scenario_sequence_state": RoomObjects.dictionary_view(canvas.foundation_snapshot.get("scenario_sequence_state")),
 	}
 
 
