@@ -70,7 +70,6 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 	var authored_map_digest := str(placement_context.get("slot_map_digest", ""))
 	if authored_map_digest.is_empty():
 		authored_map_digest = slot_map_digest(surface_map)
-	var validation_context := {"surface_map": surface_map, "slot_map_digest": authored_map_digest}
 	var family_slots: Dictionary = {}
 	var room_slots: Array = []
 	for family_value in SLOT_FAMILIES:
@@ -106,7 +105,13 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 			continue
 		# Validate the whole prior layout once, before retaining its first item.
 		if bindings.is_empty():
-			var prior_authority := validate_base_layout_authority(environment, entries, true, validation_context)
+			# The entries are changing. Check them directly with the map we just inspected.
+			var prior_authority := _validate_base_layout_authority_uncached(environment, entries, true, {
+				"surface_map": surface_map,
+				"surface_errors": errors,
+				"slot_map_digest": authored_map_digest,
+				"authored_slots": _slots_by_id(room_slots),
+			})
 			if not bool(prior_authority.get("ok", false)):
 				break
 		bindings[identity] = prior_binding.duplicate(true)
