@@ -555,17 +555,26 @@ func _draw_bedroom_window() -> void:
 
 # Anchored curtain folds: motion grows toward the free hem.
 func _draw_bedroom_curtains() -> void:
+	# A fold always has two horizontal edges of the same width.
+	var strip := PackedVector2Array()
+	strip.resize(4)
+	var uvs := PackedVector2Array()
 	for side in range(2):
 		var base := 104.0 if side == 0 else 279.0
 		for fold in range(5):
 			var tint := Color(["64536c","80677e","9b7e91","725c76","51435e"][fold])
-			var above := Vector2(base+fold*7.0,106.0)
+			var colors := PackedColorArray([tint, tint, tint, tint])
+			var x := base + fold * 7.0
+			strip[0] = Vector2(x, 106.0)
+			strip[1] = strip[0] + Vector2(7.5, 0)
 			for j in range(1,13):
 				var t := float(j)/12.0
 				var wave := t*t*(sin(clock*1.65-t*4.0+fold*0.55+side)*3.5+sin(clock*0.83+t*2.0+side)*2.0)
-				var below := Vector2(base+fold*7.0+wave,106.0+t*174.0)
-				ink.draw_colored_polygon(PackedVector2Array([above,above+Vector2(7.5,0),below+Vector2(7.5,0),below]),tint)
-				above = below
+				strip[3] = Vector2(x + wave, 106.0 + t * 174.0)
+				strip[2] = strip[3] + Vector2(7.5, 0)
+				ink.draw_primitive(strip, colors, uvs)
+				strip[0] = strip[3]
+				strip[1] = strip[2]
 
 
 func _draw_skyline(area: Rect2, world_left: float, scale_x: float) -> void:
