@@ -3,6 +3,7 @@ extends Window
 const Sweep := preload("res://scripts/ui/tickets/scratch_mat_sweep.gd")
 const Trim := preload("res://scripts/games/salon_trim.gd")
 const MasterBinder := preload("res://scripts/ui/tickets/scratch_master_binder.gd")
+const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const WRAPPER_ORDER := {"booster":0,"bundle":1,"pack":2}
 const MatStyle := preload("res://scripts/ui/tickets/scratch_mat_style.gd")
 const Art := preload("res://scripts/ui/ui_art.gd")
@@ -20,7 +21,7 @@ var slip_fade: Tween
 var surface := GameSurfaceCanvas.new()
 var hand := preload("res://scripts/ui/tickets/scratch_ticket_hand.gd").new()
 var hand_scroll := ScrollContainer.new()
-var seal := preload("res://scripts/ui/tickets/scratch_wrapper_seal.gd").new()
+var seal: Control
 var opening_scroll := ScrollContainer.new()
 var opening: Control
 var pending_print_discoveries := {}
@@ -75,7 +76,6 @@ func install(app) -> void:
 	title = "Scratch mat"
 	app.add_child(self)
 	add_child(materials)
-	materials.bind_wrapper(seal)
 	focus_exited.connect(materials.silence)
 	var panel := PanelContainer.new()
 	add_child(panel)
@@ -127,7 +127,7 @@ func install(app) -> void:
 	put_away.pressed.connect(_put_away)
 	picker.add_child(put_away)
 	picker.custom_minimum_size.y = maxf(show_hand.get_combined_minimum_size().y,put_away.get_combined_minimum_size().y)
-	playfield.texture = seal.Wrapper.ItemArt.STOCK.counter
+	playfield.texture = Wrapper.ItemArt.STOCK.counter
 	playfield.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	playfield.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	playfield.clip_contents = true
@@ -138,7 +138,7 @@ func install(app) -> void:
 	for layer: Control in [travel,inspection,hand_scroll]:
 		playfield.add_child(layer)
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for layer: Control in [surface,seal,opening_scroll]:
+	for layer: Control in [surface,opening_scroll]:
 		inspection.add_child(layer)
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -152,12 +152,6 @@ func install(app) -> void:
 	hand.showcase_changed.connect(_update_binder_action)
 	hand.pack_gripped.connect(_grip_hand_pack)
 	hand.quote_for_item = _hand_value
-	seal.hide()
-	seal.confirm_exposure = _break_seal
-	seal.seal_broken.connect(_commit_opening)
-	seal.instructions_changed.connect(func(): status.text = seal.instructions())
-	seal.put_back.connect(_return_to_hand)
-	focus_exited.connect(seal.release_grip)
 	opening_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	opening_scroll.follow_focus = true
 	opening_scroll.hide()
@@ -228,16 +222,16 @@ func install(app) -> void:
 func _grip_hand_pack(index: int, pointer: int, window_point: Vector2, uv: Vector2) -> void:
 	if not browsing_hand or filing: return
 	_select(index)
-	if not seal.visible or not seal.tear: return
+	if not _seal_visible() or not seal.tear: return
 	seal.grip_from_display(pointer,window_point,uv)
 
 
 func _window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if seal.visible and seal.has_focus(): return  # The focused seal handles this input.
+		if _seal_visible() and seal.has_focus(): return  # The focused seal handles this input.
 		set_input_as_handled()
 		if not auto_queue.is_empty(): _toggle_auto_scratch()
-		elif seal.visible: _return_to_hand()
+		elif _seal_visible(): _return_to_hand()
 		elif opening_scroll.visible and opening.review>=0: opening.close_review()
 		elif opening_scroll.visible and not opening.complete: opening.finish()
 		elif browsing_hand: _put_away()
@@ -260,7 +254,7 @@ func _primary_pressed() -> void:
 	if sweep and filing:
 		filing.custom_step(sweep.duration()+0.1)
 		return
-	if seal.visible or opening_scroll.visible: return
+	if _seal_visible() or opening_scroll.visible: return
 	if filing and primary_action == "finish_scratch":
 		_finish_filing(status.text)
 		return
@@ -272,7 +266,7 @@ func _primary_pressed() -> void:
 
 func _advance_opening() -> void:
 	if filing or not next_button.visible: return
-	if seal.visible:
+	if _seal_visible():
 		seal.advance_opening()
 	elif opening_scroll.visible:
 		if opening.review >= 0:
@@ -469,7 +463,22 @@ func _purchase_order(ticket: Dictionary, index: int) -> Vector3i:
 	return Vector3i(0,sale,index)
 
 
+func _seal_visible() -> bool:
+	return seal != null and seal.visible
+
+
 func _install_opening() -> void:
+	seal = load("res://scripts/ui/tickets/scratch_wrapper_seal.gd").new()
+	materials.bind_wrapper(seal)
+	inspection.add_child(seal)
+	inspection.move_child(seal, opening_scroll.get_index())
+	seal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	seal.hide()
+	seal.confirm_exposure = _break_seal
+	seal.seal_broken.connect(_commit_opening)
+	seal.instructions_changed.connect(func(): status.text = seal.instructions())
+	seal.put_back.connect(_return_to_hand)
+	focus_exited.connect(seal.release_grip)
 	opening = load("res://scripts/ui/tickets/scratch_product_opening.gd").new()
 	opening.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opening.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -544,7 +553,7 @@ func _list() -> void:
 			ordered_wrappers[id] = bag
 		cards.append({"id":id,"label":Cargo.Paper.wrapper_name(bag),"name":spec.name,"collection":Cargo.Paper.Series.name_of(series),
 			"attributes":"%s · %s" % [Trade.Edition.of(bag),Cargo.Paper.seal_condition(bag,broken)],"note":contents,"box":true,"product":bag.product,"series":series,
-			"inner_pack":seal.Wrapper.ItemArt.STOCK.is_inner_pack(bag),"edition":bag.get("edition","Original"),
+			"inner_pack":Wrapper.ItemArt.STOCK.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	wrappers = ordered_wrappers
 	if opening == null and not wrappers.is_empty():
@@ -557,7 +566,7 @@ func select_copy(id: String, origins := {}) -> void:
 
 
 func _binder_copy_id() -> String:
-	if not home or host.ticket_desk.location() != "Ticket Shelf" or filing or seal.visible or opening_scroll.visible: return ""
+	if not home or host.ticket_desk.location() != "Ticket Shelf" or filing or _seal_visible() or opening_scroll.visible: return ""
 	if browsing_hand:
 		var index := hand.focused_index
 		if index < 0 or hand.items[index].get("box",false): return ""
@@ -650,10 +659,10 @@ func _hand_value(item: Dictionary) -> String:
 func _focus_frame() -> Rect2:
 	if not selected_wrapper.is_empty() and wrappers.has(selected_wrapper):
 		var bag: Dictionary = wrappers[selected_wrapper]
-		return seal.Wrapper.frame_for(surface.size,seal.Wrapper.ItemArt.Styles.resolve(bag.product,bag.get("series","")))
+		return Wrapper.frame_for(surface.size,Wrapper.ItemArt.Styles.resolve(bag.product,bag.get("series","")))
 	var ticket: Dictionary = mat.get("game_states",{}).get("scratch_tickets",{}).get("active_ticket",{})
 	if ticket.is_empty(): return Rect2()
-	return seal.Wrapper.board_rect(surface.size,game.call("_ticket_scratch_rect",ticket))
+	return Wrapper.board_rect(surface.size,game.call("_ticket_scratch_rect",ticket))
 
 
 func _placements() -> Dictionary:
@@ -745,7 +754,7 @@ func _open_wrapper(generation: int) -> void:
 
 
 func prepare_wrapper(id: String) -> void:
-	if not visible or seal.visible or opening_scroll.visible or not wrappers.has(id): return
+	if not visible or _seal_visible() or opening_scroll.visible or not wrappers.has(id): return
 	if browsing_hand or selected_wrapper != id:
 		select_copy(id)
 		return
@@ -786,7 +795,7 @@ func _break_seal() -> bool:
 
 
 func _commit_opening() -> void:
-	if not visible or not seal.visible or seal.fraction<1.0: return
+	if not visible or not _seal_visible() or seal.fraction<1.0: return
 	seal.hide()
 	if not wrappers.has(selected_wrapper):
 		_browse("That wrapper is no longer available.")
@@ -878,7 +887,7 @@ func _opening_finished() -> void:
 
 func _grip_reward_pack(key: String, pointer: int, window_point: Vector2, uv: Vector2) -> void:
 	_choose_reward(key)
-	if selected_wrapper==key and seal.visible: seal.grip_from_display(pointer,window_point,uv)
+	if selected_wrapper==key and _seal_visible(): seal.grip_from_display(pointer,window_point,uv)
 
 
 func _choose_reward(key: String) -> void:
@@ -913,7 +922,7 @@ func _clear_opening() -> void:
 	if pack_followups.is_empty(): pending_print_discoveries.clear()
 	scratch_pull.hide()
 	_restore_inspection()
-	seal.hide()
+	if seal != null: seal.hide()
 	_set_next_step("")
 	opening_scroll.hide()
 	if opening != null: opening.clear()
@@ -933,7 +942,7 @@ func _mat_surface_state() -> Dictionary:
 
 func _render() -> void:
 	tab_orders.visible = browsing_hand and tab_orders.get_popup().item_count > 0
-	if filing or seal.visible: return
+	if filing or _seal_visible(): return
 	if opening_scroll.visible:
 		_render_opening()
 		return
@@ -972,7 +981,7 @@ func _render() -> void:
 		primary_button.text = "Open "+str(spec.name).to_lower()
 		primary_action = "open_scratch_wrapper"
 		state.scratch_wrapper = {"box":true,"product":wrapper.product,"name":spec.name,"series":wrapper.get("series",Cargo.Paper.Series.LEGACY),
-			"id":selected_wrapper,"inner_pack":seal.Wrapper.ItemArt.STOCK.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
+			"id":selected_wrapper,"inner_pack":Wrapper.ItemArt.STOCK.is_inner_pack(wrapper),"edition":wrapper.get("edition","Original"),"contents":Cargo.Paper.contents_label(wrapper),
 			"guaranteed_foil":wrapper.get("guaranteed_foil",false),"seal_broken":wrapper.get("seal_broken",false)}
 		state.wrapper_generation = wrapper_generation
 		tip = Cargo.Paper.seal_condition(wrapper,true) + ". Finish opening whenever you like." if wrapper.get("seal_broken",false) else "Safe to inspect. " + seal.resale_hint(str(wrapper.product))
@@ -1062,7 +1071,7 @@ func _auto_scratch_next() -> void:
 
 
 func _action(action: String,index: int,confirm: bool) -> void:
-	if sweep or seal.visible or opening_scroll.visible: return
+	if sweep or _seal_visible() or opening_scroll.visible: return
 	if filing:
 		if action != "cash_in_tickets" or home or cash.disabled: return
 		_browse("")
