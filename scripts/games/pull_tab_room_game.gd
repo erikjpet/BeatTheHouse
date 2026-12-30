@@ -402,7 +402,7 @@ func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dict
 func _normalize_machine_state(machine: Dictionary) -> Dictionary:
 	if machine.is_empty():
 		return {}
-	var normalized := machine.duplicate(true)
+	var normalized := machine.duplicate(false)
 	normalized["deals"] = _deal_array(normalized.get("deals", []))
 	normalized["tray_stack"] = _ticket_array(normalized.get("tray_stack", []))
 	normalized["ticket_stack"] = _ticket_array(normalized.get("ticket_stack", []))
@@ -416,6 +416,15 @@ func _normalize_machine_state(machine: Dictionary) -> Dictionary:
 	normalized["dispense_started_msec"] = maxi(0, int(normalized.get("dispense_started_msec", 0)))
 	normalized["last_dispense_id"] = str(normalized.get("last_dispense_id", normalized.get("last_ticket_id", "")))
 	normalized["last_dispense_events"] = _dispense_event_array(normalized.get("last_dispense_events", []))
+	# The normalizers own their results. Detach any other saved containers
+	# that still refer to the counter, including fields from older saves.
+	for field in machine:
+		var value: Variant = machine[field]
+		if value is Dictionary or value is Array:
+			if is_same(normalized[field], value):
+				normalized[field] = value.duplicate(true)
+		elif typeof(value) >= TYPE_PACKED_BYTE_ARRAY and is_same(normalized[field], value):
+			normalized[field] = value.duplicate()
 	return normalized
 
 
