@@ -578,6 +578,7 @@ func delivery_map_layer() -> Dictionary:
 	var physical := JsonCoerceScript._copy_dict(delivery_view.get("physical", {}))
 	var public_sweep = _run.sweep_status()
 	var edge_reads: Array = []
+	var attention_by_node: Dictionary = {}
 	for edge_value in JsonCoerceScript._copy_array(_run.world_map.get("edges", [])):
 		if typeof(edge_value) != TYPE_DICTIONARY:
 			continue
@@ -594,7 +595,10 @@ func delivery_map_layer() -> Dictionary:
 			reasons.append("weather cover" if weather == "fog" else "bad weather")
 		var attention := 0.0
 		if _run.town_state != null:
-			attention = maxf(float(_run.town_state.local_reputation(a).get("attention", 0.0)), float(_run.town_state.local_reputation(b).get("attention", 0.0)))
+			for node_id: String in [a, b]:
+				if not attention_by_node.has(node_id):
+					attention_by_node[node_id] = float(_run.town_state.local_reputation(node_id).get("attention", 0.0))
+			attention = maxf(attention_by_node[a], attention_by_node[b])
 		if attention >= 0.5:
 			score += 1
 			reasons.append("local attention")
