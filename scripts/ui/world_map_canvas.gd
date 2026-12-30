@@ -456,21 +456,29 @@ func _draw_path() -> void:
 
 
 func _draw_sweep_marker() -> void:
-	var marker := JsonCoerceScript._copy_dict(snapshot.get("sweep_marker", {}))
+	var marker: Variant = snapshot.get("sweep_marker")
+	if marker is not Dictionary or marker.is_empty():
+		return
 	var node_id := str(marker.get("node_id", "")).strip_edges()
-	if marker.is_empty() or node_id.is_empty() or not node_screen_position_cache.has(node_id):
+	if node_id.is_empty() or not node_screen_position_cache.has(node_id):
 		return
 	var center := node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2
 	if not _point_in_view(center, 22.0):
 		return
-	var color := Color("#62a8ff", 0.94)
-	ink.draw_circle(center, 17.0, Color("#071225", 0.86))
-	ink.draw_arc(center, 15.0, 0.0, TAU, 24, color, 2.5)
-	ink.draw_line(center + Vector2(-7.0, -3.0), center + Vector2(7.0, -3.0), color, 2.0)
-	ink.draw_line(center + Vector2(-5.0, 3.0), center + Vector2(5.0, 3.0), color, 2.0)
 	var stale_actions := maxi(0, int(marker.get("stale_actions", 0)))
 	var label := "SWEEP · NOW" if bool(marker.get("live", false)) else "SWEEP · %d AGO" % stale_actions
-	ink.draw_string(ThemeDB.fallback_font, center + Vector2(20.0, -14.0), label, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, Color("#d8e8ff"))
+	ink.draw_set_transform(center)
+	ink.still(&"sweep_marker", [label, ThemeDB.fallback_font], _paint_sweep_marker.bind(label))
+	ink.draw_set_transform(Vector2.ZERO)
+
+
+func _paint_sweep_marker(label: String) -> void:
+	var color := Color("#62a8ff", 0.94)
+	ink.draw_circle(Vector2.ZERO, 17.0, Color("#071225", 0.86))
+	ink.draw_arc(Vector2.ZERO, 15.0, 0.0, TAU, 24, color, 2.5)
+	ink.draw_line(Vector2(-7.0, -3.0), Vector2(7.0, -3.0), color, 2.0)
+	ink.draw_line(Vector2(-5.0, 3.0), Vector2(5.0, 3.0), color, 2.0)
+	ink.draw_string(ThemeDB.fallback_font, Vector2(20.0, -14.0), label, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, Color("#d8e8ff"))
 
 
 func _replay_marker_state() -> Dictionary:
