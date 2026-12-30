@@ -30,12 +30,18 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 		if not possible_definitions.is_empty():
 			definition = possible_definitions[0]
 	var winning_card := _item_card(definition, item)
-	var contents := _showcase_cards(possible_definitions)
+	var contents: Array = []
+	for option in possible_definitions:
+		if option is Dictionary:
+			contents.append(_item_card(option, {}))
+	# Draw in catalog order before sorting the separate contents list.
+	var sequence := _reel_sequence(contents, winning_card, item, bag, seed_key)
 	if not open_result.get("packs", []).is_empty():
 		contents = [winning_card]
 		for child: Dictionary in open_result.packs:
 			contents.append(_item_card({"display_name": child.display_name, "tier": "blue", "icon_key": "cashout_envelope"}, child))
-	var sequence := _reel_sequence(possible_definitions, winning_card, item, bag, seed_key)
+	else:
+		_sort_showcase_cards(contents)
 	return {
 		"schema_version": 1,
 		"component": "BagOpenReel",
@@ -62,10 +68,9 @@ static func build(open_result: Dictionary, possible_definitions: Array, reduce_m
 	}
 
 
-static func _reel_sequence(possible_definitions: Array, winning_card: Dictionary, item: Dictionary, bag: Dictionary, seed_key: String) -> Array:
-	var options := JsonCoerceScript._dictionary_array(possible_definitions)
+static func _reel_sequence(options: Array, winning_card: Dictionary, item: Dictionary, bag: Dictionary, seed_key: String) -> Array:
 	if options.is_empty():
-		options = [winning_card]
+		options = [_item_card(winning_card, {})]
 	var weights := _cumulative_visual_weights(options)
 	var sequence: Array = []
 	var rng := RngStreamScript.new()
@@ -82,7 +87,7 @@ static func _reel_sequence(possible_definitions: Array, winning_card: Dictionary
 		if index == LANDING_INDEX:
 			sequence.append(winning_card.duplicate(true))
 		else:
-			sequence.append(_item_card(_weighted_pick(options, rng, weights), {}))
+			sequence.append(_weighted_pick(options, rng, weights))
 	var landing: Dictionary = sequence[LANDING_INDEX]
 	landing["landing"] = true
 	landing["instance_id"] = int(item.get("instance_id", 0))
@@ -113,10 +118,7 @@ static func _weighted_pick(options: Array, rng: RngStream, weights: Array[int] =
 	return JsonCoerceScript._copy_dict(options[options.size() - 1])
 
 
-static func _showcase_cards(possible_definitions: Array) -> Array:
-	var cards: Array = []
-	for value in JsonCoerceScript._dictionary_array(possible_definitions):
-		cards.append(_item_card(JsonCoerceScript._copy_dict(value), {}))
+static func _sort_showcase_cards(cards: Array) -> void:
 	cards.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		var left_tier := TIERS.find(str(left.get("tier", "")))
 		var right_tier := TIERS.find(str(right.get("tier", "")))
@@ -124,7 +126,6 @@ static func _showcase_cards(possible_definitions: Array) -> Array:
 			return left_tier < right_tier
 		return int(left.get("itemdef_id", 0)) < int(right.get("itemdef_id", 0))
 	)
-	return cards
 
 
 static func _item_card(definition: Dictionary, item: Dictionary) -> Dictionary:
