@@ -12,19 +12,23 @@ static func get_value(operation: StringName, input: Variant, compute: Callable) 
 	var key := var_to_bytes(input)
 	if key.is_empty() or key.size() > MAX_INPUT_BYTES:
 		return compute.call()
-	var entries: Dictionary = _operations.get_or_add(operation, {})
-	var cached: Array = entries.get(key, [])
-	if not cached.is_empty() and cached[0] == input:
-		entries.erase(key)
-		entries[key] = cached
-		var result: Variant = cached[1]
+	# Check the most recent inputs first. Comparing at most sixteen buffers
+	# avoids hashing the entire room again to promote a hit.
+	var entries: Array = _operations.get_or_add(operation, [])
+	for index in range(entries.size() - 1, -1, -1):
+		var cached: Array = entries[index]
+		if cached[0] != key or cached[1] != input:
+			continue
+		if index != entries.size() - 1:
+			entries.remove_at(index)
+			entries.append(cached)
+		var result: Variant = cached[2]
 		return result.duplicate(true) if result is Array or result is Dictionary else result
 	var result: Variant = compute.call()
 	var detached: Variant = bytes_to_var(key)
 	if detached == input:
 		if entries.size() >= MAX_ENTRIES_PER_OPERATION:
-			var oldest: Variant = entries.keys()[0]
-			entries.erase(oldest)
+			entries.pop_front()
 		var stored: Variant = result.duplicate(true) if result is Array or result is Dictionary else result
-		entries[key] = [detached, stored]
+		entries.append([key, detached, stored])
 	return result
