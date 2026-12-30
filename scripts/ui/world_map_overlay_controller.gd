@@ -191,7 +191,10 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	if confirm_button_press_active:
 		return
 	var node_id := selected_node_id.strip_edges()
-	if node_id.is_empty() or not node_ids(snapshot).has(node_id):
+	# The buttons were bound in snapshot order before this layout pass.
+	var ids := button_ids if button_layout_size.x >= 0.0 else node_ids(snapshot)
+	var index := ids.find(node_id)
+	if node_id.is_empty() or index < 0:
 		detail_popup.visible = false
 		return
 	var holder_size := holder.size
@@ -228,7 +231,7 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 			detail_popup.show()
 			return
 	detail_popup.point_to(-1.0)
-	var icon_rect := _node_visual_holder_rect(node_id)
+	var icon_rect := _node_visual_holder_rect(node_id, index)
 	if not icon_rect.has_area():
 		icon_rect = Rect2(center - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
 	var icon_keepout := icon_rect.grow(WORLD_MAP_POPUP_ICON_GAP)
@@ -274,21 +277,15 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	detail_popup.show()
 
 
-func _node_button_holder_rect(node_id: String) -> Rect2:
-	if nodes_layer == null:
+func _node_button_holder_rect(index: int) -> Rect2:
+	var button := _pool_button(index)
+	if button == null or not button.visible:
 		return Rect2()
-	var clean_id := node_id.strip_edges()
-	for index in range(node_button_pool.size()):
-		var button := _pool_button(index)
-		if button == null or not button.visible:
-			continue
-		if str(button.get_meta("node_id", "")).strip_edges() == clean_id:
-			return Rect2(nodes_layer.position + button.position, button.size)
-	return Rect2()
+	return Rect2(nodes_layer.position + button.position, button.size)
 
 
-func _node_visual_holder_rect(node_id: String) -> Rect2:
-	var result := _node_button_holder_rect(node_id)
+func _node_visual_holder_rect(node_id: String, index: int) -> Rect2:
+	var result := _node_button_holder_rect(index)
 	if nodes_layer == null or holder == null or not nodes_layer.has_method("local_visual_rect_for_node"):
 		return result
 	var local_rect: Rect2 = nodes_layer.call("local_visual_rect_for_node", node_id) as Rect2
