@@ -26,7 +26,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	machine = BonusRecoveryScript.machine_view(machine, definition)
 	if BonusRecoveryScript.recovery_required(machine, definition):
 		return _bonus_recovery_surface_state(machine, ui_state)
-	machine = _surface_machine_view(machine)
 	var stored_active_bonus: Dictionary = machine.get("active_bonus", {}) if typeof(machine.get("active_bonus", {})) == TYPE_DICTIONARY else {}
 	var surface_time_msec := maxi(0, int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", 0))))
 	var animation_id := str(machine.get("slot_animation_id", ""))
@@ -980,10 +979,6 @@ func _buffalo_meter_full(active_bonus: Dictionary, locked: int) -> bool:
 	if meter is Dictionary and not meter.is_empty():
 		return float(meter.get("ratio", 0.0)) >= 1.0
 	return locked >= maxi(1, int(active_bonus.get("max_cells", locked)))
-
-
-func _surface_machine_view(machine: Dictionary) -> Dictionary:
-	return machine.duplicate(false)
 
 
 # Both callers hand over a new surface with its own controls, audio and
