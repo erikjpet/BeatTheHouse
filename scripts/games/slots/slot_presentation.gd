@@ -794,32 +794,26 @@ func _audio_cues(machine: Dictionary, landings: Dictionary) -> Array:
 	return cues
 
 
+# The renderer gets the full machine bonus through slot_active_bonus.
+# The audio scene only needs the current music and sound cues.
 func _feature_scene(active_bonus: Dictionary) -> Dictionary:
 	if active_bonus.is_empty() or not bool(active_bonus.get("active", false)):
 		return {"active": false}
-	var scene: Dictionary = {
-		"active": not bool(active_bonus.get("complete", false)),
-		"scene_id": "%s:%s" % [str(active_bonus.get("family", "")), str(active_bonus.get("mode", ""))],
-		"mode": str(active_bonus.get("mode", "")),
-		"step_index": int(active_bonus.get("step_index", 0)),
-		"remaining_steps": int(active_bonus.get("remaining_steps", 0)),
-		"pending_award": int(active_bonus.get("pending_award", 0)),
-		"feature_total": int(active_bonus.get("feature_total", active_bonus.get("pending_award", 0))),
-		"display_mode": str(active_bonus.get("display_mode", active_bonus.get("mode", ""))),
-		"choices": JsonCoerceScript._copy_array(active_bonus.get("choices", [])),
-		"history": [] if str(active_bonus.get("family", "")) == "pinball" else JsonCoerceScript._copy_array(active_bonus.get("history", [])),
-		"audio_cues": [
-			{"phase": "feature_transition", "cue_id": "slot_bonus_transition", "time_sec": 0.1, "marker": "feature_transition"},
-		],
-	}
-	if str(active_bonus.get("family", "")) == "buffalo":
-		var buffalo_scene: Dictionary = _buffalo_feature_scene(active_bonus)
-		for key_value in buffalo_scene.keys():
-			scene[key_value] = buffalo_scene[key_value]
-	elif str(active_bonus.get("family", "")) == "pinball":
-		var pinball_scene: Dictionary = _pinball_feature_scene(active_bonus)
-		for key_value in pinball_scene.keys():
-			scene[key_value] = pinball_scene[key_value]
+	var family := str(active_bonus.get("family", ""))
+	var mode := str(active_bonus.get("mode", ""))
+	var scene: Dictionary
+	match family:
+		"buffalo":
+			scene = _buffalo_feature_scene(active_bonus)
+		"pinball":
+			scene = _pinball_feature_scene(active_bonus)
+		_:
+			scene = {"audio_cues": [
+				{"phase": "feature_transition", "cue_id": "slot_bonus_transition", "time_sec": 0.1, "marker": "feature_transition"},
+			]}
+	scene["active"] = not bool(active_bonus.get("complete", false))
+	scene["scene_id"] = "%s:%s" % [family, mode]
+	scene["mode"] = mode
 	return scene
 
 
@@ -842,9 +836,7 @@ func _pinball_feature_scene(active_bonus: Dictionary) -> Dictionary:
 			"pitch": 1.0 + clampf(float(step_index) / float(total_steps + 2), 0.0, 0.10),
 		}
 	return {
-		"feature_phase": phase,
 		"feature_music": feature_music,
-		"launch_meter": _copy_dict_shallow(active_bonus.get("pinball_launch_meter", {})),
 		"audio_cues": _pinball_feature_audio_cues(active_bonus, phase, alert_active),
 	}
 
@@ -946,28 +938,7 @@ func _buffalo_feature_scene(active_bonus: Dictionary) -> Dictionary:
 	var mode := str(active_bonus.get("mode", ""))
 	var total_steps := maxi(1, int(active_bonus.get("total_steps", active_bonus.get("remaining_steps", 1))))
 	var step_index := maxi(0, int(active_bonus.get("step_index", 0)))
-	var phase := str(active_bonus.get("feature_phase", "transition"))
-	if bool(active_bonus.get("complete", false)):
-		phase = "celebration"
-	elif step_index > 0:
-		phase = "play"
-	var phases: Array = [
-		{"id": "transition", "start_msec": 0, "duration_msec": 900},
-		{"id": "play", "start_msec": 900, "duration_msec": maxi(720, total_steps * 720)},
-		{"id": "celebration", "start_msec": 900 + maxi(720, total_steps * 720), "duration_msec": 900},
-	]
-	var collection_meter: Dictionary = JsonCoerceScript._copy_dict(active_bonus.get("collection_meter", {}))
-	if collection_meter.is_empty():
-		var cycle := maxi(0, int(active_bonus.get("coins_since_retrigger", 0)))
-		collection_meter = {"value": cycle, "threshold": 3, "cycle": cycle, "total": maxi(0, int(active_bonus.get("coins_collected", 0))), "coin_total": maxi(0, int(active_bonus.get("coin_total", 0)))}
-	var fill_meter: Dictionary = JsonCoerceScript._copy_dict(active_bonus.get("fill_meter", {}))
-	if fill_meter.is_empty():
-		var locks: Array = JsonCoerceScript._copy_array(active_bonus.get("locks", []))
-		var max_cells := maxi(1, int(active_bonus.get("max_cells", maxi(1, locks.size()))))
-		fill_meter = {"locked": locks.size(), "max": max_cells, "ratio": float(locks.size()) / float(max_cells)}
 	return {
-		"feature_phase": phase,
-		"phases": phases,
 		"feature_music": {
 			"cue_id": "bonus_music_buffalo",
 			"loop": true,
@@ -977,31 +948,11 @@ func _buffalo_feature_scene(active_bonus: Dictionary) -> Dictionary:
 			"duck_background_music": true,
 			"pitch": 1.0 + clampf(float(step_index) / float(total_steps + 1), 0.0, 0.12),
 		},
-		"stampede": {"active": true, "intensity": clampf(float(step_index + 1) / float(total_steps + 1), 0.0, 1.0)},
-		"jackpot_ladder": JsonCoerceScript._copy_dict(active_bonus.get("jackpot_ladder", {})),
-		"trophy_pick": {
-			"active": bool(active_bonus.get("trophy_pick_active", false)),
-			"choices": JsonCoerceScript._copy_array(active_bonus.get("trophy_choices", active_bonus.get("choices", []))),
-			"reveals": JsonCoerceScript._copy_array(active_bonus.get("trophy_reveals", [])),
-			"selected_path": str(active_bonus.get("trophy_selected_path", active_bonus.get("selected_path", ""))),
-		},
-		"collection_meter": collection_meter,
-		"fill_meter": fill_meter,
-		"collected_coins": JsonCoerceScript._copy_array(active_bonus.get("collected_coins", [])),
-		"last_collected_coins": JsonCoerceScript._copy_array(active_bonus.get("last_collected_coins", [])),
-		"coins_collected": maxi(0, int(active_bonus.get("coins_collected", 0))),
-		"coins_since_retrigger": maxi(0, int(active_bonus.get("coins_since_retrigger", 0))),
-		"coin_total": maxi(0, int(active_bonus.get("coin_total", 0))),
-		"coin_collect_total": maxi(0, int(active_bonus.get("coin_collect_total", 0))),
-		"coin_collect_awarded": bool(active_bonus.get("coin_collect_awarded", false)),
-		"last_retrigger_grant": maxi(0, int(active_bonus.get("last_retrigger_grant", 0))),
-		"spin_win_total": maxi(0, int(active_bonus.get("spin_win_total", active_bonus.get("feature_total", 0)))),
-		"last_lock_events": JsonCoerceScript._copy_array(active_bonus.get("last_lock_events", [])),
-		"audio_cues": _buffalo_feature_audio_cues(active_bonus, mode, phases),
+		"audio_cues": _buffalo_feature_audio_cues(active_bonus, mode),
 	}
 
 
-func _buffalo_feature_audio_cues(active_bonus: Dictionary, mode: String, phases: Array) -> Array:
+func _buffalo_feature_audio_cues(active_bonus: Dictionary, mode: String) -> Array:
 	var cues: Array = [
 		{"phase": "feature_transition", "cue_id": "bonus_start_buffalo", "time_sec": 0.10, "marker": "buffalo_stampede"},
 		{"phase": "buffalo_drums", "cue_id": "bonus_step_buffalo", "time_sec": 0.72, "marker": "buffalo_drums"},
@@ -1021,10 +972,7 @@ func _buffalo_feature_audio_cues(active_bonus: Dictionary, mode: String, phases:
 		cues.append({"phase": "trophy_reveal", "cue_id": "jackpot_hit_buffalo", "time_sec": 1.18, "marker": "trophy_reveal"})
 		if str(active_bonus.get("selected_path", "")).contains("jackpot"):
 			cues.append({"phase": "jackpot", "cue_id": "jackpot_buffalo", "time_sec": 1.55, "marker": "trophy_jackpot"})
-	var play_start := 0.90
-	if phases.size() > 1 and typeof(phases[1]) == TYPE_DICTIONARY:
-		play_start = float((phases[1] as Dictionary).get("start_msec", 900)) / 1000.0
-	cues.append({"phase": "buffalo_play", "cue_id": "bonus_step_buffalo", "time_sec": play_start, "marker": "buffalo_play"})
+	cues.append({"phase": "buffalo_play", "cue_id": "bonus_step_buffalo", "time_sec": 0.90, "marker": "buffalo_play"})
 	return cues
 
 
