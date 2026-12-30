@@ -459,12 +459,14 @@ func _advance_city_installation() -> void:
 	if city.has_meta("city_facade_images"):
 		var banks: Array = city.get_meta("city_facade_images")
 		if not banks.is_empty():
-			var material: ShaderMaterial = city.get_meta("city_facade_material")
-			var layers := Texture2DArray.new()
 			# The largest bank is last. Upload it first, keeping the shader index.
 			var index := banks.size() - 1
-			if layers.create_from_images(banks[index]) == OK:
-				material.set_shader_parameter("facade_layers_%d" % index, layers)
+			# The headless renderer can reject a texture when binding the shader.
+			if DisplayServer.get_name() != "headless":
+				var material: ShaderMaterial = city.get_meta("city_facade_material")
+				var layers := Texture2DArray.new()
+				if layers.create_from_images(banks[index]) == OK:
+					material.set_shader_parameter("facade_layers_%d" % index, layers)
 			# Release each source bank without editing the packed scene's array.
 			city.set_meta("city_facade_images", banks.slice(0, index))
 			return
