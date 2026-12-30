@@ -260,7 +260,6 @@ var _current_feature_music_id: String = ""
 var _feature_mix_target: Dictionary = {}
 var _feature_mix_live: Dictionary = {}
 var _feature_mix_pending: Dictionary = {}
-var _feature_input_snapshot: Dictionary = {}
 var _feature_stinger_pending: Array = []
 var _feature_stinger_history: Array = []
 var _music_fx_runtime_bus_index := -1
@@ -896,7 +895,8 @@ func preview_stream_for_environment(environment: Dictionary, heat_level: int):
 
 func update_feature_music_state(feature_state: Dictionary) -> void:
 	var input := _normalize_feature_music_input(feature_state)
-	_update_feature_mix_state(input)
+	var next_target := _feature_mix_vector_from_input(input)
+	_schedule_or_apply_feature_mix_target(next_target, _director_playback_position())
 	if bool(input.get("active", false)):
 		var music_id := str(input.get("music_id", ""))
 		if music_id != _current_feature_music_id:
@@ -1686,7 +1686,6 @@ func _schedule_music_choreography_feature_release() -> void:
 
 func _finish_music_choreography_feature_release() -> void:
 	_music_choreography_feature_release_bar = -1
-	_feature_input_snapshot = _normalize_feature_music_input({})
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_pending = {}
 
@@ -1898,7 +1897,6 @@ func _reset_music_mix() -> void:
 
 
 func _reset_feature_mix() -> void:
-	_feature_input_snapshot = _normalize_feature_music_input({})
 	_feature_mix_target = _neutral_feature_mix_vector()
 	_feature_mix_live = _neutral_feature_mix_vector()
 	_feature_mix_pending = {}
@@ -2348,12 +2346,6 @@ func _feature_role_volume_db_map(vector: Dictionary) -> Dictionary:
 		var role_weight := clampf(float(MUSIC_FEATURE_ROLE_WEIGHTS.get(role, 0.0)), 0.0, 1.0)
 		result[role] = _gain_to_db(feature_gain * role_weight)
 	return result
-
-
-func _update_feature_mix_state(feature_state: Dictionary) -> void:
-	_feature_input_snapshot = _normalize_feature_music_input(feature_state)
-	var next_target := _feature_mix_vector_from_input(_feature_input_snapshot)
-	_schedule_or_apply_feature_mix_target(next_target, _director_playback_position())
 
 
 func _schedule_or_apply_feature_mix_target(next_target: Dictionary, playback_position: float) -> void:
@@ -3287,8 +3279,11 @@ static func _calm_music_mix_vector(vector: Dictionary) -> Dictionary:
 
 
 static func _normalize_feature_music_input(feature_state: Dictionary) -> Dictionary:
-	var scene := _copy_dict_static(feature_state.get("feature_scene", feature_state.get("scene", {})))
-	var music := _copy_dict_static(feature_state.get("feature_music", feature_state.get("music", scene.get("feature_music", {}))))
+	var raw_scene: Variant = feature_state.get("feature_scene", feature_state.get("scene"))
+	var scene: Dictionary = raw_scene if raw_scene is Dictionary else {}
+	var scene_music: Dictionary = scene.feature_music if scene.get("feature_music") is Dictionary else {}
+	var raw_music: Variant = feature_state.get("feature_music", feature_state.get("music", scene_music))
+	var music: Dictionary = raw_music if raw_music is Dictionary else {}
 	var active := bool(feature_state.get("active", scene.get("active", false)))
 	var cue_id := str(feature_state.get("cue_id", music.get("cue_id", "feature_music"))).strip_edges()
 	if cue_id.is_empty():
@@ -3301,11 +3296,9 @@ static func _normalize_feature_music_input(feature_state: Dictionary) -> Diction
 		"active": active,
 		"cue_id": cue_id,
 		"music_id": music_id,
-		"scene_id": scene_id,
-		"duck_background_music": bool(music.get("duck_background_music", feature_state.get("duck_background_music", active))),
-		"volume_db": float(music.get("volume_db", feature_state.get("volume_db", -10.0))),
-		"pitch": float(music.get("pitch", feature_state.get("pitch", 1.0))),
-		"feature_scene": scene,
+		# A cue can select the music, but the scene has the final say on the mix.
+		"duck_background_music": bool(scene_music.get("duck_background_music", music.get("duck_background_music", feature_state.get("duck_background_music", active)))),
+		"volume_db": float(scene_music.get("volume_db", music.get("volume_db", feature_state.get("volume_db", -10.0)))),
 	}
 
 
