@@ -183,9 +183,16 @@ func slot_is_editable(slot: Dictionary) -> bool:
 
 
 func invalidate_geometry() -> void:
-	# Replace shared cached maps instead of mutating them.
+	invalidate_derived_caches()
+	var previous := _placement_surface_map_cache
 	_placement_surface_map_cache = {}
 	_placement_surface_map_cache_valid = false
+	# Only the frozen surface determines the slot index and counter lists.
+	# Recheck its identity after a room refresh or placement revision.
+	if previous.is_read_only() and canvas.foundation_snapshot.has("archetype_id") \
+			and not canvas.developer_placement_mode and not canvas.developer_slot_placement_mode \
+			and is_same(previous, placement_surface_map()):
+		return
 	canvas.room_surface_slots_by_id_cache.clear()
 	canvas.room_surface_counters_by_id_cache.clear()
 	canvas.room_foreground_counters_cache = []
@@ -195,7 +202,6 @@ func invalidate_geometry() -> void:
 	_slot_rects_by_id_cache.clear()
 	_slot_positions_by_id_cache.clear()
 	_slots_cache_valid = false
-	invalidate_derived_caches()
 
 
 func invalidate_derived_caches() -> void:
