@@ -2,7 +2,6 @@ class_name GameModuleRegistry
 extends RefCounted
 
 const SCRIPT_CACHE_MAX_ENTRIES := 32
-const BAR_DICE_SALON_PATH := "res://scripts/games/bar_dice/salon.gd"
 const SLOT_MODULE_PATH := "res://scripts/games/slot.gd"
 const SLOT_ROOM_SOURCE_PATH := "res://scripts/games/slots/slot_room_game.gd"
 const PINBALL_FEATURE_PATH := "res://scripts/games/slots/pinball/pinball_feature.gd"
@@ -31,6 +30,12 @@ const ROOM_SOURCE_PATHS := {
 	"res://scripts/games/video_poker.gd": "res://scripts/games/video_poker_room_source.gd",
 	"res://scripts/games/scratch_tickets.gd": "res://scripts/games/scratch_tickets/scratch_ticket_room_game.gd",
 	"res://scripts/games/pull_tabs.gd": "res://scripts/games/pull_tab_room_game.gd",
+}
+
+# Compile one large dependency before its room source on a cold staged load.
+const ROOM_SOURCE_DEPENDENCIES := {
+	"res://scripts/games/bar_dice.gd": "res://scripts/games/bar_dice/salon.gd",
+	SLOT_ROOM_SOURCE_PATH: "res://scripts/games/slots/slot_machine_generator.gd",
 }
 
 static var _script_cache: Dictionary = {}
@@ -101,10 +106,10 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 	if not is_game_script_path(path):
 		return
 	if not ResourceLoader.has_cached(path):
-		# Keep the dice table renderer off the frame that compiles the rules.
-		if path == "res://scripts/games/bar_dice.gd" and not ResourceLoader.has_cached(BAR_DICE_SALON_PATH):
+		var dependency: String = ROOM_SOURCE_DEPENDENCIES.get(path, "")
+		if not dependency.is_empty() and not ResourceLoader.has_cached(dependency):
 			await frame_boundary
-			_load_script(BAR_DICE_SALON_PATH)
+			_load_script(dependency)
 		await frame_boundary
 		_load_script(path)
 	if module_path != SLOT_MODULE_PATH or environment.is_empty() or ResourceLoader.has_cached(SLOT_MODULE_PATH):
