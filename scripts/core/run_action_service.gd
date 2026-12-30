@@ -263,15 +263,7 @@ func buy_cage_gift_shop_offer(item_id: String) -> Dictionary:
 
 func _cage_gift_purchase_result(item_id: String, offer: Dictionary, item_definition: Dictionary) -> Dictionary:
 	var price := maxi(1, int(offer.get("chip_price", offer.get("price", 1))))
-	var item_effect := ItemEffectScript.new()
-	item_effect.setup(item_definition)
-	var effect_result := item_effect.apply({
-		"domain": str(item_definition.get("domain", "global")),
-		"domains": [str(item_definition.get("domain", "global")), "global"],
-		"environment_id": str(run_state.current_environment.get("id", "")),
-		"action_id": "buy_item",
-	})
-	var result := purchase_item_result(effect_result, item_definition, {"id": item_id, "price": 0})
+	var result := purchase_item_result(item_definition, {"id": item_id, "price": 0})
 	var deltas := copy_result_deltas(result.get("deltas", {}))
 	deltas["bankroll_delta"] = 0
 	deltas["chips_delta"] = int(deltas.get("chips_delta", 0)) - price
@@ -292,7 +284,6 @@ func _cage_gift_purchase_result(item_id: String, offer: Dictionary, item_definit
 	})
 	deltas["story_log"] = story
 	deltas["messages"] = [message]
-	result["ok"] = bool(effect_result.get("ok", true))
 	result["type"] = "item_purchase"
 	result["action_id"] = "buy_item"
 	result["action_kind"] = "merchant"
@@ -1079,15 +1070,7 @@ func _commit_money_transaction(price: int, transaction_kind: String, source_id: 
 	var candidate_eligibility := candidate_service.runtime_item_purchase_eligibility(source_id)
 	if not bool(candidate_eligibility.get("enabled", false)):
 		return _service_error(str(candidate_eligibility.get("reason", "Already carried.")))
-	var item_effect := ItemEffectScript.new()
-	item_effect.setup(item_definition)
-	var effect_result: Dictionary = item_effect.apply({
-		"domain": str(item_definition.get("domain", "global")),
-		"domains": [str(item_definition.get("domain", "global")), "global"],
-		"environment_id": str(candidate.current_environment.get("id", "")),
-		"action_id": "buy_item",
-	})
-	var result := candidate_service.purchase_item_result(effect_result, item_definition, live_offer)
+	var result := candidate_service.purchase_item_result(item_definition, live_offer)
 	var applied_result := result.duplicate(true)
 	var applied_deltas := candidate_service.copy_result_deltas(applied_result.get("deltas", {}))
 	applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
@@ -1192,7 +1175,15 @@ func runtime_item_purchase_eligibility(item_id: String) -> Dictionary:
 	return {"enabled": not already_carried, "reason": "Already carried." if already_carried else ""}
 
 
-func purchase_item_result(effect_result: Dictionary, item_definition: Dictionary, offer: Dictionary) -> Dictionary:
+func purchase_item_result(item_definition: Dictionary, offer: Dictionary) -> Dictionary:
+	var item_effect := ItemEffectScript.new()
+	item_effect.setup(item_definition)
+	var effect_result := item_effect.apply({
+		"domain": str(item_definition.get("domain", "global")),
+		"domains": [str(item_definition.get("domain", "global")), "global"],
+		"environment_id": str(run_state.current_environment.get("id", "")),
+		"action_id": "buy_item",
+	})
 	var item_id := str(item_definition.get("id", offer.get("id", "")))
 	var display_name := str(item_definition.get("display_name", offer.get("display_name", item_id)))
 	var price := int(offer.get("price", 0))
