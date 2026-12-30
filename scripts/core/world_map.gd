@@ -317,7 +317,7 @@ static func node_metadata_by_id(map_data: Dictionary, node_id: String) -> Dictio
 
 
 static func node_state(map_data: Dictionary, node_id: String) -> String:
-	var node := node_metadata_by_id(map_data, node_id)
+	var node := _node_reference(map_data, node_id)
 	return str(node.get("state", STATE_HIDDEN))
 
 
@@ -334,14 +334,14 @@ static func visible_node_ids(map_data: Dictionary) -> Array:
 		if not node_id.is_empty() and _node_is_visible(node):
 			result.append(node_id)
 	if current_node_id(map_data) == BEACH_GATEWAY_ID and not result.has(BEACH_ID):
-		var beach_node := node_metadata_by_id(map_data, BEACH_ID)
+		var beach_node := _node_reference(map_data, BEACH_ID)
 		if not beach_node.is_empty() and not bool(beach_node.get("home_lost", false)):
 			result.append(BEACH_ID)
 	return result
 
 
 static func is_node_visible(map_data: Dictionary, node_id: String) -> bool:
-	var node := node_metadata_by_id(map_data, node_id)
+	var node := _node_reference(map_data, node_id)
 	if node.is_empty():
 		return false
 	if current_node_id(map_data) == BEACH_GATEWAY_ID and node_id.strip_edges() == BEACH_ID:
