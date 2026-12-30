@@ -868,6 +868,10 @@ static func _layout_digests(
 	}
 	var memo_source := signature_source.duplicate(false)
 	memo_source["surface_map"] = EnvironmentPlacementScript.surface_memo_key(surface_map, surface_map)
+	# A frozen surface already has a cheap map digest. Use the same key
+	# whether or not the caller passed that digest along.
+	if supplied_map_digest.is_empty() and memo_source.surface_map is Array:
+		supplied_map_digest = EnvironmentSlotBinderScript.slot_map_digest(surface_map)
 	return PureValueMemo.get_value(&"layout_digests", [memo_source, supplied_map_digest],
 		_compute_layout_digests.bind(signature_source, supplied_map_digest))
 
