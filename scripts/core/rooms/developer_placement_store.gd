@@ -21,7 +21,6 @@ const SLOT_LAYER_VALUES := [-1, 0, 1]
 const SLOT_SCALE_FIELD := "slot_scales"
 const SLOT_SCALE_MIN := 0.5
 const SLOT_SCALE_MAX := 2.0
-const SHARED_SLOT_FAMILIES := ["fixed", "event", "exit"]
 const SLOT_FIELDS := ["slot_positions", SLOT_LAYER_FIELD, SLOT_SCALE_FIELD]
 
 static var _loaded := false
@@ -1003,10 +1002,12 @@ static func _slot_field_valid(value: Variant, key: String, scenario_id: String, 
 	if typeof(value) != TYPE_DICTIONARY:
 		return false
 	var expected_scope := "shared" if scenario_id.is_empty() else "scenario"
-	for slot_value in (value as Dictionary).keys():
+	var shared := _dict(_shared_slot_ids_by_room.get(key))
+	var scenario := _dict(_scenario_slot_ids_by_layout.get("%s::%s" % [key, scenario_id]))
+	for slot_value in value as Dictionary:
 		var raw_slot_id := str(slot_value)
 		var slot_id := raw_slot_id.strip_edges()
-		if raw_slot_id != slot_id or slot_id.is_empty() or _slot_scope(key, scenario_id, slot_id) != expected_scope:
+		if raw_slot_id != slot_id or slot_id.is_empty() or _catalog_slot_scope(slot_id, shared, scenario_id, scenario) != expected_scope:
 			return false
 		if typeof(_normalized_slot_value(field, (value as Dictionary).get(slot_value))) == TYPE_NIL:
 			return false
@@ -1060,17 +1061,19 @@ static func _scenario_positions(
 
 static func _slot_scope(key: String, scenario_id: String, slot_id: String) -> String:
 	_ensure_catalog()
-	if bool(_dict(_shared_slot_ids_by_room.get(key, {})).get(slot_id, false)):
+	var shared := _dict(_shared_slot_ids_by_room.get(key))
+	var scenario := _dict(_scenario_slot_ids_by_layout.get("%s::%s" % [key, scenario_id]))
+	return _catalog_slot_scope(slot_id, shared, scenario_id, scenario)
+
+
+static func _catalog_slot_scope(slot_id: String, shared: Dictionary, scenario_id: String, scenario: Dictionary) -> String:
+	if shared.has(slot_id):
 		return "shared"
-	var family := slot_id.get_slice(".", 0)
-	if family not in SHARED_SLOT_FAMILIES and family != "scenario":
-		return "unsupported"
-	if family in SHARED_SLOT_FAMILIES:
+	if slot_id.get_slice(".", 0) != "scenario":
 		return "unsupported"
 	if scenario_id.is_empty():
 		return "scenario_missing"
-	var exact_layout_id := "%s::%s" % [key, scenario_id]
-	return "scenario" if bool(_dict(_scenario_slot_ids_by_layout.get(exact_layout_id, {})).get(slot_id, false)) else "unsupported"
+	return "scenario" if scenario.has(slot_id) else "unsupported"
 
 
 static func _supported_slot_id(slot_id: String) -> bool:
