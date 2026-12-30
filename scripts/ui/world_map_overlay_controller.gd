@@ -202,8 +202,6 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		holder_size = Vector2(800, 430)
 	var popup_size: Vector2 = detail_popup.fit_to_map(holder_size)
 	var center := holder_size * 0.5
-	if nodes_layer != null and nodes_layer.has_method("local_position_for_node") and bool(nodes_layer.call("node_is_in_view", node_id)):
-		center = nodes_layer.call("local_position_for_node", node_id) as Vector2
 	var margin := float(VisualStyleScript.SPACE_5)
 	var bounds := Rect2(Vector2.ONE * margin, holder_size - Vector2.ONE * margin * 2)
 	var limit := (bounds.end - popup_size).max(bounds.position)
@@ -212,10 +210,11 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var venue_callout: bool = nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout()
 	if venue_callout:
 		nodes_layer.set_callout_height(popup_size.y)
-		if not nodes_layer.node_is_in_view(node_id):
-			detail_popup.hide()
-			return
+	if nodes_layer.has_method("local_position_for_node") and nodes_layer.node_is_in_view(node_id):
 		center = nodes_layer.local_position_for_node(node_id)
+	elif venue_callout:
+		detail_popup.hide()
+		return
 	# All candidates share the same origin marker and YOU tag for this camera pose.
 	var check_route := nodes_layer.has_method("route_overlaps_card")
 	var origin_rect: Rect2 = nodes_layer.route_origin_rect() if check_route else Rect2()
