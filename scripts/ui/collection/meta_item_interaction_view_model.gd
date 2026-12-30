@@ -36,7 +36,8 @@ static func build(meta_service: Variant, mode: String, selected_key: String = ""
 		valid_trade_selected_ids = _valid_trade_selection(resolver, owned, trade_selected_ids)
 		if mode != MODE_BAGS:
 			var carried_ids: Array = meta_service.carried_instance_ids() if meta_service != null and meta_service.has_method("carried_instance_ids") else []
-			item_models = _owned_item_models(meta_service, resolver, owned, carried_ids, mode, valid_trade_selected_ids)
+			var shown: Array = snapshot.get("shown", {}).values() if mode == MODE_TRADE else []
+			item_models = _owned_item_models(meta_service, resolver, owned, carried_ids, mode, valid_trade_selected_ids, shown)
 	var bag_models: Array = []
 	if mode == MODE_BAGS or mode == MODE_SALE:
 		var bags := JsonCoerceScript._dictionary_array(snapshot.get("unopened_bags", []))
@@ -53,22 +54,13 @@ static func build(meta_service: Variant, mode: String, selected_key: String = ""
 			container_label = "Unopened Bags"
 			visible_items = _sorted_meta_items(bag_models)
 		MODE_SALE:
-			var sale_items: Array = []
-			for item in item_models:
-				if bool((item as Dictionary).get("sale_eligible", false)):
-					sale_items.append(item)
-			sale_items.append_array(bag_models)
 			container_key = "meta_sale"
 			container_label = "Sale Items and Bags"
-			visible_items = _sorted_meta_items(sale_items)
+			visible_items = _sorted_meta_items(item_models + bag_models)
 		MODE_TRADE:
-			var trade_items: Array = []
-			for item in item_models:
-				if bool((item as Dictionary).get("trade_visible", false)):
-					trade_items.append(item)
 			container_key = "meta_trade"
 			container_label = "Trade-Up Items"
-			visible_items = _sorted_meta_items(trade_items)
+			visible_items = _sorted_meta_items(item_models)
 		_:
 			visible_items = _sorted_meta_items(item_models)
 	var containers: Array = [_dynamic_container(container_key, "home_storage", container_label, visible_items)]
@@ -133,7 +125,7 @@ static func _valid_trade_selection(resolver: Variant, owned: Array, requested_id
 	return result
 
 
-static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: Array, carried_ids: Array, mode: String, trade_selected_ids: Array) -> Array:
+static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: Array, carried_ids: Array, mode: String, trade_selected_ids: Array, shown: Array) -> Array:
 	var result: Array = []
 	var definitions_by_id: Dictionary = {}
 	var trade_position_by_id: Dictionary = {}
@@ -157,6 +149,13 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			continue
 		var collection_id := str(definition.get("collection_id", ""))
 		var item_class := str(definition.get("item_class", CollectionItemResolverScript.ITEM_CLASS_COLLECTION))
+		var trade_visible := item_class == CollectionItemResolverScript.ITEM_CLASS_COLLECTION
+		var away: bool = meta_service.item_leases.has(instance_id)
+		if mode == MODE_TRADE and (not trade_visible or away or shown.has(instance_id)):
+			continue
+		var quote: Dictionary = meta_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_ITEM, instance_id) if mode == MODE_SALE and meta_service != null and meta_service.has_method("sale_quote") else {}
+		if mode == MODE_SALE and not bool(quote.get("ok", false)):
+			continue
 		var group_name: String = "Run keepsakes" if item_class == CollectionItemResolverScript.ITEM_CLASS_KEEPSAKE else resolver.collection_display_name(collection_id)
 		var collection_name := group_name
 		if item_class not in [CollectionItemResolverScript.ITEM_CLASS_COLLECTION, CollectionItemResolverScript.ITEM_CLASS_KEEPSAKE]:
@@ -172,15 +171,11 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				presentation_description = "Linda's %s card, stamped with the run that paid for it." % earned_tier.capitalize()
 				presentation_definition = definition.duplicate(false)
 				presentation_definition["tier"] = earned_tier
-		var quote: Dictionary = meta_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_ITEM, instance_id) if mode == MODE_SALE and meta_service != null and meta_service.has_method("sale_quote") else {}
 		var packed := carried_lookup.has(instance_id)
 		var packable := bool(definition.get("loadout_eligible", true))
-		var trade_visible := item_class == CollectionItemResolverScript.ITEM_CLASS_COLLECTION
-		if mode == MODE_TRADE and (meta_service.item_leases.has(instance_id) or meta_service.presentation_snapshot().shown.values().has(instance_id)):
-			trade_visible = false
 		var trade_compatible := trade_visible
 		var trade_reason := ""
-		if mode == MODE_TRADE and trade_visible and not first_trade_definition.is_empty():
+		if mode == MODE_TRADE and not first_trade_definition.is_empty():
 			trade_compatible = (
 				str(definition.get("collection_id", "")) == str(first_trade_definition.get("collection_id", ""))
 				and str(definition.get("tier", "")) == str(first_trade_definition.get("tier", ""))
@@ -191,9 +186,9 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 		var actions: Array = []
 		if mode == MODE_CONTAINER and packable:
 			actions.append({"id": "unpack" if packed else "pack", "label": "Unpack" if packed else "Pack", "payload": {"instance_id": instance_id}})
-		elif mode == MODE_SALE and bool(quote.get("ok", false)):
+		elif mode == MODE_SALE:
 			actions.append({"id": "arm_sale", "label": "Sell for %d gold" % int(quote.get("price", 0)), "payload": {"kind": MetaCollectionServiceScript.SALE_KIND_ITEM, "instance_id": instance_id}, "permanent": true})
-		elif mode == MODE_TRADE and trade_visible:
+		elif mode == MODE_TRADE:
 			var trade_selected := trade_position_by_id.has(instance_id)
 			actions.append({
 				"id": "toggle_trade",
@@ -207,7 +202,6 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 		var band: Dictionary = resolver.condition_band(definition, instance)
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
 		var words := _item_words(presentation_definition, exact_effect, int(quote.get("price", 0)))
-		var away: bool = meta_service.item_leases.has(instance_id)
 		var item_disabled_reason := trade_reason
 		if mode == MODE_CONTAINER and not packable:
 			item_disabled_reason = "This item stays at Home."
