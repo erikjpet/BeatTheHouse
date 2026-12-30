@@ -516,11 +516,15 @@ func base_grand_prize(stake: int, _bet_id: String = "bet_10") -> int:
 	return maxi(1, stake) * GRAND_PRIZE_BASE_MULTIPLIER
 
 
-func current_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_10") -> int:
+static func stored_grand_prize(machine: Dictionary, bet_id: String) -> int:
 	var bonus_state := _dict_view(machine.get("bonus_state"))
 	var buckets := _dict_view(bonus_state.get("per_bet"))
 	var bucket := _dict_view(buckets.get(bet_id))
-	var stored := maxi(0, int(bucket.get(GRAND_PRIZE_STATE_KEY, 0)))
+	return maxi(0, int(bucket.get(GRAND_PRIZE_STATE_KEY, 0)))
+
+
+func current_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_10") -> int:
+	var stored := stored_grand_prize(machine, bet_id)
 	if stored > 0:
 		return stored
 	return base_grand_prize(stake, bet_id)
@@ -560,7 +564,7 @@ func reset_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_10
 
 
 # Writers already own a deep copy of bonus_state, including its per-bet counters.
-func _dict_view(value: Variant) -> Dictionary:
+static func _dict_view(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
 
 

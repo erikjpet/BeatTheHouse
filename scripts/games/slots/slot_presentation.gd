@@ -680,11 +680,8 @@ func _buffalo_grand_prize(machine: Dictionary, active_bonus: Dictionary, selecte
 	var active_grand := maxi(0, int(active_bonus.get("grand_prize", 0)))
 	if active_grand > 0:
 		return active_grand
-	var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
-	var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
 	var bet_id := str(selected_bet.get("id", active_bonus.get("bet_id", "bet_2")))
-	var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
-	var stored := maxi(0, int(bucket.get("buffalo_grand_prize", 0)))
+	var stored: int = SlotResolver.buffalo_script.stored_grand_prize(machine, bet_id)
 	if stored > 0:
 		return stored
 	var ladder: Dictionary = JsonCoerceScript._copy_dict(active_bonus.get("jackpot_ladder", {}))
