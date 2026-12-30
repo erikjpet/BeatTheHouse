@@ -1055,7 +1055,8 @@ func _normalize_tarot_reading(value: Variant, fill_count: int = 0) -> Array:
 
 
 func _normalize_pull_tab_item_state(machine: Dictionary) -> Dictionary:
-	var source := _copy_dict(machine.get("item_state", {}))
+	var stored: Variant = machine.get("item_state")
+	var source: Dictionary = stored if stored is Dictionary else {}
 	var deals := _array_view(machine.get("deals", []))
 	var xray_targets := _normalize_xray_targets(source, deals)
 	var item_state := {
@@ -1074,8 +1075,9 @@ func _normalize_pull_tab_item_state(machine: Dictionary) -> Dictionary:
 	var light := Penlight.normalized(source.get("light", {}), deals.size())
 	if not light.is_empty():
 		item_state["light"] = light
-	if source.get("light_fx", {}) is Dictionary and not source.get("light_fx", {}).is_empty():
-		item_state["light_fx"] = source.light_fx
+	var light_fx: Variant = source.get("light_fx")
+	if light_fx is Dictionary and not light_fx.is_empty():
+		item_state["light_fx"] = light_fx.duplicate(true)
 	return _sync_legacy_xray_fields(item_state)
 
 
@@ -1162,11 +1164,12 @@ func _xray_deal_indices_from_targets(targets: Array) -> Array:
 
 
 func _sync_legacy_xray_fields(item_state: Dictionary) -> Dictionary:
-	var targets := _dictionary_array(item_state.get("xray_targets", []))
+	# Each builder supplies private targets. The old single-target field
+	# still needs a separate copy so the two representations can diverge.
+	var targets: Array = item_state.xray_targets
 	var first_target := {}
 	if not targets.is_empty():
 		first_target = (targets[0] as Dictionary).duplicate(true)
-	item_state["xray_targets"] = targets
 	item_state["xray_deal_indices"] = _xray_deal_indices_from_targets(targets)
 	item_state["xray_target"] = first_target
 	item_state["xray_deal_index"] = int(first_target.get("deal_index", -1)) if not first_target.is_empty() else -1
