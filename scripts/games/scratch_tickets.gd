@@ -6,6 +6,7 @@ const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const BackgroundRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd")
 const IconRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd")
 const FoilRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd")
+const MachineRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd")
 const MatRenderer := preload("res://scripts/games/scratch_tickets/scratch_mat_renderer.gd")
 const SURFACE_DESIGN_SIZE := Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 const C_WHITE := VisualStyleScript.WHITE

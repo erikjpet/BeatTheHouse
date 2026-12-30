@@ -13,12 +13,12 @@ const C_TEAL := VisualStyleScript.TEAL
 const DISPENSE_CHANNEL := "scratch_ticket_dispense"
 const COLLECT_TRAY_ACTION := "scratch_collect_tray"
 const DISPENSE_DURATION_MSEC := 1500
-const HATCH_MSEC := 1050
-const LOAD_TICKET_MSEC := 1850
+const Layout := preload("res://scripts/games/scratch_tickets/scratch_vending_layout.gd")
+const HATCH_MSEC := Layout.HATCH_MSEC
+const LOAD_TICKET_MSEC := Layout.LOAD_TICKET_MSEC
 const SEAL_MSEC := 750
 const ALARM_AMBER := Color("#ffb64a")
 const DESIGN := Vector2(390, 478)
-const Layout := preload("res://scripts/games/scratch_tickets/scratch_vending_layout.gd")
 const CASE := Rect2(8, 9, 362, 450)
 const LEAVE_BUTTON := {"x": 277, "y": 299, "w": 79, "h": 34}
 const TICKET_LABELS := {
@@ -94,7 +94,7 @@ static func _loader_elapsed(surface, state: Dictionary) -> int:
 	var started := int(state.get("restock_started_msec", -1))
 	if started < 0 or state.get("restock_slots", []).is_empty() or state.get("scratch_reduce_motion", false): return -1
 	var tickets: Array = state.get("restock_slots", [])
-	var duration := HATCH_MSEC + tickets.size() * LOAD_TICKET_MSEC + SEAL_MSEC
+	var duration := Layout.restock_msec(tickets.size()) + SEAL_MSEC
 	var elapsed: int = surface.surface_age_msec(started, duration)
 	return elapsed if elapsed >= 0 and elapsed < duration else -1
 
@@ -111,7 +111,7 @@ static func _draw_stock_loader(surface, state: Dictionary, glass: Rect2) -> void
 	if _lift_busy(surface, state):
 		return
 	var door := Rect2(glass.position.x + 8, glass.end.y + 14, glass.size.x - 16, 22)
-	var seal_time := elapsed - HATCH_MSEC - load.size() * LOAD_TICKET_MSEC
+	var seal_time := elapsed - Layout.restock_msec(load.size())
 	var opening := smoothstep(0, HATCH_MSEC, elapsed) * (1.0 - smoothstep(0, SEAL_MSEC, seal_time))
 	surface.draw_rect(door.grow(1), Color("#9aaba3"))
 	surface.draw_rect(door, Color("#111f25"))
@@ -220,7 +220,7 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 		if i < fed:
 			surface.draw_rect(pip.grow(-2), ink)
 	if elapsed >= 0:
-		var duration := HATCH_MSEC + load.size() * LOAD_TICKET_MSEC + SEAL_MSEC
+		var duration := Layout.restock_msec(load.size()) + SEAL_MSEC
 		surface.draw_rect(Rect2(at + Vector2(4, 42), Vector2((display.size.x - 8) * elapsed / duration, 2)), ink)
 
 

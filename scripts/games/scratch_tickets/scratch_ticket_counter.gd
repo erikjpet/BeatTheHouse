@@ -6,7 +6,7 @@ extends "res://scripts/games/scratch_tickets/scratch_ticket_room_game.gd"
 const RegionModelScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd")
 const MaskScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_mask.gd")
 const TicketRoll := preload("res://scripts/core/tickets/scratch_ticket_roll.gd")
-const MachineRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd")
+const VendingLayout := preload("res://scripts/games/scratch_tickets/scratch_vending_layout.gd")
 const FEEDER_LEAD_MINUTES := 12
 const TicketMarket := preload("res://scripts/core/tickets/scratch_ticket_market.gd")
 const BUY_ACTION := "buy_scratch_ticket"
@@ -738,7 +738,7 @@ func advance_line_update(run: RunState, environment: Dictionary, delta: float, a
 		return _queue_update(run, machine, changed, queue_changed)
 	if at_cabinet and machine.has("restock_started_msec"):
 		var elapsed := now_msec - int(machine.restock_started_msec)
-		if elapsed >= 0 and elapsed < MachineRendererScript.HATCH_MSEC + machine.restock_slots.size() * MachineRendererScript.LOAD_TICKET_MSEC:
+		if elapsed >= 0 and elapsed < VendingLayout.restock_msec(machine.restock_slots.size()):
 			return _queue_update(run, machine, changed, queue_changed)
 	if environment.get("archetype_id") == VendorTerms.GAS and VendorTerms.trip(run) > run.game_clock_minutes:
 		return _queue_update(run, machine, changed, queue_changed)

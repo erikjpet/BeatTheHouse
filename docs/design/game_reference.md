@@ -94,7 +94,7 @@ links to its separate export verification scene.
 | `scripts/games/scratch_tickets/scratch_ticket_mask_schema.gd` | Persisted scratch-mask format and normalization. |
 | `scripts/games/scratch_tickets/scratch_ticket_room_game.gd` | Room-only scratch cabinet state and readouts without the interactive game. |
 | `scripts/games/scratch_tickets/scratch_ticket_counter.gd` | Cabinet queue, Vince’s purchases, ticket sales, filing and redemption. |
-| `scripts/games/scratch_tickets/scratch_vending_layout.gd` | Shared slot addresses and layout for the cabinet and its touchscreen. |
+| `scripts/games/scratch_tickets/scratch_vending_layout.gd` | Shared slot addresses, cabinet layout and restock timing. |
 | `scripts/games/scratch_tickets/scratch_mat_renderer.gd` | Scratch mat, ticket sleeves, slips, pockets, and discard presentation. |
 
 ### Pull Tab and Video Poker cabinet support

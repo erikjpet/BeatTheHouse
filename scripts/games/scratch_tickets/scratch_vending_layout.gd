@@ -2,6 +2,12 @@ extends RefCounted
 
 const SINGLES := 7
 const PACK_BANK := 0.64
+const HATCH_MSEC := 1050
+const LOAD_TICKET_MSEC := 1850
+
+
+static func restock_msec(count: int) -> int:
+	return HATCH_MSEC + count * LOAD_TICKET_MSEC
 
 
 static func bay(glass: Rect2, slot: int) -> Rect2:
