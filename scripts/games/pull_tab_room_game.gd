@@ -1038,10 +1038,9 @@ func _ticket_dict(value: Variant) -> Dictionary:
 
 func _dispense_event_array(value: Variant) -> Array:
 	var result: Array = []
-	for event in _dictionary_array(value):
-		var data: Dictionary = event.duplicate(true)
+	for data: Dictionary in _dictionary_array(value):
 		data["ticket_id"] = str(data.get("ticket_id", ""))
-		data["ticket"] = _ticket_animation_payload(_copy_dict(data.get("ticket", {})))
+		data["ticket"] = _ticket_animation_payload(_owned_dict(data.get("ticket")))
 		data["deal_index"] = clampi(int(data.get("deal_index", 0)), 0, PULL_TAB_MACHINE_COLUMN_COUNT - 1)
 		data["sequence_index"] = maxi(0, int(data.get("sequence_index", result.size())))
 		data["start_msec"] = maxi(0, int(data.get("start_msec", int(data.get("sequence_index", result.size())) * PULL_TAB_DISPENSE_STAGGER_MSEC)))
