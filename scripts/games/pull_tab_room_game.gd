@@ -1,7 +1,7 @@
 extends GameModule
 
 
-enum Preview { COPY, NORMALIZE, ROOM }
+enum Preview { COPY, NORMALIZE, ROOM, AUTO_OPEN }
 
 const Penlight := preload("res://scripts/games/pull_tab_penlight.gd")
 const MachineSpecScript := preload("res://scripts/games/pull_tab_machine_spec.gd")
@@ -377,6 +377,13 @@ func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dict
 			for field in piles:
 				if stored.has(field):
 					stored[field] = []
+		if mode == Preview.AUTO_OPEN:
+			mode = Preview.ROOM
+			# Older saves reconstruct missing ticket sleeves with a seeded shuffle.
+			for deal in _array_view(stored.get("deals")):
+				if deal is Dictionary and _array_size(deal.get("ticket_sleeve")) == 0 and int(deal.get("remaining", DEFAULT_DEAL_COUNT)) > 0:
+					mode = Preview.NORMALIZE
+					break
 		if mode == Preview.ROOM:
 			# Only the stock display needs deals. It normalizes them when counting.
 			machine = stored.duplicate(false)

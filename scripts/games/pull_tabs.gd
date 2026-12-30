@@ -527,7 +527,16 @@ func surface_auto_tick_may_be_active(_retained_ui_state: Dictionary) -> bool:
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
 	if _penlight_over(run_state, environment, ui_state):
 		return true
-	var glimmer_surface_time := _pull_tab_glimmer_surface_time_msec(ui_state)
+	if _glimmer_update_due(ui_state, _pull_tab_glimmer_surface_time_msec(ui_state)):
+		return true
+	if not bool(ui_state.get("pull_tab_auto_open_active", false)):
+		return false
+	var auto_open_surface_time := _pull_tab_surface_time_msec(ui_state)
+	var auto_open_due_msec := int(ui_state.get("pull_tab_auto_open_next_msec", 0))
+	return auto_open_due_msec <= 0 or auto_open_surface_time >= auto_open_due_msec
+
+
+func _glimmer_update_due(ui_state: Dictionary, glimmer_surface_time: int) -> bool:
 	var initialized := bool(ui_state.get("pull_tab_glimmer_initialized", false))
 	var session_matches := int(ui_state.get("pull_tab_glimmer_session_ordinal", -1)) == _pull_tab_glimmer_session_ordinal
 	if not initialized or not session_matches:
@@ -537,11 +546,7 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 		var glimmer_due_msec := int(ui_state.get("pull_tab_glimmer_next_due_msec", 0))
 		if (hide_due_msec > 0 and glimmer_surface_time >= hide_due_msec) or glimmer_due_msec <= 0 or glimmer_surface_time >= glimmer_due_msec:
 			return true
-	if not bool(ui_state.get("pull_tab_auto_open_active", false)):
-		return false
-	var auto_open_surface_time := _pull_tab_surface_time_msec(ui_state)
-	var auto_open_due_msec := int(ui_state.get("pull_tab_auto_open_next_msec", 0))
-	return auto_open_due_msec <= 0 or auto_open_surface_time >= auto_open_due_msec
+	return false
 
 
 # The laser or a dead battery ends the search without a press.
@@ -562,12 +567,16 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 		return surface_action_command("pull_tab_detector_scan", 0, false, ui_state, _run_state, environment)
 	var auto_open_surface_time := _pull_tab_surface_time_msec(ui_state)
 	var glimmer_surface_time := _pull_tab_glimmer_surface_time_msec(ui_state)
-	var machine := _read_machine_state(_run_state, environment)
+	# Peeling and filing only need the hand. A glimmer also needs the
+	# normalized deal identities and unsold tickets for its seeded choice.
+	var check_glimmer: bool = not environment.get("inventory_mat", false) \
+		and (_pull_tab_glimmer_session_ordinal <= 0 or _glimmer_update_due(ui_state, glimmer_surface_time))
+	var machine := _read_machine_state(_run_state, environment, Preview.NORMALIZE if check_glimmer else Preview.AUTO_OPEN)
 	_restore_purchase_order(machine)
 	var auto_open_active := bool(ui_state.get("pull_tab_auto_open_active", false))
 	var auto_open_next_msec := int(ui_state.get("pull_tab_auto_open_next_msec", 0))
 	var auto_open_due := auto_open_active and (auto_open_next_msec <= 0 or auto_open_surface_time >= auto_open_next_msec)
-	if not environment.get("inventory_mat", false):
+	if check_glimmer:
 		var glimmer_command := _pull_tab_glimmer_auto_command(ui_state, _run_state, environment, machine, glimmer_surface_time)
 		if bool(glimmer_command.get("handled", false)):
 			return glimmer_command
