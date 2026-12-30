@@ -26,10 +26,7 @@ static func parse_in_steps(text: String, frame_boundary: Signal) -> Dictionary:
 static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dictionary:
 	var staged := not frame_boundary.is_null()
 	var frame_started := Time.get_ticks_usec() if staged else 0
-	var native := JSON.new()
-	var error := native.parse(text)
-	if error != OK:
-		return {"error": error, "data": null}
+	var original_checked := false
 	var context := {"powers": [PackedInt64Array([1])], "cache": {}}
 	var replacements: Dictionary = {}
 	var occupied: Dictionary = {}
@@ -108,10 +105,19 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 				await frame_boundary
 				frame_started = Time.get_ticks_usec()
 		if corrected != null:
-			if replacements.is_empty():
-				# With no escapes, every string prefix is literal in the source.
-				if text.contains(NUMBER_PREFIX) or text.contains("\\"):
-					occupied = _occupied_number_strings(native.data)
+			# _number only corrects complete decimal spellings. Between value
+			# delimiters a quoted marker has the same grammar as that number.
+			# Check the original first if it could be a key or collide with text.
+			var check_strings := replacements.is_empty() and (text.contains(NUMBER_PREFIX) or text.contains("\\"))
+			if not original_checked and (check_strings or index == 0 or end == text_length \
+					or text[index - 1] not in "[:," or text[end] not in ",]}"):
+				var original := JSON.new()
+				var error := original.parse(text)
+				if error != OK:
+					return {"error": error, "data": null}
+				original_checked = true
+				if check_strings:
+					occupied = _occupied_number_strings(original.data)
 				if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 					await frame_boundary
 					frame_started = Time.get_ticks_usec()
@@ -125,19 +131,20 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 			pieces.append(JSON.stringify(marker))
 			copy_from = end
 		index = end
-	if replacements.is_empty():
-		return {"error": OK, "data": native.data}
-	pieces.append(text.substr(copy_from))
-	# Only corrected number tokens change, after the original grammar passed.
-	native.data = null
+	var source := text
+	if not replacements.is_empty():
+		pieces.append(text.substr(copy_from))
+		source = "".join(pieces)
 	if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 		await frame_boundary
 		frame_started = Time.get_ticks_usec()
-	var rewritten := JSON.new()
-	error = rewritten.parse("".join(pieces))
-	if error != OK:
-		return {"error": error, "data": null}
-	var result: Variant = rewritten.data
+	var parsed := JSON.new()
+	var parse_error := parsed.parse(source)
+	if parse_error != OK:
+		return {"error": parse_error, "data": null}
+	var result: Variant = parsed.data
+	if replacements.is_empty():
+		return {"error": OK, "data": result}
 	if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 		await frame_boundary
 	if typeof(result) == TYPE_STRING and replacements.has(result):
