@@ -255,26 +255,19 @@ func _controls_for_entry(entry: Dictionary) -> Array[Control]:
 	var controls: Array[Control] = []
 	var modal_root := _live_control(entry.get("root", null))
 	var explicit: Array = entry.get("controls", [])
-	if not explicit.is_empty():
-		for value in explicit:
-			var control := _live_control(value)
-			if _is_focusable(control) and _belongs_to(control, modal_root) and not controls.has(control):
-				controls.append(control)
-		if modal_root != null:
-			for node in modal_root.find_children("*", "Control", true, false):
-				var live_control := node as Control
-				if _is_focusable(live_control) and not controls.has(live_control):
-					controls.append(live_control)
-		entry["controls"] = controls.duplicate()
-		return controls
-	if modal_root == null:
-		return controls
-	if _is_focusable(modal_root):
-		controls.append(modal_root)
-	for node in modal_root.find_children("*", "Control", true, false):
-		var control := node as Control
-		if _is_focusable(control) and not controls.has(control):
+	for value in explicit:
+		var control := _live_control(value)
+		if _is_focusable(control) and _belongs_to(control, modal_root) and not controls.has(control):
 			controls.append(control)
+	if modal_root != null:
+		if explicit.is_empty() and _is_focusable(modal_root):
+			controls.append(modal_root)
+		for node in modal_root.find_children("*", "Control", true, false):
+			var child := node as Control
+			if _is_focusable(child) and not controls.has(child):
+				controls.append(child)
+	if not explicit.is_empty():
+		entry["controls"] = controls.duplicate()
 	return controls
 
 
