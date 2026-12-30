@@ -449,7 +449,12 @@ func draw_furniture(room: PaintLayers, plane: int) -> void:
 		FurnitureDepth.POOL:
 			Regular.draw_person(paint, _extra_regular(), Regular.ROOM_FOOT, 0.94, clock)
 			paint.draw_texture_rect_region(atlas, Rect2(POOL_ORIGIN, POOL.size), POOL)
-			pool_balls()
+			if pool.moving:
+				pool_balls()
+			else:
+				# A pocketed ball can still be sinking after the others stop.
+				paint.still("pool balls", [pool.balls.duplicate(), pool.pocketed.duplicate(),
+					pool.sink_time.duplicate(), pool.match_state.ball_in_hand, ball_art.order.duplicate()], pool_balls)
 			lamp_beam()
 			lamp()
 			draw_moth()
