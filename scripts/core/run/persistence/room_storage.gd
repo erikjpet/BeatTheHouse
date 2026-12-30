@@ -194,6 +194,10 @@ static func restore_trusted_scenario_semantics(run: RunState, trusted_environmen
 
 
 static func inactive_storage_projection(run: RunState, key: String, environment: Dictionary, declined_projection: Dictionary = {}) -> RefCounted:
+	return _inactive_storage_projection_in_steps.call(run, key, environment, declined_projection, Signal())
+
+
+static func _inactive_storage_projection_in_steps(run: RunState, key: String, environment: Dictionary, declined_projection: Dictionary, frame_boundary: Signal) -> RefCounted:
 	declined_projection.clear()
 	var prior: RefCounted = run._inactive_storage_projections.get(key)
 	if prior != null and prior.matches(environment):
@@ -209,7 +213,7 @@ static func inactive_storage_projection(run: RunState, key: String, environment:
 		return null
 	var projector := func(body: Dictionary) -> Dictionary:
 		return RunState._environment_for_persistent_storage(body, false)
-	var compiled := PersistentEnvironmentProjectionScript.compile(environment, projector, available, declined_projection)
+	var compiled := await PersistentEnvironmentProjectionScript.compile(environment, projector, available, declined_projection, frame_boundary)
 	if compiled != null:
 		for cached in run._inactive_storage_projections.values():
 			if run._inactive_storage_projection_bytes + compiled.retained_bytes <= RunState.INACTIVE_STORAGE_PROJECTION_BUDGET:
@@ -229,7 +233,8 @@ static func prime_projections_in_steps(run: RunState, node_ids: Array[String], f
 			continue
 		var environment_value: Variant = node_value.get("environment", {})
 		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			inactive_storage_projection(run, node_id, environment_value)
+			# Only staged Continue supplies a boundary. The new run is private until it finishes.
+			await _inactive_storage_projection_in_steps(run, node_id, environment_value, {}, frame_boundary)
 			if not frame_boundary.is_null():
 				await frame_boundary
 

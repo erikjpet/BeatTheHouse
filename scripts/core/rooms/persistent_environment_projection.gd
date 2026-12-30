@@ -7,7 +7,8 @@ var retained_bytes := 0
 var _source_receipt := PackedByteArray()
 
 
-static func compile(environment: Dictionary, projector: Callable, byte_budget: int, declined_projection: Dictionary = {}) -> RefCounted:
+static func compile(environment: Dictionary, projector: Callable, byte_budget: int, declined_projection: Dictionary, frame_boundary: Signal) -> RefCounted:
+	var started := Time.get_ticks_usec() if not frame_boundary.is_null() else 0
 	declined_projection.clear()
 	if not _cacheable(environment, false):
 		return null
@@ -19,6 +20,9 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 	entry._source = environment.duplicate(true)
 	# Keep that graph separate from both the live room and the exact source receipt.
 	entry._projection = projector.call(environment.duplicate(true))
+	# Both snapshots are detached. Give a large room another frame for encoding.
+	if not frame_boundary.is_null() and Time.get_ticks_usec() - started >= 6000:
+		await frame_boundary
 	entry.retained_bytes = source_bytes + var_to_bytes(entry._projection).size()
 	if entry.retained_bytes > byte_budget:
 		# The working graph is detached and will not enter the cache.
