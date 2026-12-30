@@ -126,31 +126,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		occupied = _dict(guarded_items.get("occupied_slots", initial_occupancy))
 		warnings.append_array(_array(guarded_items.get("warnings", [])))
 		errors.append_array(_array(guarded_items.get("errors", [])))
-	var entry_sort_keys: Dictionary = {}
-	for entry_value in entries:
-		var sortable_entry := _dict_view(entry_value)
-		var sortable_id := str(sortable_entry.get("object_id", ""))
-		entry_sort_keys[sortable_id] = {
-			"shop_order": _shop_item_order(environment, sortable_id),
-			"exact": bool(_slot_preference(surface_map, sortable_entry, sortable_id).get("exact", false)),
-		}
-	entries.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := _dict_view(left_value)
-		var right := _dict_view(right_value)
-		var left_id := str(left.get("object_id", ""))
-		var right_id := str(right.get("object_id", ""))
-		var left_key := _dict_view(entry_sort_keys.get(left_id, {}))
-		var right_key := _dict_view(entry_sort_keys.get(right_id, {}))
-		var left_shop_order := int(left_key.get("shop_order", -1))
-		var right_shop_order := int(right_key.get("shop_order", -1))
-		var left_exact := bool(left_key.get("exact", false))
-		var right_exact := bool(right_key.get("exact", false))
-		if left_exact != right_exact:
-			return left_exact
-		if left_shop_order >= 0 and right_shop_order >= 0 and left_shop_order != right_shop_order:
-			return left_shop_order < right_shop_order
-		return left_id < right_id
-	)
+	_sort_for_binding(entries, environment, surface_map)
 	var class_overrides := _dict_view(surface_map.get("class_overrides", {}))
 	for entry_value in entries:
 		var entry := _dict_view(entry_value)
@@ -742,30 +718,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	var occupied := _dict(guarded_existing.get("occupied_slots", initial_occupancy))
 	warnings.append_array(_array(guarded_existing.get("warnings", [])))
 	var errors := _array(guarded_existing.get("errors", []))
-	var ordered_sort_keys: Dictionary = {}
-	for sortable_record in ordered:
-		var sortable_id := str(sortable_record.get("object_id", ""))
-		ordered_sort_keys[sortable_id] = {
-			"shop_order": _shop_item_order(environment, sortable_id),
-			"exact": bool(_slot_preference(surface_map, sortable_record, sortable_id).get("exact", false)),
-		}
-	ordered.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := _dict_view(left_value)
-		var right := _dict_view(right_value)
-		var left_id := str(left.get("object_id", ""))
-		var right_id := str(right.get("object_id", ""))
-		var left_key := _dict_view(ordered_sort_keys.get(left_id, {}))
-		var right_key := _dict_view(ordered_sort_keys.get(right_id, {}))
-		var left_shop_order := int(left_key.get("shop_order", -1))
-		var right_shop_order := int(right_key.get("shop_order", -1))
-		var left_exact := bool(left_key.get("exact", false))
-		var right_exact := bool(right_key.get("exact", false))
-		if left_exact != right_exact:
-			return left_exact
-		if left_shop_order >= 0 and right_shop_order >= 0 and left_shop_order != right_shop_order:
-			return left_shop_order < right_shop_order
-		return left_id < right_id
-	)
+	_sort_for_binding(ordered, environment, surface_map)
 	var class_overrides := _dict_view(surface_map.get("class_overrides", {}))
 	for record in ordered:
 		var object_id := str(record.get("object_id", "")).strip_edges()
@@ -1949,6 +1902,35 @@ static func _select_slot(slots: Array, occupied: Dictionary, placement_class: St
 				and _slot_meets_minimum(slot, minimum_size):
 			return slot
 	return {}
+
+
+# The generated inventory and the live records must claim slots in the same order.
+static func _sort_for_binding(entries: Array, environment: Dictionary, surface_map: Dictionary) -> void:
+	var entry_sort_keys: Dictionary = {}
+	for entry_value in entries:
+		var sortable_entry := _dict_view(entry_value)
+		var sortable_id := str(sortable_entry.get("object_id", ""))
+		entry_sort_keys[sortable_id] = {
+			"shop_order": _shop_item_order(environment, sortable_id),
+			"exact": bool(_slot_preference(surface_map, sortable_entry, sortable_id).get("exact", false)),
+		}
+	entries.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
+		var left := _dict_view(left_value)
+		var right := _dict_view(right_value)
+		var left_id := str(left.get("object_id", ""))
+		var right_id := str(right.get("object_id", ""))
+		var left_key := _dict_view(entry_sort_keys.get(left_id, {}))
+		var right_key := _dict_view(entry_sort_keys.get(right_id, {}))
+		var left_shop_order := int(left_key.get("shop_order", -1))
+		var right_shop_order := int(right_key.get("shop_order", -1))
+		var left_exact := bool(left_key.get("exact", false))
+		var right_exact := bool(right_key.get("exact", false))
+		if left_exact != right_exact:
+			return left_exact
+		if left_shop_order >= 0 and right_shop_order >= 0 and left_shop_order != right_shop_order:
+			return left_shop_order < right_shop_order
+		return left_id < right_id
+	)
 
 
 static func _shop_item_order(environment: Dictionary, object_id: String) -> int:
