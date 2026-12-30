@@ -40,6 +40,7 @@ var _close_button: Button
 var _focus_return_target: Control
 var modal_focus_scope: RefCounted
 var _search_query := ""
+var _search_matches: Array = []
 
 
 func _init() -> void:
@@ -74,6 +75,7 @@ func open(model: Dictionary) -> void:
 
 
 func update_model(model: Dictionary) -> void:
+	_search_matches.clear()
 	_model = model.duplicate(true)
 	_title_label.text = str(_model.get("title", "Inventory"))
 	_summary_label.text = str(_model.get("summary", ""))
@@ -107,6 +109,7 @@ func close() -> void:
 	storage.filter.clear()
 	storage.data = {}
 	_search_query = ""
+	_search_matches.clear()
 	if _search_input != null:
 		_search_input.set_block_signals(true)
 		_search_input.text = ""
@@ -313,7 +316,7 @@ func _render_detail() -> void:
 	_add_detail_copy(str(item.get("disabled_reason", "")))
 
 
-func _apply_search() -> void:
+func _apply_search(query_changed := false) -> void:
 	# The surface snapshots the result. Only the filtered lists and the
 	# first container change while we build it.
 	var all_items := _surface._rows(_model.get("items", []))
@@ -324,8 +327,19 @@ func _apply_search() -> void:
 		if query.is_empty() or _item_search_text(item).contains(query):
 			visible_items.append(item)
 			visible_keys[str(item.get("selection_key", ""))] = true
+	if _search_status_label != null:
+		_search_status_label.visible = not query.is_empty()
+		_search_status_label.text = "%d of %d" % [visible_items.size(), all_items.size()]
+	var key := str(_model.get("selected_key", ""))
+	if not visible_keys.has(key):
+		key = str(visible_items[0].get("selection_key", "")) if not visible_items.is_empty() else ""
+	# Only edits to the query reuse the grid. A new model can change prices or actions.
+	if query_changed and key == _surface.selected_key() and visible_items == _search_matches:
+		return
+	_search_matches = visible_items
 	var filtered := _model.duplicate(false)
 	filtered["items"] = visible_items
+	filtered["selected_key"] = key
 	var containers := _surface._rows(_model.get("containers", []))
 	if not containers.is_empty():
 		var container: Dictionary = containers[0].duplicate(false)
@@ -336,12 +350,7 @@ func _apply_search() -> void:
 		container["slots"] = slots
 		containers[0] = container
 		filtered["containers"] = containers
-	if not visible_keys.has(str(filtered.get("selected_key", ""))):
-		filtered["selected_key"] = str(visible_items[0].get("selection_key", "")) if not visible_items.is_empty() else ""
 	_surface.update_model(filtered)
-	if _search_status_label != null:
-		_search_status_label.visible = not query.is_empty()
-		_search_status_label.text = "%d of %d" % [visible_items.size(), all_items.size()]
 
 
 func _item_search_text(item: Dictionary) -> String:
@@ -359,7 +368,7 @@ func _item_search_text(item: Dictionary) -> String:
 
 func _on_search_changed(value: String) -> void:
 	_search_query = value
-	_apply_search()
+	_apply_search(true)
 	_render_detail()
 
 
