@@ -418,17 +418,19 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 	var stamping_environment := semantic_environment
 	var stamped := EnvironmentBaseSemanticRecordsScript.stamp_interactable_records(trusted_records, stamping_environment, library, producer_context)
 	if not bool(stamped.get("ok", false)): return _semantic_finalization_failure(run, JsonCoerceScript._copy_array(stamped.get("errors", [])), refresh_attempt)
-	var stamped_records := JsonCoerceScript._copy_array(stamped.get("records", []))
+	# Stamping already detached each record. Only declared interactions
+	# and actors need their own copies when they enter the room.
+	var stamped_records: Array = stamped["records"]
 	var produced := EnvironmentBaseSemanticRecordsScript.from_interactable_records(stamped_records)
 	if not bool(produced.get("ok", false)): return _semantic_finalization_failure(run, JsonCoerceScript._copy_array(produced.get("errors", [])), refresh_attempt)
-	var interactions := _declared_base_records(JsonCoerceScript._copy_array(produced.get("interactions", [])), definition, ["interactions", "scene_objects"])
+	var interactions := _declared_base_records(produced["interactions"], definition, ["interactions", "scene_objects"])
 	interactions = _canonical_base_interaction_geometry(interactions)
 	interactions = _terminal_semantic_interactions(run, interactions, definition)
 	stamped_records = _terminal_layout_base_records(run, stamped_records, interactions, definition)
 	var dynamic_actors := EnvironmentBaseSemanticRecordsScript.authorized_dynamic_actor_records(run.current_environment, library)
 	if not bool(dynamic_actors.get("ok", false)): return _semantic_finalization_failure(run, JsonCoerceScript._copy_array(dynamic_actors.get("errors", [])), refresh_attempt)
-	var actors := JsonCoerceScript._copy_array(produced.get("actors", []))
-	actors.append_array(JsonCoerceScript._copy_array(dynamic_actors.get("records", [])))
+	var actors: Array = produced["actors"]
+	actors.append_array(dynamic_actors["records"])
 	actors = _declared_base_records(actors, definition, ["actors"])
 	if not frame_boundary.is_null():
 		await frame_boundary
