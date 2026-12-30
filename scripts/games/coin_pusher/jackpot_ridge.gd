@@ -227,19 +227,6 @@ static func jammed_holes(state: Dictionary, bodies: Array, machine_definition: D
 	return result
 
 
-static func views(state: Dictionary) -> Array:
-	var result: Array = []
-	for value in state.get("pucks", []):
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var puck: Dictionary = value
-		result.append({
-			"id": str(puck.get("id", "")), "kind": str(puck.get("kind", "dud")),
-			"multiplier": int(puck.get("multiplier", 1)),
-		})
-	return result
-
-
 static func _seed_opening_pucks(state: Dictionary, config: Dictionary, rng: RngStream, lane_count: int, cell_count: int) -> void:
 	var kinds := ["multiplier", "multiplier", "lock", "dud"]
 	var pucks: Array = []
