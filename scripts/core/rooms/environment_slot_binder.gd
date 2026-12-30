@@ -240,6 +240,13 @@ static func validate_base_layout_authority(
 			"layout", "object_manifest", "game_ids", "event_ids", "service_ids", "lender_hooks", "item_offers"]:
 		if environment.has(key):
 			authority_inputs[key] = environment[key]
+	# Without records to replay the manifest only contributes validation
+	# errors. Check it first so a new revision can reuse the slot checks.
+	if current_records.is_empty() and authority_inputs.has("object_manifest"):
+		var manifest_errors: Array = []
+		_validated_manifest_rows_by_presentation(authority_inputs, manifest_errors)
+		if manifest_errors.is_empty():
+			authority_inputs.erase("object_manifest")
 	return PureValueMemo.get_value(&"base_layout_authority",
 		[authority_inputs, current_records, allow_unbound_records, context],
 		_validate_base_layout_authority_uncached.bind(authority_inputs, current_records, allow_unbound_records, context))
