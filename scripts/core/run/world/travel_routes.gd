@@ -2,6 +2,16 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const TownStateScript := preload("res://scripts/core/town/town_state.gd")
+const EMPTY_RULES := {}
+const EMPTY_LIST := []
+
+
+static func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else EMPTY_RULES
+
+
+static func _array_view(value: Variant) -> Array:
+	return value if value is Array else EMPTY_LIST
 
 
 static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
@@ -80,8 +90,8 @@ static func route_availability(run: RunState, route_data: Dictionary) -> Diction
 		status["availability_window"] = JsonCoerceScript._copy_dict(route_window.get("availability_window", {}))
 		status["availability_turn"] = int(route_window.get("availability_turn", 0))
 		return status
-	var required_flags := JsonCoerceScript._copy_dict(route_data.get("requires_flags", {}))
-	for key in required_flags.keys():
+	var required_flags := _dict_view(route_data.get("requires_flags"))
+	for key in required_flags:
 		if run.narrative_flags.get(str(key), null) != required_flags[key]:
 			status["available"] = false
 			status["hidden"] = true
@@ -89,7 +99,7 @@ static func route_availability(run: RunState, route_data: Dictionary) -> Diction
 			if _route_locked_hint_enabled(route_data):
 				_apply_locked_route_hint(status)
 			return status
-	for flag_id in JsonCoerceScript._copy_array(route_data.get("blocked_by_flags", [])):
+	for flag_id in _array_view(route_data.get("blocked_by_flags")):
 		if bool(run.narrative_flags.get(str(flag_id), false)):
 			status["available"] = false
 			status["disabled_reason"] = "This route is closed for now."
@@ -122,9 +132,9 @@ static func _regular_route_cost(run: RunState, route_data: Dictionary) -> int:
 	)).strip_edges()
 	if run._crew_run_facade.crew_heist_travel_comped(run.current_world_node_id(), target_node_id):
 		return 0
-	var free_from_archetypes := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(route_data.get("free_from_archetypes", [])))
-	if free_from_archetypes.has(current_archetype_id):
-		return 0
+	for origin in _array_view(route_data.get("free_from_archetypes")):
+		if str(origin).strip_edges() == current_archetype_id:
+			return 0
 	var multiplier := 1.0
 	if run.town_state != null:
 		multiplier = maxf(0.0, float(run.town_state.travel_modifier_profile().get("cost_multiplier", 1.0)))
@@ -238,7 +248,7 @@ static func route_preview(run: RunState, route_data: Dictionary, destination_arc
 
 
 static func route_risk_preview(run: RunState, route_data: Dictionary) -> Dictionary:
-	var risk_event := JsonCoerceScript._copy_dict(route_data.get("risk_event", {}))
+	var risk_event := _dict_view(route_data.get("risk_event"))
 	if risk_event.is_empty():
 		return {}
 	var chance_multiplier := 1.0
@@ -314,7 +324,7 @@ static func _travel_lock_disabled_reason(run: RunState, lock_remaining: int) -> 
 
 
 static func _route_availability_status(run: RunState, route_data: Dictionary) -> Dictionary:
-	var window := JsonCoerceScript._copy_dict(route_data.get("availability_window", {}))
+	var window := _dict_view(route_data.get("availability_window"))
 	if window.is_empty():
 		return {"available": true}
 	var period := maxi(1, int(window.get("period", 1)))
@@ -358,16 +368,16 @@ static func _travel_unlock_conditions(run: RunState, route_data: Dictionary, sta
 	var lock_remaining := maxi(0, int(status.get("travel_lock_remaining", 0)))
 	if lock_remaining > 0:
 		conditions.append(_travel_lock_disabled_reason(run, lock_remaining))
-	var window := JsonCoerceScript._copy_dict(route_data.get("availability_window", {}))
+	var window := _dict_view(route_data.get("availability_window"))
 	if not window.is_empty():
 		var period := maxi(1, int(window.get("period", 1)))
 		var open_turns := JsonCoerceScript._int_array(window.get("open_turns", []))
 		if not open_turns.is_empty():
 			conditions.append("Open on schedule turns %s of %d." % [", ".join(_int_text_array(open_turns)), period])
-	var required_flags := JsonCoerceScript._copy_dict(route_data.get("requires_flags", {}))
+	var required_flags := _dict_view(route_data.get("requires_flags"))
 	if not required_flags.is_empty() and condition_text.is_empty():
 		conditions.append("Needs route intel.")
-	var blocked_flags := JsonCoerceScript._copy_array(route_data.get("blocked_by_flags", []))
+	var blocked_flags := _array_view(route_data.get("blocked_by_flags"))
 	if not blocked_flags.is_empty():
 		conditions.append("Can close after story choices.")
 	var cost := maxi(0, int(status.get("cost", route_data.get("cost", 0))))
