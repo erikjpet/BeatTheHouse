@@ -35,8 +35,8 @@ func randi_range(min_value: int, max_value: int) -> int:
 		min_value = max_value
 		max_value = previous_min
 	var span := max_value - min_value + 1
-	var value := _next()
-	return min_value + (value % span)
+	state_value = int((state_value * MULTIPLIER) % MODULUS)
+	return min_value + (state_value % span)
 
 
 func pick(values: Array, fallback: Variant = null) -> Variant:
@@ -71,11 +71,6 @@ func snapshot() -> Dictionary:
 		"seed": seed_value,
 		"state": state_value,
 	}
-
-
-func _next() -> int:
-	state_value = int((state_value * MULTIPLIER) % MODULUS)
-	return state_value
 
 
 # Keeps seed values inside the generator range.
