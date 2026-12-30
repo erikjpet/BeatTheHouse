@@ -536,7 +536,7 @@ static func _unpack_from_storage_steps(stored_state: Dictionary, preserve_legacy
 		json_text = preserve_blackjack_ledger_integer_tokens(json_text)
 	if not frame_boundary.is_null():
 		await frame_boundary
-	var parsed := await StorageNumericJsonScript.parse_in_steps(json_text, frame_boundary)
+	var parsed := await StorageNumericJsonScript.parse_in_steps(json_text, frame_boundary, REGISTRY_KEY)
 	if int(parsed.error) != OK or typeof(parsed.data) != TYPE_DICTIONARY:
 		return {}
 	return parsed.data as Dictionary

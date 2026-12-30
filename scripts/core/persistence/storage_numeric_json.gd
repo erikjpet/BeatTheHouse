@@ -19,11 +19,11 @@ static func parse(text: String) -> Dictionary:
 	return _parse_steps.call(text)
 
 
-static func parse_in_steps(text: String, frame_boundary: Signal) -> Dictionary:
-	return await _parse_steps(text, frame_boundary)
+static func parse_in_steps(text: String, frame_boundary: Signal, split_key := "") -> Dictionary:
+	return await _parse_steps(text, frame_boundary, split_key)
 
 
-static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dictionary:
+static func _parse_steps(text: String, frame_boundary: Signal = Signal(), split_key := "") -> Dictionary:
 	var staged := not frame_boundary.is_null()
 	var frame_started := Time.get_ticks_usec() if staged else 0
 	var original_checked := false
@@ -35,6 +35,17 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 	var index := 0
 	var next_id := 0
 	var text_length := text.length()
+	# Large staged loads can parse a dictionary of rooms one member at
+	# a time. Only split a unique, unescaped key in compact JSON.
+	var opening := -1
+	var depth := 0
+	var shift := 0
+	var cuts := PackedInt32Array()
+	if staged and not split_key.is_empty() and text_length > 256 * 1024 and text.begins_with("{") and not text.contains("\\"):
+		var key := JSON.stringify(split_key)
+		var at := text.find(key + ":{")
+		if at >= 0 and text.count(key) == 1:
+			opening = at + key.length() + 1
 	var next_check := 0 if staged else text_length + 1
 	while index < text_length:
 		if index >= next_check:
@@ -67,6 +78,21 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 					break
 			continue
 		if code != 45 and (code < 48 or code > 57):
+			if opening >= 0:
+				if code == 123 or code == 91: # { or [
+					if index == opening and depth == 1:
+						cuts.append(index + shift + 1)
+					depth += 1
+				elif code == 125 or code == 93: # } or ]
+					depth -= 1
+					if depth == 1 and not cuts.is_empty():
+						if code == 125:
+							cuts.append(index + shift + 1)
+						else:
+							cuts.clear()
+						opening = -1
+				elif code == 44 and depth == 2 and not cuts.is_empty() and text[index - 1] == "}":
+					cuts.append(index + shift + 1)
 			index += 1
 			continue
 		var end := index + 1
@@ -128,7 +154,9 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 			next_id += 1
 			replacements[marker] = corrected
 			pieces.append(text.substr(copy_from, index - copy_from))
-			pieces.append(JSON.stringify(marker))
+			var quoted := JSON.stringify(marker)
+			pieces.append(quoted)
+			shift += quoted.length() - (end - index)
 			copy_from = end
 		index = end
 	var source := text
@@ -139,10 +167,29 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 		await frame_boundary
 		frame_started = Time.get_ticks_usec()
 	var parsed := JSON.new()
-	var parse_error := parsed.parse(source)
+	var split := opening < 0 and cuts.size() > 2 and not original_checked
+	var root := source.left(cuts[0]) + source.substr(cuts[-1] - 1) if split else source
+	var parse_error := parsed.parse(root)
 	if parse_error != OK:
 		return {"error": parse_error, "data": null}
 	var result: Variant = parsed.data
+	if split:
+		# Keep the original JSON depth and member order. Restore corrected
+		# numbers only once the complete tree has been assembled.
+		var prefix := "{" + JSON.stringify(split_key) + ":{"
+		if result is not Dictionary or result.get(split_key) is not Dictionary:
+			return {"error": ERR_PARSE_ERROR, "data": null}
+		var rooms: Dictionary = result[split_key]
+		for i in range(1, cuts.size()):
+			if Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
+				await frame_boundary
+				frame_started = Time.get_ticks_usec()
+			var member := source.substr(cuts[i - 1], cuts[i] - cuts[i - 1] - 1)
+			var part := JSON.new()
+			parse_error = part.parse(prefix + member + "}}")
+			if parse_error != OK:
+				return {"error": parse_error, "data": null}
+			rooms.merge(part.data[split_key], true)
 	if replacements.is_empty():
 		return {"error": OK, "data": result}
 	if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
