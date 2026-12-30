@@ -385,7 +385,8 @@ func _render(browsing := false) -> void:
 		call_deferred("_reset_detail_scroll")
 	else:
 		_render_detail(item, merchant_mode)
-	_apply_small_screen_targets(self)
+	if _small_screen_mode:
+		_apply_small_screen_targets(self)
 
 
 func _render_selected_detail() -> void:
@@ -559,10 +560,9 @@ func _select_surface_item(selection_key: String) -> bool:
 
 
 func _apply_small_screen_targets(node: Node) -> void:
-	if _small_screen_mode:
-		var control := node as BaseButton
-		if control != null:
-			control.custom_minimum_size.y = maxf(control.custom_minimum_size.y, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
+	var control := node as BaseButton
+	if control != null:
+		control.custom_minimum_size.y = maxf(control.custom_minimum_size.y, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
 	for child in node.get_children():
 		_apply_small_screen_targets(child)
 
