@@ -38,6 +38,11 @@ const PULL_TAB_DISPENSE_DROP_DURATION_MSEC := MachineSpecScript.PULL_TAB_DISPENS
 const PULL_TAB_MACHINE_COLUMN_COUNT := MachineSpecScript.PULL_TAB_MACHINE_COLUMN_COUNT
 const XRAY_TARGET_COUNT := 2
 const TAROT_READING_COUNT := 5
+const SYMBOLS := ["CHERRY", "LEMON", "BELL", "BAR", "7", "CROWN"]
+const XRAY_GLASSES_ITEM_ID := "xray_glasses"
+const TAB_DETECTOR_ITEM_ID := "tab_detector"
+const TAB_DETECTOR_BASE_HEAT := 4
+const TAB_PEEK_BASE_HEAT := 8
 
 
 func environment_interactable_objects(run_state: RunState, environment: Dictionary) -> Array:
@@ -444,6 +449,604 @@ func _initial_pull_tab_item_state(deals: Array, rng: RngStream) -> Dictionary:
 		"last_tarot_ticket_id": "",
 	}
 	return _sync_legacy_xray_fields(item_state)
+
+
+func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, borrow_piles: bool = false) -> Dictionary:
+	var states_value: Variant = environment.get("game_states", {})
+	var game_states: Dictionary = states_value as Dictionary if typeof(states_value) == TYPE_DICTIONARY else {}
+	var existing_value: Variant = game_states.get(get_id(), {})
+	var existing: Dictionary = existing_value if existing_value is Dictionary else {}
+	var normalize := _machine_state_needs_normalization(existing)
+	if not persist:
+		var preview := _machine_preview(run_state, environment, existing, normalize, borrow_piles)
+		_restore_purchase_order(preview)
+		return preview
+	if not existing.is_empty():
+		if normalize:
+			existing = _normalize_machine_state(existing)
+			var writable_states := game_states.duplicate(false)
+			writable_states[get_id()] = existing
+			environment["game_states"] = writable_states
+		_sync_portable_ticket_state(run_state, environment, existing)
+		_restore_purchase_order(existing)
+		return existing
+	var generated := _generate_machine_state(run_state, environment)
+	_sync_portable_ticket_state(run_state, environment, generated)
+	var writable_states := game_states.duplicate(false)
+	writable_states[get_id()] = generated
+	environment["game_states"] = writable_states
+	_restore_purchase_order(generated)
+	return generated
+
+
+# Saves from the old counter pushed every collected ticket onto the front.
+# Work on copies so a read-only surface projection cannot mutate the wallet.
+func _restore_purchase_order(machine: Dictionary) -> void:
+	var stack: Array = machine.get("ticket_stack", [])
+	var tray: Array = machine.get("tray_stack", [])
+	if (stack.is_empty() or stack.front().has("purchase_order")) and (tray.is_empty() or tray.front().has("purchase_order")):
+		return
+	stack = stack.duplicate(true)
+	tray = tray.duplicate(true)
+	if not stack.is_empty() and not stack.front().has("purchase_order"):
+		stack.reverse()
+	var order := maxi(0, int(machine.get("tickets_sold", 0)) - stack.size() - tray.size())
+	for ticket in stack + tray:
+		order += 1
+		ticket["purchase_order"] = order
+	machine.ticket_stack = stack
+	machine.tray_stack = tray
+	machine.tickets_sold = order
+
+
+func _game_states_for_write(environment: Dictionary) -> Dictionary:
+	var value: Variant = environment.get("game_states", {})
+	if typeof(value) == TYPE_DICTIONARY:
+		return (value as Dictionary).duplicate(false)
+	return {}
+
+
+func _machine_state_needs_normalization(machine: Dictionary) -> bool:
+	if not machine.has("deals") or typeof(machine.get("deals", [])) != TYPE_ARRAY:
+		return true
+	for deal_value in _array_view(machine.get("deals", [])):
+		if typeof(deal_value) != TYPE_DICTIONARY:
+			return true
+		var deal: Dictionary = deal_value
+		if not deal.has("ticket_sleeve") and int(deal.get("remaining", 0)) > 0:
+			return true
+	if not machine.has("tray_stack") or not machine.has("ticket_stack") or not machine.has("winner_pile") or not machine.has("loser_pile"):
+		return true
+	if not machine.has("item_state") or typeof(machine.get("item_state", {})) != TYPE_DICTIONARY:
+		return true
+	return false
+
+
+func _write_machine_state(environment: Dictionary, machine: Dictionary, run_state: RunState = null) -> void:
+	var portable := RunState.compact_portable_ticket_state(get_id(), _portable_ticket_player_state(machine), false)
+	for field in ["tray_stack", "ticket_stack", "winner_pile", "loser_pile", "loser_archive_count"]:
+		if portable.has(field):
+			machine[field] = portable[field]
+	var game_states := _game_states_for_write(environment)
+	game_states[get_id()] = machine
+	environment["game_states"] = game_states
+	if run_state != null:
+		run_state.remember_portable_ticket_state(get_id(), environment, portable)
+
+
+func _sync_portable_ticket_state(run_state: RunState, environment: Dictionary, machine: Dictionary) -> void:
+	if run_state == null:
+		return
+	var portable := run_state.portable_ticket_state(get_id(), environment)
+	if portable.is_empty():
+		_stamp_machine_ticket_origins(machine, environment)
+		var legacy := _portable_ticket_player_state(machine)
+		if _portable_ticket_count(legacy) > 0:
+			run_state.remember_portable_ticket_state(get_id(), environment, legacy)
+			portable = run_state.portable_ticket_state(get_id(), environment)
+	if portable.is_empty():
+		return
+	for field in ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]:
+		machine[field] = portable.get(field, [])
+	machine["loser_archive_count"] = maxi(0, int(portable.get("loser_archive_count", 0)))
+
+
+func _portable_ticket_player_state(machine: Dictionary) -> Dictionary:
+	return {
+		"tray_stack": _array_view(machine.get("tray_stack", [])),
+		"ticket_stack": _array_view(machine.get("ticket_stack", [])),
+		"winner_pile": _array_view(machine.get("winner_pile", [])),
+		"loser_pile": _array_view(machine.get("loser_pile", [])),
+		"loser_archive_count": maxi(0, int(machine.get("loser_archive_count", 0))),
+	}
+
+
+func _portable_ticket_count(state: Dictionary) -> int:
+	return _array_size(state.get("tray_stack", [])) + _array_size(state.get("ticket_stack", [])) + _array_size(state.get("winner_pile", [])) + _array_size(state.get("loser_pile", [])) + maxi(0, int(state.get("loser_archive_count", 0)))
+
+
+func _stamp_ticket_origin(ticket: Dictionary, environment: Dictionary) -> void:
+	ticket["origin_key"] = RunState.portable_ticket_origin_key(environment)
+	ticket["origin_name"] = RunState.portable_ticket_origin_name(environment)
+	ticket["origin_environment_id"] = str(environment.get("id", "")).strip_edges()
+	ticket["origin_world_node_id"] = str(environment.get("world_node_id", "")).strip_edges()
+
+
+func _stamp_machine_ticket_origins(machine: Dictionary, environment: Dictionary) -> void:
+	for field in ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]:
+		for ticket_value in _array_view(machine.get(field, [])):
+			if typeof(ticket_value) == TYPE_DICTIONARY:
+				_stamp_ticket_origin(ticket_value as Dictionary, environment)
+
+
+func _pull_tab_item_state(machine: Dictionary) -> Dictionary:
+	var item_state := _normalize_pull_tab_item_state(machine)
+	machine["item_state"] = item_state
+	return item_state
+
+
+func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState, environment: Dictionary = {}) -> Dictionary:
+	var item_state := _pull_tab_item_state(machine)
+	var tutorial_reveal_item := run_state.tutorial_pull_tab_reveal_item() if run_state != null else ""
+	var tutorial_reveal_available := run_state != null and run_state.carries_item(tutorial_reveal_item)
+	var xray_available := _sees_through(run_state) or tutorial_reveal_available
+	var detector_available := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
+	var light: Dictionary = item_state.get("light", {})
+	var peek_highlight_index := int(item_state.get("tab_detector_peek_highlight_index", -1)) if not detector_available and light.is_empty() else -1
+	var detector_active := detector_available and bool(item_state.get("tab_detector_active", false))
+	var column := _nearest_winner_column(machine) if detector_active else peek_highlight_index
+	var target := _public_signal(machine, column)
+	var next_heat := TAB_DETECTOR_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_heat_triggers", 0)))
+	if detector_available:
+		next_heat = int(_pull_tab_cheat_heat(next_heat, 1, run_state, environment).suspicion_delta)
+	var xray_targets := _visible_xray_targets(machine) if xray_available else []
+	var xray_target := (xray_targets[0] as Dictionary).duplicate(true) if not xray_targets.is_empty() else {}
+	return {
+		"xray_available": xray_available,
+		"winner_marker_label": "BALL MARK" if tutorial_reveal_available and tutorial_reveal_item == "crystal_ball" else "X-RAY",
+		"xray_target": xray_target,
+		"xray_targets": xray_targets,
+		"tab_detector_available": detector_available,
+		"tab_detector_active": detector_active,
+		"tab_detector_highlight_index": int(target.get("deal_index", -1)),
+		"tab_detector_target": target,
+		"tab_detector_next_heat": next_heat,
+		"peek_missed": not detector_available and light.is_empty() and int(item_state.tab_detector_peek_count) > 0 and not item_state.tab_detector_peek_last_succeeded,
+		"penlight": _penlight_view(machine, light, run_state, environment) if not detector_available else {},
+		"penlight_fx": item_state.get("light_fx", {}),
+		"peek_heat": TAB_PEEK_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
+		"tab_detector_peek_count": maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
+		"tab_detector_peek_success_count": maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))),
+		"tab_detector_peek_last_succeeded": bool(item_state.get("tab_detector_peek_last_succeeded", false)),
+		"tarot_armed": bool(item_state.get("tarot_armed", false)),
+	}
+
+
+func _penlight_view(machine: Dictionary, light: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
+	if light.is_empty():
+		return {}
+	var glints := []
+	for i in machine.deals.size():
+		var winner := _closest_winner_target(machine.deals[i], i)
+		glints.append(Penlight.glints(machine.deals[i], i, int(winner.get("offset", -1))))
+	return {"light": light, "glints": glints, "eyes": Penlight.eyes(run_state, environment)}
+
+
+func _penlight(run_state: RunState, environment: Dictionary) -> Dictionary:
+	if _run_has_item(run_state, TAB_DETECTOR_ITEM_ID):
+		return {}
+	var machine: Variant = environment.get("game_states", {}).get(get_id(), {})
+	var items: Variant = machine.get("item_state", {}) if machine is Dictionary else {}
+	return items.get("light", {}) if items is Dictionary else {}
+
+
+func _sees_through(run_state: RunState) -> bool:
+	return _run_has_item(run_state, XRAY_GLASSES_ITEM_ID) and not run_state.challenge_cheat_actions_disabled()
+
+
+func _run_has_item(run_state: RunState, item_id: String) -> bool:
+	return run_state != null and run_state.carries_item(item_id)
+
+
+# A read reveals distance and the cost of reaching the winner, never its prize.
+func _public_signal(machine: Dictionary, column: int) -> Dictionary:
+	var deals: Array = machine.get("deals", [])
+	if column < 0 or column >= deals.size(): return {}
+	var deal: Dictionary = deals[column]
+	var hit := _closest_winner_target(deal, column)
+	if hit.is_empty(): return {}
+	var pulls := int(hit.tickets_until)
+	return {"deal_index": column, "tickets_until": pulls, "total_cost": pulls * int(deal.price)}
+
+
+func _visible_xray_targets(machine: Dictionary) -> Array:
+	var result: Array = []
+	var item_state := _pull_tab_item_state(machine)
+	for target_value in _dictionary_array(item_state.get("xray_targets", [])):
+		var target: Dictionary = target_value
+		if bool(target.get("consumed", false)):
+			continue
+		var current_target := _current_xray_target_for_deal(machine, int(target.get("deal_index", -1)), target)
+		if not current_target.is_empty():
+			result.append(current_target)
+	return result
+
+
+func _current_xray_target_for_deal(machine: Dictionary, deal_index: int, source_target: Dictionary) -> Dictionary:
+	var deals := _array_view(machine.get("deals", []))
+	if deal_index < 0 or deal_index >= deals.size() or typeof(deals[deal_index]) != TYPE_DICTIONARY:
+		return {}
+	var deal: Dictionary = deals[deal_index]
+	var cursor := int(deal.get("unit_cursor", int(deal.get("initial_removed_count", 0))))
+	var ticket_number := int(source_target.get("ticket_number", 0))
+	var offset := ticket_number - cursor - 1
+	if offset < 0:
+		return {}
+	if offset >= int(deal.get("remaining", 0)):
+		return {}
+	# Retain the original ticket number across purchases and saves, but quote
+	# the actual prize and cost from the remaining sleeve.
+	var sleeve: Array = deal.get("ticket_sleeve", [])
+	if offset >= sleeve.size(): return {}
+	var target := _winner_target_payload(deal, deal_index, int(sleeve[offset]), offset)
+	if int(target.get("payout", 0)) <= 0: return {}
+	target["consumed"] = false
+	target["total_cost"] = (offset + 1) * int(deal.price)
+	return target
+
+
+func _tab_detector_active(machine: Dictionary, run_state: RunState) -> bool:
+	if not _run_has_item(run_state, TAB_DETECTOR_ITEM_ID):
+		return false
+	return bool(_pull_tab_item_state(machine).get("tab_detector_active", false))
+
+
+func _nearest_winner_column(machine: Dictionary, skip := -1) -> int:
+	var deals := _array_view(machine.get("deals", []))
+	var best := -1
+	var best_offset := 999999
+	var best_price := 999999
+	for i in deals.size():
+		if i == skip or typeof(deals[i]) != TYPE_DICTIONARY: continue
+		var target := _closest_winner_target(deals[i], i)
+		if target.is_empty(): continue
+		var price := int(deals[i].price)
+		var offset := int(target.offset)
+		if offset < best_offset or (offset == best_offset and price < best_price):
+			best_offset = offset
+			best_price = price
+			best = i
+	return best
+
+
+func _closest_winner_target(deal: Dictionary, deal_index: int) -> Dictionary:
+	var sleeve := _int_array(deal.get("ticket_sleeve", []))
+	var prizes := _dictionary_array(deal.get("prizes", []))
+	for offset in range(sleeve.size()):
+		var prize_index := int(sleeve[offset])
+		if prize_index < 0 or prize_index >= prizes.size():
+			continue
+		if int((prizes[prize_index] as Dictionary).get("payout", 0)) <= 0:
+			continue
+		return _winner_target_payload(deal, deal_index, prize_index, offset)
+	return {}
+
+
+func _tab_detector_purchase_heat(machine: Dictionary, ticket: Dictionary, run_state: RunState) -> int:
+	if not _tab_detector_active(machine, run_state) or int(ticket.get("payout", 0)) <= 0:
+		return 0
+	var item_state := _pull_tab_item_state(machine)
+	var trigger_count := maxi(0, int(item_state.get("tab_detector_heat_triggers", 0)))
+	var heat := TAB_DETECTOR_BASE_HEAT + trigger_count
+	item_state["tab_detector_heat_triggers"] = trigger_count + 1
+	machine["item_state"] = item_state
+	return heat
+
+
+func _apply_pull_tab_item_purchase_effects(machine: Dictionary, deal: Dictionary, ticket: Dictionary, deal_index: int, run_state: RunState) -> Dictionary:
+	# At this point the machine still contains the pre-purchase sleeves.
+	# A successful Peek stays on its column until that exact winning pull.
+	var item := _pull_tab_item_state(machine)
+	var peek_hit := int(item.tab_detector_peek_highlight_index) == deal_index and int(ticket.payout) > 0
+	var scan_hit := int(ticket.payout) > 0 and _tab_detector_active(machine, run_state) and _nearest_winner_column(machine) == deal_index
+	if peek_hit:
+		item.tab_detector_peek_highlight_index = -1
+		machine.item_state = item
+	var tarot_applied := _apply_tarot_if_armed(machine, deal, ticket, deal_index)
+	var xray_consumed := _mark_xray_target_if_consumed(machine, deal_index, ticket)
+	var detector_heat := _tab_detector_purchase_heat(machine, ticket, run_state)
+	if not tarot_applied:
+		if xray_consumed and _sees_through(run_state):
+			ticket["read_mark"] = "X-RAY"
+		elif xray_consumed and run_state.carries_item(run_state.tutorial_pull_tab_reveal_item()):
+			ticket["read_mark"] = "BALL"
+		elif scan_hit or peek_hit:
+			ticket["read_mark"] = "SCAN" if scan_hit else "PEEK"
+	ticket["tarot_applied"] = tarot_applied
+	ticket["xray_target_consumed"] = xray_consumed
+	ticket["tab_detector_heat"] = detector_heat
+	return {
+		"tarot_applied": tarot_applied,
+		"xray_target_consumed": xray_consumed,
+		"tab_detector_heat": detector_heat,
+	}
+
+
+func _mark_xray_target_if_consumed(machine: Dictionary, deal_index: int, ticket: Dictionary) -> bool:
+	var item_state := _pull_tab_item_state(machine)
+	var ticket_number := int(ticket.get("ticket_number_value", 0))
+	if ticket_number <= 0:
+		ticket_number = int(str(ticket.get("ticket_number", "")).replace("#", ""))
+	var targets := _dictionary_array(item_state.get("xray_targets", []))
+	for index in range(targets.size()):
+		var target: Dictionary = targets[index]
+		if bool(target.get("consumed", false)) or int(target.get("deal_index", -1)) != deal_index:
+			continue
+		if ticket_number != int(target.get("ticket_number", -1)):
+			continue
+		target["consumed"] = true
+		targets[index] = target
+		item_state["xray_targets"] = targets
+		machine["item_state"] = _sync_legacy_xray_fields(item_state)
+		return true
+	return false
+
+
+func _apply_tarot_if_armed(machine: Dictionary, deal: Dictionary, ticket: Dictionary, deal_index: int) -> bool:
+	var item_state := _pull_tab_item_state(machine)
+	if not bool(item_state.get("tarot_armed", false)):
+		return false
+	var read_count := maxi(1, int(item_state.get("tarot_read_count", TAROT_READING_COUNT)))
+	var reading := _tarot_reading_for_deal(deal, read_count)
+	_convert_ticket_to_tarot_loser(ticket, deal, deal_index, reading)
+	item_state["tarot_armed"] = false
+	item_state["last_tarot_ticket_id"] = str(ticket.get("id", ""))
+	machine["item_state"] = item_state
+	return true
+
+
+func _tarot_reading_for_deal(deal: Dictionary, count: int) -> Array:
+	var sleeve := _int_array(deal.get("ticket_sleeve", []))
+	var result: Array = []
+	for offset in range(mini(maxi(0, count), sleeve.size())):
+		result.append(_sleeve_entry_prize_view(deal, int(sleeve[offset]), offset))
+	while result.size() < count:
+		result.append({
+			"offset": result.size(),
+			"tickets_until": result.size() + 1,
+			"payout": 0,
+			"label": "Empty",
+			"symbols": ["MISS"],
+		})
+	return result
+
+
+func _sleeve_entry_prize_view(deal: Dictionary, sleeve_entry: int, offset: int) -> Dictionary:
+	var prizes := _dictionary_array(deal.get("prizes", []))
+	if sleeve_entry < 0 or sleeve_entry >= prizes.size():
+		return {
+			"offset": offset,
+			"tickets_until": offset + 1,
+			"payout": 0,
+			"label": "No prize",
+			"symbols": ["MISS"],
+		}
+	var prize: Dictionary = prizes[sleeve_entry]
+	return {
+		"offset": offset,
+		"tickets_until": offset + 1,
+		"payout": maxi(0, int(prize.get("payout", 0))),
+		"label": str(prize.get("label", "")),
+		"symbols": _string_array(prize.get("symbols", [])),
+	}
+
+
+func _convert_ticket_to_tarot_loser(ticket: Dictionary, deal: Dictionary, deal_index: int, reading: Array) -> void:
+	var burned_payout := maxi(0, int(ticket.get("payout", 0)))
+	var burned_label := str(ticket.get("prize_label", ""))
+	var seed_key := "tarot:%s:%s" % [str(ticket.get("id", "")), str(deal.get("serial", ""))]
+	if _dictionary_array(ticket.get("prize_rows", [])).is_empty():
+		ticket["prize_rows"] = _prize_rows_for_view(_array_view(deal.get("prizes", [])))
+	ticket["rows"] = _ticket_rows({}, _seeded_rng(seed_key))
+	ticket["winning_row_index"] = -1
+	ticket["prize_label"] = ""
+	ticket["payout"] = 0
+	ticket["win_code"] = _win_code(deal, int(deal.get("unit_cursor", 0)), 0)
+	ticket["tarot_converted"] = true
+	ticket["tarot_deal_index"] = deal_index
+	ticket["tarot_reading"] = _normalize_tarot_reading(reading, TAROT_READING_COUNT)
+	ticket["burned_payout"] = burned_payout
+	ticket["burned_prize_label"] = burned_label
+
+
+func _draw_ticket_from_deal(deal: Dictionary, _machine: Dictionary, is_cheat: bool) -> Dictionary:
+	var sleeve := _int_array(deal.get("ticket_sleeve", []))
+	if sleeve.is_empty():
+		deal["remaining"] = 0
+		return {}
+	var prize_index := int(sleeve.pop_front())
+	var sold := int(deal.get("sold", 0)) + 1
+	var ticket_number := int(deal.get("unit_cursor", int(deal.get("initial_removed_count", 0)))) + 1
+	deal["ticket_sleeve"] = sleeve
+	deal["remaining"] = sleeve.size()
+	deal["sold"] = sold
+	deal["unit_cursor"] = ticket_number
+	var prizes := _dictionary_array(deal.get("prizes", []))
+	var winning_prize := {}
+	if prize_index >= 0 and prize_index < prizes.size():
+		winning_prize = (prizes[prize_index] as Dictionary).duplicate(true) # SA2_PER_FRAME_OK: ticket-sale state mutation helper, not rendering/per-frame.
+		winning_prize["remaining"] = maxi(0, int(winning_prize.get("remaining", 0)) - 1)
+		prizes[prize_index] = winning_prize
+		deal["prizes"] = _normalize_prizes(prizes)
+	var rows := _ticket_rows_for_sleeve_entry(deal, winning_prize, ticket_number)
+	var ticket_id := "%s:%s:%03d" % [str(deal.get("serial", "deal")), str(deal.get("id", "")), ticket_number]
+	var prize_rows := _prize_rows_for_view(_array_view(deal.get("prizes", [])))
+	return {
+		"id": ticket_id,
+		"deal_id": str(deal.get("id", "")),
+		"display_name": str(deal.get("display_name", "Pull Tab")),
+		"theme": str(deal.get("theme", "")),
+		"form": str(deal.get("form", "")),
+		"serial": str(deal.get("serial", "")),
+		"price": int(deal.get("price", 1)),
+		"ticket_number": "#%03d" % ticket_number,
+		"ticket_number_value": ticket_number,
+		"rows": rows,
+		"winning_row_index": int(winning_prize.get("row_index", -1)),
+		"prize_label": str(winning_prize.get("label", "")),
+		"payout": int(winning_prize.get("payout", 0)),
+		"win_code": _win_code(deal, ticket_number, int(winning_prize.get("payout", 0))),
+		"tainted": is_cheat,
+		"fake": false,
+		"sorted": false,
+		"palette": _copy_dict(deal.get("palette", {})),
+		"prize_rows": prize_rows,
+	}
+
+
+func _ticket_rows_for_sleeve_entry(deal: Dictionary, winning_prize: Dictionary, ticket_number: int) -> Array:
+	var seed_key := "%s:%s:%d:%d" % [
+		str(deal.get("serial", "")),
+		str(deal.get("id", "")),
+		ticket_number,
+		int(winning_prize.get("payout", 0)),
+	]
+	return _ticket_rows(winning_prize, _seeded_rng(seed_key))
+
+
+func _advance_action_rng(rng: RngStream) -> void:
+	if rng != null:
+		rng.randi_range(0, 0)
+
+
+func _ticket_rows(winning_prize: Dictionary, rng: RngStream) -> Array:
+	var rows: Array = []
+	var winning_row := -1
+	if not winning_prize.is_empty():
+		winning_row = rng.randi_range(0, 2)
+		winning_prize["row_index"] = winning_row
+	for row_index in range(3):
+		if row_index == winning_row:
+			rows.append(_string_array(winning_prize.get("symbols", [])))
+		else:
+			rows.append(_losing_row(rng))
+	return rows
+
+
+func _losing_row(rng: RngStream) -> Array:
+	var row: Array = []
+	while row.size() < 3:
+		row.append(str(rng.pick(SYMBOLS, "CHERRY")))
+	var first := str(row[0])
+	if first == str(row[1]) and first == str(row[2]):
+		var replacement := str(rng.pick(SYMBOLS, "LEMON"))
+		while replacement == first:
+			replacement = str(rng.pick(SYMBOLS, "LEMON"))
+		row[2] = replacement
+	return row
+
+
+func _win_code(deal: Dictionary, ticket_number: int, payout: int) -> String:
+	var seed_text := "%s:%s:%d:%d" % [str(deal.get("serial", "")), str(deal.get("form", "")), ticket_number, payout]
+	return seed_text.sha256_text().left(6).to_upper()
+
+
+func _deal_for_ticket(machine: Dictionary, ticket: Dictionary) -> Dictionary:
+	var deal_id := str(ticket.get("deal_id", ""))
+	for deal_value in _array_view(machine.get("deals", [])):
+		if typeof(deal_value) != TYPE_DICTIONARY:
+			continue
+		var deal: Dictionary = deal_value
+		if str(deal.get("id", "")) == deal_id:
+			return deal
+	return {}
+
+
+func _add_ticket_result_fields(result: Dictionary, ticket: Dictionary, deal: Dictionary, payout: int, cost: int) -> void:
+	result["pull_tab_ticket"] = _ticket_display_payload(ticket.duplicate(true), deal)
+	result["pull_tab_deal"] = deal.duplicate(true)
+	result["pull_tab_payout"] = payout
+	result["pull_tab_cost"] = cost
+	result["pull_tab_rows"] = _copy_array(ticket.get("rows", []))
+	result["ticket_symbols"] = _ticket_result_symbols(ticket)
+	result["match_count"] = _ticket_max_match_count(ticket)
+	result["payout"] = payout
+
+
+func _ticket_result_symbols(ticket: Dictionary) -> Array:
+	var rows := _copy_array(ticket.get("rows", []))
+	if rows.is_empty():
+		return []
+	var winning_row := clampi(int(ticket.get("winning_row_index", -1)), -1, rows.size() - 1)
+	if winning_row >= 0:
+		return _string_array(rows[winning_row])
+	return _string_array(rows[0])
+
+
+func _ticket_max_match_count(ticket: Dictionary) -> int:
+	var rows := _copy_array(ticket.get("rows", []))
+	var best := 0
+	for row_value in rows:
+		var symbols := _string_array(row_value)
+		var counts := {}
+		for symbol in symbols:
+			counts[symbol] = int(counts.get(symbol, 0)) + 1
+			best = maxi(best, int(counts.get(symbol, 0)))
+	return best
+
+
+# Hand and tray views own the normalized ticket from _ticket_dict.
+func _ticket_display_payload(view: Dictionary, deal: Dictionary) -> Dictionary:
+	view["prize_rows"] = _ticket_prize_rows_for_view(view, deal)
+	if bool(view.get("tarot_converted", false)):
+		view["tarot_reading"] = _normalize_tarot_reading(view.get("tarot_reading", []), TAROT_READING_COUNT)
+	return view
+
+
+func _ticket_prize_rows_for_view(ticket: Dictionary, deal: Dictionary) -> Array:
+	var rows := _prize_rows_for_view(_array_view(ticket.get("prize_rows", [])))
+	if not rows.is_empty() or deal.is_empty():
+		return rows
+	return _prize_rows_for_view(_array_view(deal.get("prizes", [])))
+
+
+func _prize_rows_for_view(prizes: Array) -> Array:
+	var result: Array = []
+	for prize in prizes:
+		if typeof(prize) != TYPE_DICTIONARY:
+			continue
+		var data: Dictionary = prize
+		result.append({
+			"label": str(data.get("label", "")),
+			"symbols": _string_array(data.get("symbols", [])),
+			"payout": int(data.get("payout", 0)),
+			"count": int(data.get("count", 0)),
+		})
+	return result
+
+
+func _normalize_tarot_reading(value: Variant, fill_count: int = 0) -> Array:
+	var result: Array = []
+	for entry in _dictionary_array(value):
+		var symbols := _string_array(entry.get("symbols", []))
+		if symbols.is_empty():
+			symbols = ["MISS"]
+		result.append({
+			"offset": maxi(0, int(entry.get("offset", result.size()))),
+			"tickets_until": maxi(1, int(entry.get("tickets_until", result.size() + 1))),
+			"payout": maxi(0, int(entry.get("payout", 0))),
+			"label": str(entry.get("label", "No prize")),
+			"symbols": symbols,
+		})
+	while fill_count > 0 and result.size() < fill_count:
+		result.append({
+			"offset": result.size(),
+			"tickets_until": result.size() + 1,
+			"payout": 0,
+			"label": "Empty",
+			"symbols": ["MISS"],
+		})
+	return result
 
 
 func _normalize_pull_tab_item_state(machine: Dictionary) -> Dictionary:
