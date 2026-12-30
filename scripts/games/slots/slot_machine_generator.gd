@@ -77,4 +77,5 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 		},
 		"buffalo_feature_state": {},
 	}
-	return StateScript.normalize(machine)
+	# Both strips already belong to this new machine and contain only strings.
+	return StateScript.normalize_owned(machine, true)
