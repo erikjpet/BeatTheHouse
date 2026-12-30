@@ -591,8 +591,9 @@ func refresh_talk_dock() -> void:
 	if app.travel_presentation_active or app.input_policy.blocking_decision_popup_is_visible() or app.input_policy.tutorial_talk_suspended_by_modal():
 		app.talk_dock.visible = false
 		return
+	var entry := {}
 	if not app.suppress_completed_tutorial_acknowledgement_clear:
-		clear_completed_tutorial_action_acknowledgements()
+		entry = clear_completed_tutorial_action_acknowledgements()
 	if not app._par_reading.is_empty():
 		if app._par_reading.get("run") == app.run_state and app._par_reading.get("room") == app.run_state.current_world_node_id():
 			app.talk_dock.set_entry(
@@ -602,7 +603,8 @@ func refresh_talk_dock() -> void:
 			)
 			return
 		app._par_reading.clear()
-	var entry := app.run_state.next_pending_talk_event()
+	if entry.is_empty():
+		entry = app.run_state.next_pending_talk_event()
 	if entry.get("event_id", "") == "vince_swap_offer" and entry.context.get("page", "") == "receipt" \
 			and app.ticket_desk != null and app.ticket_desk.purchase_delivered(app.run_state, entry.context):
 		app.run_state.complete_talk_event_resolution("vince_swap_offer")
@@ -698,21 +700,22 @@ func _talk_option_obligation_summary(option: Dictionary) -> String:
 	return ""
 
 
-func clear_completed_tutorial_action_acknowledgements() -> void:
+# Return the first unfinished entry so the dock can use its owned snapshot.
+func clear_completed_tutorial_action_acknowledgements() -> Dictionary:
 	if app.run_state == null or app.library == null or not app.run_state.is_tutorial_run():
-		return
+		return {}
 	var completed: Dictionary = app.run_state.narrative_flags.get("tutorial_lessons_completed", {}) if typeof(app.run_state.narrative_flags.get("tutorial_lessons_completed", {})) == TYPE_DICTIONARY else {}
 	for _index in range(8):
 		var entry := app.run_state.next_pending_talk_event()
 		if entry.is_empty():
-			return
+			return {}
 		var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
 		var lesson_id := str(context.get("tutorial_lesson_id", "")).strip_edges()
-		if lesson_id.is_empty() or not bool(completed.get(lesson_id, false)):
-			return
-		if app.conversations.tutorial_acknowledgement(entry).is_empty():
-			return
+		if lesson_id.is_empty() or not bool(completed.get(lesson_id, false)) \
+				or app.conversations.tutorial_acknowledgement(entry).is_empty():
+			return entry
 		app.run_state.complete_talk_event_resolution(str(entry.get("event_id", "")))
+	return {}
 
 
 func talk_dock_panel_rect() -> Rect2:
