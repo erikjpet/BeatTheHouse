@@ -141,17 +141,24 @@ static func _synergy_requirements_met(synergy: Dictionary, owned_lookup: Diction
 	return false
 
 
-static func definition_index(run: RunState) -> Dictionary:
+static func definition_index(run: RunState, loaded_items: Array = []) -> Dictionary:
 	if run._item_definitions_loaded:
 		return run._item_definitions_by_id
 	run._item_definitions_loaded = true
 	run._item_definitions_by_id = {}
-	if not FileAccess.file_exists(RunState.ITEM_DEFINITIONS_PATH):
-		return run._item_definitions_by_id
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(RunState.ITEM_DEFINITIONS_PATH))
-	if typeof(parsed) != TYPE_ARRAY:
-		return run._item_definitions_by_id
-	for item_value in ItemAbilities.accepted(parsed):
+	var items: Array
+	if not loaded_items.is_empty():
+		# The full library has already filtered this pack through ItemAbilities.
+		# Keep the run independent of later edits to the library.
+		items = loaded_items.duplicate(true)
+	else:
+		if not FileAccess.file_exists(RunState.ITEM_DEFINITIONS_PATH):
+			return run._item_definitions_by_id
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(RunState.ITEM_DEFINITIONS_PATH))
+		if typeof(parsed) != TYPE_ARRAY:
+			return run._item_definitions_by_id
+		items = ItemAbilities.accepted(parsed)
+	for item_value in items:
 		if typeof(item_value) != TYPE_DICTIONARY:
 			continue
 		var item: Dictionary = item_value

@@ -204,6 +204,8 @@ func reset_run_runtime() -> void:
 
 func install_run(run: RunState, generator: RunGenerator = null) -> void:
 	app.run_state = run
+	if not run.inventory.is_empty() and app.library.is_fully_loaded():
+		RunState.InventoryEffects.definition_index(run, app.library.items)
 	if generator != null:
 		app.generator = generator
 	app._manual_save_error = ""
