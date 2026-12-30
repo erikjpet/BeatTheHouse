@@ -964,6 +964,10 @@ static func _strip_presentation_paths(visual: Dictionary, p_art_key: String) -> 
 static func _build_offers(archetype: Dictionary, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary = {}) -> Array:
 	if library == null:
 		return []
+	# Even a [0, 0] range consumes its count draw. An empty pick consumes none.
+	var count := _count(archetype.get("item_count", 0), rng)
+	if count <= 0:
+		return []
 	var offers: Array = []
 	var economic_profile := JsonCoerceScript._copy_dict(archetype.get("economic_profile", {}))
 	var price_multiplier := 1.0
@@ -971,7 +975,7 @@ static func _build_offers(archetype: Dictionary, rng: RngStream, library: Conten
 		price_multiplier = clampf(float(economic_profile.get("shop_price_multiplier", 1.0)), 0.5, 1.5)
 	var sale_price_multiplier := maxf(0.0, float(economic_profile.get("shop_sale_price_multiplier", 0.0)))
 	var item_pool := library.shop_item_pool_for_challenge(archetype.get("item_pool", []), challenge_config)
-	var item_ids := _pick_ids(item_pool, archetype.get("item_count", 0), rng)
+	var item_ids := rng.pick_many(item_pool, count)
 	for item_id in item_ids:
 		var item := library.item(item_id)
 		if item.is_empty():
@@ -1149,11 +1153,6 @@ static func _event_placement_hints(event_ids: Array, library: ContentLibrary, en
 			hint["placement_class"] = "standing_person"
 		result["event:%s" % event_id] = hint
 	return result
-
-
-static func _pick_ids(pool: Array, requested_count: Variant, rng: RngStream) -> Array:
-	var count := _count(requested_count, rng)
-	return rng.pick_many(pool, max(0, count))
 
 
 # Picks unique ids while preserving explicit must-spawn ids.
