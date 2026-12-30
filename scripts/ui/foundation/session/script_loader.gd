@@ -270,7 +270,10 @@ func queue_current_room_game_scripts() -> void:
 	if app.run_state == null:
 		return
 	var game_ids := FoundationMain.JsonCoerceScript._raw_string_array(app.run_state.current_environment.get("game_ids", []))
-	game_ids.append("scratch_tickets")
+	# Vince's offscreen Gas Station queue is inactive during the tutorial.
+	# Keep any actual cabinets listed by the room, including on Continue.
+	if not OS.has_feature("web") or not app.run_state.is_tutorial_run():
+		game_ids.append("scratch_tickets")
 	app._request_game_module_script_prewarm(game_ids)
 	# The desktop worker can prepare later screens once the first room is open.
 	if not OS.has_feature("web"):
