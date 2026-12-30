@@ -198,7 +198,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 		var node_id = str(node.get("id", "")).strip_edges()
 		var is_current = node_id == current_id
 		var is_target = target_ids.has(node_id)
-		var route = host._world_route_for_target(node_id) if is_target and not is_current else {}
+		var route = _world_route_readonly(host, node_id) if is_target and not is_current else {}
 		var status = host.run_state.travel_route_status(route) if not route.is_empty() else {}
 		var route_hidden = bool(status.get("hidden", false))
 		var route_locked = bool(status.get("locked", false))
@@ -420,7 +420,7 @@ static func travel_choice_view_list(host: Variant) -> Array:
 			continue
 		choice["selected"] = target_id == host.selected_travel_target_id
 		choices.append(choice)
-	choices = decision_frame_choices(choices)
+	_add_travel_decisions(choices)
 	host.travel_choice_cache_key = cache_key
 	host.travel_choice_cache = choices
 	host._travel_choice_projection_clock = host.run_state.game_clock_minutes
@@ -484,12 +484,12 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 	var local_door_choice = host._local_parent_home_door_travel_choice(target_id)
 	if not local_door_choice.is_empty():
 		return local_door_choice
+	# The route lookup already detaches this choice from the route cache.
 	var route = host._world_route_for_target(target_id)
 	var archetype = environment_archetype(host, target_id)
 	var forced_walk_target = closing_time_walk_fallback_target_id(host) if host._closing_time_blocks_environment_actions() else ""
 	var forced_walk = not forced_walk_target.is_empty() and forced_walk_target == target_id
 	if forced_walk:
-		route = route.duplicate(true)
 		route["cost"] = 0
 		route["base_cost"] = 0
 		route["travel_method"] = "Walk"
@@ -503,7 +503,7 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		"kind": str(archetype.get("kind", "")),
 		"tier": int(archetype.get("tier", 1)),
 		"description": str(route.get("description", "")),
-		"route": route.duplicate(true),
+		"route": route,
 		"decision": JsonCoerceScript._copy_dict(route.get("decision", {})),
 	}
 	if FirstNightDemo.enabled() and target_id == FirstNightDemo.DOOR:
@@ -594,8 +594,8 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 	return choice
 
 
-static func decision_frame_choices(source_choices: Array) -> Array:
-	var choices := source_choices.duplicate(true)
+# Each row was built for this list and has not been published yet.
+static func _add_travel_decisions(choices: Array) -> void:
 	for choice_index in range(choices.size()):
 		if typeof(choices[choice_index]) != TYPE_DICTIONARY:
 			continue
@@ -639,8 +639,6 @@ static func decision_frame_choices(source_choices: Array) -> Array:
 		choice["decision_lines"] = decision_lines
 		var preview_lines: Array = choice.get("preview_lines", []) if typeof(choice.get("preview_lines", [])) == TYPE_ARRAY else []
 		choice["preview_lines"] = decision_lines + preview_lines
-		choices[choice_index] = choice
-	return choices
 
 
 static func travel_target_ids(host: Variant) -> Array:
@@ -697,7 +695,7 @@ static func _remove_hidden_world_targets(host: Variant, target_ids: Array) -> Ar
 		if not host._local_parent_home_door_travel_choice(target_id).is_empty():
 			result.append(target_id)
 			continue
-		var route: Dictionary = host._world_route_for_target(target_id)
+		var route := _world_route_readonly(host, target_id)
 		if route.is_empty() or bool(host.run_state.travel_route_status(route).get("hidden", false)):
 			continue
 		result.append(target_id)
@@ -724,7 +722,7 @@ static func _retain_delivery_next_hops(host: Variant, ordinary_target_ids: Array
 			var recovery_path: Array = host.WorldMapScript.path_between(host.run_state.world_map, source_id, cargo_node_id, true)
 			if recovery_path.size() >= 2:
 				var candidate_hop := str(recovery_path[1]).strip_edges()
-				var recovery_route: Dictionary = host._world_route_for_target(candidate_hop)
+				var recovery_route := _world_route_readonly(host, candidate_hop)
 				if not candidate_hop.is_empty() and not recovery_route.is_empty() \
 						and not bool(host.run_state.travel_route_status(recovery_route).get("hidden", false)):
 					recovery_next_hop = candidate_hop
@@ -1027,7 +1025,7 @@ static func closing_time_walk_fallback_target_id(host: Variant) -> String:
 		var kind = str(archetype.get("kind", node.get("kind", ""))).strip_edges()
 		if kind != "home" and not bool(open_status.get("always_open", false)):
 			continue
-		var route = host._world_route_for_target(target_id)
+		var route := _world_route_readonly(host, target_id)
 		if route.is_empty():
 			continue
 		var score = maxi(1, int(route.get("distance_blocks", 1)))
