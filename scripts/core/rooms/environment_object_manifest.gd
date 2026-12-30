@@ -1,6 +1,7 @@
 class_name EnvironmentObjectManifest
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 
@@ -42,15 +43,14 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 	return _reconcile(environment, active_entries, surface_map, existing, source_digest, fresh_projection, validate(existing).is_empty())
 
 
-static func _reconcile(
-		environment: Dictionary,
+static func _inventory_rows(
+		environment_id: String,
 		active_entries: Array,
 		surface_map: Dictionary,
-		existing: Dictionary,
-		source_digest: String,
-		fresh_projection: bool,
-		existing_valid: bool,
-) -> Dictionary:
+		scenario_owned: Dictionary,
+		omit_saved_scenario: bool,
+		scenario_rows: Array,
+) -> Array:
 	var declarations := _fixed_declarations(surface_map)
 	var attached_action_owners: Dictionary = {}
 	var declaration_by_id := {}
@@ -71,10 +71,6 @@ static func _reconcile(
 	var instance_by_presentation: Dictionary = {}
 	var used_declarations: Dictionary = {}
 	var family_overrides := _dict(surface_map.get("object_family_ids", {}))
-	var scenario_owned := _scenario_owned_presentations(environment)
-	var snapshot_present := _has_scenario_renderer_snapshot(environment)
-	# Retain ordinals only from a valid room envelope.
-	var retention_manifest := existing if existing_valid and _manifest_can_seed_scenario_retention(existing, environment, source_digest) else {}
 	for entry_value in active_entries:
 		var entry := _dict(entry_value)
 		var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
@@ -86,10 +82,10 @@ static func _reconcile(
 			used_declarations[declaration_index] = true
 		var family := "fixed" if not declaration.is_empty() else _entry_family(entry, presentation_id, family_overrides, scenario_owned)
 		# The saved envelope can carry missing presentation authority.
-		if family == "scenario" and not snapshot_present and not fresh_projection \
+		if family == "scenario" and omit_saved_scenario \
 				and not _row_is_runtime_projection(entry):
 			continue
-		var row := _row_from_entry(environment, entry, family, surface_map, declaration)
+		var row := _row_from_entry(environment_id, entry, family, surface_map, declaration)
 		_upsert_row(rows_by_id, instance_by_presentation, _finish_row(row))
 
 	for declaration_index in range(declarations.size()):
@@ -98,7 +94,6 @@ static func _reconcile(
 		var row := _row_from_declaration(_dict(declarations[declaration_index]), surface_map)
 		_upsert_row(rows_by_id, instance_by_presentation, _finish_row(row))
 
-	var scenario_rows := _scenario_rows(environment) if snapshot_present else _retained_scenario_rows(environment, retention_manifest)
 	for scenario_row_value in scenario_rows:
 		_upsert_row(rows_by_id, instance_by_presentation, _normalize_row(_dict(scenario_row_value)))
 
@@ -111,6 +106,36 @@ static func _reconcile(
 			return left_family < right_family
 		return left.instance_object_id < right.instance_object_id
 	)
+
+	return rows
+
+
+static func _reconcile(
+		environment: Dictionary,
+		active_entries: Array,
+		surface_map: Dictionary,
+		existing: Dictionary,
+		source_digest: String,
+		fresh_projection: bool,
+		existing_valid: bool,
+) -> Dictionary:
+	var scenario_owned := _scenario_owned_presentations(environment)
+	var snapshot_present := _has_scenario_renderer_snapshot(environment)
+	# Retain ordinals only from a valid room envelope.
+	var retention_manifest := existing if existing_valid and _manifest_can_seed_scenario_retention(existing, environment, source_digest) else {}
+	var scenario_rows := _scenario_rows(environment) if snapshot_present else _retained_scenario_rows(environment, retention_manifest)
+	var environment_id := str(environment.get("id", ""))
+	var omit_saved_scenario := not snapshot_present and not fresh_projection
+	# Share only the row construction. Every envelope still has its own
+	# source check, revision, digest and detached rows.
+	var surface_key: Variant = EnvironmentPlacementScript.surface_memo_key(surface_map, {})
+	var rows: Array
+	if surface_key is Array:
+		rows = PureValueMemo.get_value(&"inventory_rows",
+			[environment_id, active_entries, surface_key, scenario_owned, omit_saved_scenario, scenario_rows],
+			_inventory_rows.bind(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows))
+	else:
+		rows = _inventory_rows(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows)
 
 	if existing_valid and _manifest_matches(existing, environment, rows, source_digest):
 		return existing
@@ -291,11 +316,11 @@ static func active_rows_view(manifest_value: Variant, family: String = "") -> Ar
 	return result
 
 
-static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: String, surface_map: Dictionary, declaration: Dictionary) -> Dictionary:
+static func _row_from_entry(environment_id: String, entry: Dictionary, family: String, surface_map: Dictionary, declaration: Dictionary) -> Dictionary:
 	var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
 	var action_ids := _strings(entry.get("action_ids", [presentation_id]))
 	var metadata := _entry_metadata(entry)
-	metadata["environment_id"] = str(environment.get("id", ""))
+	metadata["environment_id"] = environment_id
 	if not declaration.is_empty():
 		# Fixed objects inherit only the live actions and metadata.
 		var row := _row_from_declaration(declaration, surface_map)
