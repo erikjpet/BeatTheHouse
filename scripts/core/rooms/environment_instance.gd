@@ -111,7 +111,7 @@ static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, 
 
 
 static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal = Signal(), defer_home_layout: bool = false) -> EnvironmentInstance:
-	if _is_layered_archetype(archetype):
+	if not _layer_definitions(archetype).is_empty():
 		return await _from_layered_archetype(archetype, p_depth, rng, library, challenge_config, selected_scenario, frame_boundary)
 	if library != null:
 		archetype = library.environment_archetype_for_challenge(archetype, challenge_config)
@@ -215,8 +215,8 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 
 # Scouting preserves generation RNG.
 static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary = null, challenge_config: Dictionary = {}, selected_scenario: Dictionary = {}) -> Dictionary:
-	if _is_layered_archetype(archetype):
-		var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
+	var layers := _layer_definitions(archetype)
+	if not layers.is_empty():
 		var layer_ids := JsonCoerceScript._string_array(layers.keys())
 		if layer_ids.is_empty():
 			return {}
@@ -512,8 +512,7 @@ static func _durable_layer_states(value: Variant) -> Dictionary:
 
 
 static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal) -> EnvironmentInstance:
-	var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
-	var ids := JsonCoerceScript._string_array(layers.keys())
+	var ids := JsonCoerceScript._string_array(_layer_definitions(archetype).keys())
 	if ids.is_empty():
 		return EnvironmentInstance.new()
 	var configured_default := str(archetype.get("default_layer_id", ids[0])).strip_edges()
@@ -556,9 +555,9 @@ static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: Rn
 
 # Generates one missing layer for schema migration without rebuilding the node.
 static func from_archetype_layer(archetype: Dictionary, layer_id: String, p_depth: int, rng: RngStream, library: ContentLibrary = null, challenge_config: Dictionary = {}, selected_scenario: Dictionary = {}) -> EnvironmentInstance:
-	if not _is_layered_archetype(archetype):
+	var layers := _layer_definitions(archetype)
+	if layers.is_empty():
 		return from_archetype(archetype, p_depth, rng, library, challenge_config, selected_scenario)
-	var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
 	var ids := JsonCoerceScript._string_array(layers.keys())
 	var clean_layer_id := layer_id.strip_edges()
 	if not ids.has(clean_layer_id):
@@ -572,9 +571,10 @@ static func from_archetype_layer(archetype: Dictionary, layer_id: String, p_dept
 
 
 static func _archetype_for_layer(archetype: Dictionary, layer_id: String) -> Dictionary:
-	var result := archetype.duplicate(true)
-	var layers := JsonCoerceScript._copy_dict(result.get("layers", {}))
-	var overlay := JsonCoerceScript._copy_dict(layers.get(layer_id, {}))
+	# merge_dicts detaches the base. Remove other floors before that copy
+	# and detach the selected overlay, whose arrays the merge can retain.
+	var result := archetype.duplicate(false)
+	var overlay := JsonCoerceScript._copy_dict(_layer_definitions(archetype).get(layer_id))
 	for key_value in ["layers", "default_layer_id", "layer_discovery_defaults", "compatibility_primary_layer_id", "environment_layer_schema_version"]:
 		result.erase(key_value)
 	result = JsonCoerceScript.merge_dicts(result, overlay)
@@ -583,8 +583,8 @@ static func _archetype_for_layer(archetype: Dictionary, layer_id: String) -> Dic
 
 
 static func _apply_layer_metadata(target: Dictionary, archetype: Dictionary, layer_id: String, ids: Array, discovery: Dictionary) -> void:
-	var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
-	var layer := JsonCoerceScript._copy_dict(layers.get(layer_id, {}))
+	var value: Variant = _layer_definitions(archetype).get(layer_id)
+	var layer: Dictionary = value if value is Dictionary else {}
 	target["display_name"] = str(archetype.get("display_name", target.get("display_name", "")))
 	target["environment_layer_schema_version"] = ENVIRONMENT_LAYER_SCHEMA_VERSION
 	target["current_layer_id"] = layer_id
@@ -608,8 +608,9 @@ static func _layer_state_body(environment: Dictionary) -> Dictionary:
 	return result
 
 
-static func _is_layered_archetype(archetype: Dictionary) -> bool:
-	return not JsonCoerceScript._copy_dict(archetype.get("layers", {})).is_empty()
+static func _layer_definitions(archetype: Dictionary) -> Dictionary:
+	var layers: Variant = archetype.get("layers")
+	return layers if layers is Dictionary else {}
 
 
 static func ensure_generated_layout(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
