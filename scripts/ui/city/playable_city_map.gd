@@ -160,6 +160,7 @@ var _city_ready := false
 var _first_city_draw_frame := -1
 var _pending_city_meshes: Array[Node] = []
 var _next_city_mesh := 0
+var _next_scenery_batch := 0
 var center := Vector3(600,15,400)
 var span := 460.0
 var tilt := DEFAULT_TILT
@@ -457,6 +458,8 @@ func _advance_city_installation() -> void:
 		metric.add_child(city)
 		_pending_city_meshes = _city_nodes(&"city_registration", "MeshInstance3D")
 		return
+	var deadline := Time.get_ticks_usec() + SCENE_REGISTRATION_BUDGET_USEC
+	var uploaded_bank := false
 	if city.has_meta("city_facade_images"):
 		var banks: Array = city.get_meta("city_facade_images")
 		if not banks.is_empty():
@@ -470,11 +473,26 @@ func _advance_city_installation() -> void:
 					material.set_shader_parameter("facade_layers_%d" % index, layers)
 			# Release each source bank without editing the packed scene's array.
 			city.set_meta("city_facade_images", banks.slice(0, index))
-			return
-		city.remove_meta("city_facade_images")
-		city.remove_meta("city_facade_material")
+			uploaded_bank = true
+		else:
+			city.remove_meta("city_facade_images")
+			city.remove_meta("city_facade_material")
+	# Use spare upload time for scenery. A slow upload gets its own frame.
+	if city.has_meta("city_scenery"):
+		var batches: Array = city.get_meta("city_scenery")
+		while _next_scenery_batch < batches.size():
+			if Time.get_ticks_usec() >= deadline:
+				return
+			var batch: Array = batches[_next_scenery_batch]
+			var parent := city.get_node(batch[0])
+			var part := (batch[2] as PackedScene).instantiate()
+			parent.add_child(part)
+			parent.move_child(part, batch[1])
+			_next_scenery_batch += 1
+		city.remove_meta("city_scenery")
+	if uploaded_bank or Time.get_ticks_usec() >= deadline:
+		return
 	if _next_city_mesh < _pending_city_meshes.size():
-		var deadline := Time.get_ticks_usec() + SCENE_REGISTRATION_BUDGET_USEC
 		while _next_city_mesh < _pending_city_meshes.size():
 			var item := _pending_city_meshes[_next_city_mesh] as MeshInstance3D
 			buildings.register_mesh(item)

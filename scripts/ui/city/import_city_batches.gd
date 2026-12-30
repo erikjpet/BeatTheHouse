@@ -9,6 +9,7 @@ const Buildings := preload("res://scripts/ui/city/city_buildings.gd")
 # limit for individual structures so long bridges and rail spans cull on their
 # own bounds. The original vertices and material flags still reach the GPU.
 const STREET_SECTOR := 132.0
+const SCENERY_BATCH_SIZE := 384
 const MAX_STREET_SCENERY_EXTENT := 88.0
 const DISTANT_WARD_START := 360.0
 const DISTANT_WARD_CELLS := [168.0, 216.0, 240.0]
@@ -101,7 +102,8 @@ func _post_import(scene: Node) -> Object:
 				var cell := _sector_cell(center, DISTANT_WARD_CELLS[band])
 				chunk = Vector3i(cell.x, band, cell.y)
 		_add_to_group(instance_groups, [item.get_parent(), item.mesh, chunk], item)
-	_build_ward_instances(scene, instance_groups)
+	var scenery := {}
+	_build_ward_instances(scene, instance_groups, scenery)
 	var registration: Array[NodePath] = []
 	for item: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		if not _ready_scenery(item):
@@ -109,12 +111,50 @@ func _post_import(scene: Node) -> Object:
 			continue
 		# The registration list now separates finished scenery from runtime work.
 		# Leave any additional author metadata intact.
+		if not animated.has(item) and item.get_child_count() == 0:
+			scenery[item] = true
 		item.remove_meta("city_static_batch")
 		var extras: Dictionary = item.get_meta("extras", {})
 		if extras.size() == 1 and extras.has("ward_chunk"):
 			item.remove_meta("extras")
 	scene.set_meta("city_registration", registration)
+	_pack_scenery(scene, scenery)
 	return scene
+
+
+# Keep consecutive static leaves together in scene order. The map can then
+# instantiate them within its existing installation budget, before the reveal.
+func _pack_scenery(scene: Node, scenery: Dictionary) -> void:
+	var groups: Array[Node3D] = []
+	var group: Node3D
+	for item in scene.find_children("*", "GeometryInstance3D", true, false):
+		if not scenery.has(item):
+			group = null
+			continue
+		var parent := item.get_parent()
+		if group == null or group.get_parent() != parent or group.get_child_count() >= SCENERY_BATCH_SIZE:
+			group = Node3D.new()
+			group.name = "Scenery %d" % groups.size()
+			parent.add_child(group, true)
+			parent.move_child(group, item.get_index())
+			groups.append(group)
+		item.owner = null
+		item.reparent(group, false)
+		item.owner = group
+	# Capture all sibling indices before removing any of the groups.
+	var batches := []
+	for part in groups:
+		var packed := PackedScene.new()
+		if packed.pack(part) != OK:
+			part.owner = scene
+			for item in part.get_children():
+				item.owner = scene
+			continue
+		batches.append([scene.get_path_to(part.get_parent()), part.get_index(), packed])
+	for part in groups:
+		if part.owner == null:
+			part.free()
+	scene.set_meta("city_scenery", batches)
 
 
 # Static batches never block a venue. Only a material conversion or a
@@ -156,7 +196,7 @@ func _add_to_group(groups: Dictionary, key: Array, item: MeshInstance3D) -> void
 	groups[key].append(item)
 
 
-func _build_ward_instances(scene: Node, groups: Dictionary) -> void:
+func _build_ward_instances(scene: Node, groups: Dictionary, scenery: Dictionary) -> void:
 	var distant_meshes := {}
 	var materials := {}
 	for key: Array in groups:
@@ -193,6 +233,7 @@ func _build_ward_instances(scene: Node, groups: Dictionary) -> void:
 		group.owner = scene
 		group.position = origin
 		group.multimesh = batch
+		scenery[group] = true
 		var local_bounds := batch.mesh.get_aabb()
 		var bounds := AABB()
 		for i in items.size():
