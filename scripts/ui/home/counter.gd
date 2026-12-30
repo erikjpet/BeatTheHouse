@@ -14,6 +14,7 @@ const CREAM := Tab.CREAM
 const PAPER := Ticket.PAPER
 const INK := Ticket.INK
 const DISPLAY := Ticket.DISPLAY
+static var _button_plates := {}
 var seal: Ticket.Seal
 var motion: Tween
 
@@ -149,6 +150,14 @@ static func dress(control: Button, points := 14) -> void:
 	control.add_theme_font_size_override("font_size", points)
 	control.add_theme_constant_override("outline_size", 0)
 	control.add_theme_constant_override("h_separation", 8)
+	if _button_plates.is_empty():
+		_prepare_button_plates()
+	for state: String in _button_plates:
+		control.add_theme_stylebox_override(state, _button_plates[state])
+		control.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", CREAM)
+
+
+static func _prepare_button_plates() -> void:
 	var colors := {"normal": Marquee.DECK, "hover": Marquee.FACE, "pressed": Color("#17413e"), "hover_pressed": Color("#225550")}
 	for state: String in colors:
 		var box := plate(colors[state], Marquee.LINE if state == "normal" else Marquee.MINT, 8)
@@ -156,12 +165,10 @@ static func dress(control: Button, points := 14) -> void:
 		box.content_margin_left = 12
 		box.corner_detail = 1
 		box.set_corner_radius_all(5)
-		control.add_theme_stylebox_override(state, box)
-		control.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", CREAM)
+		_button_plates[state] = box
 	var focus := plate(Color.TRANSPARENT, GOLD)
 	focus.set_border_width_all(2)
-	control.add_theme_stylebox_override("focus", focus)
-	control.add_theme_color_override("font_focus_color", CREAM)
+	_button_plates["focus"] = focus
 
 
 static func field(control: LineEdit) -> void:
