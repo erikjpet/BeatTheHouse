@@ -900,7 +900,6 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	var initial_occupancy := shared_occupancy.duplicate(true)
 	var occupied := initial_occupancy.duplicate(true)
 	var bindings: Dictionary = {}
-	var overflow_ids: Array = []
 	var errors := _surface_map_errors(surface_map)
 	var warnings: Array = []
 	_validate_scenario_art_policy(surface_map, art_keys, errors)
@@ -910,12 +909,7 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	if not errors.is_empty():
 		return {
 			"ok": false,
-			"slot_schema_version": SLOT_SCHEMA_VERSION,
-			"slot_map_digest": slot_map_digest(surface_map),
-			"binding_digest": binding_digest({}),
 			"slot_bindings": {},
-			"overflow_ids": [],
-			"occupied_slot_ids": [],
 			"errors": errors,
 		}
 	var entries := visual_entries.duplicate()
@@ -1031,13 +1025,7 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	_replace_dictionary(shared_occupancy, occupied)
 	return {
 		"ok": errors.is_empty(),
-		"slot_schema_version": SLOT_SCHEMA_VERSION,
-		"slot_map_digest": slot_map_digest(surface_map),
-		"binding_digest": binding_digest(bindings),
 		"slot_bindings": bindings,
-		"overflow_ids": overflow_ids,
-		"occupied_slot_ids": occupied.keys(),
-		"occupied_slots": occupied,
 		"warnings": warnings,
 		"errors": errors,
 	}
