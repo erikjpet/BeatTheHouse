@@ -814,17 +814,25 @@ static func _manifest_matches(existing: Dictionary, environment: Dictionary, row
 	if str(existing.get("source_digest", "")) != source_digest:
 		return false
 	var saved: Array = existing["rows"]
-	if saved == rows:
+	if saved.size() != rows.size():
+		return false
+	# JSON often reorders metadata. In that case the two binary encodings
+	# cannot match, so go straight to the verified digest comparison.
+	if _same_metadata_order(saved, rows) and saved == rows:
 		var encoded := var_to_bytes(saved)
 		if not encoded.is_empty() and encoded == var_to_bytes(rows):
 			return true
-	if saved.size() != rows.size():
-		return false
-	# JSON can reorder metadata or restore counts as floats. Compare the new
-	# rows in the same envelope whose digest we already verified.
+	# Compare the new rows in the same envelope whose digest we verified.
 	var projected := existing.duplicate(false)
 	projected["rows"] = rows
 	return digest(projected) == existing["digest"]
+
+
+static func _same_metadata_order(saved: Array, rows: Array) -> bool:
+	for index in rows.size():
+		if saved[index].metadata.keys() != rows[index].metadata.keys():
+			return false
+	return true
 
 
 static func _valid_digest(value: String) -> bool:
