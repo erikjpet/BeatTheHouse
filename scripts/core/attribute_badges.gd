@@ -8,6 +8,7 @@ const GLYPH_REGISTRY_PATH := "res://data/art/attribute_glyphs.json"
 
 static var _registry_loaded := false
 static var _registry: Dictionary = {}
+static var _class_templates: Dictionary = {}
 
 
 static func glyph_ids() -> Array:
@@ -28,12 +29,21 @@ static func class_badge(kind: String, class_id: String) -> Dictionary:
 	if typeof(kind_value) != TYPE_DICTIONARY:
 		return {}
 	var map := kind_value as Dictionary
+	# Only authored IDs can populate the cache. Each caller gets its own flat badge.
+	var cacheable := Thread.is_main_thread() and map.has(clean_class)
+	if cacheable:
+		var templates: Dictionary = _class_templates.get_or_add(clean_kind, {})
+		if templates.has(clean_class):
+			return templates[clean_class].duplicate(false)
 	var glyph_id := str(map.get(clean_class, map.get("_default", ""))).strip_edges()
 	if glyph_id.is_empty():
 		return {}
 	var value_text := _class_value_text(clean_kind, clean_class)
 	var tooltip := _glyph_label(glyph_id)
-	return _badge(glyph_id, value_text, "class", tooltip)
+	var badge := _badge(glyph_id, value_text, "class", tooltip)
+	if cacheable:
+		_class_templates[clean_kind][clean_class] = badge.duplicate(false)
+	return badge
 
 
 static func for_object_overlay(badges: Array) -> Array:
