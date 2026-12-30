@@ -24,10 +24,8 @@ static func trigger_matches(lesson: Dictionary, context: Dictionary, seen: Dicti
 	for dependency_id in JsonCoerceScript._string_array(trigger.get("depends_on", [])):
 		if not bool(seen.get(dependency_id, false)):
 			return false
-	for field in ["screen", "environment_kind", "environment_archetype", "game_id"]:
-		var expected := str(trigger.get(field, "")).strip_edges()
-		if not expected.is_empty() and str(_path_value(context, field)).strip_edges() != expected:
-			return false
+	if not trigger_surface_matches(trigger, context):
+		return false
 	if tutorial_lesson and not _tutorial_anchor_screen_matches(lesson, context):
 		return false
 	var predicates: Variant = trigger.get("state_predicates", [])
@@ -35,6 +33,14 @@ static func trigger_matches(lesson: Dictionary, context: Dictionary, seen: Dicti
 		return false
 	for predicate_value in predicates:
 		if typeof(predicate_value) != TYPE_DICTIONARY or not _predicate_matches(predicate_value, context):
+			return false
+	return true
+
+
+static func trigger_surface_matches(trigger: Dictionary, context: Dictionary) -> bool:
+	for field in ["screen", "environment_kind", "environment_archetype", "game_id"]:
+		var expected := str(trigger.get(field, "")).strip_edges()
+		if not expected.is_empty() and str(context.get(field)).strip_edges() != expected:
 			return false
 	return true
 

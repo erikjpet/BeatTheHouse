@@ -196,7 +196,7 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 			_render_active(false)
 	_complete_satisfied_frontier_lessons(observed_context)
 	# The first deal can also be the first tell. Recheck it on dismissal in _show_next.
-	var tutorial_run: bool = _path_value(observed_context, "run.tutorial") == true
+	var tutorial_run: bool = CoachViewModelScript._path_value(observed_context, "run.tutorial") == true
 	var normal_tip_admitted := not tutorial_run and _normal_tip_pending()
 	var candidates := _tutorial_lessons if tutorial_run else _normal_tips
 	for lesson in candidates:
@@ -204,7 +204,7 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 		if bool(queued_ids.get(lesson_id, false)) or (not active_lesson.is_empty() and str(active_lesson.get("id", "")) == lesson_id):
 			continue
 		if normal_tip_admitted:
-			if lesson_id != "tip07_rourke_first_tell" or _path_value(observed_context, "game.boss_duel_active") != true:
+			if lesson_id != "tip07_rourke_first_tell" or CoachViewModelScript._path_value(observed_context, "game.boss_duel_active") != true:
 				continue
 		if CoachViewModelScript.trigger_matches(lesson, observed_context, seen, tips_enabled):
 			queued_lessons.append({"lesson": lesson.duplicate(true), "context": observed_context.duplicate(true)})
@@ -231,7 +231,7 @@ func notify_action(action_id: String) -> bool:
 			return true
 		return false
 	if active_lesson.is_empty():
-		if _path_value(latest_context, "run.tutorial") != true and _has_normal_action_boundary_candidate():
+		if CoachViewModelScript._path_value(latest_context, "run.tutorial") != true and _has_normal_action_boundary_candidate():
 			_evaluate_normal_action_boundary(action_id)
 		return false
 	if not CoachViewModelScript.completion_matches(active_lesson, action_id):
@@ -250,15 +250,7 @@ func _has_normal_action_boundary_candidate() -> bool:
 		if lesson_id.is_empty() or bool(seen.get(lesson_id, false)) or bool(queued_ids.get(lesson_id, false)):
 			continue
 		var trigger := _dict(lesson.get("trigger", {}))
-		if trigger.is_empty():
-			continue
-		var route_can_match := true
-		for field in ["screen", "environment_kind", "environment_archetype", "game_id"]:
-			var expected := str(trigger.get(field, "")).strip_edges()
-			if not expected.is_empty() and str(_path_value(latest_context, field)).strip_edges() != expected:
-				route_can_match = false
-				break
-		if route_can_match:
+		if not trigger.is_empty() and CoachViewModelScript.trigger_surface_matches(trigger, latest_context):
 			return true
 	return false
 
@@ -735,7 +727,7 @@ func _request_active_dialogue_once(require_anchor: bool = true) -> void:
 
 
 func _complete_satisfied_frontier_lessons(context: Dictionary) -> void:
-	if _path_value(context, "run.tutorial") != true:
+	if CoachViewModelScript._path_value(context, "run.tutorial") != true:
 		return
 	for _pass in range(_tutorial_lessons.size()):
 		var completed_one := false
@@ -755,7 +747,7 @@ func _complete_satisfied_frontier_lessons(context: Dictionary) -> void:
 
 
 func _queue_frontier_guardrail(context: Dictionary) -> void:
-	if _path_value(context, "run.tutorial") != true:
+	if CoachViewModelScript._path_value(context, "run.tutorial") != true:
 		return
 	var frontier: Array = []
 	for lesson in _tutorial_lessons:
@@ -773,7 +765,7 @@ func _queue_frontier_guardrail(context: Dictionary) -> void:
 		if CoachViewModelScript.trigger_matches(lesson, context, seen, tips_enabled):
 			_queue_lesson(lesson, context)
 			return
-		if _trigger_surface_matches(lesson, context):
+		if CoachViewModelScript.trigger_surface_matches(_dict(lesson.get("trigger", {})), context):
 			if bool(lesson.get("resume_on_surface", false)):
 				_queue_lesson(lesson, context)
 			return
@@ -814,15 +806,6 @@ func _tutorial_frontier_ready(lesson: Dictionary, context: Dictionary) -> bool:
 		var path := str(predicate.get("path", ""))
 		if (path == "run.challenge_id" or path.begins_with("meta.")) \
 				and not CoachViewModelScript._predicate_matches(predicate, context):
-			return false
-	return true
-
-
-func _trigger_surface_matches(lesson: Dictionary, context: Dictionary) -> bool:
-	var trigger := _dict(lesson.get("trigger", {}))
-	for field in ["screen", "environment_kind", "environment_archetype", "game_id"]:
-		var expected := str(trigger.get(field, "")).strip_edges()
-		if not expected.is_empty() and str(_path_value(context, field)).strip_edges() != expected:
 			return false
 	return true
 
@@ -882,15 +865,6 @@ func _recovery_lesson(target: Dictionary, context: Dictionary) -> Dictionary:
 
 func _friendly_id(value: String) -> String:
 	return value.replace("_", " ").capitalize()
-
-
-func _path_value(source: Dictionary, path: String) -> Variant:
-	var current: Variant = source
-	for segment in path.split(".", false):
-		if typeof(current) != TYPE_DICTIONARY:
-			return null
-		current = (current as Dictionary).get(segment)
-	return current
 
 
 func _on_ok_pressed() -> void:
