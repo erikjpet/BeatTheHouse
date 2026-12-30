@@ -623,7 +623,9 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		family_slots[family] = ordered_family_slots
 		room_slots.append_array(ordered_family_slots)
 	var layout := _dict(environment.get("layout", {}))
-	var current_record_ids: Dictionary = {}
+	# Keep the source records read-only through selection and sorting.
+	# Detach each result below before writing its presentation fields.
+	var ordered: Array[Dictionary] = []
 	var current_records_by_id: Dictionary = {}
 	var initial_occupancy := shared_occupancy.duplicate(true)
 	var warnings: Array = []
@@ -638,17 +640,17 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		"authored_slots": _slots_by_id(room_slots),
 	}
 	for record_value in records:
-		var current_record := _dict(record_value)
+		var current_record := _dict_view(record_value)
 		var current_id := str(current_record.get("object_id", "")).strip_edges()
 		if not current_id.is_empty():
-			current_record_ids[current_id] = true
+			ordered.append(current_record)
 			current_records_by_id[current_id] = current_record
 	var bindings: Dictionary = {}
 	var object_rects: Dictionary = {}
 	var candidate_environment := environment.duplicate(false)
 	candidate_environment["layout"] = layout
 	if has_any_base_layout_authority(layout) or not existing_bindings.is_empty():
-		_discard_dormant_orphan_object_rects(layout, current_record_ids)
+		_discard_dormant_orphan_object_rects(layout, current_records_by_id)
 		# These two checks include the entire slot index and different record sets.
 		# Validate directly instead of serializing both as one-use cache keys.
 		var prior_authority := _validate_base_layout_authority_uncached(candidate_environment, records, true, validation_context)
@@ -661,11 +663,10 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": ["Caller base bindings do not match the authenticated persisted authority."]}
 	# An alias replaces its original physical record.
 	var aliases_by_source: Dictionary = {}
-	for record_value in records:
-		var alias_record := _dict(record_value)
+	for alias_record in ordered:
 		var alias_id := str(alias_record.get("object_id", "")).strip_edges()
 		var source_id := str(alias_record.get("slot_binding_source_id", "")).strip_edges()
-		if alias_id.is_empty() or source_id.is_empty() or alias_id == source_id:
+		if source_id.is_empty() or alias_id == source_id:
 			continue
 		if str(exact_action_host_ids.get(alias_id, "")).strip_edges() == source_id:
 			continue
@@ -679,7 +680,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	for source_value in alias_sources:
 		var source_id := str(source_value)
 		var alias_id := str(aliases_by_source.get(source_value, ""))
-		if current_record_ids.has(source_id) or bindings.has(alias_id) or not bindings.has(source_id):
+		if current_records_by_id.has(source_id) or bindings.has(alias_id) or not bindings.has(source_id):
 			continue
 		var alias_binding := _dict(bindings.get(source_id, {}))
 		alias_binding["identity"] = alias_id
@@ -688,10 +689,10 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		if object_rects.has(source_id):
 			object_rects[alias_id] = _dict(object_rects.get(source_id, {}))
 			object_rects.erase(source_id)
-	var retained_binding_ids := current_record_ids.duplicate(true)
+	var retained_binding_ids := current_records_by_id.duplicate(false)
 	for binding_id_value in bindings.keys():
 		var binding_id := str(binding_id_value)
-		if not current_record_ids.has(binding_id):
+		if not current_records_by_id.has(binding_id):
 			var dormant_binding := _dict(bindings.get(binding_id_value, {}))
 			if _binding_reserves_consumed_item_slot(binding_id, dormant_binding):
 				retained_binding_ids[binding_id] = true
@@ -700,7 +701,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			bindings.erase(binding_id_value)
 			object_rects.erase(binding_id)
 			continue
-		var current_record := _dict(current_records_by_id.get(binding_id, {}))
+		var current_record: Dictionary = current_records_by_id[binding_id]
 		if not str(current_record.get("slot_binding_source_id", "")).strip_edges().is_empty():
 			continue
 		var existing_binding := _dict(bindings.get(binding_id_value, {}))
@@ -718,15 +719,8 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	var occupied := _dict(guarded_existing.get("occupied_slots", initial_occupancy))
 	warnings.append_array(_array(guarded_existing.get("warnings", [])))
 	var errors := _array(guarded_existing.get("errors", []))
-	var ordered: Array = []
-	for record_value in records:
-		var record := _dict(record_value)
-		var object_id := str(record.get("object_id", "")).strip_edges()
-		if not object_id.is_empty():
-			ordered.append(record)
 	var ordered_sort_keys: Dictionary = {}
-	for record_value in ordered:
-		var sortable_record := _dict_view(record_value)
+	for sortable_record in ordered:
 		var sortable_id := str(sortable_record.get("object_id", ""))
 		ordered_sort_keys[sortable_id] = {
 			"shop_order": _shop_item_order(environment, sortable_id),
@@ -749,8 +743,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			return left_shop_order < right_shop_order
 		return left_id < right_id
 	)
-	for record_value in ordered:
-		var record := _dict(record_value)
+	for record in ordered:
 		var object_id := str(record.get("object_id", "")).strip_edges()
 		var binding_source_id := str(record.get("slot_binding_source_id", "")).strip_edges()
 		if not binding_source_id.is_empty() \
