@@ -24,6 +24,7 @@ const GLOW := Color("#ffe08a")
 var ticket := {}
 var frame := Rect2()
 var regions: Array = []
+var _print_type := ""
 var _boxes: Array[Rect2] = []
 var eyes: Array = []
 var verdict := {}
@@ -43,9 +44,17 @@ func _ready() -> void:
 	stop()
 
 
+# The slip shows the same print while the lifted ticket settles back.
+func printed_regions(type_id: String) -> Array:
+	if type_id != _print_type or regions.is_empty():
+		_print_type = type_id
+		regions = Regions.layout_template(type_id)
+	return regions
+
+
 func start(paper: Dictionary, bounds: Rect2, tries: int, reduced_motion: bool) -> void:
 	ticket = paper
-	regions = Regions.layout_template(str(ticket.type_id))
+	printed_regions(str(ticket.type_id))
 	still = reduced_motion
 	spot = 0
 	held = false

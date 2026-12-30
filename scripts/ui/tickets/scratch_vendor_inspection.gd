@@ -11,7 +11,6 @@ const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Market := preload("res://scripts/core/tickets/scratch_ticket_market.gd")
 const Peek := preload("res://scripts/ui/tickets/vince_peek.gd")
-const Regions := preload("res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd")
 const MatStyle := preload("res://scripts/ui/tickets/scratch_mat_style.gd")
 const INK := VisualStyle.WHITE
 const MUTED := VisualStyle.SOFT
@@ -315,7 +314,7 @@ func _draw() -> void:
 	highlighted = ItemArt.draw(self,item,frame,false,reduced_motion)
 	var offer: Dictionary = item.get("peek", {})
 	if not offer.is_empty() and not offer.spots.is_empty() and not peek.running():
-		var printed := Regions.layout_template(str(item.type_id))
+		var printed := peek.printed_regions(str(item.type_id))
 		Peek.reveal(self, offer.ticket, highlighted, offer.spots, printed)
 		Peek.magnify(self, offer.ticket, highlighted, offer.spots, printed)
 	if peek.running():
