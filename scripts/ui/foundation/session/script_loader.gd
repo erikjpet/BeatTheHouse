@@ -12,6 +12,7 @@ const WEB_UI_DEPENDENCIES := {
 	],
 	"RoomFocusStage": [
 		"res://scripts/ui/tickets/scratch_vendor_display.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd",
 		"res://scripts/ui/tickets/scratch_vendor_inspection.gd",
 	],
 	"TicketDeskScript": [
