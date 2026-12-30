@@ -703,8 +703,8 @@ func _slot_active_item_result(item_id: String, action_id: String, message: Strin
 
 
 func _query_machine(run_state: RunState, environment: Dictionary, rng_salt: String) -> Dictionary:
-	var machine := _peek_machine(environment)
-	if not machine.is_empty() and int(machine.get("schema_version", 0)) == StateScript.SCHEMA_VERSION:
+	var machine := _peek_current_machine(environment)
+	if not machine.is_empty():
 		return machine
 	return _ensure_machine_state(run_state, environment, run_state.create_rng(rng_salt) if run_state != null else null)
 

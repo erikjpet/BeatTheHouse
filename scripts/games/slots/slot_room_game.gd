@@ -79,7 +79,10 @@ static func _needs_bonus_authority(machine: Dictionary) -> bool:
 
 
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, run_state.create_rng("slot_actions") if run_state != null else null)
+	var rng := run_state.create_rng("slot_actions") if run_state != null else null
+	var machine := _peek_current_machine(environment)
+	if machine.is_empty():
+		machine = _ensure_machine_state(run_state, environment, rng)
 	var ceiling := run_state.wager_stake_ceiling(maxi(20, run_state.wager_capacity_for_game(get_id(), environment))) if run_state != null else 20
 	return {
 		"ok": true,
@@ -175,6 +178,13 @@ func _bonus_recovery_required(machine: Dictionary) -> bool:
 
 func _peek_machine(environment: Dictionary) -> Dictionary:
 	return StateScript.peek_machine(environment, _machine_state_key(environment))
+
+
+# Stake and wager queries can read a current machine without binding
+# reel strips. Missing and older machines still go through setup.
+func _peek_current_machine(environment: Dictionary) -> Dictionary:
+	var machine := _peek_machine(environment)
+	return machine if int(machine.get("schema_version", 0)) == StateScript.SCHEMA_VERSION else {}
 
 
 func _write_machine(environment: Dictionary, machine: Dictionary, consume_saved_checkpoint: bool = true) -> void:
