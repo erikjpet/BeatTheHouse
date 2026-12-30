@@ -794,7 +794,10 @@ func _held_active_item_ids() -> Array:
 	var result: Array = []
 	if run_state == null or library == null:
 		return result
-	for item_id_value in JsonCoerceScript._copy_array(run_state.inventory):
+	# Only gear carried by string ID can be equipped or pledged at Sal's.
+	for item_id_value in run_state.inventory:
+		if item_id_value is Dictionary:
+			continue
 		var item_id := str(item_id_value)
 		var definition := library.item(item_id)
 		if not definition.is_empty() and _definition_is_active_item(definition):
@@ -1784,7 +1787,9 @@ func _pawn_quote_options_for_profile(profile: Dictionary, first_only: bool = fal
 	var maximum := maxi(minimum, int(profile.get("principal_max", minimum)))
 	var multiplier := maxi(1, int(profile.get("loan_to_sale_price_multiplier", 2)))
 	var seen := {}
-	for item_value in JsonCoerceScript._copy_array(run_state.inventory):
+	for item_value in run_state.inventory:
+		if item_value is Dictionary:
+			continue
 		var item_id := str(item_value)
 		if item_id.is_empty() or seen.has(item_id) or (not only_item_id.is_empty() and item_id != only_item_id):
 			continue
