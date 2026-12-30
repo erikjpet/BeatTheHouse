@@ -102,7 +102,9 @@ func update_model(model: Dictionary) -> void:
 	_containers = _rows(_model.get("containers", []))
 	for container: Dictionary in _containers:
 		container["slots"] = _rows(container.get("slots", []))
-	if _containers.is_empty():
+	# Closing the screen clears the model. Only a live list needs the
+	# loose-carry fallback and its background texture.
+	if _containers.is_empty() and not model.is_empty():
 		_containers = [_legacy_loose_container(model)]
 	_selected_key = str(_model.get("selected_key", _selection_key_from_legacy(_model.get("selected", {})))).strip_edges()
 	if not previous_key.is_empty() and not bool(_model.get("focus_explicit", false)) and _selection_location(previous_key).is_empty():
