@@ -1001,13 +1001,19 @@ func _record_polyline(points: PackedVector2Array, colors: PackedColorArray, widt
 			strips[2].append_array([right + cap, right + cap - fade])
 			for shade in shades:
 				shade.append_array([clear, clear])
-		strips[0].append_array([left, right])
-		shades[0].append_array([color, color])
+		strips[0].append(left)
+		strips[0].append(right)
+		shades[0].append(color)
+		shades[0].append(color)
 		if smooth:
-			strips[1].append_array([left, left + fade])
-			strips[2].append_array([right, right - fade])
-			shades[1].append_array([color, clear])
-			shades[2].append_array([color, clear])
+			strips[1].append(left)
+			strips[1].append(left + fade)
+			strips[2].append(right)
+			strips[2].append(right - fade)
+			shades[1].append(color)
+			shades[1].append(clear)
+			shades[2].append(color)
+			shades[2].append(clear)
 		if smooth and open_end:
 			var cap := before * feather
 			strips[0].append_array([left + cap, right + cap])
