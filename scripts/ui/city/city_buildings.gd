@@ -26,6 +26,7 @@ const CUTAWAY_FIELDS := [
 	&"metadata/street_sector_member", &"metadata/street_sector_index",
 ]
 const REVEAL_CELL := 40.0
+const LOW_ROOF := 40.0
 const REVEAL_LENGTH := 1200.0
 const REVEAL_CACHE_LIMIT := 48
 const CANDIDATE_CACHE_LIMIT := 8
@@ -35,6 +36,7 @@ var split_sector_members := {}
 var sector_masks := {}
 var item_sectors := {}
 var reveal_cells := {}
+var tall_cells := {}
 var candidate_cache := {}
 var reveal_cache := {}
 var tallest_blocker := 0.0
@@ -96,6 +98,7 @@ func place(survey: RefCounted) -> void:
 		var dest: Dictionary = survey.data.sites[survey.assigned[key]]
 		leases[key].position = baseline[leases[key]] + Vector3(dest.ref[0]-lot.ref[0],0,dest.ref[1]-lot.ref[1])
 	reveal_cells.clear()
+	tall_cells.clear()
 	candidate_cache.clear()
 	reveal_cache.clear()
 	tallest_blocker = 0.0
@@ -108,43 +111,58 @@ func place(survey: RefCounted) -> void:
 		tallest_blocker = maxf(tallest_blocker, box.end.y)
 		var first := _cell(box.position)
 		var last := _cell(box.end)
+		var tall_or_wide := box.end.y > LOW_ROOF or last.x - first.x > 1 or last.y - first.y > 1
 		for row in range(first.y, last.y + 1):
 			for col in range(first.x, last.x + 1):
 				var cell := Vector2i(col, row)
 				if not reveal_cells.has(cell):
 					reveal_cells[cell] = []
 				reveal_cells[cell].append(i)
+				if tall_or_wide:
+					tall_cells.get_or_add(cell, []).append(i)
 
 
 func _cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x / REVEAL_CELL), floori(point.z / REVEAL_CELL))
 
 
-func _blocker_candidates(target: AABB, direction: Vector3) -> Array[int]:
+func _swept_cells(target: AABB, direction: Vector3, height: float) -> Rect2i:
 	var distance := REVEAL_LENGTH
 	if direction.y > 0.0:
-		distance = clampf((tallest_blocker - target.position.y) / direction.y, 0.0, REVEAL_LENGTH)
+		distance = clampf((height - target.position.y) / direction.y, 0.0, REVEAL_LENGTH)
 	var swept := target.merge(AABB(target.position + direction * distance, target.size)).grow(0.01)
 	var first := _cell(swept.position)
-	var last := _cell(swept.end)
-	# Nearby camera angles often cross the same cells. Only the broad
-	# search is shared. Each ray still checks the buildings in order.
-	var cells := Rect2i(first, last - first + Vector2i.ONE)
-	if candidate_cache.has(cells):
-		return candidate_cache[cells]
+	return Rect2i(first, _cell(swept.end) - first + Vector2i.ONE)
+
+
+func _blocker_candidates(target: AABB, direction: Vector3) -> Array[int]:
+	var cells := _swept_cells(target, direction, tallest_blocker)
+	# The frontage probe allows 1.5 m clearance. Beyond that height
+	# only tall buildings can still reach the ascending sight line.
+	var nearby := _swept_cells(target, direction, LOW_ROOF + 1.5)
+	var key := [cells, nearby]
+	if candidate_cache.has(key):
+		return candidate_cache[key]
+	# A small roof can start one cell before the one it obstructs.
+	# Visit its first cell as usual to keep cutaway creation in order.
+	nearby = nearby.grow_individual(1, 1, 0, 0)
 	var candidates: Array[int] = []
 	var seen := PackedByteArray()
 	seen.resize(buildings.size())
 	seen.fill(0)
-	for row in range(first.y, last.y + 1):
-		for col in range(first.x, last.x + 1):
-			for index: int in reveal_cells.get(Vector2i(col, row), []):
+	for row in range(cells.position.y, cells.end.y):
+		for col in range(cells.position.x, cells.end.x):
+			var cell := Vector2i(col, row)
+			var grid := reveal_cells if nearby.has_point(cell) else tall_cells
+			if not grid.has(cell):
+				continue
+			for index: int in grid[cell]:
 				if not seen[index]:
 					seen[index] = 1
 					candidates.append(index)
 	if candidate_cache.size() >= CANDIDATE_CACHE_LIMIT:
 		candidate_cache.clear()
-	candidate_cache[cells] = candidates
+	candidate_cache[key] = candidates
 	return candidates
 
 
