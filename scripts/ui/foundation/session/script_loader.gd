@@ -18,6 +18,12 @@ const WEB_UI_DEPENDENCIES := {
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
 	],
 	"RourkeEscortScript": ["res://scripts/ui/rourke/trick_stage.gd"],
+	"TravelCinematicOverlayScript": [
+		"res://scripts/ui/travel_arrival_timeline.gd",
+		"res://scripts/ui/travel_presentation_catalog.gd",
+		"res://scripts/ui/travel_vehicle_view.gd",
+		"res://scripts/ui/travel_entrance_view.gd",
+	],
 	"WorldMapCanvasScript": [
 		MAP_CANVAS,
 		"res://scripts/ui/city/city_buildings.gd",
