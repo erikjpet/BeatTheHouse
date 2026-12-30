@@ -91,30 +91,33 @@ func capture_live_reuse_proof(environment: Dictionary) -> void:
 
 
 func snapshot() -> Dictionary:
-	var projection := _dict(_environment.get("scenario_sequence_projection", {}))
+	# The catalog reads both views of this snapshot. Detach the room once
+	# and take the finalized fields from that same private copy.
+	var environment := _environment.duplicate(true)
+	var projection := _dict(environment.get("scenario_sequence_projection", {}))
 	return {
-		"environment": _environment.duplicate(true),
+		"environment": environment,
 		"proof": _proof.duplicate(true),
 		"finalized": {
 			"ok": true,
 			"inactive": projection.is_empty(),
-			"records": _presentation_base_records(),
-			"state": _dict(_environment.get("scenario_sequence_state", {})).duplicate(true),
-			"projection": projection.duplicate(true),
-			"layout_authority": _dict(_environment.get("scenario_layout_authority", {})).duplicate(true),
-			"layout_authority_digest": str(_environment.get("scenario_layout_authority_digest", "")),
-			"layout_audit": _dict(_environment.get("scenario_layout_audit", {})).duplicate(true),
+			"records": _presentation_base_records(environment),
+			"state": _dict(environment.get("scenario_sequence_state", {})),
+			"projection": projection,
+			"layout_authority": _dict(environment.get("scenario_layout_authority", {})),
+			"layout_authority_digest": str(environment.get("scenario_layout_authority_digest", "")),
+			"layout_audit": _dict(environment.get("scenario_layout_audit", {})),
 			"errors": [],
 		},
 	}
 
 
-func _presentation_base_records() -> Array:
+func _presentation_base_records(environment: Dictionary) -> Array:
 	# Warm seals that still contain the host retain it until strict coverage has been checked.
-	var authority := _dict(_environment.get("scenario_layout_authority", {}))
-	var resolved := _array(_environment.get("resolved_event_ids", []))
+	var authority := _dict(environment.get("scenario_layout_authority", {}))
+	var resolved := _array(environment.get("resolved_event_ids", []))
 	var records: Array = []
-	for value in _array(_environment.get("scenario_layout_base_records", [])):
+	for value in _array(environment.get("scenario_layout_base_records", [])):
 		var record := _dict(value)
 		var identity := "%s::%s" % [str(record.get("owner_namespace", "")), str(record.get("stable_object_id", ""))]
 		var object_id := str(record.get("object_id", ""))
@@ -124,7 +127,7 @@ func _presentation_base_records() -> Array:
 				and resolved.has(str(record.get("source_id", object_id.trim_prefix("event:"))))
 		if retired_ordinary_event and not authority.is_empty() and not authority.has(identity):
 			continue
-		records.append(record.duplicate(true))
+		records.append(record)
 	return records
 
 
