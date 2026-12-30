@@ -669,7 +669,7 @@ func persist_victory_container_claim(item_id: String, recover_only: bool = false
 			receipt = terminal_persistence_receipt()
 		if receipt.is_empty() or app.save_service.save_run(app.run_state, app.autosave_slot_id) != OK:
 			return {"ok": false, "message": "The reward could not be prepared. Choose the item to retry."}
-		var committed := app.meta_collection_service.commit_terminal_container_claim(receipt, selected_id)
+		var committed := app.meta_collection_service.commit_terminal_container_claim(receipt, selected_id, app.library.items)
 		if not bool(committed.get("ok", false)):
 			return committed
 

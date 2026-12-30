@@ -1040,7 +1040,7 @@ func terminal_container_claim(run_receipt: String) -> Dictionary:
 	return JsonCoerceScript._copy_dict(claims.get(run_receipt, {}))
 
 
-func commit_terminal_container_claim(run_receipt: String, item_id: String) -> Dictionary:
+func commit_terminal_container_claim(run_receipt: String, item_id: String, loaded_items: Array = []) -> Dictionary:
 	if run_receipt.is_empty():
 		return {"ok": false, "message": "The completed run's reward receipt is unavailable."}
 	if not terminal_bag_claim(run_receipt).is_empty():
@@ -1051,6 +1051,7 @@ func commit_terminal_container_claim(run_receipt: String, item_id: String) -> Di
 	var before := snapshot()
 	var container := grant_container(item_id)
 	if container.is_empty():
+		CollectionItemResolverScript.prepare_keepsakes(loaded_items)
 		var definition_id := CollectionItemResolverScript.keepsake_itemdef_id(item_id)
 		var definition: Dictionary = _collection_resolver().item_definition(definition_id)
 		if definition.get("id", "") != item_id or item_id.is_empty():

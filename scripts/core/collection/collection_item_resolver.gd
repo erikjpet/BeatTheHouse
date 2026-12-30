@@ -57,6 +57,27 @@ static func can_keep_run_item(item: Dictionary) -> bool:
 	return not item.is_empty() and item.get("class", "") != "ticket pile" and item.get("id", "") not in ["crew_package", "numbers_slips"]
 
 
+# A victory can reuse the validated item pack. Opening Home directly can
+# reach a saved keepsake before the full game catalog is loaded.
+static func prepare_keepsakes(loaded_items: Array = []) -> void:
+	if not _keepsake_definitions.is_empty():
+		return
+	var items := loaded_items
+	if items.is_empty():
+		var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json"))
+		items = ItemAbilities.accepted(rows)
+	var definitions := {}
+	for item: Dictionary in items:
+		if not can_keep_run_item(item) or item.get("class", "") == "container":
+			continue
+		var id := keepsake_itemdef_id(str(item.id))
+		assert(not definitions.has(id))
+		var owned := item.duplicate(true) if not loaded_items.is_empty() else item
+		definitions[id] = owned.merged({"itemdef_id": id, "item_class": ITEM_CLASS_KEEPSAKE,
+			"collection_id": "run_keepsakes", "base_effect": owned.get("effect", {}), "flavor": owned.get("description", "")})
+	_keepsake_definitions = definitions
+
+
 func item_definition(itemdef_id: int) -> Dictionary:
 	return _item_definition_view(itemdef_id).duplicate(true)
 
@@ -64,15 +85,7 @@ func item_definition(itemdef_id: int) -> Dictionary:
 # Internal lookups only read the catalog. Detach before editing or returning an item.
 func _item_definition_view(itemdef_id: int) -> Dictionary:
 	if itemdef_id >= KEEPSAKE_ID_BASE:
-		if _keepsake_definitions.is_empty():
-			var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json"))
-			for item: Dictionary in ItemAbilities.accepted(rows):
-				if not can_keep_run_item(item) or item.get("class", "") == "container":
-					continue
-				var id := keepsake_itemdef_id(str(item.id))
-				assert(not _keepsake_definitions.has(id))
-				_keepsake_definitions[id] = item.merged({"itemdef_id": id, "item_class": ITEM_CLASS_KEEPSAKE,
-					"collection_id": "run_keepsakes", "base_effect": item.get("effect", {}), "flavor": item.get("description", "")})
+		prepare_keepsakes()
 		return _keepsake_definitions.get(itemdef_id, {})
 	_ensure_loaded()
 	return _items_by_itemdef_id.get(itemdef_id, {})
