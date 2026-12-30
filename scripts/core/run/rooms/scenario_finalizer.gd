@@ -477,57 +477,15 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 		return _invalidate_scenario_semantic_proof(run, "scenario semantic inventory proof reference is malformed; explicit migration is required")
 	if has_expected_version and (expected_version != next_version or expected_digest != next_digest):
 		return _invalidate_scenario_semantic_proof(run, "scenario semantic inventory version or digest changed; explicit migration is required")
-	if proof_ready:
-		if JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).is_empty():
-			return _invalidate_scenario_semantic_proof(run, "Scenario semantic refresh requires an initialized sequence state.")
-		var refresh_candidate := run.current_environment.duplicate(false)
-		if str(refresh_candidate.get("scenario_id", "")).strip_edges().is_empty(): refresh_candidate["scenario_id"] = definition_id
-		refresh_candidate["scenario_base_interactions"] = interactions
-		refresh_candidate["scenario_base_actors"] = actors
-		refresh_candidate["scenario_base_producer_context"] = producer_context.duplicate(true)
-		refresh_candidate["scenario_sealed_producer_context"] = JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sealed_producer_context", producer_context)).duplicate(true)
-		refresh_candidate["scenario_live_producer_projection"] = _live_producer_projection(live_producer_context)
-		refresh_candidate["scenario_semantic_action_digest"] = action_digest
-		refresh_candidate["scenario_semantic_inventory"] = sealed
-		refresh_candidate["scenario_semantic_inventory_version"] = next_version
-		refresh_candidate["scenario_semantic_digest"] = next_digest
-		refresh_candidate["scenario_semantic_ready"] = true
-		refresh_candidate["scenario_restore_contract"] = RunState.ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1
-		refresh_candidate["scenario_event_choices"] = _event_choice_authority(run, definition, library, refresh_candidate)
-		refresh_candidate["scenario_layout_base_records"] = stamped_records.duplicate(true)
-		refresh_candidate["scenario_layout_context"] = layout_context.duplicate(true)
-		var refreshed_state := ScenarioEngineScript.ensure_sequence_state(refresh_candidate, definition)
-		if refreshed_state.is_empty() or str(refreshed_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED and str(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED:
-			return _semantic_finalization_failure(run, JsonCoerceScript._copy_array(refreshed_state.get("errors", ["Scenario semantic refresh failed closed."])), refresh_attempt)
-		if not frame_boundary.is_null():
-			await frame_boundary
-		var refresh_layout := resolve_scenario_layout_candidate(run, refresh_candidate, stamped_records, definition, layout_context)
-		if not bool(refresh_layout.get("ok", false)):
-			return refresh_layout
-		refresh_candidate["layout"] = EnvironmentInstance.ensure_generated_layout(refresh_candidate)
-		var physical_inventory_errors := EnvironmentInstance.object_manifest_errors(refresh_candidate)
-		physical_inventory_errors.append_array(JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(refresh_candidate.get("layout", {})).get("placement_errors", [])))
-		if not physical_inventory_errors.is_empty():
-			return {
-				"ok": false,
-				"errors": physical_inventory_errors,
-				"layout_audit": JsonCoerceScript._copy_dict(refresh_layout.get("layout_audit", {})),
-			}
-		for key in ["scenario_id", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_sealed_producer_context", "scenario_live_producer_projection", "scenario_semantic_action_digest", "scenario_semantic_inventory", "scenario_semantic_inventory_version", "scenario_semantic_digest", "scenario_semantic_ready", "scenario_restore_contract", "scenario_event_choices", "scenario_sequence_state", ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "scenario_sequence_projection", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot", "game_ids", "service_ids", "travel_hooks", "scenario_game_modifiers", "scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids", "scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers", "scenario_sequence_base_layout_object_rects"]:
-			run.current_environment[key] = refresh_candidate.get(key).duplicate(true) if typeof(refresh_candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else refresh_candidate.get(key)
-		for key in ["layout", "object_manifest", "object_manifest_digest", "object_manifest_revision"]:
-			run.current_environment[key] = refresh_candidate.get(key).duplicate(true) if typeof(refresh_candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else refresh_candidate.get(key)
-		run.current_environment.erase("scenario_sequence_lifecycle_errors")
-		run.current_environment.erase("scenario_restore_pending_trusted_rebuild")
-		RoomMembership.release_completed_engine_trouble_travel_lock(run.current_environment, refreshed_state, definition)
-		if not definition_id.is_empty(): run._scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
-		return _finalized_scenario_layout_result(run, true, next_digest, refreshed_state, stamped_records, refresh_layout)
+	if proof_ready and JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).is_empty():
+		return _invalidate_scenario_semantic_proof(run, "Scenario semantic refresh requires an initialized sequence state.")
 	var candidate := run.current_environment.duplicate(false)
 	if str(candidate.get("scenario_id", "")).strip_edges().is_empty(): candidate["scenario_id"] = definition_id
 	candidate["scenario_base_interactions"] = interactions
 	candidate["scenario_base_actors"] = actors
 	candidate["scenario_base_producer_context"] = producer_context.duplicate(true)
-	candidate["scenario_sealed_producer_context"] = producer_context.duplicate(true)
+	var sealed_context: Variant = candidate.get("scenario_sealed_producer_context", producer_context) if proof_ready else producer_context
+	candidate["scenario_sealed_producer_context"] = JsonCoerceScript._copy_dict(sealed_context)
 	candidate["scenario_live_producer_projection"] = _live_producer_projection(live_producer_context)
 	candidate["scenario_semantic_action_digest"] = action_digest
 	candidate["scenario_semantic_inventory"] = sealed
@@ -538,6 +496,33 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 	candidate["scenario_event_choices"] = _event_choice_authority(run, definition, library, candidate)
 	candidate["scenario_layout_base_records"] = stamped_records.duplicate(true)
 	candidate["scenario_layout_context"] = layout_context.duplicate(true)
+	if proof_ready:
+		var refreshed_state := ScenarioEngineScript.ensure_sequence_state(candidate, definition)
+		if refreshed_state.is_empty() or str(refreshed_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED and str(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED:
+			return _semantic_finalization_failure(run, JsonCoerceScript._copy_array(refreshed_state.get("errors", ["Scenario semantic refresh failed closed."])), refresh_attempt)
+		if not frame_boundary.is_null():
+			await frame_boundary
+		var refresh_layout := resolve_scenario_layout_candidate(run, candidate, stamped_records, definition, layout_context)
+		if not bool(refresh_layout.get("ok", false)):
+			return refresh_layout
+		candidate["layout"] = EnvironmentInstance.ensure_generated_layout(candidate)
+		var physical_inventory_errors := EnvironmentInstance.object_manifest_errors(candidate)
+		physical_inventory_errors.append_array(JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(candidate.get("layout", {})).get("placement_errors", [])))
+		if not physical_inventory_errors.is_empty():
+			return {
+				"ok": false,
+				"errors": physical_inventory_errors,
+				"layout_audit": JsonCoerceScript._copy_dict(refresh_layout.get("layout_audit", {})),
+			}
+		for key in ["scenario_id", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_sealed_producer_context", "scenario_live_producer_projection", "scenario_semantic_action_digest", "scenario_semantic_inventory", "scenario_semantic_inventory_version", "scenario_semantic_digest", "scenario_semantic_ready", "scenario_restore_contract", "scenario_event_choices", "scenario_sequence_state", ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "scenario_sequence_projection", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot", "game_ids", "service_ids", "travel_hooks", "scenario_game_modifiers", "scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids", "scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers", "scenario_sequence_base_layout_object_rects"]:
+			run.current_environment[key] = candidate.get(key).duplicate(true) if typeof(candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else candidate.get(key)
+		for key in ["layout", "object_manifest", "object_manifest_digest", "object_manifest_revision"]:
+			run.current_environment[key] = candidate.get(key).duplicate(true) if typeof(candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else candidate.get(key)
+		run.current_environment.erase("scenario_sequence_lifecycle_errors")
+		run.current_environment.erase("scenario_restore_pending_trusted_rebuild")
+		RoomMembership.release_completed_engine_trouble_travel_lock(run.current_environment, refreshed_state, definition)
+		if not definition_id.is_empty(): run._scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
+		return _finalized_scenario_layout_result(run, true, next_digest, refreshed_state, stamped_records, refresh_layout)
 	if JsonCoerceScript._copy_dict(candidate.get("scenario_state", {})).is_empty():
 		candidate["scenario_state"] = ScenarioEngineScript.initial_state(definition)
 	var scenario_seed := str(candidate.get("id", candidate.get("environment_visit_id", "")))
