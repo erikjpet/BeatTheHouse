@@ -743,8 +743,9 @@ static func _normalize_semantic_state(value: Dictionary) -> Dictionary:
 	}
 
 
-static func resolved_semantic_state(state_value: Dictionary) -> Dictionary:
-	var state := _normalize_semantic_state(state_value)
+# Checking a command only needs interactions. Resolve them without
+# normalizing private operation history or building the rest of the room.
+static func resolved_interactions(state: Dictionary) -> Dictionary:
 	var overlays: Array = []
 	for value in _dict(state.get("interactions", {})).values(): overlays.append(value)
 	var base_records: Array = []
@@ -753,27 +754,21 @@ static func resolved_semantic_state(state_value: Dictionary) -> Dictionary:
 		if typeof(value) == TYPE_DICTIONARY and not interaction_tombstones.has(identity_from(value as Dictionary)): base_records.append(value)
 	var resolved := resolve_interactions(base_records, overlays)
 	var interactions: Dictionary = {}
-	for record_value in _array(resolved.get("records", [])):
-		var record := _dict(record_value)
+	for record: Dictionary in resolved["records"]:
+		record["present"] = true
 		interactions[identity_from(record)] = record
-	state["interactions"] = interactions
-	if not bool(resolved.get("ok", false)):
-		state["interaction_resolution_errors"] = _array(resolved.get("errors", []))
-	for collection_key in ["actors", "games", "interactions", "routes", "scene_objects", "services"]:
-		state[collection_key] = _records_with_presence(_dict(state.get(collection_key, {})))
-	return state
+	return interactions
 
 
 # Keep private authority out of public projections.
 static func public_semantic_state(state_value: Dictionary) -> Dictionary:
-	var resolved := resolved_semantic_state(state_value)
 	return {
-		"actors": _public_collection_with_tombstones(resolved, "actors"),
-		"games": _public_collection_with_tombstones(resolved, "games"),
-		"interactions": _public_collection_with_tombstones(resolved, "interactions"),
-		"routes": _public_collection_with_tombstones(resolved, "routes"),
-		"scene_objects": _public_collection_with_tombstones(resolved, "scene_objects"),
-		"services": _public_collection_with_tombstones(resolved, "services"),
+		"actors": _public_collection_with_tombstones(state_value, "actors"),
+		"games": _public_collection_with_tombstones(state_value, "games"),
+		"interactions": _public_collection_with_tombstones(state_value, "interactions"),
+		"routes": _public_collection_with_tombstones(state_value, "routes"),
+		"scene_objects": _public_collection_with_tombstones(state_value, "scene_objects"),
+		"services": _public_collection_with_tombstones(state_value, "services"),
 	}
 
 
@@ -789,14 +784,14 @@ static func _records_with_presence(records: Dictionary) -> Dictionary:
 	return result
 
 
-static func _public_collection_with_tombstones(resolved: Dictionary, collection_key: String) -> Dictionary:
-	var result := _dict(resolved.get(collection_key, {}))
-	var tombstones := _dict(_dict(resolved.get("tombstones", {})).get(collection_key, {}))
+static func _public_collection_with_tombstones(state: Dictionary, collection_key: String) -> Dictionary:
+	var result := resolved_interactions(state) if collection_key == "interactions" else _records_with_presence(_dict(state.get(collection_key, {})))
+	var tombstones := _dict(_dict(state.get("tombstones", {})).get(collection_key, {}))
 	for identity_value in tombstones.keys():
 		var identity_key := str(identity_value)
 		var parsed := parse_owned_identity(identity_key)
 		# Scenario-created identities have no immutable base presentation to suppress.
-		if parsed.is_empty() or JsonCoerceScript._unique_string_array(resolved.get("creation_owner_namespaces", ["scenario"])).has(str(parsed.get("owner_namespace", ""))) or not _target_authorized(resolved, collection_key, identity_key):
+		if parsed.is_empty() or JsonCoerceScript._unique_string_array(state.get("creation_owner_namespaces", ["scenario"])).has(str(parsed.get("owner_namespace", ""))) or not _target_authorized(state, collection_key, identity_key):
 			continue
 		result[identity_key] = {
 			"owner_namespace": str(parsed.get("owner_namespace", "")),

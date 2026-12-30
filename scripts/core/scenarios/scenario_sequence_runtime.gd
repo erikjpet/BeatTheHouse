@@ -1593,8 +1593,8 @@ static func _phase_command_ids(state: Dictionary, definition: Dictionary, phase_
 		for step_value in _array(objective.get("steps", [])):
 			var step := _dict(step_value)
 			if str(step.get("kind", "")) == "command": _append_unique(result, str(step.get("command_id", "")))
-	var resolved := OperationRegistryScript.resolved_semantic_state(_dict(state.get("semantic_state", {})))
-	for interaction_value in _dict(resolved.get("interactions", {})).values():
+	var interactions := OperationRegistryScript.resolved_interactions(_dict(state.get("semantic_state", {})))
+	for interaction_value in interactions.values():
 		for action_value in _array(_dict(interaction_value).get("available_actions", [])):
 			_append_unique(result, str(_dict(action_value).get("id", "")))
 	return result
@@ -1729,7 +1729,7 @@ static func _valid_persisted_text(value: String) -> bool:
 
 static func _command_descriptor(state: Dictionary, definition: Dictionary, owner_namespace: String, stable_object_id: String, command_id: String, context: Dictionary = {}) -> Dictionary:
 	var identity := OperationRegistryScript.identity(owner_namespace, stable_object_id)
-	var interactions := _dict(OperationRegistryScript.resolved_semantic_state(_dict(state.get("semantic_state", {}))).get("interactions", {}))
+	var interactions := OperationRegistryScript.resolved_interactions(_dict(state.get("semantic_state", {})))
 	var interaction := _dict(interactions.get(identity, {}))
 	if interaction.is_empty():
 		return {"identity_present": false, "interaction_enabled": false, "action_present": false, "action": {}}
