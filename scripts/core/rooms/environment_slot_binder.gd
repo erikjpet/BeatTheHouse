@@ -260,8 +260,10 @@ static func validate_base_layout_authority(
 				if layout.has(key):
 					bindings[key] = layout[key]
 			authority_inputs = {"layout": bindings}
+	var memo_context := context.duplicate(false)
+	memo_context["surface_map"] = EnvironmentPlacementScript.surface_memo_key(surface, slot_surface)
 	return PureValueMemo.get_value(&"base_layout_authority",
-		[authority_inputs, current_records, allow_unbound_records, context],
+		[authority_inputs, current_records, allow_unbound_records, memo_context],
 		_validate_base_layout_authority_uncached.bind(authority_inputs, current_records, allow_unbound_records, context))
 
 
@@ -1140,7 +1142,8 @@ static func slot_map_digest(surface_map: Dictionary) -> String:
 		"scenario_overflow_ids": _array_view(surface_map.get("scenario_overflow_ids", [])),
 		"scenario_position_route_ids": _dict_view(surface_map.get("scenario_position_route_ids", {})),
 	}
-	return PureValueMemo.get_value(&"slot_map_digest", source, _digest_slot_map.bind(source))
+	var memo_key: Variant = EnvironmentPlacementScript.surface_memo_key(surface_map, source)
+	return PureValueMemo.get_value(&"slot_map_digest", memo_key, _digest_slot_map.bind(source))
 
 
 static func _digest_slot_map(source: Dictionary) -> String:

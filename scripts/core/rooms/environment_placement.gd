@@ -221,8 +221,32 @@ static func surface_map(environment: Dictionary) -> Dictionary:
 		authored = _with_claw_cabinet_slot(authored)
 	var practice := PracticeEnvironmentPlacementScript.surface_map(environment, authored)
 	var result := _with_runtime_slot_geometry(environment, HomePracticeConsoleScript.surface_map(environment, practice))
+	_freeze_surface(result)
 	_runtime_surface_maps[cache_key] = result
 	return result
+
+
+# A shared surface comes entirely from authored data and placement overrides.
+# Protect nested slots as well as the root before using its cache identity.
+static func _freeze_surface(value: Variant) -> void:
+	if value is Dictionary and not value.is_read_only():
+		for key in value:
+			_freeze_surface(value[key])
+		value.make_read_only()
+	elif value is Array and not value.is_read_only():
+		for item in value:
+			_freeze_surface(item)
+		value.make_read_only()
+
+
+# An edit invalidates the whole revision. Detached and caller-supplied
+# surfaces still need their full inputs checked by value.
+static func surface_memo_key(surface: Dictionary, fallback: Dictionary) -> Variant:
+	if surface.is_read_only() and OS.get_thread_caller_id() == OS.get_main_thread_id():
+		for key in _runtime_surface_maps:
+			if is_same(surface, _runtime_surface_maps[key]):
+				return [_runtime_surface_revision, key]
+	return fallback
 
 
 static func _with_cabinet_mounts(surface: Dictionary, mounts: Dictionary) -> Dictionary:

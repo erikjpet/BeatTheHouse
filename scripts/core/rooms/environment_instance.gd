@@ -866,9 +866,9 @@ static func _layout_digests(
 		"active_entries": active_entries,
 		"layout_source": layout_source,
 	}
-	# The grounding inputs already contain the entire surface map. Reuse
-	# both results on a hit without serializing the map a second time.
-	return PureValueMemo.get_value(&"layout_digests", [signature_source, supplied_map_digest],
+	var memo_source := signature_source.duplicate(false)
+	memo_source["surface_map"] = EnvironmentPlacementScript.surface_memo_key(surface_map, surface_map)
+	return PureValueMemo.get_value(&"layout_digests", [memo_source, supplied_map_digest],
 		_compute_layout_digests.bind(signature_source, supplied_map_digest))
 
 
