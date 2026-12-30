@@ -578,14 +578,21 @@ static func _read_source(path: String) -> Dictionary:
 	return _dict(JSON.parse_string(file.get_as_text())) if file != null else {}
 
 
-# The desktop title can parse the two large files alongside the content library.
+# Desktop parses both files alongside the library. Web reads one per frame.
 # Only the first room installs their maps and indexes the developer overrides.
-static func prefetch_surface_sources() -> void:
+static func prefetch_surface_sources(single_file: bool = false) -> bool:
+	var read_file := false
 	_source_mutex.lock()
-	if not _surface_maps_loaded and _surface_sources.is_empty():
-		_surface_sources[SURFACE_MAP_PATH] = _read_source(SURFACE_MAP_PATH)
-		_surface_sources[SCENARIO_LAYOUT_PATH] = _read_source(SCENARIO_LAYOUT_PATH)
+	if not _surface_maps_loaded:
+		for path in [SURFACE_MAP_PATH, SCENARIO_LAYOUT_PATH]:
+			if _surface_sources.has(path):
+				continue
+			_surface_sources[path] = _read_source(path)
+			read_file = true
+			if single_file:
+				break
 	_source_mutex.unlock()
+	return read_file
 
 
 static func _ensure_surface_maps() -> void:

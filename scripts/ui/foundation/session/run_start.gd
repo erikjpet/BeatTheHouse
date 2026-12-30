@@ -536,10 +536,14 @@ func advance_player_start() -> void:
 		app._pending_player_start = Callable()
 		FoundationMain.FoundationScreenBuilderScript.present_run_ui_unavailable(app)
 		return
-	if not app.run_ui_built or Engine.get_process_frames() < _player_start_request_frame + 2 \
-			or (_player_start_content_thread != null and _player_start_content_thread.is_alive()) \
-			or (OS.has_feature("web") and not app.library.is_fully_loaded()) \
-			or app.script_prewarm_thread != null:
+	if not app.run_ui_built or app.script_prewarm_thread != null:
+		return
+	if OS.has_feature("web"):
+		# Keep each placement file out of the frame that generates the room.
+		if not app.library.is_fully_loaded() or EnvironmentPlacement.prefetch_surface_sources(true):
+			return
+	if Engine.get_process_frames() < _player_start_request_frame + 2 \
+			or (_player_start_content_thread != null and _player_start_content_thread.is_alive()):
 		return
 	var action := app._pending_player_start
 	app._pending_player_start = Callable()
