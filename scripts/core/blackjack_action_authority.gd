@@ -482,11 +482,13 @@ static func _rehash_journal(journal: Array) -> void:
 
 
 static func _closed_shape(value: Dictionary, expected_keys: Array) -> bool:
-	var actual := value.keys()
-	actual.sort()
-	var expected := expected_keys.duplicate()
-	expected.sort()
-	return actual == expected
+	if value.size() != expected_keys.size() or not value.has_all(expected_keys):
+		return false
+	# has_all also accepts StringName keys. Persisted records require strings.
+	for key in value:
+		if key is not String:
+			return false
+	return true
 
 
 static func _fingerprint(value: Variant) -> bool:
