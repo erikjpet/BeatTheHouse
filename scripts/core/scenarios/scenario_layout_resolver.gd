@@ -292,7 +292,7 @@ static func _live_layout_records(records: Array, projection: Dictionary, environ
 	var result: Array = []
 	var removed: Dictionary = {}
 	for value in records:
-		var record := _dict(value)
+		var record := _record_view(value)
 		var object_id := str(record.get("object_id", ""))
 		var source_id := str(record.get("source_id", object_id.trim_prefix("event:")))
 		if str(record.get("object_type", "")) == "event" \
@@ -357,7 +357,7 @@ static func resolve_in_steps(base_records: Array, projection: Dictionary, enviro
 	var warnings: Array = []
 	var context := _layout_context(environment)
 	var guarded_base := _guard_unique_base_record_slots(base_records, environment, context, errors)
-	base_records = _array(guarded_base.get("records", base_records))
+	base_records = guarded_base["records"]
 	warnings.append_array(_array(guarded_base.get("warnings", [])))
 	var slot_occupancy := _dict(guarded_base.get("occupied_slots", {}))
 	var context_base_occupied_count := _context_base_occupied_count(context, base_records, errors)
@@ -630,7 +630,7 @@ static func _abstract_action_target(
 				best_score = score
 				best_identity = candidate_identity
 	for record_value in base_records:
-		var record := _dict(record_value)
+		var record := _record_view(record_value)
 		if not bool(record.get("visible", true)) \
 				or not bool(record.get("enabled", true)) \
 				or str(record.get("presentation_mode", "room")) != "room":
@@ -735,7 +735,7 @@ static func _interaction_shell_for_target(identity: String, scenes: Dictionary, 
 			"available_actions": [],
 		}
 	for record_value in base_records:
-		var record := _dict(record_value)
+		var record := _record_view(record_value)
 		if _record_identity(record) != identity:
 			continue
 		return {
@@ -804,7 +804,7 @@ static func _resolve_visual_queue(queue: Array, environment: Dictionary, base_by
 	for queue_value in queue:
 		var queue_entry := _dict(queue_value)
 		var identity := str(queue_entry.get("identity", ""))
-		var base_record := _dict(base_by_identity.get(identity, {}))
+		var base_record: Dictionary = base_by_identity.get(identity, {})
 		var semantic := _dict(queue_entry.get("semantic", {}))
 		if not _record_pixel_rect(base_record).has_area() or not str(semantic.get("route_id", "")).is_empty():
 			bind_entries.append(queue_entry)
@@ -833,7 +833,7 @@ static func _resolve_visual_queue(queue: Array, environment: Dictionary, base_by
 			semantic,
 			actor,
 			environment,
-			_dict(base_by_identity.get(identity, {})),
+			base_by_identity.get(identity, {}),
 			_dict(bindings.get(identity, {})),
 			str(queue_entry.get("placement_class", "")),
 			queue_errors
@@ -1120,7 +1120,7 @@ static func _validate_interactions(interactions: Dictionary, authority: Dictiona
 			continue
 		var target_identity := str(target.get("identity", ""))
 		for base_value in base_records:
-			var base_record := _dict(base_value)
+			var base_record := _record_view(base_value)
 			var base_identity := _record_identity(base_record)
 			if base_identity == target_identity or interactions.has(base_identity) or not bool(base_record.get("interactive", true)) or not bool(base_record.get("visible", true)) or str(base_record.get("presentation_mode", "room")) == "overflow":
 				continue
@@ -1240,7 +1240,7 @@ static func _base_layout_authority(base_records: Array, errors: Array = [], envi
 	var result: Dictionary = {}
 	var class_overrides := _dict(EnvironmentPlacementScript.surface_map(environment).get("class_overrides", {}))
 	for value in base_records:
-		var record := _dict(value)
+		var record := _record_view(value)
 		var identity := _record_identity(record)
 		var rect := _record_pixel_rect(record)
 		var presentation_mode := str(record.get("presentation_mode", "room"))
@@ -1249,10 +1249,11 @@ static func _base_layout_authority(base_records: Array, errors: Array = [], envi
 		if result.has(identity):
 			errors.append("Base layout authority contains duplicate semantic identity %s." % identity)
 			continue
-		var classified_record := record.duplicate(true)
+		var classified_record := record
 		var object_id := str(record.get("object_id", ""))
 		var class_override := str(class_overrides.get(object_id, ""))
 		if class_override in EnvironmentPlacementScript.CLASSES:
+			classified_record = record.duplicate(false)
 			classified_record["placement_class"] = class_override
 		var placement_class := EnvironmentPlacementScript.classify(classified_record, str(record.get("object_type", "")), object_id, str(record.get("prop", record.get("icon_key", ""))))
 		var record_label_rect := _dict(record.get("label_rect", {}))
@@ -1702,7 +1703,7 @@ static func _guard_unique_base_record_slots(base_records: Array, environment: Di
 				continue
 			occupied[str(slot_id_value)] = str(identity_value)
 	for index in range(records.size()):
-		var record := _dict(records[index])
+		var record := _record_view(records[index])
 		if str(record.get("presentation_mode", "room")) != "room" or not bool(record.get("visible", true)):
 			continue
 		var slot_id := str(record.get("slot_id", "")).strip_edges()
@@ -1749,6 +1750,7 @@ static func _guard_unique_base_record_slots(base_records: Array, environment: Di
 		if rebound.is_empty():
 			continue
 		occupied = _dict(guarded.get("occupied_slots", occupied))
+		record = record.duplicate(false)
 		record["presentation_mode"] = "room"
 		record["slot_id"] = str(rebound.get("slot_id", ""))
 		record["slot_family"] = str(rebound.get("slot_family", ""))
@@ -1787,7 +1789,7 @@ static func _context_base_occupied_count(context: Dictionary, base_records: Arra
 		return 0
 	var sealed_presentation_ids: Dictionary = {}
 	for base_value in base_records:
-		var base := _dict(base_value)
+		var base := _record_view(base_value)
 		var presentation_id := str(base.get("object_id", "")).strip_edges()
 		if not presentation_id.is_empty():
 			sealed_presentation_ids[presentation_id] = true
@@ -1930,11 +1932,17 @@ static func _inventory_alias_matches(values: Array, alias: String) -> Array:
 static func _base_records_by_identity(base_records: Array) -> Dictionary:
 	var result: Dictionary = {}
 	for value in base_records:
-		var record := _dict(value)
+		var record := _record_view(value)
 		var identity := _record_identity(record)
 		if identity != "::":
 			result[identity] = record
 	return result
+
+
+# The slot guard detaches the records before the first frame boundary.
+# Readers share that snapshot. Only a rebind or override needs a private row.
+static func _record_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 static func _record_identity(record: Dictionary) -> String:
