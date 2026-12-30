@@ -40,11 +40,28 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 
 
 func checkpoint_surface_ui_state(ui_state: Dictionary, _run_state: RunState, environment: Dictionary) -> void:
-	if _tag_loss_has_pending_authority(_peek_machine(environment)) or _bonus_recovery_required(_peek_machine(environment)):
+	_checkpoint_slot(ui_state, environment, false)
+
+
+func checkpoint_surface_ui_state_for_save(ui_state: Dictionary, _run_state: RunState, environment: Dictionary) -> void:
+	_checkpoint_slot(ui_state, environment, true)
+
+
+func _checkpoint_slot(ui_state: Dictionary, environment: Dictionary, for_save: bool) -> void:
+	var stored := _peek_machine(environment)
+	var has_animation := not str(stored.get("slot_animation_id", "")).is_empty()
+	var save_bonus := for_save and StateScript.active_bonus_incomplete(stored)
+	if not has_animation and not save_bonus:
 		return
-	var machine: Dictionary = _read_machine(environment)
-	if machine.is_empty() or str(machine.get("slot_animation_id", "")).is_empty():
+	if _tag_loss_has_pending_authority(stored) or _bonus_recovery_required(stored):
 		return
+	if has_animation:
+		_checkpoint_animation(ui_state, environment, definition_cache.owned_runtime_machine(stored))
+	if save_bonus:
+		_checkpoint_bonus(environment)
+
+
+func _checkpoint_animation(ui_state: Dictionary, environment: Dictionary, machine: Dictionary) -> void:
 	var runtime_value: Variant = ui_state.get("surface_runtime_status", {})
 	var runtime: Dictionary = runtime_value as Dictionary if typeof(runtime_value) == TYPE_DICTIONARY else {}
 	var animations_value: Variant = runtime.get("surface_animations", {})
@@ -71,10 +88,8 @@ func checkpoint_surface_ui_state(ui_state: Dictionary, _run_state: RunState, env
 	_write_machine(environment, machine, false)
 
 
-func checkpoint_surface_ui_state_for_save(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> void:
-	if _tag_loss_has_pending_authority(_peek_machine(environment)) or _bonus_recovery_required(_peek_machine(environment)):
-		return
-	checkpoint_surface_ui_state(ui_state, run_state, environment)
+func _checkpoint_bonus(environment: Dictionary) -> void:
+	# Animation progress may have replaced the stored machine.
 	var machine: Dictionary = _read_machine(environment)
 	var projected := BonusRecoveryScript.machine_view(machine, definition)
 	var active: Dictionary = projected.get("active_bonus", {}) if typeof(projected.get("active_bonus", {})) == TYPE_DICTIONARY else {}
