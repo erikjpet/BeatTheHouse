@@ -1636,23 +1636,22 @@ static func _surface_map_errors(surface_map: Dictionary) -> Array:
 	for legacy_field in ["base_slots", "stage_slots", "object_slot_ids", "category_slot_ids"]:
 		if surface_map.has(legacy_field):
 			errors.append("Environment placement map %s still contains legacy slot field %s." % [map_id, legacy_field])
-	var seen: Dictionary = {}
 	var authored_slots: Dictionary = {}
 	for family_value in SLOT_FAMILIES:
 		var family := str(family_value)
 		var collection := "%s_slots" % family
+		var prefix := family + "."
 		if typeof(surface_map.get(collection)) != TYPE_ARRAY:
 			errors.append("Environment placement map %s must declare %s as an array." % [map_id, collection])
 			continue
 		for slot_value in _array_view(surface_map.get(collection, [])):
 			var slot := _dict_view(slot_value)
 			var slot_id := str(slot.get("id", "")).strip_edges()
-			if slot_id.is_empty() or not slot_id.begins_with("%s." % family) or str(slot.get("kind", "")) != family:
+			if slot_id.is_empty() or not slot_id.begins_with(prefix) or str(slot.get("kind", "")) != family:
 				errors.append("Environment placement map %s contains a malformed %s slot id/kind." % [map_id, family])
 				continue
-			if seen.has(slot_id):
+			if authored_slots.has(slot_id):
 				errors.append("Environment placement map %s contains duplicate slot id %s." % [map_id, slot_id])
-			seen[slot_id] = true
 			authored_slots[slot_id] = slot
 			if str(slot.get("footprint_class", "")) not in EnvironmentPlacementScript.CLASSES:
 				errors.append("Environment placement slot %s has an invalid footprint class." % slot_id)
@@ -1664,14 +1663,14 @@ static func _surface_map_errors(surface_map: Dictionary) -> Array:
 				errors.append("Environment placement map %s field %s must be an object." % [map_id, mapping_field])
 				continue
 			for mapped_slot_value in (mapping_value as Dictionary).values():
-				if typeof(mapped_slot_value) != TYPE_STRING or not str(mapped_slot_value).begins_with("%s." % family) or not seen.has(str(mapped_slot_value)):
+				if typeof(mapped_slot_value) != TYPE_STRING or not (mapped_slot_value as String).begins_with(prefix) or not authored_slots.has(mapped_slot_value):
 					errors.append("Environment placement map %s field %s references a missing or cross-family slot." % [map_id, mapping_field])
 	var scenario_preferences_value: Variant = surface_map.get("scenario_slot_ids", {})
 	if typeof(scenario_preferences_value) != TYPE_DICTIONARY:
 		errors.append("Environment placement map %s scenario_slot_ids must be an object." % map_id)
 	else:
 		for mapped_slot_value in (scenario_preferences_value as Dictionary).values():
-			if typeof(mapped_slot_value) != TYPE_STRING or not str(mapped_slot_value).begins_with("scenario.") or not seen.has(str(mapped_slot_value)):
+			if typeof(mapped_slot_value) != TYPE_STRING or not (mapped_slot_value as String).begins_with("scenario.") or not authored_slots.has(mapped_slot_value):
 				errors.append("Environment placement map %s scenario_slot_ids references a missing or non-scenario slot." % map_id)
 	for instance_field in ["scenario_instance_slot_ids", "scenario_instance_object_slot_ids"]:
 		var instance_value: Variant = surface_map.get(instance_field, {})
@@ -1679,7 +1678,7 @@ static func _surface_map_errors(surface_map: Dictionary) -> Array:
 			errors.append("Environment placement map %s %s must be an object." % [map_id, instance_field])
 			continue
 		for mapped_slot_value in (instance_value as Dictionary).values():
-			if typeof(mapped_slot_value) != TYPE_STRING or not str(mapped_slot_value).begins_with("scenario.") or not seen.has(str(mapped_slot_value)):
+			if typeof(mapped_slot_value) != TYPE_STRING or not (mapped_slot_value as String).begins_with("scenario.") or not authored_slots.has(mapped_slot_value):
 				errors.append("Environment placement map %s %s references a missing or non-scenario slot." % [map_id, instance_field])
 	var instance_object_positions := _dict_view(surface_map.get("scenario_instance_object_slot_ids", {}))
 	var instance_object_classes_value: Variant = surface_map.get("scenario_instance_object_class_ids", {})
