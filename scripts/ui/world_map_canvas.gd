@@ -265,6 +265,16 @@ func local_position_for_node(node_id: String) -> Vector2:
 	return node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2
 
 
+func position_node_button(node_id: String, button: Button) -> bool:
+	_ensure_layout_cache()
+	var center: Variant = node_screen_position_cache.get(node_id)
+	if center == null:
+		button.position = -button.size * 0.5
+		return false
+	button.position = center - button.size * 0.5
+	return _point_in_view(center, MARKER_RADIUS + 8.0)
+
+
 func allows_node_title(_node_id: String) -> bool:
 	return true
 

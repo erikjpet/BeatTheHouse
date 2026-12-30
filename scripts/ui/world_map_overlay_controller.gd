@@ -604,8 +604,8 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 	# The city surface owns pointer gestures even over a pin. Buttons retain
 	# their keyboard focus and activation.
 	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
-	var use_positions := nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("local_position_for_node")
-	var check_view := nodes_layer.has_method("node_is_in_view")
+	var use_positions := nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("position_node_button")
+	var check_view := not use_positions and nodes_layer.has_method("node_is_in_view")
 	var focus_changed := false
 	var index := 0
 	var nodes: Variant = snapshot.get("nodes", [])
@@ -627,9 +627,12 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 			button.size = target_size
 		if bind_nodes or button.mouse_filter != pointer_filter:
 			button.mouse_filter = pointer_filter
-		var center: Vector2 = nodes_layer.local_position_for_node(node_id) if use_positions else _fallback_node_position(node)
-		button.position = center - button.size * 0.5
-		var in_view := not check_view or bool(nodes_layer.node_is_in_view(node_id))
+		var in_view: bool
+		if use_positions:
+			in_view = nodes_layer.position_node_button(node_id, button)
+		else:
+			button.position = _fallback_node_position(node) - button.size * 0.5
+			in_view = not check_view or bool(nodes_layer.node_is_in_view(node_id))
 		if bind_nodes or button.visible != in_view or button.disabled == in_view:
 			focus_changed = true
 			button.visible = in_view
