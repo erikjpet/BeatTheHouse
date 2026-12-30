@@ -434,6 +434,11 @@ foreach ($platform in $targets) {
             native_library_path = $nativeSource.Name
             native_library_sha256 = Get-Sha256 $nativeSource.FullName
         }
+        if ($platform -eq "web") {
+            # LAN playtest placement reports identify the original layout files.
+            $buildManifest.placement_surfaces_sha256 = Get-Sha256 (Join-Path $root "data/environments/placement_surfaces.json")
+            $buildManifest.scenario_slot_layouts_sha256 = Get-Sha256 (Join-Path $root "data/environments/scenario_slot_layouts.json")
+        }
         $flag = if ($Debug) { "--export-debug" } else { "--export-release" }
         if ($platform -eq "web" -and -not $Debug) {
             Invoke-WebExportPipeline `

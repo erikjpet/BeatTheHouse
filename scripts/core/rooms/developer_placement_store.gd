@@ -722,6 +722,16 @@ static func _manual_pass_layout_order() -> Array:
 	return result
 
 
+# Web stages compact JSON. Reports still identify the authored source bytes.
+static func _layout_source_sha256(path: String) -> String:
+	var manifest := BuildIdentityScript.manifest()
+	if manifest.get("platform") == "web":
+		var digest := str(manifest.get(path.get_file().get_basename() + "_sha256", ""))
+		if digest.length() == 64 and digest.is_valid_hex_number(false):
+			return digest
+	return FileAccess.get_sha256(path)
+
+
 static func export_user_overrides() -> Dictionary:
 	_ensure_loaded()
 	# Export reviewed coordinates with inherited completion authority.
@@ -742,8 +752,8 @@ static func export_user_overrides() -> Dictionary:
 		"source_tree": str(build_identity.get("source_tree", "")),
 		"platform": str(build_identity.get("platform", OS.get_name())),
 		"identity_source": str(build_identity.get("identity_source", "development_source")),
-		"placement_surfaces_sha256": FileAccess.get_sha256(PLACEMENT_SURFACES_PATH),
-		"scenario_slot_layouts_sha256": FileAccess.get_sha256(SCENARIO_LAYOUTS_PATH),
+		"placement_surfaces_sha256": _layout_source_sha256(PLACEMENT_SURFACES_PATH),
+		"scenario_slot_layouts_sha256": _layout_source_sha256(SCENARIO_LAYOUTS_PATH),
 		"effective_room_count": exported_rooms.size(),
 		"effective_slot_count": slot_count,
 		"local_room_count": local_rooms.size(),

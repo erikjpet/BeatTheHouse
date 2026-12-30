@@ -101,15 +101,12 @@ _JSON_STRING_OR_SPACE = re.compile(rb'"(?:[^"\\]|\\.)*"|[ \t\r\n]+')
 
 def compact_web_content_json(destination: Path) -> int:
     data = destination / "data"
-    authored_layouts = {
-        "environments/placement_surfaces.json",
-        "environments/scenario_slot_layouts.json",
-    }
     removed_bytes = 0
     for path in data.rglob("*.json"):
         relative = path.relative_to(data).as_posix()
-        # Old saves use byte-verified fixtures. Layout reports cite the source digests.
-        if relative.startswith("environments/scenario_sequence_compatibility/") or relative in authored_layouts:
+        # Old saves use byte-verified fixtures. Web placement reports use the
+        # source digests embedded in the build manifest before compaction.
+        if relative.startswith("environments/scenario_sequence_compatibility/"):
             continue
         original = path.read_bytes()
         compacted = _JSON_STRING_OR_SPACE.sub(
