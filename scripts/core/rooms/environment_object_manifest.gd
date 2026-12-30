@@ -835,23 +835,23 @@ static func _manifest_matches(existing: Dictionary, environment: Dictionary, row
 	var saved: Array = existing["rows"]
 	if saved.size() != rows.size():
 		return false
-	# On the main thread, digest() can reuse the verified result after
-	# encoding only the rebuilt rows. Workers have no digest cache, so
-	# keep their binary shortcut when metadata is in the same order.
-	if OS.get_thread_caller_id() != OS.get_main_thread_id() and _same_metadata_order(saved, rows) and saved == rows:
-		var encoded := var_to_bytes(saved)
-		if not encoded.is_empty() and encoded == var_to_bytes(rows):
-			return true
+	# Validation already checked the saved digest. Normalized rows have
+	# fixed field types except for metadata. For plain JSON fields, equal
+	# rows have the same sorted encoding even after Continue reorders keys.
+	if saved == rows and _has_plain_metadata(saved):
+		return true
 	# Compare the new rows in the same envelope whose digest we verified.
 	var projected := existing.duplicate(false)
 	projected["rows"] = rows
 	return digest(projected) == existing["digest"]
 
 
-static func _same_metadata_order(saved: Array, rows: Array) -> bool:
-	for index in rows.size():
-		if saved[index].metadata.keys() != rows[index].metadata.keys():
-			return false
+static func _has_plain_metadata(rows: Array) -> bool:
+	for row in rows:
+		var metadata: Dictionary = row.metadata
+		for key in metadata:
+			if key is not String or typeof(metadata[key]) > TYPE_STRING:
+				return false
 	return true
 
 
