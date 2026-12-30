@@ -1671,8 +1671,15 @@ func _sync_feature_scene_cues(slot_state: Dictionary, profile: Dictionary, fallb
 		start_times.append(cursor)
 		if typeof(stage_value) == TYPE_DICTIONARY:
 			cursor += float(maxi(1, int((stage_value as Dictionary).get("duration_msec", 1)))) / 1000.0
-	var cues := JsonCoerceScript._dictionary_array(scene.get("audio_cues", []))
+	var cues: Variant = scene.get("audio_cues")
+	if not cues is Array:
+		return
 	for cue in cues:
+		if not cue is Dictionary:
+			continue
+		var marker := _cue_marker(_animation_id, cue)
+		if _played_markers.has(marker):
+			continue
 		var stage_index := int(cue.get("stage_index", 0))
 		var cue_time := 0.0
 		if cue.has("time_sec") or cue.has("cue_time"):
@@ -1680,7 +1687,6 @@ func _sync_feature_scene_cues(slot_state: Dictionary, profile: Dictionary, fallb
 		elif stage_index >= 0 and stage_index < start_times.size():
 			cue_time = float(start_times[stage_index])
 		var cue_id := str(cue.get("cue_id", cue.get("id", "")))
-		var marker := _cue_marker(_animation_id, cue)
 		var pitch := float(profile.get("bonus_pitch", 1.0)) + float(maxi(0, stage_index % 4)) * 0.035
 		var volume_db := float(cue.get("volume_db", -2.5))
 		_trigger(marker, elapsed >= cue_time, cue_id, volume_db, pitch)
