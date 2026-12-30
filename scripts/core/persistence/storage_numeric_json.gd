@@ -62,6 +62,11 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal(), split_
 			var quote := text.find('"', index + 1)
 			if quote >= 0 and text.unicode_at(quote - 1) != 92:
 				index = quote + 1
+				# A separator following a string cannot end a room object.
+				if index < text_length:
+					var separator := text.unicode_at(index)
+					if separator == 58 or separator == 44: # : or ,
+						index += 1
 				continue
 			index += 1
 			while index < text_length:
@@ -78,6 +83,10 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal(), split_
 					break
 			continue
 		if code != 45 and (code < 48 or code > 57):
+			# The native parser still checks literal spelling.
+			if code == 116 or code == 110 or code == 102: # true, null, false
+				index += 5 if code == 102 else 4
+				continue
 			if opening >= 0:
 				if code == 123 or code == 91: # { or [
 					if index == opening and depth == 1:
