@@ -64,6 +64,7 @@ const RUN_UI_STAGE_SCRIPT_FIELDS := {
 
 var app: FoundationMain
 var _web_script_prewarm_frame := -1
+var _queued_web_ui_stage := -1
 var run_ui_script_prewarm_requests: Dictionary = {}
 var _ui_results: Dictionary = {}
 
@@ -77,6 +78,7 @@ func discard_script_prewarm_requests() -> void:
 		if app.script_prewarm_thread.is_started():
 			app.script_prewarm_thread.wait_to_finish()
 		app.script_prewarm_thread = null
+	_queued_web_ui_stage = -1
 	run_ui_script_prewarm_requests.clear()
 	app.game_module_script_prewarm_requests.clear()
 	_ui_results.clear()
@@ -340,9 +342,10 @@ func cache_game_module_script(module_path: String, module_script: Script) -> voi
 
 func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 	var stage_fields := _stage_fields(stage_index)
-	# Use the existing single-threaded queue before building the controls.
-	# A cold first stage otherwise compiles all fifteen scripts in one frame.
-	if OS.has_feature("web") and OS.has_feature("nothreads"):
+	# Single-threaded Web loads one script per frame. The pending requests
+	# and completed results already cover this stage on subsequent polls.
+	if OS.has_feature("web") and OS.has_feature("nothreads") and _queued_web_ui_stage != stage_index:
+		_queued_web_ui_stage = stage_index
 		for field: String in stage_fields:
 			if app.get(field) is Script:
 				continue
