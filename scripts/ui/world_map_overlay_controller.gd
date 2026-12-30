@@ -338,7 +338,6 @@ func _reserved_overlay_holder_rect() -> Rect2:
 func set_detail_badges(badges_value: Variant) -> void:
 	if badge_slot == null:
 		return
-	_ensure_detail_badge_pool()
 	var badges := JsonCoerceScript._copy_array(badges_value)
 	detail_badges_snapshot = badges.duplicate(true)
 	var should_show := not badges.is_empty()
@@ -351,6 +350,7 @@ func set_detail_badges(badges_value: Variant) -> void:
 	if badges.is_empty():
 		_update_detail_badge_cells([])
 		return
+	_ensure_detail_badge_pool()
 	_update_detail_badge_cells(badges)
 
 

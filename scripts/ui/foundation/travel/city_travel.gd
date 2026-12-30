@@ -138,8 +138,8 @@ func prewarm_world_map_overlay_for_run() -> void:
 	app._clear_world_map_selection(false)
 	app.world_map_overlay.visible = true
 	refresh_world_map_overlay()
-	_set_world_map_detail_badges(_world_map_detail_badge_prewarm_sample())
-	_set_world_map_detail_badges([])
+	# Warm the shared textures without installing a sample on the venue card.
+	FoundationMain.AttributeBadgeRowScript.warm_cache(app.world_map_overlay_controller.detail_badge_prewarm_sample(), 16)
 	app.world_map_overlay.visible = was_visible
 
 
@@ -643,11 +643,6 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 func _set_world_map_detail_badges(badges_value: Variant) -> void:
 	app.scene_overlays.ensure_world_map_overlay_controller()
 	app.world_map_overlay_controller.set_detail_badges(badges_value)
-
-
-func _world_map_detail_badge_prewarm_sample() -> Array:
-	app.scene_overlays.ensure_world_map_overlay_controller()
-	return app.world_map_overlay_controller.detail_badge_prewarm_sample()
 
 
 func on_world_map_holder_gui_input(event: InputEvent) -> void:
