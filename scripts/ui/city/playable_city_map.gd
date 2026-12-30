@@ -475,9 +475,6 @@ func _advance_city_installation() -> void:
 		while _next_city_mesh < _pending_city_meshes.size():
 			var item := _pending_city_meshes[_next_city_mesh] as MeshInstance3D
 			buildings.register_mesh(item)
-			if buildings.owners.has(item):
-				# Warm the mesh's triangle data before the first venue inspection.
-				item.mesh.generate_triangle_mesh()
 			_next_city_mesh += 1
 			if Time.get_ticks_usec() >= deadline:
 				break

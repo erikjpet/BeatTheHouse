@@ -211,6 +211,9 @@ func set_active_stops(survey: RefCounted, stops: Array) -> void:
 	for venue: String in venue_meshes:
 		if previous.has(venue) != active_venues.has(venue):
 			for item: MeshInstance3D in venue_meshes[venue]:
+				# Warm roof intersections before inspection, only for stops on this map.
+				if active_venues.has(venue):
+					item.mesh.generate_triangle_mesh()
 				var is_blocker := faded.has(item)
 				_paint(item, is_blocker)
 				restyled_blocker = restyled_blocker or is_blocker
