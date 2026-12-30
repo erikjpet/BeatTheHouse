@@ -79,6 +79,7 @@ const PATCH_ERASE_KEY := "e"
 const ENVIRONMENT_BASE_REF_KEY := "__bth_environment_base_ref"
 
 static var _z85_pairs := PackedInt32Array()
+static var _z85_pair_values := PackedInt32Array()
 static var _z85_pairs_mutex := Mutex.new()
 static var _scenario_definition_cache_mutex := Mutex.new()
 static var _scenario_definition_cache: Dictionary = {}
@@ -748,29 +749,41 @@ static func _z85_decode(encoded_text: String, expected_size: int) -> PackedByteA
 	return _z85_decode_gdscript(encoded_text, expected_size)
 
 
+static func _z85_decode_pairs() -> PackedInt32Array:
+	var pairs := _z85_digit_pairs()
+	_z85_pairs_mutex.lock()
+	if _z85_pair_values.is_empty():
+		# Indexed by the two input bytes. Reject pairs outside the alphabet.
+		_z85_pair_values.resize(65536)
+		_z85_pair_values.fill(-1)
+		for value in pairs.size():
+			_z85_pair_values[pairs[value]] = value
+	_z85_pairs_mutex.unlock()
+	return _z85_pair_values
+
+
 static func _z85_decode_gdscript(encoded_text: String, expected_size: int) -> PackedByteArray:
 	var encoded := encoded_text.to_ascii_buffer()
 	if encoded.is_empty() or encoded.size() % 5 != 0 or expected_size <= 0:
 		return PackedByteArray()
 	var alphabet := Z85_ALPHABET.to_ascii_buffer()
-	var digit_by_byte := PackedByteArray()
+	var digit_by_byte := PackedInt32Array()
 	digit_by_byte.resize(256)
-	digit_by_byte.fill(255)
+	digit_by_byte.fill(-1)
 	for alphabet_index in range(alphabet.size()):
 		digit_by_byte[alphabet[alphabet_index]] = alphabet_index
+	var pairs := _z85_decode_pairs()
+	const PAIR_BASE := 85 * 85
 	var decoded := PackedByteArray()
 	decoded.resize((encoded.size() / 5) * 4)
 	for group in range(encoded.size() / 5):
 		var start := group * 5
 		var a := digit_by_byte[encoded[start]]
-		var b := digit_by_byte[encoded[start + 1]]
-		var c := digit_by_byte[encoded[start + 2]]
-		var d := digit_by_byte[encoded[start + 3]]
-		var e := digit_by_byte[encoded[start + 4]]
-		# Digits are 0..84. Only the invalid byte (255) sets the high bit.
-		if (a | b | c | d | e) == 255:
+		var bc := pairs[encoded.decode_u16(start + 1)]
+		var de := pairs[encoded.decode_u16(start + 3)]
+		if (a | bc | de) < 0:
 			return PackedByteArray()
-		var value := (((a * 85 + b) * 85 + c) * 85 + d) * 85 + e
+		var value := (a * PAIR_BASE + bc) * PAIR_BASE + de
 		decoded.encode_u32(group * 4, value & 0xffffffff)
 	if expected_size > decoded.size():
 		return PackedByteArray()
