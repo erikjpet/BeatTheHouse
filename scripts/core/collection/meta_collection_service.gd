@@ -283,6 +283,12 @@ func grant_bag(bagdef_id: int, rng_seed: String = "", metadata: Dictionary = {})
 	var receipt := str(metadata.get("ticket_reward_receipt", ""))
 	if not receipt.is_empty() and ticket_shelf().reward_receipts.has(receipt):
 		return ticket_shelf().reward_receipts[receipt].duplicate(true)
+	var bags := JsonCoerceScript._copy_array(_store.get("unopened_bags", []))
+	return _append_bag(bags, bagdef_id, rng_seed, metadata, receipt)
+
+
+# The caller has detached the shelf once for this grant or box opening.
+func _append_bag(bags: Array, bagdef_id: int, rng_seed: String, metadata: Dictionary, receipt := "") -> Dictionary:
 	var bag := metadata.duplicate(true)
 	if bag.has("vendor_key") and not bag.has("instance_id"):
 		bag["roll_instance"] = TicketCollection.roll_instance(bag)
@@ -299,7 +305,6 @@ func grant_bag(bagdef_id: int, rng_seed: String = "", metadata: Dictionary = {})
 		bag["source"] = "grant"
 	if not bag.has("source_id"):
 		bag["source_id"] = ""
-	var bags := JsonCoerceScript._copy_array(_store.get("unopened_bags", []))
 	bags.append(bag)
 	_store["unopened_bags"] = bags
 	_unopened_bag_index[int(bag.get("instance_id", 0))] = bag
@@ -830,7 +835,7 @@ func open_bag(instance_id: int) -> Dictionary:
 	var bag_index := -1
 	var bag: Dictionary = {}
 	for index in range(bags.size()):
-		var candidate := JsonCoerceScript._copy_dict(bags[index])
+		var candidate: Dictionary = bags[index] if bags[index] is Dictionary else {}
 		if int(candidate.get("instance_id", -1)) == instance_id:
 			bag_index = index
 			bag = candidate
@@ -872,7 +877,7 @@ func open_bag(instance_id: int) -> Dictionary:
 	var granted := grant_instance(contents.item)
 	var children := []
 	for wrapper: Dictionary in contents.packs:
-		var child := grant_bag(int(bag.bagdef_id),wrapper.rng_seed,wrapper)
+		var child := _append_bag(bags, int(bag.bagdef_id), wrapper.rng_seed, wrapper)
 		children.append(child)
 		if shelf.hand_wrappers.has(str(instance_id)): shelf.hand_wrappers[str(child.instance_id)] = true
 	shelf.hand_wrappers.erase(str(instance_id))
