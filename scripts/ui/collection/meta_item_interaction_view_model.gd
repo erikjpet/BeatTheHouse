@@ -319,7 +319,7 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 			"sale_eligible": bool(quote.get("ok", false)),
 			"sale_price": int(quote.get("price", 0)),
 			"sale_breakdown": quote.duplicate(true),
-			"attribute_badges": _cached_attribute_badges(definition, mode, -int(bag.get("bagdef_id", -1)) - 1, "unopened_bag", int(quote.get("price", 0))),
+			"attribute_badges": _cached_attribute_badges(definition, int(quote.get("price", 0))),
 			"actions": actions,
 		})
 	return result
@@ -430,21 +430,18 @@ static func _asset_path_for_icon(icon_key: String) -> String:
 	return resolved
 
 
-static func _cached_attribute_badges(definition: Dictionary, mode: String, definition_key: int, item_class: String, sale_price: int) -> Array:
-	var cache_key := "%s|%d|%s" % [mode, definition_key, str(definition.get("tier", ""))]
-	if mode != MODE_SALE and _badge_cache.has(cache_key):
-		return _badge_cache.get(cache_key, [])
-	var context := definition.duplicate(true)
-	context["item_class"] = item_class
-	context["domain"] = "meta"
-	context["sale_price"] = sale_price
-	var badges := AttributeBadgesScript.for_item(context)
-	if mode == MODE_SALE:
-		return badges
-	if _badge_cache.size() >= BADGE_CACHE_LIMIT:
-		_badge_cache.clear()
-	_badge_cache[cache_key] = badges
-	return badges
+static func _cached_attribute_badges(definition: Dictionary, sale_price: int) -> Array:
+	# Sealed products can share a bag definition but sell for different amounts.
+	var cache_key := [int(definition.get("itemdef_id", -1)), sale_price]
+	if not _badge_cache.has(cache_key):
+		var context := definition.duplicate(false)
+		context["item_class"] = "unopened_bag"
+		context["domain"] = "meta"
+		context["sale_price"] = sale_price
+		if _badge_cache.size() >= BADGE_CACHE_LIMIT:
+			_badge_cache.clear()
+		_badge_cache[cache_key] = AttributeBadgesScript.for_item(context)
+	return _badge_cache[cache_key].duplicate(true)
 
 
 static func _trade_selection_keys(ids: Array) -> Array:
