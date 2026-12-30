@@ -2129,11 +2129,21 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 				suit = card >> 4
 			elif suit != card >> 4:
 				flush = false
-	var ab := a > 0 and a == b
-	var bc := b > 0 and b == c
-	var cd := c > 0 and c == d
-	var de := d > 0 and d == e
-	var repeats := int(ab) + int(bc) + int(cd) + int(de)
+	# Sorted ranks leave the highest natural pair last. Zero is wild.
+	var repeats := 0
+	var high_pair := 0
+	if a == b and a > 0:
+		repeats += 1
+		high_pair = a
+	if b == c and b > 0:
+		repeats += 1
+		high_pair = b
+	if c == d and c > 0:
+		repeats += 1
+		high_pair = c
+	if d == e and d > 0:
+		repeats += 1
+		high_pair = d
 	# A triple needs at least two adjacent matches in the sorted ranks.
 	var top := 1 if wilds < HAND_SIZE else 0
 	if repeats > 0:
@@ -2172,13 +2182,13 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 			category = StrategyPay.THREE_KIND
 		elif repeats == 2:
 			category = StrategyPay.TWO_PAIR
-		elif top == 2 and ((ab and a >= RANK_JACK) or (bc and b >= RANK_JACK) or (cd and c >= RANK_JACK) or (de and d >= RANK_JACK)):
+		elif top == 2 and high_pair >= RANK_JACK:
 			category = StrategyPay.JACKS_OR_BETTER
 	else:
 		var distinct := HAND_SIZE - wilds - repeats
 		var second := 2 if repeats >= top else 1
 		var full_house := distinct >= 2 and maxi(0, 3 - top) + maxi(0, 2 - second) <= wilds
-		var kings := (ab and a >= 13) or (bc and b >= 13) or (cd and c >= 13) or (de and d >= 13) or (wilds > 0 and e >= 13)
+		var kings := high_pair >= 13 or (wilds > 0 and e >= 13)
 		var achievable := 0
 		if wilds == 0 and flush and a == 10 and e == 14 and repeats == 0:
 			achievable |= 1 << StrategyPay.NATURAL_ROYAL
