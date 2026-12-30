@@ -348,25 +348,15 @@ static func _slots(items: Array) -> Array:
 
 
 static func _sorted_meta_items(items: Array) -> Array:
+	# Compare the same four fields for every mode. Equal keys remain tied.
+	var rows: Array = []
+	for item: Dictionary in items:
+		var key := [item.group_label, _tier_rank(item.tier), item.display_name, item.instance_id]
+		rows.append([key, item])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var result: Array = []
-	for item_value in items:
-		if typeof(item_value) == TYPE_DICTIONARY:
-			result.append(item_value)
-	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_group := str(a.get("group_label", a.get("collection_display_name", "")))
-		var b_group := str(b.get("group_label", b.get("collection_display_name", "")))
-		if a_group != b_group:
-			return a_group < b_group
-		var a_tier := _tier_rank(str(a.get("tier", "")))
-		var b_tier := _tier_rank(str(b.get("tier", "")))
-		if a_tier != b_tier:
-			return a_tier < b_tier
-		var a_name := str(a.get("display_name", ""))
-		var b_name := str(b.get("display_name", ""))
-		if a_name != b_name:
-			return a_name < b_name
-		return int(a.get("instance_id", 0)) < int(b.get("instance_id", 0))
-	)
+	for row in rows:
+		result.append(row[1])
 	return result
 
 
