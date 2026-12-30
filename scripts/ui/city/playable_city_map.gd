@@ -1372,12 +1372,14 @@ func _rebuild_node_screen_position_cache() -> void:
 	if not _active_city() or not camera.is_inside_tree():
 		super()
 		return
-	# Project the route together. The ride still follows the same Curve3D.
+	# Keep the view and screen transforms separate so each point rounds as before.
 	var local := screen_from_world * street.waypoints
-	for i in local.size():
-		var point := screen_middle + Vector2(local[i].x, -local[i].y) * screen_pixels_per_unit
-		local[i] = Vector3(point.x, point.y, 0.0)
-		route_screen_bounds = Rect2(point, Vector2.ZERO) if i == 0 else route_screen_bounds.expand(point)
+	if not local.is_empty():
+		var pixels := Basis.from_scale(Vector3(screen_pixels_per_unit, -screen_pixels_per_unit, 0))
+		local = Transform3D(pixels, Vector3(screen_middle.x, screen_middle.y, 0)) * local
+		route_screen_bounds = Rect2(Vector2(local[0].x, local[0].y), Vector2.ZERO)
+		for point in local:
+			route_screen_bounds = route_screen_bounds.expand(Vector2(point.x, point.y))
 	# All fare card candidates test the same segments against a 3D slab.
 	route_screen_points = local
 	# The snapshot fixes each stop's door. Only the camera changes during a pan.
