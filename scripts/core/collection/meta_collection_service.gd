@@ -1120,9 +1120,11 @@ func _carried_run_items(carried_ids: Array, prestige_card_ids: Array) -> Array:
 		carried_lookup[int(carried_id)] = true
 	var resolver: Variant = _collection_resolver()
 	var run_items: Array = []
-	for instance_value in owned_instances():
-		var instance := JsonCoerceScript._copy_dict(instance_value)
-		if not carried_lookup.has(int(instance.get("instance_id", 0))):
+	_ensure_store_ready()
+	# Preserve collection order. The resolver detaches each selected item.
+	var owned: Array = _store.owned_instances if _store.get("owned_instances") is Array else []
+	for instance in owned:
+		if instance is not Dictionary or not carried_lookup.has(int(instance.get("instance_id", 0))):
 			continue
 		if resolver.is_players_card_instance(instance):
 			prestige_card_ids.append(int(instance.get("instance_id", 0)))
