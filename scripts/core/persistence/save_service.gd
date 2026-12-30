@@ -158,6 +158,7 @@ func _advance_web_save_step(drain: bool = false) -> void:
 		if packed.is_empty():
 			return
 		var payload_result := _payload_from_storage_pack(packed, int(_web_save_job.get("act", 1)), async_slot_id)
+		_web_save_job["room_offsets"] = _web_save_job["packing"].get("room_offsets", PackedInt32Array())
 		_web_save_job.erase("packing")
 		if not bool(payload_result.get("ok", false)):
 			async_result_box = payload_result
@@ -196,11 +197,38 @@ func _advance_web_save_step(drain: bool = false) -> void:
 		return
 	if phase == "validate_json":
 		var source: PackedByteArray = _web_save_job.get("source", PackedByteArray())
-		var valid := RunSaveCodecScript._json_content_roots_valid(source.get_string_from_utf8())
+		var text := source.get_string_from_utf8()
 		_web_save_job.erase("source")
-		if not valid:
+		var offsets: PackedInt32Array = _web_save_job["room_offsets"]
+		var split_rooms := not drain and not offsets.is_empty()
+		if split_rooms and (offsets[-1] > text.length() or text[offsets[-1] - 1] != "}"):
+			split_rooms = false
+		if split_rooms:
+			_web_save_job["json_text"] = text
+			text = text.left(offsets[0]) + text.substr(offsets[-1] - 1)
+		if not RunSaveCodecScript._json_content_roots_valid(text):
 			_fail_web_content_validation()
 			return
+		_web_save_job["phase"] = "validate_rooms" if split_rooms else "prepare_install"
+		return
+	if phase == "validate_rooms":
+		# Check all remaining members of the same hash-verified text at
+		# their original JSON depth, including the separating commas.
+		var text: String = _web_save_job["json_text"]
+		var offsets: PackedInt32Array = _web_save_job["room_offsets"]
+		var prefix := "{" + JSON.stringify(RunSaveCodecScript.REGISTRY_KEY) + ":{"
+		var started := Time.get_ticks_usec()
+		while offsets.size() > 1:
+			var end := offsets[-1] - 1
+			offsets.resize(offsets.size() - 1)
+			var start := offsets[-1]
+			var delimiter := "{" if offsets.size() == 1 else ","
+			if text[start - 1] != delimiter or JSON.new().parse(prefix + text.substr(start, end - start) + "}}") != OK:
+				_fail_web_content_validation()
+				return
+			if not drain and offsets.size() > 1 and Time.get_ticks_usec() - started >= RunSaveCodecScript.WEB_SAVE_ENCODE_BUDGET_USEC:
+				return
+		_web_save_job.erase("json_text")
 		_web_save_job["phase"] = "prepare_install"
 		return
 	if phase == "prepare_install":

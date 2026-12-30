@@ -353,15 +353,32 @@ static func _serialize_snapshot(job: Dictionary, drain: bool, started: int = -1)
 		if root and key == REGISTRY_KEY and encoded[key] is Dictionary:
 			# Resume inside the registry on the same budget as the root.
 			var rooms: Dictionary = job.get_or_add("rooms", {"encoded": encoded[key]})
+			if not rooms.has("start"):
+				# Leave the opening root brace, prior members and registry prefix in place.
+				var offset := 1 + JSON.stringify(key).length() + 2
+				for member in members:
+					offset += member.length() + 1
+				rooms["start"] = offset
 			text = _serialize_snapshot(rooms, drain, started)
 			if text.is_empty():
 				return ""
+			if rooms.has("room_offsets"):
+				job["room_offsets"] = rooms["room_offsets"]
 			job.erase("rooms")
 		else:
 			text = JSON.stringify(encoded[key], "", true, true)
 		members.append(JSON.stringify(key) + ":" + text)
 		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
 			return ""
+	if not root and not drain and not members.is_empty():
+		# Record character offsets only for this write. The last offset
+		# points just past the registry's closing brace.
+		var offset: int = job["start"]
+		var offsets := PackedInt32Array([offset])
+		for member in members:
+			offset += member.length() + 1
+			offsets.append(offset)
+		job["room_offsets"] = offsets
 	job.erase("keys")
 	job.erase("members")
 	return "{" + ",".join(members) + "}"
@@ -394,6 +411,7 @@ static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictio
 				if job["phase"] == "signed_zero":
 					job["phase"] = "compress"
 			"repair_signed_zero":
+				job.erase("room_offsets") # Rewriting the numbers moves the boundaries.
 				var source: PackedByteArray = job["source"]
 				job["source"] = StorageNumericJsonScript._stringify_with_negative_zero(job["encoded"], source.get_string_from_utf8()).to_utf8_buffer()
 				job["phase"] = "compress"
