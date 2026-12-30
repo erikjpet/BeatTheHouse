@@ -185,25 +185,26 @@ static func synchronize(run_state: RunState) -> void:
 	var previous := _dict(run_state.narrative_flags.get(STATE_KEY, {}))
 	var cycles := previous.duplicate(true)
 	var now := run_state.game_clock_minutes
+	var venue := _archetype(str(run_state.current_environment.get("archetype_id", "")))
+	var present := {}
+	if EnvironmentHoursScript.environment_open_at(venue, now % 1440):
+		for alternative in _venue_offers(run_state.current_environment):
+			var id := str(alternative.get("character_id", ""))
+			if not present.has(id) and _present(alternative, run_state.current_environment):
+				present[id] = true
+	# A character's first definition controls the shared cycle and roll.
 	var characters := _character_definitions()
 	for character_id in characters:
 		var offers: Array = characters[character_id]
 		var offer: Dictionary = offers[0]
-		var cycle := EnvironmentHoursScript.operating_cycle_id(_cycle_archetype(offer), now)
+		var here := present.has(character_id)
+		var cycle := EnvironmentHoursScript.operating_cycle_id(_cycle_archetype(offer), now) if here else ""
 		var state := _dict(cycles.get(character_id, {})).duplicate(true)
-		var present := false
-		for alternative in offers:
-			if _present(alternative, run_state.current_environment):
-				present = true
-				break
-		var venue := _archetype(str(run_state.current_environment.get("archetype_id", "")))
-		var open := EnvironmentHoursScript.environment_open_at(venue, now % 1440)
+		var new_cycle := here and str(state.get("cycle_id", "")) != cycle
 		if str(state.get("status", "")) == "available" and (
-				str(state.get("cycle_id", "")) != cycle \
-				or str(state.get("visit_id", "")) != _visit_id(run_state) \
-				or not present or not open):
+				not here or new_cycle or str(state.get("visit_id", "")) != _visit_id(run_state)):
 			state["status"] = "expired"
-		if present and open and str(state.get("cycle_id", "")) != cycle and not run_state.is_terminal():
+		if new_cycle and not run_state.is_terminal():
 			var rng := RngStreamScript.new()
 			rng.configure(RngStreamScript.derive_seed(run_state.seed_value, run_state.seed_value, "character_offer:%s:%s" % [character_id, cycle]))
 			var roll := rng.randi_range(1, 100)
