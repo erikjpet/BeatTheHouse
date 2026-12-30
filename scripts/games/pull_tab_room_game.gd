@@ -1028,13 +1028,14 @@ func _ticket_dict(value: Variant) -> Dictionary:
 	ticket_data["payout"] = maxi(0, int(ticket_data.get("payout", 0)))
 	if ticket_data.has("deal_index"):
 		ticket_data["deal_index"] = clampi(int(ticket_data.get("deal_index", 0)), 0, PULL_TAB_MACHINE_COLUMN_COUNT - 1)
-	ticket_data["rows"] = _copy_array(ticket_data.get("rows", []))
-	ticket_data["palette"] = _copy_dict(ticket_data.get("palette", {}))
+	var rows := _owned_array(ticket_data.get("rows"))
+	ticket_data["rows"] = rows
+	ticket_data["palette"] = _owned_dict(ticket_data.get("palette"))
 	ticket_data["tainted"] = bool(ticket_data.get("tainted", false))
 	ticket_data["fake"] = bool(ticket_data.get("fake", false))
 	ticket_data["sorted"] = bool(ticket_data.get("sorted", false))
-	ticket_data["revealed_count"] = clampi(int(ticket_data.get("revealed_count", 0)), 0, _array_size(ticket_data.get("rows", [])))
-	ticket_data["fully_revealed"] = bool(ticket_data.get("fully_revealed", false)) or int(ticket_data.get("revealed_count", 0)) >= _array_size(ticket_data.get("rows", []))
+	ticket_data["revealed_count"] = clampi(int(ticket_data.get("revealed_count", 0)), 0, rows.size())
+	ticket_data["fully_revealed"] = bool(ticket_data.get("fully_revealed", false)) or int(ticket_data.get("revealed_count", 0)) >= rows.size()
 	return ticket_data
 
 
