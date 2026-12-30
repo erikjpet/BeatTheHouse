@@ -1720,7 +1720,9 @@ func _prime_town_scenarios(run_state: RunState, map_data: Dictionary, frame_boun
 			}
 
 
-func _remember_scenario_situation(run_state: RunState, archetype_id: String, cycle_id: String, scenario_id: String) -> void:
+func _remember_scenario_situation(
+	run_state: RunState, archetype_id: String, cycle_id: String, scenario_id: String, selected: Dictionary = {}
+) -> void:
 	run_state.remember_environment_situation_cycle(archetype_id, cycle_id, scenario_id)
 	var record := run_state.environment_situation_cycle(archetype_id).duplicate(true)
 	var now := run_state.game_clock_minutes
@@ -1728,7 +1730,10 @@ func _remember_scenario_situation(run_state: RunState, archetype_id: String, cyc
 	if int(record.get("opened_at", cycle.opened_at)) != int(cycle.opened_at):
 		record.erase("scenario_closes_at")
 	if not scenario_id.is_empty() and not record.has("scenario_closes_at"):
-		var window := ScenarioVenueCycleScript.window_minutes(library._scenario_readonly(scenario_id))
+		# Validate the selected catalog entry directly. Legacy town records
+		# still need to find their current definition by ID.
+		var definition := library._scenario_readonly(scenario_id) if selected.is_empty() else library._runtime_validated_scenario_definition(selected)
+		var window := ScenarioVenueCycleScript.window_minutes(definition)
 		if window > 0:
 			record["scenario_closes_at"] = mini(int(cycle.closes_at), now + window)
 	cycle = ScenarioVenueCycleScript.with_scenario_deadline(cycle, record, now)
@@ -1789,7 +1794,7 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 			var pinned: Dictionary = definition_value
 			if str(pinned.get("id", "")) == pinned_id and ScenarioVenueCycleScript.window_minutes(pinned) <= minutes_remaining:
 				run_state.remember_scenario_selection(archetype_id, pinned_id)
-				_remember_scenario_situation(run_state, archetype_id, cycle_id, pinned_id)
+				_remember_scenario_situation(run_state, archetype_id, cycle_id, pinned_id, pinned)
 				var resolved_pinned := _scenario_for_use(pinned, use)
 				return _apply_scenario_pin_suppression(run_state, archetype_id, resolved_pinned)
 		_remember_scenario_situation(run_state, archetype_id, cycle_id, "")
@@ -1855,7 +1860,7 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 			break
 	var selected_id := str(selected.get("id", ""))
 	run_state.remember_scenario_selection(archetype_id, selected_id)
-	_remember_scenario_situation(run_state, archetype_id, cycle_id, selected_id)
+	_remember_scenario_situation(run_state, archetype_id, cycle_id, selected_id, selected)
 	if _world_environment_timing_enabled:
 		perf_stages["choose"] = Time.get_ticks_usec() - perf_stage_usec
 		perf_stage_usec = Time.get_ticks_usec()
