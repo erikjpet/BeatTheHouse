@@ -92,14 +92,18 @@ func update_model(model: Dictionary) -> void:
 	var previous_hint := _selection_reconciliation_hint()
 	var previous_key := _selected_key
 	var previous_slots := _slot_models if _grouped_card_mode() else []
-	_model = model.duplicate(true)
+	# Slot records already contain the full item. Only the legacy fallback
+	# reads the flat list, and it copies its own entries.
+	var snapshot := model.duplicate(false)
+	snapshot.erase("items")
+	_model = snapshot.duplicate(true)
 	# The surface owns the snapshot. Filter it once so selection and paging
 	# can read the same slots without copying every item's details.
 	_containers = _rows(_model.get("containers", []))
 	for container: Dictionary in _containers:
 		container["slots"] = _rows(container.get("slots", []))
 	if _containers.is_empty():
-		_containers = [_legacy_loose_container(_model)]
+		_containers = [_legacy_loose_container(model)]
 	_selected_key = str(_model.get("selected_key", _selection_key_from_legacy(_model.get("selected", {})))).strip_edges()
 	if not previous_key.is_empty() and not bool(_model.get("focus_explicit", false)) and _selection_location(previous_key).is_empty():
 		_selected_key = previous_key
