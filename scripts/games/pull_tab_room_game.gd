@@ -1,6 +1,8 @@
 extends GameModule
 
 
+enum Preview { COPY, NORMALIZE, ROOM }
+
 const Penlight := preload("res://scripts/games/pull_tab_penlight.gd")
 const MachineSpecScript := preload("res://scripts/games/pull_tab_machine_spec.gd")
 const DEFAULT_DEAL_COUNT := MachineSpecScript.DEFAULT_DEAL_COUNT
@@ -46,7 +48,7 @@ const TAB_PEEK_BASE_HEAT := 8
 
 
 func environment_interactable_objects(run_state: RunState, environment: Dictionary) -> Array:
-	var machine := _read_machine_state(run_state, environment)
+	var machine := _read_machine_state(run_state, environment, Preview.ROOM)
 	if machine.is_empty():
 		return []
 	var pending_payout := _pending_winner_payout(machine)
@@ -106,7 +108,7 @@ func environment_interactable_objects(run_state: RunState, environment: Dictiona
 
 
 func environment_runtime_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _read_machine_state(run_state, environment)
+	var machine := _read_machine_state(run_state, environment, Preview.ROOM)
 	if machine.is_empty():
 		return {}
 	return _runtime_state_for_machine(run_state, environment, machine)
@@ -143,7 +145,7 @@ func _runtime_state_for_machine(run_state: RunState, environment: Dictionary, ma
 
 
 func environment_object_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _read_machine_state(run_state, environment)
+	var machine := _read_machine_state(run_state, environment, Preview.ROOM)
 	if machine.is_empty():
 		return {}
 	var runtime_state := _runtime_state_for_machine(run_state, environment, machine)
@@ -363,13 +365,13 @@ func _machine_name_for_environment(environment: Dictionary) -> String:
 
 
 # Read-only projections borrow wallet piles. Copy any ticket data kept by a view.
-func _read_machine_state(run_state: RunState, environment: Dictionary) -> Dictionary:
+func _read_machine_state(run_state: RunState, environment: Dictionary, mode: Preview = Preview.NORMALIZE) -> Dictionary:
 	var states: Variant = environment.get("game_states")
 	var stored: Variant = states.get(get_id()) if states is Dictionary else null
-	return _machine_preview(run_state, environment, stored if stored is Dictionary else {}, true, true)
+	return _machine_preview(run_state, environment, stored if stored is Dictionary else {}, mode, true)
 
 
-func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dictionary, normalize: bool, borrow_piles: bool = false) -> Dictionary:
+func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dictionary, mode: Preview, borrow_piles: bool = false) -> Dictionary:
 	var portable := run_state.portable_ticket_state(get_id(), environment) if run_state != null else {}
 	var piles := ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]
 	var machine: Dictionary
@@ -383,7 +385,12 @@ func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dict
 			for field in piles:
 				if stored.has(field):
 					stored[field] = []
-		machine = _normalize_machine_state(stored) if normalize else stored.duplicate(true)
+		if mode == Preview.ROOM:
+			# Only the stock display needs deals. It normalizes them when counting.
+			machine = stored.duplicate(false)
+			_normalize_ticket_piles(machine)
+		else:
+			machine = _normalize_machine_state(stored) if mode == Preview.NORMALIZE else stored.duplicate(true)
 	if not portable.is_empty():
 		for field in piles:
 			var value: Variant = portable.get(field, [])
@@ -392,17 +399,21 @@ func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dict
 	return machine
 
 
-func _normalize_machine_state(machine: Dictionary) -> Dictionary:
-	if machine.is_empty():
-		return {}
-	var normalized := machine.duplicate(false)
-	normalized["deals"] = _deal_array(normalized.get("deals", []))
+func _normalize_ticket_piles(normalized: Dictionary) -> void:
 	normalized["tray_stack"] = _ticket_array(normalized.get("tray_stack", []))
 	normalized["ticket_stack"] = _ticket_array(normalized.get("ticket_stack", []))
 	normalized["winner_pile"] = _ticket_array(normalized.get("winner_pile", []))
 	normalized["loser_pile"] = _ticket_array(normalized.get("loser_pile", []))
 	normalized["loser_archive_count"] = maxi(0, int(normalized.get("loser_archive_count", 0)))
 	normalized["redeemed_pile"] = _ticket_array(normalized.get("redeemed_pile", []))
+
+
+func _normalize_machine_state(machine: Dictionary) -> Dictionary:
+	if machine.is_empty():
+		return {}
+	var normalized := machine.duplicate(false)
+	normalized["deals"] = _deal_array(normalized.get("deals", []))
+	_normalize_ticket_piles(normalized)
 	normalized["environment_hooks"] = _environment_hook_array(normalized.get("environment_hooks", []))
 	normalized["tickets_sold"] = int(normalized.get("tickets_sold", 0))
 	normalized["item_state"] = _normalize_pull_tab_item_state(normalized)
@@ -446,7 +457,8 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	var existing: Dictionary = existing_value if existing_value is Dictionary else {}
 	var normalize := _machine_state_needs_normalization(existing)
 	if not persist:
-		var preview := _machine_preview(run_state, environment, existing, normalize, borrow_piles)
+		var mode := Preview.NORMALIZE if normalize else Preview.COPY
+		var preview := _machine_preview(run_state, environment, existing, mode, borrow_piles)
 		_restore_purchase_order(preview)
 		return preview
 	if not existing.is_empty():
