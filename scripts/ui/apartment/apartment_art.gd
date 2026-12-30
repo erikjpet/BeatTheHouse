@@ -69,6 +69,8 @@ var tap_timer := 0.0
 var lighting := Lighting.new()
 var tv_beam: ArrayMesh
 var beam_lift := -1.0
+var beam_strip_vertices := 0
+var beam_strip_indices := PackedInt32Array()
 var drawer_zones: Array[Rect2] = []
 var in_view := true
 ## Fixtures stay on the GPU. Each repaints when what moves it changes.
@@ -629,7 +631,7 @@ func _build_tv_beam() -> void:
 	beam_lift = table_lift
 	var vertices := PackedVector2Array()
 	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
+	const SAMPLES := 8
 	var source := Vector2(1468,494)
 	var axis := Vector2(-0.48,-0.88).normalized()
 	var reach := 390.0
@@ -653,15 +655,20 @@ func _build_tv_beam() -> void:
 		if limit < 0.2: continue
 		var u0 := float(i) / count
 		var u1 := float(i + 1) / count
-		for j in range(8):
-			var d := limit * float(j) / 7.0
-			var n := vertices.size()
+		for j in range(SAMPLES):
+			var d := limit * float(j) / float(SAMPLES - 1)
 			vertices.append(origins[i] + rays[i] * d)
 			vertices.append(origins[i + 1] + rays[i + 1] * d)
 			colors.append(_tv_beam_color(u0, d / reach))
 			colors.append(_tv_beam_color(u1, d / reach))
-			if j > 0:
-				indices.append_array(PackedInt32Array([n - 2, n - 1, n + 1, n - 2, n + 1, n]))
+	# The table changes the reach of each strip, not its triangle order.
+	if vertices.size() != beam_strip_vertices:
+		beam_strip_vertices = vertices.size()
+		beam_strip_indices.clear()
+		for base in range(0, beam_strip_vertices, SAMPLES * 2):
+			for n in range(base + 2, base + SAMPLES * 2, 2):
+				beam_strip_indices.append_array(PackedInt32Array([n - 2, n - 1, n + 1, n - 2, n + 1, n]))
+	var indices := beam_strip_indices.duplicate()
 	# Light the near-facing surface of each blocker, without filling its shadow.
 	for i in range(1,count):
 		var d := lengths[i]
