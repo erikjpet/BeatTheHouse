@@ -797,7 +797,6 @@ static func _physical_manifest_layout_entries(environment_data: Dictionary, surf
 		var object_type := str(entry.get("object_type", ""))
 		var actual_exit := object_type == "travel" or object_id.begins_with("travel:") \
 				or object_type == "environment_layer" and object_id != "environment_layer:ambient"
-		var requires_room_slot := EnvironmentSlotBinderScript.base_record_requires_room_slot(entry)
 		# Identity-local family declarations are themselves physical-presence authority.
 		var explicit_family := EnvironmentSlotBinderScript.authored_entry_slot_family(
 			surface_map,
@@ -806,7 +805,7 @@ static func _physical_manifest_layout_entries(environment_data: Dictionary, surf
 			"",
 			false
 		)
-		if explicit_family.is_empty() and not actual_exit and not requires_room_slot:
+		if explicit_family.is_empty() and not actual_exit and not EnvironmentSlotBinderScript.base_record_requires_room_slot(entry):
 			continue
 		if explicit_family in EnvironmentSlotBinderScript.SLOT_FAMILIES:
 			entry["slot_family"] = explicit_family
