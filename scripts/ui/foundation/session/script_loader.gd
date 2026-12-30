@@ -15,6 +15,8 @@ const WEB_UI_DEPENDENCIES := {
 		"res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd",
 		"res://scripts/ui/tickets/scratch_vendor_inspection.gd",
 	],
+	# The furniture also loads the floor shared by the Apartment layers.
+	"ApartmentInteriorScript": ["res://scripts/ui/apartment/apartment_furniture.gd"],
 	"TicketDeskScript": [
 		"res://scripts/ui/tickets/scratch_master_binder.gd",
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
