@@ -102,6 +102,7 @@ links to its separate export verification scene.
 | Path | Responsibility |
 | --- | --- |
 | `scripts/games/pull_tab_machine_spec.gd` | Cabinet timings, action IDs, and stock dimensions shared with presentation. |
+| `scripts/games/pull_tab_presentation.gd` | Cabinet display state, tray and hand views, dispense events and the portable ticket mat. |
 | `scripts/games/pull_tab_renderer.gd` | Room counter, four-column dispenser, tray, stack and cash-in controls. |
 | `scripts/games/pull_tab_paper.gd` | Printed ticket art, prize chart, peeling windows and payment slips. |
 | `scripts/games/pull_tab_room_game.gd` | Room-only Pull Tab cabinet state and readouts. |

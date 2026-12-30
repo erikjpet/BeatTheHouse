@@ -83,7 +83,8 @@ const WEB_CABINET_LOAD_ORDER := {
 		SCRATCH_TICKETS_MODULE_PATH,
 	],
 	"pull_tabs": [
-		"res://scripts/games/pull_tab_renderer.gd",
+		GameModuleRegistryScript.ROOM_SOURCE_PATHS["res://scripts/games/pull_tabs.gd"],
+		"res://scripts/games/pull_tab_presentation.gd",
 		"res://scripts/games/pull_tabs.gd",
 	],
 	"video_poker": [
