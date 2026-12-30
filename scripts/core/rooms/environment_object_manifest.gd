@@ -121,19 +121,27 @@ static func _reconcile(
 static func normalize_persisted(manifest_value: Variant) -> Dictionary:
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return {}
-	var result := (manifest_value as Dictionary).duplicate(true)
+	# The row normalizer rebuilds every field except metadata. Detach the
+	# envelope separately, keeping its field order and any extra keys.
+	var source := manifest_value as Dictionary
+	var result := source.duplicate(false)
+	result["rows"] = []
+	result = result.duplicate(true)
 	for field in ["schema_version", "revision"]:
 		var value: Variant = result.get(field)
 		if typeof(value) == TYPE_FLOAT and is_finite(float(value)) and is_equal_approx(float(value), floor(float(value))):
 			result[field] = int(value)
-	var normalized_rows: Array = []
-	for row_value in _array(result.get("rows", [])):
+	var normalized_rows: Array = result["rows"]
+	for row_value in _array(source.get("rows", [])):
 		if typeof(row_value) != TYPE_DICTIONARY:
-			normalized_rows.append(row_value)
+			normalized_rows.append(row_value.duplicate(true) if row_value is Array else row_value)
 			continue
 		var normalized := _normalize_row(row_value as Dictionary)
-		normalized_rows.append(normalized if not normalized.is_empty() else (row_value as Dictionary).duplicate(true))
-	result["rows"] = normalized_rows
+		if normalized.is_empty():
+			normalized_rows.append((row_value as Dictionary).duplicate(true))
+		else:
+			normalized["metadata"] = normalized["metadata"].duplicate(true)
+			normalized_rows.append(normalized)
 	return result
 
 
