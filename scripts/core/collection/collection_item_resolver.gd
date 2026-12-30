@@ -58,6 +58,11 @@ static func can_keep_run_item(item: Dictionary) -> bool:
 
 
 func item_definition(itemdef_id: int) -> Dictionary:
+	return _item_definition_view(itemdef_id).duplicate(true)
+
+
+# Internal lookups only read the catalog. Detach before editing or returning an item.
+func _item_definition_view(itemdef_id: int) -> Dictionary:
 	if itemdef_id >= KEEPSAKE_ID_BASE:
 		if _keepsake_definitions.is_empty():
 			var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json"))
@@ -68,9 +73,9 @@ func item_definition(itemdef_id: int) -> Dictionary:
 				assert(not _keepsake_definitions.has(id))
 				_keepsake_definitions[id] = item.merged({"itemdef_id": id, "item_class": ITEM_CLASS_KEEPSAKE,
 					"collection_id": "run_keepsakes", "base_effect": item.get("effect", {}), "flavor": item.get("description", "")})
-		return JsonCoerceScript._copy_dict(_keepsake_definitions.get(itemdef_id, {}))
+		return _keepsake_definitions.get(itemdef_id, {})
 	_ensure_loaded()
-	return JsonCoerceScript._copy_dict(_items_by_itemdef_id.get(itemdef_id, {}))
+	return _items_by_itemdef_id.get(itemdef_id, {})
 
 
 func bag_definition(itemdef_id: int) -> Dictionary:
@@ -187,7 +192,7 @@ func roll_virtual_bag_item(rng: RngStream, generation_seed: String) -> Dictionar
 
 func roll_instance(itemdef_id: int, rng_seed: String) -> Dictionary:
 	_ensure_loaded()
-	var definition := item_definition(itemdef_id)
+	var definition := _item_definition_view(itemdef_id)
 	if definition.is_empty():
 		return {}
 	var seed := "%s|%d" % [rng_seed, itemdef_id]
@@ -214,10 +219,11 @@ func resolve_run_item(instance: Dictionary) -> Dictionary:
 	_ensure_loaded()
 	var normalized := normalize_instance_for_definition(instance)
 	var itemdef_id := int(normalized.get("itemdef_id", -1))
-	var definition := item_definition(itemdef_id)
+	var definition := _item_definition_view(itemdef_id)
 	if definition.is_empty():
 		return {}
 	if definition.get("item_class") == ITEM_CLASS_KEEPSAKE:
+		definition = definition.duplicate(true)
 		definition["meta_collection"] = {"instance_id": normalized.instance_id, "itemdef_id": itemdef_id, "item_class": ITEM_CLASS_KEEPSAKE}
 		return definition
 	var band := condition_band(definition, normalized)
@@ -327,7 +333,7 @@ static func normalize_instance(instance: Dictionary) -> Dictionary:
 
 func normalize_instance_for_definition(instance: Dictionary) -> Dictionary:
 	var normalized := normalize_instance(instance)
-	var definition := item_definition(int(normalized.get("itemdef_id", -1)))
+	var definition := _item_definition_view(int(normalized.get("itemdef_id", -1)))
 	if definition.is_empty():
 		return normalized
 	var item_class := str(definition.get("item_class", ITEM_CLASS_COLLECTION)).strip_edges().to_lower()
@@ -348,17 +354,17 @@ func normalize_instance_for_definition(instance: Dictionary) -> Dictionary:
 
 
 func is_players_card_instance(instance: Dictionary) -> bool:
-	var definition := item_definition(int(instance.get("itemdef_id", -1)))
+	var definition := _item_definition_view(int(instance.get("itemdef_id", -1)))
 	return str(definition.get("item_class", "")) == ITEM_CLASS_PLAYERS_CARD
 
 
 func is_chip_stack_instance(instance: Dictionary) -> bool:
-	var definition := item_definition(int(instance.get("itemdef_id", -1)))
+	var definition := _item_definition_view(int(instance.get("itemdef_id", -1)))
 	return str(definition.get("item_class", "")) == ITEM_CLASS_CHIP_STACK
 
 
 func is_loadout_eligible(instance: Dictionary) -> bool:
-	var definition := item_definition(int(instance.get("itemdef_id", -1)))
+	var definition := _item_definition_view(int(instance.get("itemdef_id", -1)))
 	return not definition.is_empty() and bool(definition.get("loadout_eligible", true))
 
 
