@@ -974,12 +974,16 @@ func opener() -> void:
 	var hook := Vector2(815,252)
 	paint.draw_circle(hook,3,Color("8b7764"))
 	_art_transform(art_offset+hook,opener_angle,Vector2.ONE)
+	paint.still("bottle opener", null, _draw_bottle_opener)
+	_art_transform(art_offset,0,Vector2.ONE)
+
+
+func _draw_bottle_opener() -> void:
 	line(Vector2.ZERO,Vector2(0,13),"74665e",2)
 	paint.draw_arc(Vector2(0,19),7,0,TAU,20,Color("9a8c78"),3)
 	line(Vector2(0,26),Vector2(0,43),"8b7e70",5)
 	line(Vector2(-1,28),Vector2(-1,40),"b3a18a",1)
 	paint.draw_arc(Vector2(0,45),5,0.2,PI*1.75,20,Color("a99a78"),3)
-	_art_transform(art_offset,0,Vector2.ONE)
 
 
 func tap_handles() -> void:
