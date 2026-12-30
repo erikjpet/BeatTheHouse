@@ -21,7 +21,11 @@ const WEB_UI_DEPENDENCIES := {
 		"res://scripts/ui/tickets/scratch_master_binder.gd",
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
 	],
-	"RourkeEscortScript": ["res://scripts/ui/rourke/trick_stage.gd"],
+	"RourkeEscortScript": [
+		"res://scripts/ui/rourke/side_game.gd",
+		"res://scripts/ui/rourke/trick_stage.gd",
+		"res://scripts/ui/rourke/escort_art.gd",
+	],
 	"TravelCinematicOverlayScript": [
 		"res://scripts/ui/travel_arrival_timeline.gd",
 		"res://scripts/ui/travel_presentation_catalog.gd",
