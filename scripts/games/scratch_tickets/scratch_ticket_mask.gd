@@ -136,6 +136,7 @@ static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect:
 	var column_end := clampi(ceili((clipped.end.x - ticket_rect.position.x) / ticket_rect.size.x * MASK_COLUMNS), column_start + 1, MASK_COLUMNS)
 	var row_start := clampi(floori((clipped.position.y - ticket_rect.position.y) / ticket_rect.size.y * MASK_ROWS), 0, MASK_ROWS - 1)
 	var row_end := clampi(ceili((clipped.end.y - ticket_rect.position.y) / ticket_rect.size.y * MASK_ROWS), row_start + 1, MASK_ROWS)
+	var stroke := Rect2i(column_start, row_start, column_end - column_start, row_end - row_start)
 	var erased_samples := 0
 	var erased_units := 0
 	var segment := to - from
@@ -147,18 +148,14 @@ static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect:
 		var region: Dictionary = regions[region_index]
 		if bool(region.get("revealed", false)):
 			continue
-		var region_range := _region_ranges(region)
-		var region_column_start := maxi(column_start, int(region_range[0]))
-		var region_column_end := mini(column_end, int(region_range[1]))
-		var region_row_start := maxi(row_start, int(region_range[2]))
-		var region_row_end := mini(row_end, int(region_range[3]))
-		if region_column_start >= region_column_end or region_row_start >= region_row_end:
+		var overlap := stroke.intersection(_region_ranges(region))
+		if not overlap.has_area():
 			continue
 		var removed_from_region := 0
-		for row in range(region_row_start, region_row_end):
+		for row in range(overlap.position.y, overlap.end.y):
 			var offset := row * MASK_COLUMNS
 			var sample_y := ticket_rect.position.y + (float(row) + 0.5) * sample_step_y
-			for column in range(region_column_start, region_column_end):
+			for column in range(overlap.position.x, overlap.end.x):
 				var sample_index := offset + column
 				var old_alpha := int(mask[sample_index])
 				if old_alpha <= 0:
@@ -294,10 +291,10 @@ static func sections_from_regions(regions: Array) -> Array:
 
 static func _rasterize_region(mask: Variant, region: Dictionary, alpha: int) -> int:
 	var ranges := _region_ranges(region)
-	var left: int = ranges[0]
-	var right: int = ranges[1]
-	var top: int = ranges[2]
-	var bottom: int = ranges[3]
+	var left := ranges.position.x
+	var right := ranges.end.x
+	var top := ranges.position.y
+	var bottom := ranges.end.y
 	var ellipse_x_squared := PackedFloat64Array()
 	var center_y := 0.0
 	var radius_y := 1.0
@@ -335,8 +332,8 @@ static func _apply_linear_progress(mask: Array, region: Dictionary, progress: fl
 	var ranges := _region_ranges(region)
 	var target := clampi(roundi(float(region.get("sample_total", 0)) * progress), 0, int(region.get("sample_total", 0)))
 	var cleared := 0
-	for column in range(int(ranges[0]), int(ranges[1])):
-		for row in range(int(ranges[2]), int(ranges[3])):
+	for column in range(ranges.position.x, ranges.end.x):
+		for row in range(ranges.position.y, ranges.end.y):
 			if cleared >= target:
 				return
 			if _sample_inside_region(region, column, row):
@@ -347,9 +344,9 @@ static func _apply_linear_progress(mask: Array, region: Dictionary, progress: fl
 static func _remaining_units(mask: Array, region: Dictionary) -> int:
 	var ranges := _region_ranges(region)
 	var total := 0
-	for row in range(int(ranges[2]), int(ranges[3])):
+	for row in range(ranges.position.y, ranges.end.y):
 		var offset := row * MASK_COLUMNS
-		for column in range(int(ranges[0]), int(ranges[1])):
+		for column in range(ranges.position.x, ranges.end.x):
 			if _sample_inside_region(region, column, row):
 				total += int(mask[offset + column])
 	return total
@@ -370,14 +367,16 @@ static func _sample_inside_region(region: Dictionary, column: int, row: int) -> 
 	return dx * dx + dy * dy <= 1.0
 
 
-static func _region_ranges(region: Dictionary) -> Array:
+static func _region_ranges(region: Dictionary) -> Rect2i:
 	# Use art bounds so quantization cannot leave edge residue.
-	var values: Array = region.get("art_rect", []) if typeof(region.get("art_rect", [])) == TYPE_ARRAY else [0.0, 0.0, 1.0, 1.0]
+	var values: Variant = region.get("art_rect", [])
+	if values is not Array:
+		return Rect2i(0, 0, MASK_COLUMNS, MASK_ROWS)
 	var left := clampi(ceili(float(values[0]) * MASK_COLUMNS - 0.5), 0, MASK_COLUMNS)
 	var right := clampi(ceili((float(values[0]) + float(values[2])) * MASK_COLUMNS - 0.5), left, MASK_COLUMNS)
 	var top := clampi(ceili(float(values[1]) * MASK_ROWS - 0.5), 0, MASK_ROWS)
 	var bottom := clampi(ceili((float(values[1]) + float(values[3])) * MASK_ROWS - 0.5), top, MASK_ROWS)
-	return [left, right, top, bottom]
+	return Rect2i(left, top, right - left, bottom - top)
 
 
 static func _region_progress(region: Dictionary) -> float:
