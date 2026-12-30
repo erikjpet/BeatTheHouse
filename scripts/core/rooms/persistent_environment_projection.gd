@@ -45,13 +45,14 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 
 
 # Source rooms can contain native values, but no references to runtime
-# objects. The optional encoded cache accepts only a plain JSON tree.
+# objects. An encoded room can also use immutable StringName keys,
+# such as Claw's chute fields. Keep the original keys in the copy.
 # Nil through String are safe leaves in both checks.
 static func _cacheable(value: Variant, json_only: bool) -> bool:
 	match typeof(value):
 		TYPE_DICTIONARY:
 			for key in value:
-				if typeof(key) != TYPE_STRING and (json_only or not _cacheable(key, false)):
+				if key is not String and key is not StringName and (json_only or not _cacheable(key, false)):
 					return false
 				var child: Variant = value[key]
 				if typeof(child) > TYPE_STRING and not _cacheable(child, json_only):
