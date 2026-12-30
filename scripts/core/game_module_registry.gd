@@ -2,6 +2,7 @@ class_name GameModuleRegistry
 extends RefCounted
 
 const SCRIPT_CACHE_MAX_ENTRIES := 32
+const BAR_DICE_SALON_PATH := "res://scripts/games/bar_dice/salon.gd"
 const SLOT_MODULE_PATH := "res://scripts/games/slot.gd"
 const SLOT_ROOM_SOURCE_PATH := "res://scripts/games/slots/slot_room_game.gd"
 const PINBALL_FEATURE_PATH := "res://scripts/games/slots/pinball/pinball_feature.gd"
@@ -93,6 +94,10 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 	if not is_game_script_path(path):
 		return
 	if not ResourceLoader.has_cached(path):
+		# Keep the dice table renderer off the frame that compiles the rules.
+		if path == "res://scripts/games/bar_dice.gd" and not ResourceLoader.has_cached(BAR_DICE_SALON_PATH):
+			await frame_boundary
+			_load_script(BAR_DICE_SALON_PATH)
 		await frame_boundary
 		_load_script(path)
 	if module_path != SLOT_MODULE_PATH or environment.is_empty() or ResourceLoader.has_cached(SLOT_MODULE_PATH):
