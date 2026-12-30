@@ -579,7 +579,12 @@ func draw_polyline(points: PackedVector2Array, color: Color, width: float = NO_W
 func draw_multiline(points: PackedVector2Array, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
 	if points.is_empty():
 		return
-	_put_or_record(&"_put_multiline", _around(points, maxf(2.0, width) + 1.0), [points, color, width, antialiased])
+	if _recording:
+		_record_call(&"_put_multiline", null, _around(points, maxf(2.0, width) + 1.0), [points, color, width, antialiased])
+		return
+	if not pen.is_valid():
+		_leaf()
+	_put_multiline(points, color, width, antialiased)
 
 
 func draw_dashed_line(from: Vector2, to: Vector2, color: Color, width: float = NO_WIDTH, dash: float = 2.0, aligned: bool = true, antialiased: bool = false) -> void:
@@ -628,7 +633,12 @@ func draw_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: Pac
 				colors = PackedColorArray([colors[0], colors[0], colors[0], colors[0]]) if points.size() == 4 else PackedColorArray([colors[0], colors[0], colors[0]])
 			RenderingServer.canvas_item_add_primitive(pen if pen.is_valid() else _leaf(), points, colors, _NO_UVS, RID())
 			return
-	_put_or_record(&"_put_polygon", _around(points, 1.0), [points, colors, uvs, texture])
+	if _recording:
+		_record_call(&"_put_polygon", null, _around(points, 1.0), [points, colors, uvs, texture])
+		return
+	if not pen.is_valid():
+		_leaf()
+	_put_polygon(points, colors, uvs, texture)
 
 
 func draw_primitive(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D = null) -> void:
@@ -695,7 +705,12 @@ func draw_string_outline(font: Font, position: Vector2, text: String, alignment:
 
 
 func draw_style_box(style_box: StyleBox, rect: Rect2) -> void:
-	_put_or_record(&"_put_style_box", style_box.get_draw_rect(rect).grow(1.0), [style_box, rect])
+	if _recording:
+		_record_call(&"_put_style_box", null, style_box.get_draw_rect(rect).grow(1.0), [style_box, rect])
+		return
+	if not pen.is_valid():
+		_leaf()
+	_put_style_box(style_box, rect)
 
 
 ## Like draw_polygon() for a convex shape whose colors blend evenly across it.
@@ -850,15 +865,6 @@ func _around(points: PackedVector2Array, margin: float) -> Rect2:
 
 static func _span(from: Vector2, to: Vector2, margin: float) -> Rect2:
 	return Rect2(from, to - from).abs().grow(margin)
-
-
-func _put_or_record(method: StringName, bounds: Rect2, arguments: Array) -> void:
-	if _recording:
-		_record_call(method, null, bounds, arguments)
-		return
-	if not pen.is_valid():
-		_leaf()
-	callv(method, arguments)
 
 
 ## Finds the lowest batch this command may join without going under anything
