@@ -191,7 +191,7 @@ func register_owned_rumor_fact(fact_class: String, fact_id: String, payload: Dic
 func _register_rumor_fact(fact_class: String, fact_id: String, payload: Dictionary) -> bool:
 	var clean_class := fact_class.strip_edges().to_lower()
 	var clean_id := fact_id.strip_edges()
-	if clean_class.is_empty() or clean_id.is_empty() or not _rumor_fact_classes().has(clean_class):
+	if clean_class.is_empty() or clean_id.is_empty() or not _rumor_data().get("fact_classes", []).has(clean_class):
 		return false
 	var target_node_id := str(payload.get("target_node_id", "")).strip_edges()
 	var fact := {
@@ -662,10 +662,6 @@ func _node_label(node_id: String) -> String:
 	return str(_dictionary(node_metadata.get(node_id, {})).get("label", node_id.replace("_", " ").capitalize()))
 
 
-func _rumor_fact_classes() -> Array:
-	return JsonCoerceScript._string_array(_rumor_data().get("fact_classes", []))
-
-
 func _normalize_fact_registry(value: Variant) -> Dictionary:
 	var result: Dictionary = {}
 	var source := _dictionary(value)
@@ -689,7 +685,11 @@ func _normalize_edges(value: Variant) -> Array:
 
 static func _rumor_data() -> Dictionary:
 	if _rumor_data_cache.is_empty():
-		_rumor_data_cache = _load_dictionary(RUMORS_PATH)
+		var data := _load_dictionary(RUMORS_PATH)
+		if not data.is_empty():
+			# Every town condition can register a fact for each venue.
+			data["fact_classes"] = JsonCoerceScript._string_array(data.get("fact_classes", []))
+			_rumor_data_cache = data
 	return _rumor_data_cache
 
 
