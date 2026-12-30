@@ -764,6 +764,8 @@ func _request_active_dialogue_once(require_anchor: bool = true) -> void:
 
 
 func _complete_satisfied_frontier_lessons(context: Dictionary) -> void:
+	if _path_value(context, "run.tutorial") != true:
+		return
 	for _pass in range(lessons.size()):
 		var completed_one := false
 		for lesson_value in lessons:
@@ -785,6 +787,8 @@ func _complete_satisfied_frontier_lessons(context: Dictionary) -> void:
 
 
 func _queue_frontier_guardrail(context: Dictionary) -> void:
+	if _path_value(context, "run.tutorial") != true:
+		return
 	var frontier: Array = []
 	for lesson_value in lessons:
 		if typeof(lesson_value) != TYPE_DICTIONARY:
@@ -836,7 +840,7 @@ func _queue_lesson(lesson: Dictionary, context: Dictionary) -> void:
 
 
 func _tutorial_frontier_ready(lesson: Dictionary, context: Dictionary) -> bool:
-	if str(lesson.get("scope", "")).strip_edges() != "tutorial_run" or _path_value(context, "run.tutorial") != true:
+	if str(lesson.get("scope", "")).strip_edges() != "tutorial_run":
 		return false
 	var trigger := _dict(lesson.get("trigger", {}))
 	for dependency_id in JsonCoerceScript._unique_string_array(trigger.get("depends_on", [])):
