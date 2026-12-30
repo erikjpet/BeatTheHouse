@@ -250,7 +250,7 @@ static func _public_crew(value: Array) -> Array:
 
 
 static func _fingerprint(value: Variant) -> String:
-	return JSON.stringify(_canonical(value)).sha256_text()
+	return JSON.stringify(value if JsonCoerce.can_encode_directly(value, true) else _canonical(value)).sha256_text()
 
 
 static func _canonical(value: Variant) -> Variant:
