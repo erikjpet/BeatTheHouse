@@ -280,6 +280,11 @@ static func owned_world_map_for_save_snapshot(run: RunState, map_data: Dictionar
 	return snapshot
 
 
+# WorldMap.normalize already deep-copied every room, including its layers.
+static func _project_normalized_environment(environment: Dictionary) -> Dictionary:
+	return project_in_steps.call(environment, false, false, {}, Signal(), true)
+
+
 static func compact_world_map_ticket_storage(map_data: Dictionary) -> Dictionary:
 	if map_data.is_empty():
 		return {}
@@ -293,7 +298,7 @@ static func compact_world_map_ticket_storage(map_data: Dictionary) -> Dictionary
 		var node: Dictionary = nodes[index]
 		var environment_value: Variant = node.get("environment", {})
 		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			node["environment"] = RunState._environment_for_persistent_storage(environment_value as Dictionary)
+			node["environment"] = _project_normalized_environment(environment_value as Dictionary)
 			nodes[index] = node
 	map_data["nodes"] = nodes
 	return map_data
@@ -309,5 +314,5 @@ static func normalize_world_map_environment_snapshots(map_data: Dictionary, fram
 		if environment is Dictionary and not environment.is_empty():
 			if not frame_boundary.is_null():
 				await frame_boundary
-			node["environment"] = SaveNormalization.normalize_owned_environment(RunState._environment_for_persistent_storage(environment, false))
+			node["environment"] = SaveNormalization.normalize_owned_environment(_project_normalized_environment(environment))
 	return map_data
