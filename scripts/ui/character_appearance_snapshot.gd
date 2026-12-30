@@ -130,10 +130,8 @@ static func _bounded_number(value: Variant, fallback: float, minimum: float, max
 static func _field(source: Variant, key: String, fallback: Variant) -> Variant:
 	if typeof(source) == TYPE_DICTIONARY:
 		return source.get(key, fallback)
-	if source is Object and is_instance_valid(source):
-		for property in source.get_property_list():
-			if str(property.get("name", "")) == key:
-				return source.get(key)
+	if source is Object and is_instance_valid(source) and key in source:
+		return source.get(key)
 	return fallback
 
 
