@@ -12,6 +12,8 @@ const SecurityPressure := preload("res://scripts/core/run/player/security_pressu
 const TownGeneration := preload("res://scripts/core/run/world/town_generation.gd")
 const TownStateScript := preload("res://scripts/core/town/town_state.gd")
 
+const HOST_ENVIRONMENT_FIELDS := ["world_node_id", "visual_context", "travel_lock_remaining"]
+
 
 static func _scenario_facts_active(run: RunState) -> bool:
 	var state: Variant = run.current_environment.get("scenario_sequence_state")
@@ -314,9 +316,7 @@ static func detached_host_action_candidate(run: RunState, mutable_game_state_key
 			candidate.current_environment["game_states"] = source_states.duplicate(true)
 	else:
 		candidate.current_environment["game_states"] = {}
-	if not candidate.current_environment.has("world_node_id") \
-			or not candidate.current_environment.has("visual_context") \
-			or not candidate.current_environment.has("travel_lock_remaining"):
+	if not candidate.current_environment.has_all(HOST_ENVIRONMENT_FIELDS):
 		var trusted_environment := candidate.current_environment
 		candidate.current_environment = SaveNormalization.normalize_environment(candidate.current_environment)
 		candidate.restore_trusted_scenario_semantics(trusted_environment)
