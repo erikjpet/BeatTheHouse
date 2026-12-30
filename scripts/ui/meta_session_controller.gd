@@ -65,7 +65,7 @@ func build_environment_result(location_id: String, run_state: RunState) -> Dicti
 func home_summary_view() -> Dictionary:
 	if meta_collection_service == null:
 		return {}
-	var snapshot: Dictionary = meta_collection_service.snapshot()
+	var snapshot: Dictionary = meta_collection_service.presentation_snapshot()
 	var housing_tier := str(snapshot.get("housing_tier", MetaCollectionServiceScript.HOUSING_BACK_ALLEY))
 	var definition: Dictionary = meta_collection_service.housing_definition(housing_tier)
 	var carry_capacity := meta_collection_service.carry_capacity()
@@ -104,7 +104,7 @@ func sal_shelf_rows() -> Array:
 	if meta_collection_service == null:
 		return []
 	var resolver: Variant = _collection_resolver()
-	var store_snapshot: Dictionary = meta_collection_service.snapshot()
+	var store_snapshot: Dictionary = meta_collection_service.presentation_snapshot()
 	var gold_balance := int(store_snapshot.get("gold_balance", 0))
 	var rows := meta_collection_service.sal_shelf_rows()
 	for slot: Dictionary in rows:

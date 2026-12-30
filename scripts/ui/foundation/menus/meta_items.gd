@@ -433,7 +433,7 @@ func show_letter(read_only := false) -> void:
 		return
 	var current := service.housing_definition()
 	var summary := "%s  ·  %d gold  ·  You have %d\nStorage   %d to %d slots\nOn display   %d to %d items" % [
-		upgrade.display_name, upgrade.price, service.snapshot().gold_balance,
+		upgrade.display_name, upgrade.price, service.presentation_snapshot().gold_balance,
 		current.storage_slots, upgrade.storage_slots, current.display_slots, upgrade.display_slots]
 	summary += "\nWaiting items   %d to %d" % [current.waiting_items, upgrade.waiting_items]
 	if upgrade.bed and not current.bed: summary += "\nIncludes a bed, coffee and TV."
@@ -517,7 +517,7 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 func containers_for_sale() -> void:
 	if not app._is_meta_session(): return
 	var service := app.meta_collection_service
-	app.popup_choices.home_ticket("Sal’s luggage", "You have %d gold. Loans are available during a night." % service.snapshot().gold_balance, "containers")
+	app.popup_choices.home_ticket("Sal’s luggage", "You have %d gold. Loans are available during a night." % service.presentation_snapshot().gold_balance, "containers")
 	for id in MetaCollectionService.Carry.config().container_prices:
 		var price := int(MetaCollectionService.Carry.config().container_prices[id])
 		var count := MetaCollectionService.Carry.size_of(id)
