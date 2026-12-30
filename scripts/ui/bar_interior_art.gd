@@ -694,15 +694,23 @@ func pool_hint(point: Vector2, focused: bool, focused_table_hint := "Pool table 
 func lamp_beam() -> void:
 	var angle: float = lamp_angle+sin(clock*1.1)*0.004*motion_strength
 	var end := Vector2(1110,65)+Vector2(0,170).rotated(angle)
+	_art_transform(art_offset+end,angle)
+	paint.still("lamp beam", null, _paint_lamp_beam)
+	_art_transform(art_offset)
+
+
+func _paint_lamp_beam() -> void:
+	var colors := PackedColorArray([
+		Color(1.0,0.73,0.39,0.024), Color(1.0,0.73,0.39,0.024),
+		Color(1.0,0.73,0.39,0.0), Color(1.0,0.73,0.39,0.0),
+	])
 	for i in range(12):
 		var t: float = float(i)/11.0
 		var top: float = lerpf(105.0,62.0,t)
 		var bottom: float = lerpf(177.0,90.0,t)
 		var depth: float = lerpf(235.0,185.0,t)
-		var points := PackedVector2Array()
-		for p in [Vector2(-top,16),Vector2(top,16),Vector2(bottom,depth),Vector2(-bottom,depth)]:
-			points.append(end+p.rotated(angle))
-		paint.draw_polygon(points,PackedColorArray([Color(1.0,0.73,0.39,0.024),Color(1.0,0.73,0.39,0.024),Color(1.0,0.73,0.39,0.0),Color(1.0,0.73,0.39,0.0)]))
+		var points := PackedVector2Array([Vector2(-top,16),Vector2(top,16),Vector2(bottom,depth),Vector2(-bottom,depth)])
+		paint.draw_polygon(points,colors)
 
 
 func lamp() -> void:
