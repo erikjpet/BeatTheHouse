@@ -475,18 +475,33 @@ static func apply_environment_turn_snapshot(run: RunState, snapshot: Dictionary,
 	run._room_presentation_publication = snapshot.get("_room_presentation_publication", null)
 
 
-static func _publish_refcounted_script_state(live_object: Object, candidate_object: Object) -> void:
-	for property_record in candidate_object.get_property_list():
-		if typeof(property_record) != TYPE_DICTIONARY:
-			continue
-		var property: Dictionary = property_record
+# Town and Numbers have fixed fields. Subclasses and metadata can add
+# properties per instance, so inspect those candidates on every publish.
+static var _publish_fields := {}
+
+
+static func _publish_field_names(candidate: Object) -> Array[StringName]:
+	var model: Script = candidate.get_script()
+	var cacheable := Thread.is_main_thread() and (model == TownStateScript or model == NumbersModel) and candidate.get_meta_list().is_empty()
+	if cacheable and _publish_fields.has(model):
+		return _publish_fields[model]
+	var names: Array[StringName] = []
+	for property: Dictionary in candidate.get_property_list():
 		var usage := int(property.get("usage", 0))
-		if (usage & PROPERTY_USAGE_STORAGE) == 0 and (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
+		if (usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_SCRIPT_VARIABLE)) == 0:
 			continue
-		var property_name := str(property.get("name", ""))
-		if property_name.is_empty() or property_name == "script":
-			continue
-		live_object.set(property_name, candidate_object.get(property_name))
+		var field := StringName(property.get("name", ""))
+		if field != &"" and field != &"script":
+			names.append(field)
+	if cacheable:
+		names.make_read_only()
+		_publish_fields[model] = names
+	return names
+
+
+static func _publish_refcounted_script_state(live_object: Object, candidate_object: Object) -> void:
+	for field in _publish_field_names(candidate_object):
+		live_object.set(field, candidate_object.get(field))
 
 
 static func _publish_environment_dictionary_in_place(live_environment: Dictionary, candidate_environment: Dictionary) -> void:
