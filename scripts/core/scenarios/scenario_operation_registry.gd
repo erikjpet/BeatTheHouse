@@ -262,7 +262,7 @@ static func structural_receipt_key(boundary_id: String, family: String, authored
 
 
 static func operation_fingerprint(operation: Dictionary) -> String:
-	return JSON.stringify(canonical_variant(operation)).sha256_text()
+	return canonical_json(operation).sha256_text()
 
 
 static func validate_bounded_variant(label: String, value: Variant) -> Array:
@@ -1318,6 +1318,14 @@ static func sorted_keys(value: Dictionary) -> Array:
 			return keys
 	keys.sort()
 	return keys
+
+
+static func canonical_json(value: Variant) -> String:
+	# JSON sorts string keys recursively. Keep the registry's placeholders
+	# for cycles and excessive depth, and its conversion of non-string keys.
+	if JsonCoerceScript.can_encode_directly(value, true, MAX_VARIANT_DEPTH):
+		return JSON.stringify(value)
+	return JSON.stringify(canonical_variant(value))
 
 
 static func canonical_variant(value: Variant) -> Variant:

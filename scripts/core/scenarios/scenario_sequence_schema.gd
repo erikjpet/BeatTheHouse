@@ -320,16 +320,8 @@ static func _declared_target_counts(value: Variant) -> Dictionary:
 	return result
 
 
-static func _canonical_json(value: Variant) -> String:
-	# JSON sorts string keys recursively. Preserve the registry's placeholders
-	# for cycles and excessive depth, including nested interaction overlays.
-	if JsonCoerceScript.can_encode_directly(value, true, MAX_DATA_DEPTH):
-		return JSON.stringify(value)
-	return JSON.stringify(DefaultOperationRegistryScript.canonical_variant(value))
-
-
 static func signature_text(definition: Dictionary) -> String:
-	return _canonical_json(normalized_signature(definition))
+	return DefaultOperationRegistryScript.canonical_json(normalized_signature(definition))
 
 
 static func calculated_signature_hash(definition: Dictionary) -> String:
@@ -387,7 +379,7 @@ static func _catalog_uniqueness_report(definitions: Array, expected_count: int, 
 		var branch_count := 0
 		for phase_value in phases: branch_count += _array(_dict(phase_value).get("branches", [])).size()
 		var signature := normalized_signature(definition)
-		var canonical_signature_text := _canonical_json(signature)
+		var canonical_signature_text := DefaultOperationRegistryScript.canonical_json(signature)
 		rows.append({"id": scenario_id, "signature": signature, "authored_signature": str(authored.get("sequence_signature", "")), "calculated_signature": canonical_signature_text.sha256_text(), "nearest_id": "", "nearest_similarity": 0.0})
 		signature_tokens.append(_signature_tokens(signature))
 		canonical_signature_texts.append(canonical_signature_text)
@@ -587,7 +579,7 @@ static func _validate_phase_graph(label: String, authored: Dictionary, graph: Di
 			else:
 				branch_ids[branch_id] = phase_id
 			_validate_condition("%s phase %s branch" % [label, phase_id], _dict(branch.get("condition", {})), errors)
-			var condition_fingerprint := _canonical_json(_dict(branch.get("condition", {})))
+			var condition_fingerprint := DefaultOperationRegistryScript.canonical_json(_dict(branch.get("condition", {})))
 			if seen_conditions.has(condition_fingerprint):
 				errors.append("%s phase %s branch %s is structurally shadowed by an earlier identical condition." % [label, phase_id, branch_id])
 			seen_conditions[condition_fingerprint] = true
@@ -902,7 +894,7 @@ static func _validate_aftermath(label: String, authored: Dictionary, aftermaths:
 					errors.append("%s aftermath %s operation %s is not material on every reachable terminal path." % [label, outcome_id, str(operation.get("receipt_id", ""))])
 		if change_count <= 0:
 			errors.append("%s aftermath %s has no semantic change." % [label, outcome_id])
-		var effect_signature := _canonical_json(outcome_paths)
+		var effect_signature := DefaultOperationRegistryScript.canonical_json(outcome_paths)
 		if effect_signatures.has(effect_signature):
 			errors.append("%s aftermath %s duplicates the normalized material effect of %s." % [label, outcome_id, str(effect_signatures.get(effect_signature, ""))])
 		else:
@@ -1023,7 +1015,7 @@ static func _material_fingerprint(targets: Dictionary) -> String:
 	# interaction overlays can add depth by wrapping another target.
 	for interaction: Dictionary in targets.interactions.values():
 		if interaction.has("overlay_target_snapshot"):
-			return JSON.stringify(DefaultOperationRegistryScript.canonical_variant(targets))
+			return DefaultOperationRegistryScript.canonical_json(targets)
 	# JSON already sorts dictionary keys at every level.
 	return JSON.stringify(targets)
 
