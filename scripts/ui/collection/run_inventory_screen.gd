@@ -649,25 +649,17 @@ func _add_item_effect_copy(item: Dictionary) -> void:
 
 func _add_item_reference_details(item: Dictionary) -> void:
 	var synergy_lines := JsonCoerceScript._copy_array(item.get("synergy_lines", []))
-	var badges := ItemCardViewModelScript.detail_badges(item)
-	if not badges.is_empty() or not synergy_lines.is_empty() or not _collection_float_rows_empty(item):
-		_add_attribute_badges(item)
-		_add_collection_float_rows(item)
-		for synergy_value in synergy_lines:
-			var synergy := Counter.label("• %s" % str(synergy_value), 13, Counter.CREAM)
-			synergy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_detail_box.add_child(synergy)
+	_add_attribute_badges(item)
+	_add_collection_float_rows(item)
+	for synergy_value in synergy_lines:
+		var synergy := Counter.label("• %s" % str(synergy_value), 13, Counter.CREAM)
+		synergy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_detail_box.add_child(synergy)
 	var description := str(item.get("description", "")).strip_edges()
 	if not description.is_empty():
 		var flavor := Counter.label(description, 13, Marquee.QUIET)
 		flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_box.add_child(flavor)
-
-
-func _collection_float_rows_empty(item: Dictionary) -> bool:
-	var meta_collection: Dictionary = item.get("meta_collection", {}) if typeof(item.get("meta_collection", {})) == TYPE_DICTIONARY else {}
-	var floats: Dictionary = meta_collection.get("floats", {}) if typeof(meta_collection.get("floats", {})) == TYPE_DICTIONARY else {}
-	return floats.is_empty()
 
 
 func _reset_detail_scroll() -> void:
