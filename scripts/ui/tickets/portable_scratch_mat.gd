@@ -22,7 +22,7 @@ var hand := preload("res://scripts/ui/tickets/scratch_ticket_hand.gd").new()
 var hand_scroll := ScrollContainer.new()
 var seal := preload("res://scripts/ui/tickets/scratch_wrapper_seal.gd").new()
 var opening_scroll := ScrollContainer.new()
-var opening := preload("res://scripts/ui/tickets/scratch_product_opening.gd").new()
+var opening: Control
 var pending_print_discoveries := {}
 var pack_followups: Array[String] = []
 var scratch_pull := Button.new()
@@ -161,14 +161,6 @@ func install(app) -> void:
 	opening_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	opening_scroll.follow_focus = true
 	opening_scroll.hide()
-	opening.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opening.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	opening_scroll.add_child(opening)
-	opening.opened.connect(_opening_finished)
-	opening.beat_changed.connect(_render_opening)
-	opening.sound.connect(func(_cue: String, receipt: String): materials.pull_cue(opening,receipt))
-	opening.selected.connect(_choose_reward)
-	opening.pack_gripped.connect(_grip_reward_pack)
 	surface.surface_action.connect(_action)
 	surface.surface_pointer_action.connect(_pointer)
 	footer.add_theme_constant_override("separation",10)
@@ -204,7 +196,6 @@ func install(app) -> void:
 	opening_speed.tooltip_text = "Toggle double opening speed"
 	opening_speed.toggle_mode = true
 	opening_speed.hide()
-	opening_speed.toggled.connect(opening.set_double_speed)
 	footer.add_child(opening_speed)
 	MatStyle.button(next_button,true)
 	next_button.text = "Next"
@@ -478,6 +469,19 @@ func _purchase_order(ticket: Dictionary, index: int) -> Vector3i:
 	return Vector3i(0,sale,index)
 
 
+func _install_opening() -> void:
+	opening = load("res://scripts/ui/tickets/scratch_product_opening.gd").new()
+	opening.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opening.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	opening_scroll.add_child(opening)
+	opening.opened.connect(_opening_finished)
+	opening.beat_changed.connect(_render_opening)
+	opening.sound.connect(func(_cue: String, receipt: String): materials.pull_cue(opening,receipt))
+	opening.selected.connect(_choose_reward)
+	opening.pack_gripped.connect(_grip_reward_pack)
+	opening_speed.toggled.connect(opening.set_double_speed)
+
+
 func _list() -> void:
 	var run: RunState = host.run_state
 	var cards: Array[Dictionary] = []
@@ -543,6 +547,8 @@ func _list() -> void:
 			"inner_pack":seal.Wrapper.ItemArt.STOCK.is_inner_pack(bag),"edition":bag.get("edition","Original"),
 			"guaranteed_foil":bag.get("guaranteed_foil",false)})
 	wrappers = ordered_wrappers
+	if opening == null and not wrappers.is_empty():
+		_install_opening()
 	hand.present(cards,selected_copy)
 
 
@@ -910,7 +916,7 @@ func _clear_opening() -> void:
 	seal.hide()
 	_set_next_step("")
 	opening_scroll.hide()
-	opening.clear()
+	if opening != null: opening.clear()
 
 
 func _mat_surface_state() -> Dictionary:
