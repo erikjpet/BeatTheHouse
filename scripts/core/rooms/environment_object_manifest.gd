@@ -108,14 +108,12 @@ static func _reconcile(
 
 	# Each object has its final normalized row.
 	var rows := rows_by_id.values()
-	rows.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := _dict(left_value)
-		var right := _dict(right_value)
-		var left_family := FAMILIES.find(str(left.get("family", "")))
-		var right_family := FAMILIES.find(str(right.get("family", "")))
+	rows.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		var left_family := FAMILIES.find(left.family)
+		var right_family := FAMILIES.find(right.family)
 		if left_family != right_family:
 			return left_family < right_family
-		return str(left.get("instance_object_id", "")) < str(right.get("instance_object_id", ""))
+		return left.instance_object_id < right.instance_object_id
 	)
 
 	if existing_valid and _manifest_matches(existing, environment, rows, source_digest):
@@ -774,8 +772,8 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 			"metadata": _dict(entry.get("metadata", {})),
 			"active": bool(entry.get("active", true)),
 		})
-	entry_source.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		return str(_dict(left_value).get("object_id", "")) < str(_dict(right_value).get("object_id", ""))
+	entry_source.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return left.object_id < right.object_id
 	)
 	return _fingerprint({
 		"schema_version": SCHEMA_VERSION,
