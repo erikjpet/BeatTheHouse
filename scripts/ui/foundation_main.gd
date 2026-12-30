@@ -81,7 +81,6 @@ const WEB_CABINET_LOAD_ORDER := {
 		"res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd",
 		"res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd",
 		"res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd",
-		"res://scripts/games/scratch_tickets/scratch_mat_renderer.gd",
 		SCRATCH_TICKETS_MODULE_PATH,
 	],
 	"pull_tabs": [

@@ -7,7 +7,6 @@ const BackgroundRendererScript := preload("res://scripts/games/scratch_tickets/s
 const IconRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd")
 const FoilRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd")
 const MachineRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd")
-const MatRenderer := preload("res://scripts/games/scratch_tickets/scratch_mat_renderer.gd")
 const SURFACE_DESIGN_SIZE := Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
@@ -36,8 +35,15 @@ const DEFAULT_BRUSH_RADIUS := 15.0
 const DISCARD_ARM_DISTANCE := 120.0
 const DISCARD_DROP_DISTANCE := 190.0
 const QUEUE_HEAT_PULSE_SEC := 1.5
+
+static var mat_renderer: Script
 var _foil_renderer := FoilRendererScript.new()
 var active_ticket_rect := DEFAULT_TICKET_RECT
+
+
+static func _ensure_mat_renderer() -> void:
+	if mat_renderer == null:
+		mat_renderer = load("res://scripts/games/scratch_tickets/scratch_mat_renderer.gd") as Script
 
 
 func uses_room_focus() -> bool:
@@ -237,7 +243,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
-	if not spec.inventory_mat:
+	if spec.inventory_mat:
+		# Prepare the mat before the hand fans out and the player lifts a print.
+		_ensure_mat_renderer()
+	else:
 		spec["room_focus_size"] = MachineRendererScript.DESIGN
 		spec["surface_renderer_opaque"] = true
 		spec["surface_back_rect"] = MachineRendererScript.LEAVE_BUTTON
@@ -258,21 +267,22 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 		var glow := queue_heat_glow(bool(state.get("scratch_reduce_motion", false))) if watching else 0.0
 		MachineRendererScript.draw(surface, state, glow)
 		return true
+	_ensure_mat_renderer()
 	surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
 	if not state.get("surface_parent_background",false):
-		surface.surface_still("counter",MatRenderer.draw_counter.bind(surface,Rect2(Vector2.ZERO,SURFACE_DESIGN_SIZE)))
+		surface.surface_still("counter",mat_renderer.draw_counter.bind(surface,Rect2(Vector2.ZERO,SURFACE_DESIGN_SIZE)))
 	if state.has("scratch_filing_face"):
 		_draw_mat_filing(surface,state)
 		return true
 	if state.has("scratch_wrapper"):
-		surface.surface_still("wrapper",MatRenderer.wrapper.bind(surface,state))
+		surface.surface_still("wrapper",mat_renderer.wrapper.bind(surface,state))
 		return true
 	var ticket := _dict_ref(state.get("scratch_ticket",{}))
 	if not state.get("scratch_single_focus",false):
-		surface.surface_still("slip",MatRenderer.ticket_slip.bind(surface,state,_ticket_play_label(str(ticket.get("type_id","")))),surface.surface_state_stamp("scratch_ticket"))
+		surface.surface_still("slip",mat_renderer.ticket_slip.bind(surface,state,_ticket_play_label(str(ticket.get("type_id","")))),surface.surface_state_stamp("scratch_ticket"))
 	if not state.get("scratch_single_focus",false) or state.get("scratch_drag_active",false):
 		var basket := _discard_target(state)
-		surface.surface_still("discard",MatRenderer.discard.bind(surface,basket,bool(state.get("scratch_trash_armed",false))),basket)
+		surface.surface_still("discard",mat_renderer.discard.bind(surface,basket,bool(state.get("scratch_trash_armed",false))),basket)
 	_draw_ticket(surface,state,render_context)
 	if not state.get("scratch_single_focus",false): _draw_file_animation(surface,state)
 	return true
@@ -637,7 +647,7 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 	var layer_count := clampi(int(render_context.get("scratch_layer_count", state.get("scratch_debug_layer_count", 3))), 1, 3)
 	surface.surface_still("print", func() -> void:
 		BackgroundRendererScript.draw(surface, ticket, art_frame)
-		MatRenderer.ItemArt.Finish.ticket(surface,ticket,art_frame,state.get("scratch_reduce_motion",false))
+		mat_renderer.ItemArt.Finish.ticket(surface,ticket,art_frame,state.get("scratch_reduce_motion",false))
 		if layer_count >= 2:
 			IconRendererScript.draw(surface, ticket, art_frame), [art_frame, layer_count, ticket.get("id"),
 			ticket.get("type_id"), TicketTrade.Edition.of(ticket), ticket.get("foil"), ticket.get("serial"),
@@ -646,7 +656,7 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 	if layer_count >= 3:
 		_foil_renderer.draw(surface, ticket, art_frame, state)
 	if state.get("scratch_single_focus",false) and render_rect == active_ticket_rect:
-		surface.surface_still("docket", MatRenderer.focus_ticket.bind(surface,art_frame,ticket,_ticket_play_label(str(ticket.type_id))), [art_frame, surface.surface_state_stamp("scratch_ticket")])
+		surface.surface_still("docket", mat_renderer.focus_ticket.bind(surface,art_frame,ticket,_ticket_play_label(str(ticket.type_id))), [art_frame, surface.surface_state_stamp("scratch_ticket")])
 	if state.get("scratch_sweeping",false): return
 	if bool(ticket.get("result_ready", false)):
 		surface.surface_add_exact_invisible_hit(art_frame, FILE_TICKET_ACTION, 0)
@@ -672,11 +682,11 @@ func _draw_queue_stack(surface, state: Dictionary) -> void:
 func _draw_result_piles(surface, state: Dictionary) -> void:
 	var winners := int(state.get("scratch_winner_count",0))
 	var due := int(state.get("scratch_current_winnings",0))
-	surface.surface_label("Filed tickets",Vector2(34,292),17,MatRenderer.GOLD)
+	surface.surface_label("Filed tickets",Vector2(34,292),17,mat_renderer.GOLD)
 	if due > 0:
 		surface.surface_label("$%d due" % due,Vector2(151,292),13,Color("#bee7c9"))
-	MatRenderer.pocket(surface,WIN_PILE_RECT,winners,true,_array_ref(state.get("scratch_winner_pile",[])),state.get("scratch_reduce_motion",false))
-	MatRenderer.pocket(surface,LOSS_PILE_RECT,int(state.get("scratch_loser_count",0)),false,_array_ref(state.get("scratch_loser_pile",[])),state.get("scratch_reduce_motion",false))
+	mat_renderer.pocket(surface,WIN_PILE_RECT,winners,true,_array_ref(state.get("scratch_winner_pile",[])),state.get("scratch_reduce_motion",false))
+	mat_renderer.pocket(surface,LOSS_PILE_RECT,int(state.get("scratch_loser_count",0)),false,_array_ref(state.get("scratch_loser_pile",[])),state.get("scratch_reduce_motion",false))
 	if winners>0: surface.surface_add_hit(WIN_PILE_RECT,"cash_in_tickets",0)
 
 
@@ -712,7 +722,8 @@ func _draw_mini_scratch_ticket(surface, ticket: Dictionary, rect: Rect2, alpha: 
 
 func scratch_result_details(ticket: Dictionary) -> Dictionary:
 	if not ticket.get("result_ready",false): return {}
-	return {"scratch_reason":_ticket_win_reason(ticket), "scratch_winning_marks":MatRenderer.winning_marks(ticket)}
+	_ensure_mat_renderer()
+	return {"scratch_reason":_ticket_win_reason(ticket), "scratch_winning_marks":mat_renderer.winning_marks(ticket)}
 
 
 func _draw_mat_filing(surface, state: Dictionary) -> void:
@@ -721,28 +732,28 @@ func _draw_mat_filing(surface, state: Dictionary) -> void:
 	var winning: bool = state.scratch_last_settled_pile == "winner_pile"
 	var target := WIN_PILE_RECT if winning else LOSS_PILE_RECT
 	var burst := float(state.get("scratch_celebration",1.0))
-	surface.surface_still("prize",MatRenderer.prize_slip.bind(surface,ticket,str(state.get("scratch_reason","")),burst),burst)
+	surface.surface_still("prize",mat_renderer.prize_slip.bind(surface,ticket,str(state.get("scratch_reason","")),burst),burst)
 	for winner: bool in [true,false]:
 		var rect := WIN_PILE_RECT if winner else LOSS_PILE_RECT
 		var pile: Array = state.scratch_winner_pile if winner else state.scratch_loser_pile
 		var count := int(state.scratch_winner_count if winner else state.scratch_loser_count)
 		if winner == winning and progress < 1.0:
 			pile = pile.slice(0,maxi(0,pile.size()-1))
-		surface.surface_still(["pocket",winner],MatRenderer.pocket.bind(surface,rect,maxi(0,count),winner,pile,state.get("scratch_reduce_motion",false)),pile.size())
+		surface.surface_still(["pocket",winner],mat_renderer.pocket.bind(surface,rect,maxi(0,count),winner,pile,state.get("scratch_reduce_motion",false)),pile.size())
 	if progress >= 1.0: return
 	var full := _ticket_art_frame(ticket,_ticket_rect_for_size(ticket.get("size_id","medium_square")))
 	var filed: Array = state.scratch_winner_pile if winning else state.scratch_loser_pile
-	var sleeve := _ticket_art_frame(ticket,MatRenderer.pocket_slot(target,clampi(filed.size()-1,0,2)))
+	var sleeve := _ticket_art_frame(ticket,mat_renderer.pocket_slot(target,clampi(filed.size()-1,0,2)))
 	var frame := Rect2(full.position.lerp(sleeve.position,progress),full.size.lerp(sleeve.size,progress))
 	frame.position.y -= 38.0*sin(progress*PI)
 	BackgroundRendererScript.draw(surface,ticket,frame)
-	MatRenderer.ItemArt.Finish.ticket(surface,ticket,frame,state.get("scratch_reduce_motion",false))
+	mat_renderer.ItemArt.Finish.ticket(surface,ticket,frame,state.get("scratch_reduce_motion",false))
 	IconRendererScript.draw(surface,ticket,frame)
 	if winning and progress < 0.15:
-		MatRenderer.light_wins(surface,frame,state.get("scratch_winning_marks",[]),burst,1.0-progress/0.15)
+		mat_renderer.light_wins(surface,frame,state.get("scratch_winning_marks",[]),burst,1.0-progress/0.15)
 	if progress > 0.84:
 		var count := int(state.scratch_winner_count if winning else state.scratch_loser_count)
-		MatRenderer.pocket_front(surface,target,count,winning)
+		mat_renderer.pocket_front(surface,target,count,winning)
 
 
 func _draw_file_animation(surface, state: Dictionary) -> void:
