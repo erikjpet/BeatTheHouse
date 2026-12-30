@@ -1874,25 +1874,36 @@ static func _bounded_predicate_value(value: Variant) -> bool:
 	return true
 
 
-static func _validate_no_executable_strings(label: String, value: Variant, errors: Array, path: String = "", depth: int = 0, ancestors: Array = []) -> void:
-	if depth > MAX_DATA_DEPTH:
+static func _validate_no_executable_strings(label: String, value: Variant, errors: Array, path: Array = [], ancestors: Array = []) -> void:
+	if path.size() > MAX_DATA_DEPTH:
 		return
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-		for ancestor in ancestors:
-			if is_same(ancestor, value):
-				return
-		ancestors = ancestors.duplicate(false)
-		ancestors.append(value)
-	if typeof(value) == TYPE_DICTIONARY:
-		for key_value in (value as Dictionary).keys():
-			_validate_no_executable_strings(label, (value as Dictionary).get(key_value), errors, "%s.%s" % [path, str(key_value)], depth + 1, ancestors)
-	elif typeof(value) == TYPE_ARRAY:
-		for index in range((value as Array).size()):
-			_validate_no_executable_strings(label, (value as Array)[index], errors, "%s[%d]" % [path, index], depth + 1, ancestors)
-	elif typeof(value) == TYPE_STRING:
+	var kind := typeof(value)
+	if kind == TYPE_STRING:
 		var text := str(value)
 		if text.begins_with("res://") or text.begins_with("user://") or text.contains("../") or text.contains("/root/") or text.contains("get_node("):
-			errors.append("%s contains forbidden executable/resource path at %s." % [label, path])
+			# Only failing definitions need a printable path.
+			var location := ""
+			for part in path:
+				location += "[%d]" % part if part is int else ".%s" % part
+			errors.append("%s contains forbidden executable/resource path at %s." % [label, location])
+		return
+	if kind != TYPE_DICTIONARY and kind != TYPE_ARRAY:
+		return
+	for ancestor in ancestors:
+		if is_same(ancestor, value):
+			return
+	ancestors.append(value)
+	if kind == TYPE_DICTIONARY:
+		for key_value in value as Dictionary:
+			path.append(str(key_value))
+			_validate_no_executable_strings(label, (value as Dictionary).get(key_value), errors, path, ancestors)
+			path.pop_back()
+	else:
+		for index in (value as Array).size():
+			path.append(index)
+			_validate_no_executable_strings(label, (value as Array)[index], errors, path, ancestors)
+			path.pop_back()
+	ancestors.pop_back()
 
 
 static func _local_value_matches(type_id: String, value: Variant, field: Dictionary) -> bool:
