@@ -665,7 +665,10 @@ static func travel_target_ids(host: Variant) -> Array:
 	var total_target_limit: int = host.WorldMapScript.TRAVEL_TOTAL_TARGET_LIMIT + option_bonus
 	if host.run_state.has_world_map():
 		var source_id = host.run_state.current_world_node_id()
-		result = host.WorldMapScript.travel_target_ids(host.run_state.world_map, source_id, new_target_limit, total_target_limit, availability["enabled"])
+		# Rank stops on the visible paths already checked for fares and hours.
+		var query := _world_route_path_query(host, source_id)
+		result = host.WorldMapScript.travel_target_ids(host.run_state.world_map, source_id,
+			new_target_limit, total_target_limit, availability["enabled"], query)
 	else:
 		for source in [
 			host.run_state.current_environment.get("next_archetypes", []),
