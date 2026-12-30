@@ -92,6 +92,9 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
   const Color default_color = Color::from_string(
       String(body_colors.get("default", "#c9c5b8")), Color(0.788, 0.773, 0.722));
 
+  // Reuse Godot keys across both snapshots for the duration of the batch.
+  const Variant id_key{"id"}, kind_key{"kind"}, rest_key{"rest_state"};
+  const Variant x_key{"x"}, y_key{"y"}, z_key{"z"}, radius_key{"radius"};
   struct DrawOrder {
     int64_t index;
     int64_t depth;
@@ -102,20 +105,20 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
   bool aligned = safe_alpha < 0.999 && previous.size() == current.size();
   for (int64_t i = 0; i < current.size(); ++i) {
     const Dictionary body = current[i];
-    const String id = body.get("id", "");
+    const String id = body.get(id_key, "");
     const int64_t depth =
-        int64_t(body.get("y", 0)) * 100000 - int64_t(body.get("z", 0));
+        int64_t(body.get(y_key, 0)) * 100000 - int64_t(body.get(z_key, 0));
     order.push_back({i, depth, id});
     if (aligned) {
       const Dictionary before = previous[i];
-      aligned = id == String(before.get("id", ""));
+      aligned = id == String(before.get(id_key, ""));
     }
   }
   Dictionary previous_by_id;
   if (safe_alpha < 0.999 && !aligned) {
     for (int64_t i = 0; i < previous.size(); ++i) {
       Dictionary body = previous[i];
-      previous_by_id[String(body.get("id", ""))] = body;
+      previous_by_id[String(body.get(id_key, ""))] = body;
     }
   }
 
@@ -134,21 +137,21 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
     const int64_t body_index = entry.index;
     Dictionary body = current[body_index];
     const String &id = entry.id;
-    const String kind = body.get("kind", "coin");
-    double x = int64_t(body.get("x", 0));
-    double y = int64_t(body.get("y", 0));
-    double z = int64_t(body.get("z", 0));
+    const String kind = body.get(kind_key, "coin");
+    double x = int64_t(body.get(x_key, 0));
+    double y = int64_t(body.get(y_key, 0));
+    double z = int64_t(body.get(z_key, 0));
     if (safe_alpha < 0.999) {
       Dictionary prior = aligned ? Dictionary(previous[body_index])
                                  : Dictionary(previous_by_id.get(id, body));
-      x = lerpd(int64_t(prior.get("x", body.get("x", 0))), x, safe_alpha);
-      y = lerpd(int64_t(prior.get("y", body.get("y", 0))), y, safe_alpha);
-      z = lerpd(int64_t(prior.get("z", body.get("z", 0))), z, safe_alpha);
+      x = lerpd(int64_t(prior.get(x_key, body.get(x_key, 0))), x, safe_alpha);
+      y = lerpd(int64_t(prior.get(y_key, body.get(y_key, 0))), y, safe_alpha);
+      z = lerpd(int64_t(prior.get(z_key, body.get(z_key, 0))), z, safe_alpha);
     }
-    const bool falling = String(body.get("rest_state", "")) == "falling";
+    const bool falling = String(body.get(rest_key, "")) == "falling";
     const bool on_board = falling &&
                           std::abs(int64_t(std::round(y)) - board_y) <=
-                              int64_t(body.get("radius", 2350)) &&
+                              int64_t(body.get(radius_key, 2350)) &&
                           z >= board_bottom;
     const Vector2 point = on_board
                               ? project_board(board, x, z, world_width,
@@ -163,7 +166,7 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
     const double depth_scale =
         lerpd(1.0, REAR_WIDTH_FACTOR, clampd(y / world_back_y, 0.0, 1.0));
     const double visual_scale =
-        depth_scale * double(body.get("radius", int64_t(coin_radius))) /
+        depth_scale * double(body.get(radius_key, int64_t(coin_radius))) /
         coin_radius;
     write_instance(instances + instance * 12, point, color, rotation, visual_scale);
     if (falling) {
