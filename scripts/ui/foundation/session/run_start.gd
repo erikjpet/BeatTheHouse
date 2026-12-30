@@ -2,6 +2,8 @@ extends RefCounted
 
 const WEB_CONTENT_LOAD_BUDGET_USEC := 5000
 
+signal first_room_step
+
 var app: FoundationMain
 var _player_start_content_thread: Thread
 var _web_start_content: ContentLibrary
@@ -18,6 +20,8 @@ func _init(scene: FoundationMain) -> void:
 
 
 func begin_foundation_run(seed_text: String, challenge_config: Dictionary, include_meta_home_modifiers: bool, player_request: bool, finished: Callable = Callable(), real_run_preset: String = "") -> bool:
+	if not first_room_step.get_connections().is_empty():
+		return false
 	if app._player_start_room_thread != null or app._player_start_presentation_stage >= 0 or not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app) or not app.run_ending.settle_terminal_meta_before_replacement(true):
 		return false
 	if app.library == null:
@@ -53,11 +57,34 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 	var accept := _accept_generated_foundation_run.bind(
 		starting_run, starting_generator, staged, finished, include_meta_home_modifiers, not real_run_preset.is_empty()
 	)
-	if staged and not OS.has_feature("web") and start_player_room_worker(generate, accept):
+	if staged:
 		if app.start_status_label != null:
 			app.start_status_label.text = "Preparing the first room..."
-		return true
+		if OS.has_feature("web"):
+			if real_run_preset.is_empty():
+				_prepare_web_first_room(starting_run, starting_generator, accept)
+				return true
+		elif start_player_room_worker(generate, accept):
+			return true
 	return bool(accept.call(generate.call()))
+
+
+func _prepare_web_first_room(run: RunState, generator: RunGenerator, accept: Callable) -> void:
+	# Keep input guarded and the new run private until the whole room is ready.
+	app._pending_player_start = _advance_web_first_room
+	var room := await generator.prepare_staged_first_room(run, first_room_step)
+	app._pending_player_start = Callable()
+	if not app.script_prewarm_stopping:
+		accept.call(room)
+
+
+func _advance_web_first_room(drain := false) -> void:
+	var started := Time.get_ticks_usec()
+	while not first_room_step.get_connections().is_empty():
+		if not drain and Time.get_ticks_usec() - started >= WEB_CONTENT_LOAD_BUDGET_USEC:
+			app._pending_player_start = _advance_web_first_room
+			return
+		first_room_step.emit()
 
 
 func start_player_room_worker(work: Callable, completed: Callable) -> bool:
@@ -105,6 +132,7 @@ func _accept_generated_foundation_run(result: Variant, starting_run: RunState, s
 func drain_workers_for_shutdown() -> void:
 	# Join active workers before teardown.
 	app.script_prewarm_stopping = true
+	_advance_web_first_room(true)
 	app._pending_player_start = Callable()
 	app._player_continue_staged = false
 	app._exit_after_staged_continue = false

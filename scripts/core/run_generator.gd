@@ -383,6 +383,11 @@ func _restore_travel_snapshot(run_state: RunState, rollback: Dictionary) -> void
 	run_state.restore_runtime_rollback(rollback)
 
 
+func prepare_staged_first_room(run_state: RunState, frame_boundary: Signal) -> EnvironmentInstance:
+	_last_environment_install_failure = {}
+	return await _next_world_environment_steps(run_state, "", run_state.create_rng(), false, false, frame_boundary)
+
+
 func next_environment(run_state: RunState, target_archetype_id: String = "", target_prevalidated: bool = false) -> EnvironmentInstance:
 	_last_environment_install_failure = {}
 	# Reserve departure and expiry before consuming RNG.
