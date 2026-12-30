@@ -1523,10 +1523,12 @@ static func _candidate_slots_for_preference(
 	return reserves
 
 
+# Validation has already rejected duplicate IDs. This list only feeds
+# the ID lookup, so it doesn't need placement priority order.
 static func _all_family_slots(surface_map: Dictionary) -> Array:
 	var result: Array = []
 	for family in SLOT_FAMILIES:
-		result.append_array(_family_slots(surface_map, str(family)))
+		result.append_array(_array_view(surface_map.get("%s_slots" % family, [])))
 	return result
 
 
