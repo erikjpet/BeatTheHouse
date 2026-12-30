@@ -880,7 +880,8 @@ func _draw_ticket_from_deal(deal: Dictionary, _machine: Dictionary, is_cheat: bo
 	if prize_index >= 0 and prize_index < prizes.size():
 		winning_prize = (prizes[prize_index] as Dictionary).duplicate(true) # SA2_PER_FRAME_OK: ticket-sale state mutation helper, not rendering/per-frame.
 		winning_prize["remaining"] = maxi(0, int(winning_prize.get("remaining", 0)) - 1)
-		prizes[prize_index] = winning_prize
+		# The ticket's row index belongs only to the winning copy.
+		prizes[prize_index]["remaining"] = winning_prize["remaining"]
 		deal["prizes"] = _normalize_prizes(prizes)
 	var rows := _ticket_rows_for_sleeve_entry(deal, winning_prize, ticket_number)
 	var ticket_id := "%s:%s:%03d" % [str(deal.get("serial", "deal")), str(deal.get("id", "")), ticket_number]
@@ -1574,8 +1575,9 @@ func _counter_speaker_override(environment: Dictionary) -> Dictionary:
 	}
 
 
-func _normalize_prizes(value: Variant) -> Array:
-	var result := _dictionary_array(value)
+# Callers supply private prize dictionaries, including the filtered rows
+# of a freshly copied deal. Only the legacy sleeve needs its own counts.
+func _normalize_prizes(result: Array) -> Array:
 	for prize_data: Dictionary in result:
 		prize_data["count"] = maxi(0, int(prize_data.get("count", 0)))
 		prize_data["remaining"] = maxi(0, int(prize_data.get("remaining", prize_data.get("count", 0))))
@@ -1588,7 +1590,7 @@ func _legacy_ticket_sleeve_for_deal(deal: Dictionary) -> Array:
 	var remaining := maxi(0, int(deal.get("remaining", 0)))
 	if remaining <= 0:
 		return []
-	var prizes := _normalize_prizes(deal.get("prizes", []))
+	var prizes := _normalize_prizes(_dictionary_array(deal.get("prizes", [])))
 	for index in range(prizes.size()):
 		var prize: Dictionary = prizes[index]
 		var remaining_prizes := maxi(0, int(prize.get("remaining", prize.get("count", 0))))
@@ -1610,7 +1612,7 @@ func _deal_array(value: Variant) -> Array:
 		deal_data["initial_removed_count"] = clampi(int(deal_data.get("initial_removed_count", 0)), 0, int(deal_data.get("ticket_count", DEFAULT_DEAL_COUNT)))
 		deal_data["initial_removed_winner_count"] = maxi(0, int(deal_data.get("initial_removed_winner_count", 0)))
 		deal_data["initial_removed_payout_total"] = maxi(0, int(deal_data.get("initial_removed_payout_total", 0)))
-		deal_data["prizes"] = _normalize_prizes(deal_data.get("prizes", []))
+		deal_data["prizes"] = _normalize_prizes(_prize_view(deal_data))
 		var sleeve := _int_array(deal_data.get("ticket_sleeve", []))
 		if sleeve.is_empty() and int(deal_data.get("remaining", 0)) > 0:
 			sleeve = _legacy_ticket_sleeve_for_deal(deal_data)
