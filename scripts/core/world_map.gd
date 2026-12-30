@@ -154,12 +154,13 @@ func route_for_target_prepared(map_data: Dictionary, current_id: String, target_
 	var route := library.route(destination_id).duplicate(true) if library != null else {}
 	var edge_lookup_value: Variant = path_query.get("edges_by_id", {})
 	var edge_lookup: Dictionary = edge_lookup_value if typeof(edge_lookup_value) == TYPE_DICTIONARY else _index_by_id(normalized.get("edges", []))
-	var distance_blocks := direct_blocks if direct_blocks > 0 else _path_distance_blocks_prepared(edge_lookup, path)
+	var totals := _path_totals(edge_lookup, path)
+	var distance_blocks := direct_blocks if direct_blocks > 0 else maxi(1, totals.blocks)
 	var band := _distance_band(distance_blocks)
-	var base_cost := _path_base_cost_prepared(edge_lookup, path)
-	var generated_cost := _path_cost_prepared(edge_lookup, path)
-	var risk_decay := _path_risk_decay_prepared(edge_lookup, path, band)
-	var edge_id := _route_edge_id_prepared(edge_lookup, path)
+	var base_cost: int = totals.base_cost
+	var generated_cost: int = totals.cost
+	var risk_decay := clampi(maxi(_risk_decay_for_band(band), totals.risk_decay), 0, 100)
+	var edge_id: String = totals.edge_id if path.size() == 2 and totals.blocks > 0 else "path:%s" % "->".join(path)
 	if direct_blocks > 0:
 		edge_id = "revisit:%s:%s" % [source_id, destination_id]
 	if route.is_empty():
@@ -1812,15 +1813,15 @@ static func _travel_candidate_entries_prepared(map_data: Dictionary, source_id: 
 			if not visited_only and not bool(node.get("unlocked", false)):
 				continue
 			path = [source_id, target_id]
-		var blocks := _path_distance_blocks_prepared(edge_lookup, path)
-		var direct_edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[0]), str(path[1])), {})
-		if path.size() == 2 and direct_edge.is_empty():
+		var totals := _path_totals(edge_lookup, path)
+		var blocks := maxi(1, totals.blocks)
+		if path.size() == 2 and totals.blocks == 0:
 			var source_node: Dictionary = node_lookup.get(source_id, {})
 			var source_position: Dictionary = source_node.get("position", {"x": 0.5, "y": 0.5}) if typeof(source_node.get("position", {})) == TYPE_DICTIONARY else {"x": 0.5, "y": 0.5}
 			var target_position: Dictionary = node.get("position", {"x": 0.5, "y": 0.5}) if typeof(node.get("position", {})) == TYPE_DICTIONARY else {"x": 0.5, "y": 0.5}
 			var direct_distance := Vector2(float(source_position.get("x", 0.5)), float(source_position.get("y", 0.5))).distance_to(Vector2(float(target_position.get("x", 0.5)), float(target_position.get("y", 0.5))))
 			blocks = maxi(1, ceili(direct_distance * 15.0))
-		var cost := _path_cost_prepared(edge_lookup, path)
+		var cost: int = totals.cost
 		if cost <= 0:
 			var band := _distance_band(blocks)
 			cost = maxi(0, ceili(float(_base_cost_for_band(band)) * float(BAND_COST_SCALE.get(band, 1.0))))
@@ -1946,52 +1947,26 @@ static func _reconstruct_path(previous_by_id: Dictionary, source_id: String, tar
 	return path
 
 
-static func _path_distance_blocks_prepared(edge_lookup: Dictionary, path: Array) -> int:
+# A missing link invalidates distance and fares, but earlier roads still
+# contribute to risk decay. Zero blocks marks a route without a real edge.
+static func _path_totals(edge_lookup: Dictionary, path: Array) -> Dictionary:
 	var blocks := 0
+	var base_cost := 0
+	var cost := 0
+	var risk_decay := 0
+	var edge_id := ""
 	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
+		var key := edge_id_for_nodes(path[index], path[index + 1])
+		var edge: Dictionary = edge_lookup.get(key, {})
 		if edge.is_empty():
-			return 1
+			return {"blocks": 0, "base_cost": 0, "cost": 0, "risk_decay": risk_decay, "edge_id": ""}
 		blocks += maxi(1, int(edge.get("distance_blocks", 1)))
-	return maxi(1, blocks)
-
-
-static func _path_base_cost_prepared(edge_lookup: Dictionary, path: Array) -> int:
-	var total := 0
-	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
-		if edge.is_empty():
-			return 0
-		total += maxi(0, int(edge.get("base_cost", edge.get("cost", 0))))
-	return total
-
-
-static func _path_cost_prepared(edge_lookup: Dictionary, path: Array) -> int:
-	var total := 0
-	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
-		if edge.is_empty():
-			return 0
-		total += maxi(0, int(edge.get("cost", edge.get("base_cost", 0))))
-	return total
-
-
-static func _path_risk_decay_prepared(edge_lookup: Dictionary, path: Array, band: String) -> int:
-	var risk_decay := _risk_decay_for_band(band)
-	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
-		if edge.is_empty():
-			return clampi(risk_decay, 0, 100)
+		base_cost += maxi(0, int(edge.get("base_cost", edge.get("cost", 0))))
+		cost += maxi(0, int(edge.get("cost", edge.get("base_cost", 0))))
 		risk_decay = maxi(risk_decay, int(edge.get("risk_decay", 0)))
-	return clampi(risk_decay, 0, 100)
-
-
-static func _route_edge_id_prepared(edge_lookup: Dictionary, path: Array) -> String:
-	if path.size() == 2:
-		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[0]), str(path[1])), {})
-		if not edge.is_empty():
-			return str(edge.get("id", edge_id_for_nodes(str(path[0]), str(path[1]))))
-	return "path:%s" % "->".join(path)
+		if path.size() == 2:
+			edge_id = str(edge.get("id", key))
+	return {"blocks": blocks, "base_cost": base_cost, "cost": cost, "risk_decay": risk_decay, "edge_id": edge_id}
 
 
 static func _last_index_of(values: Array, target_id: String) -> int:
