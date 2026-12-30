@@ -2528,10 +2528,12 @@ func _normalize_meta_home(value: Variant, tier: String) -> Dictionary:
 	return home
 
 
+# These inventory helpers work on the private deep copy made by _normalize_store.
 func _normalized_containers(value: Variant) -> Array:
 	var containers: Array = []
-	for container_value in JsonCoerceScript._copy_array(value):
-		var container := JsonCoerceScript._copy_dict(container_value)
+	for container in value if value is Array else []:
+		if container is not Dictionary:
+			continue
 		var item_id := str(container.get("item_id", "")).strip_edges()
 		var capacity := Carry.size_of(item_id)
 		if item_id.is_empty() or capacity <= 0:
@@ -2549,8 +2551,10 @@ func _normalized_containers(value: Variant) -> Array:
 func _normalized_instances(value: Variant) -> Array:
 	var normalized: Array = []
 	var resolver: Variant = _collection_resolver()
-	for instance_value in JsonCoerceScript._copy_array(value):
-		var instance: Dictionary = resolver.normalize_instance_for_definition(JsonCoerceScript._copy_dict(instance_value))
+	for instance_value in value if value is Array else []:
+		if instance_value is not Dictionary:
+			continue
+		var instance: Dictionary = resolver.normalize_instance_for_definition(instance_value)
 		if int(instance.get("itemdef_id", -1)) < 0:
 			continue
 		normalized.append(instance)
@@ -2559,8 +2563,9 @@ func _normalized_instances(value: Variant) -> Array:
 
 func _normalized_bags(value: Variant) -> Array:
 	var normalized: Array = []
-	for bag_value in JsonCoerceScript._copy_array(value):
-		var bag := JsonCoerceScript._copy_dict(bag_value)
+	for bag in value if value is Array else []:
+		if bag is not Dictionary:
+			continue
 		var bagdef_id := int(bag.get("bagdef_id", -1))
 		if bagdef_id < 0:
 			continue
