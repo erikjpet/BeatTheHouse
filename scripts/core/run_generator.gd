@@ -434,9 +434,9 @@ func _preview_world_environment_data(run_state: RunState, target_archetype_id: S
 		_world_environment_build_stages_usec["town_already_configured"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
 	var scenario_seed_rng := run_state.create_rng("town_scenario_seed:%s" % target_id)
-	var seeded_scenario := _select_scenario(run_state, target_id, scenario_seed_rng, false)
-	if not seeded_scenario.is_empty():
-		run_state.seed_scenario_for_node(target_id, seeded_scenario)
+	# Keep the cycle selection and its draws. Scouting doesn't publish the
+	# resulting definition or rumor to the town.
+	_select_scenario(run_state, target_id, scenario_seed_rng, false)
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["scenario_seed"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
@@ -456,7 +456,8 @@ func _preview_world_environment_data(run_state: RunState, target_archetype_id: S
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["environment_from_archetype"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	run_state.apply_town_generation_modifiers(environment_data, rng)
+	# The preview has no venue ID. Town ambience, events and security are
+	# discarded by the projection, but Home can replace the item offers.
 	if _starts_at_home(run_state, archetype):
 		_apply_home_profile(run_state, environment_data, archetype, target_id, rng.fork("home_profile:%s" % target_id))
 	if _world_environment_timing_enabled:
