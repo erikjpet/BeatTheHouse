@@ -1139,7 +1139,7 @@ func _world_environment_build_steps(run_state: RunState, map_data: Dictionary, n
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["scenario_select"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	var environment := await EnvironmentInstance.from_archetype_in_steps(archetype, depth, rng, library, run_state.challenge_config, scenario, frame_boundary)
+	var environment := await EnvironmentInstance.from_archetype_in_steps(archetype, depth, rng, library, run_state.challenge_config, scenario, frame_boundary, true)
 	var environment_data := environment.to_dict()
 	environment_data[ENVIRONMENT_SITUATION_CYCLE_KEY] = _environment_situation_cycle_id(run_state, str(archetype.get("id", node_id)))
 	if _world_environment_timing_enabled:

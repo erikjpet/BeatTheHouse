@@ -110,7 +110,7 @@ static func from_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, 
 	return from_archetype_in_steps.call(archetype, p_depth, rng, library, challenge_config, selected_scenario)
 
 
-static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal = Signal()) -> EnvironmentInstance:
+static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal = Signal(), defer_home_layout: bool = false) -> EnvironmentInstance:
 	if _is_layered_archetype(archetype):
 		return await _from_layered_archetype(archetype, p_depth, rng, library, challenge_config, selected_scenario, frame_boundary)
 	if library != null:
@@ -174,6 +174,11 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	environment.scenario_presentation = JsonCoerceScript._copy_dict(archetype.get("scenario_presentation", {}))
 	environment.scenario_exclusive_opportunity = JsonCoerceScript._copy_dict(archetype.get("scenario_exclusive_opportunity", {}))
 	environment.scenario_hook_flags = JsonCoerceScript._copy_dict(archetype.get("scenario_hook_flags", {}))
+	# The world generator places starter items and containers before binding
+	# the home. An empty home has no existing item slots to preserve.
+	if defer_home_layout and environment.kind == "home" and selected_state.is_empty() \
+			and environment.item_offers.is_empty() and environment.game_ids.is_empty():
+		return environment
 	var construction_render_snapshot: Dictionary = {}
 	if not selected_state.is_empty():
 		environment.scenario_state = selected_state
