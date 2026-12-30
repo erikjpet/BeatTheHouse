@@ -648,7 +648,9 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		layout = _without_dormant_orphan_object_rects(layout, current_record_ids)
 		var authenticated_environment := environment.duplicate(false)
 		authenticated_environment["layout"] = layout.duplicate(true)
-		var prior_authority := validate_base_layout_authority(authenticated_environment, records, true, validation_context)
+		# These two checks include the entire slot index and different record sets.
+		# Validate directly instead of serializing both as one-use cache keys.
+		var prior_authority := _validate_base_layout_authority_uncached(authenticated_environment, records, true, validation_context)
 		if not bool(prior_authority.get("ok", false)):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": _array(prior_authority.get("errors", []))}
 		bindings = _dict(prior_authority.get("slot_bindings", {}))
@@ -864,7 +866,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	candidate_environment["layout"] = candidate_layout
 	if not errors.is_empty():
 		return {"ok": false, "records": records.duplicate(true), "slot_bindings": bindings, "overflow_ids": [], "object_rects": object_rects, "warnings": warnings, "errors": errors}
-	var candidate_authority := validate_base_layout_authority(candidate_environment, result_records, false, validation_context)
+	var candidate_authority := _validate_base_layout_authority_uncached(candidate_environment, result_records, false, validation_context)
 	if not bool(candidate_authority.get("ok", false)):
 		return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": _array(candidate_authority.get("errors", []))}
 	var candidate_commit_proof := base_layout_commit_proof(candidate_environment)
