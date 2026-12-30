@@ -1928,7 +1928,7 @@ func _drop_refused(machine: Dictionary) -> bool:
 func _jammed_holes(machine: Dictionary, simulation: Dictionary) -> Array:
 	if str(machine.get("variation_id", "")) != "jackpot_ridge":
 		return []
-	return JackpotRidgeScript.jammed_holes(_variation_state(machine), CoinPusherSolverScript.body_views(simulation), _definition_for_machine(machine))
+	return JackpotRidgeScript.jammed_holes(_variation_state(machine), simulation.get("bodies", []), _definition_for_machine(machine))
 
 
 func _variation_motor_rate_fp(machine: Dictionary) -> int:

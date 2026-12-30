@@ -182,7 +182,7 @@ static func motor_rate_multiplier(state: Dictionary, config: Dictionary) -> int:
 	return maxi(1, int(config.get("ridge_run_rate", 2))) if int(state.get("ridge_run_cycles_remaining", 0)) > 0 else 1
 
 
-static func jammed_holes(state: Dictionary, body_views: Array, machine_definition: Dictionary) -> Array:
+static func jammed_holes(state: Dictionary, bodies: Array, machine_definition: Dictionary) -> Array:
 	var apparatus: Dictionary = machine_definition.get("apparatus", {}) if typeof(machine_definition.get("apparatus", {})) == TYPE_DICTIONARY else {}
 	var sub_game: Dictionary = machine_definition.get("sub_game", {}) if typeof(machine_definition.get("sub_game", {})) == TYPE_DICTIONARY else {}
 	var holes: Array = apparatus.get("holes", []) if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else []
@@ -194,11 +194,11 @@ static func jammed_holes(state: Dictionary, body_views: Array, machine_definitio
 		if typeof(puck_value) == TYPE_DICTIONARY and str((puck_value as Dictionary).get("kind", "")) == "dud":
 			dud_ids[str((puck_value as Dictionary).get("id", ""))] = true
 	var result: Array = []
-	for body_value in body_views:
+	for body_value in bodies:
 		if typeof(body_value) != TYPE_DICTIONARY or str((body_value as Dictionary).get("kind", "")) != "puck":
 			continue
 		var body: Dictionary = body_value
-		var metadata: Dictionary = body.get("metadata", {}) if typeof(body.get("metadata", {})) == TYPE_DICTIONARY else {}
+		var metadata: Dictionary = body.get("meta", {}) if typeof(body.get("meta", {})) == TYPE_DICTIONARY else {}
 		if not bool(dud_ids.get(str(metadata.get("feature_id", "")), false)) or absi(int(body.get("y", 0)) - mouth_y) > radius:
 			continue
 		for hole_index in range(holes.size()):
