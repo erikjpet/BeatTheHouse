@@ -176,9 +176,11 @@ func sync_entry() -> void:
 		canvas.ticket_frames = []
 		if mode == "Ticket Shelf":
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
-			var stock := StorageShelf.at_home(host.meta_collection_service.unopened_bags(),shelf)
+			# Compare in place, but keep the canvas detached from the collection.
+			var bags: Variant = host.meta_collection_service.presentation_snapshot().get("unopened_bags", [])
+			var stock := StorageShelf.at_home(bags if bags is Array else [], shelf)
 			if canvas.ticket_pile.items != stock:
-				canvas.ticket_pile = StorageShelf.Pile.new(stock)
+				canvas.ticket_pile = StorageShelf.Pile.new(stock.duplicate(true))
 			for id in shelf.frames:
 				if shelf.copies.has(id):
 					canvas.ticket_frames.append(shelf.copies[id])
