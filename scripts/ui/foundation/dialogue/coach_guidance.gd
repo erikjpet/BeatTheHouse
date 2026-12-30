@@ -690,10 +690,9 @@ func _scenario_talk_dock_protected_rects() -> Array:
 
 func _game_surface_talk_protected_rects() -> Array:
 	var protected: Array = []
-	if app.game_surface_canvas == null or not app.game_surface_canvas.has_method("current_view_snapshot"):
+	if app.game_surface_canvas == null:
 		return protected
-	var snapshot: Dictionary = app.game_surface_canvas.current_view_snapshot()
-	for hit_value in snapshot.get("surface_hit_actions", []):
+	for hit_value in app.game_surface_canvas.hit_regions:
 		if typeof(hit_value) != TYPE_DICTIONARY:
 			continue
 		var hit: Dictionary = hit_value
