@@ -1328,14 +1328,19 @@ func ordinary_collection_price_breakdown(instance: Dictionary, listing_mode: Str
 	}
 
 
+# Each row belongs to the caller. Keep the rest of the resale history in the store.
 func sal_shelf_rows() -> Array:
-	var resale := JsonCoerceScript._copy_dict(_store.get("sal_resale", {}))
+	var resale: Variant = _store.get("sal_resale")
+	var slots: Variant = resale.get("slots") if resale is Dictionary else null
 	var result: Array = []
-	for slot_value in JsonCoerceScript._copy_array(resale.get("slots", [])):
+	if slots is not Array:
+		return result
+	for slot_value in slots:
 		var slot := JsonCoerceScript._copy_dict(slot_value)
 		if bool(slot.get("occupied", false)):
 			var mode := str(slot.get("listing_mode", LISTING_MODE_NORMAL))
-			var breakdown := ordinary_collection_price_breakdown(JsonCoerceScript._copy_dict(slot.get("item", {})), mode)
+			var item: Variant = slot.get("item")
+			var breakdown := ordinary_collection_price_breakdown(item if item is Dictionary else {}, mode)
 			slot["quote_basis"] = breakdown
 			slot["asking_price"] = int(breakdown.get("final_price", slot.get("asking_price", 0)))
 		result.append(slot)

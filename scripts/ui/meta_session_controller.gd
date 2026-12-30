@@ -101,17 +101,15 @@ func interactable_object_view_list(location_id: String, run_state: RunState, hov
 
 
 func sal_shelf_rows() -> Array:
-	var rows: Array = []
 	if meta_collection_service == null:
-		return rows
+		return []
 	var resolver: Variant = _collection_resolver()
 	var store_snapshot: Dictionary = meta_collection_service.snapshot()
 	var gold_balance := int(store_snapshot.get("gold_balance", 0))
-	for slot_value in meta_collection_service.sal_shelf_rows():
-		var slot := JsonCoerceScript._copy_dict(slot_value)
-		var item := JsonCoerceScript._copy_dict(slot.get("item", {}))
+	var rows := meta_collection_service.sal_shelf_rows()
+	for slot: Dictionary in rows:
+		var item: Dictionary = slot.item if slot.get("item") is Dictionary else {}
 		var definition: Dictionary = resolver.item_definition(int(item.get("itemdef_id", -1)))
-		var quote := JsonCoerceScript._copy_dict(slot.get("quote_basis", {}))
 		var words := ItemText.describe(definition, {"home": true, "effect": resolver.resolved_effect(definition, item)})
 		slot["display_name"] = words.name if bool(slot.get("occupied", false)) else "Empty Shelf"
 		slot["effect_summary"] = words.summary
@@ -121,8 +119,8 @@ func sal_shelf_rows() -> Array:
 		slot["tier"] = str(definition.get("tier", ""))
 		slot["icon_key"] = str(definition.get("icon_key", "pawn_receipt_sleeve"))
 		slot["gold_balance"] = gold_balance
-		slot["quote_basis"] = quote
-		rows.append(slot)
+		if slot.get("quote_basis") is not Dictionary:
+			slot["quote_basis"] = {}
 	return rows
 
 
@@ -444,8 +442,7 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 			"available_actions": [{"id": shop, "label": "Browse"}], "confirm_action_id": shop,
 			"focus_rect": _generated_object_interaction_rect(run_state, shop),
 		}, hover_target_id, focus_target_id, selected_object_id))
-	for slot_value in sal_shelf_rows():
-		var slot := JsonCoerceScript._copy_dict(slot_value)
+	for slot: Dictionary in sal_shelf_rows():
 		var index := int(slot.get("slot_index", objects.size()))
 		var occupied := bool(slot.get("occupied", false))
 		var mode := str(slot.get("listing_mode", ""))
@@ -530,8 +527,7 @@ func _pawn_interactable_objects(run_state: RunState, hover_target_id: String, fo
 
 func _sal_layout_item_offers() -> Array:
 	var offers: Array = []
-	for slot_value in sal_shelf_rows():
-		var slot := JsonCoerceScript._copy_dict(slot_value)
+	for slot: Dictionary in sal_shelf_rows():
 		var index := int(slot.get("slot_index", offers.size()))
 		offers.append({
 			"id": "sal_shelf_%d" % index,
