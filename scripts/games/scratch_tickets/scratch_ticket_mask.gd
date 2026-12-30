@@ -276,24 +276,19 @@ static func ticket_complete(ticket: Dictionary) -> bool:
 
 static func sections_from_regions(regions: Array) -> Array:
 	var by_id: Dictionary = {}
-	var order: Array = []
-	for region_value in regions:
-		var region: Dictionary = region_value
+	for region: Dictionary in regions:
 		var section_id := str(region.get("section_id", "play"))
 		if not by_id.has(section_id):
 			by_id[section_id] = {"id": section_id, "label": section_id.to_upper().replace("_", " "), "sample_total": 0, "mask_remaining_units": 0, "coverage": 0.0, "revealed": true}
-			order.append(section_id)
 		var section: Dictionary = by_id[section_id]
-		section["sample_total"] = int(section.get("sample_total", 0)) + int(region.get("sample_total", 0))
-		section["mask_remaining_units"] = int(section.get("mask_remaining_units", 0)) + int(region.get("mask_remaining_units", 0))
-		section["revealed"] = bool(section.get("revealed", true)) and bool(region.get("revealed", false))
-		by_id[section_id] = section
-	var result: Array = []
-	for section_id in order:
-		var section: Dictionary = by_id[section_id]
-		var total_units := maxi(1, int(section.get("sample_total", 0)) * 255)
-		section["coverage"] = 1.0 - float(section.get("mask_remaining_units", total_units)) / float(total_units)
-		result.append(section)
+		section.sample_total += int(region.get("sample_total", 0))
+		section.mask_remaining_units += int(region.get("mask_remaining_units", 0))
+		section.revealed = section.revealed and bool(region.get("revealed", false))
+	# Dictionary insertion order keeps the first appearance of each section.
+	var result := by_id.values()
+	for section: Dictionary in result:
+		var total_units := maxi(1, int(section.sample_total) * 255)
+		section.coverage = 1.0 - float(section.mask_remaining_units) / float(total_units)
 	return result
 
 
