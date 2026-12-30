@@ -84,7 +84,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 	var warnings: Array = []
 	var errors := _surface_map_errors(surface_map)
 	var warning_scope := "environment layout %s" % str(surface_map.get("id", environment.get("archetype_id", "unknown")))
-	var scenario_state := _dict(environment.get("scenario_sequence_state", environment.get("scenario_state", {})))
+	var scenario_state := _dict_view(environment.get("scenario_sequence_state", environment.get("scenario_state", {})))
 	var scenario_id := str(scenario_state.get("scenario_id", scenario_state.get("id", ""))).strip_edges()
 	if not scenario_id.is_empty():
 		warning_scope += "/%s" % scenario_id
@@ -151,12 +151,13 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 			return left_shop_order < right_shop_order
 		return left_id < right_id
 	)
+	var class_overrides := _dict_view(surface_map.get("class_overrides", {}))
 	for entry_value in entries:
-		var entry := _dict(entry_value)
+		var entry := _dict_view(entry_value)
 		var object_id := str(entry.get("object_id", "")).strip_edges()
 		if object_id.is_empty() or bindings.has(object_id):
 			continue
-		var class_override := str(_dict(surface_map.get("class_overrides", {})).get(object_id, ""))
+		var class_override := str(class_overrides.get(object_id, ""))
 		var manifest_class := str(entry.get("placement_class", "")).strip_edges()
 		var placement_class := class_override if class_override in EnvironmentPlacementScript.CLASSES else manifest_class if manifest_class in EnvironmentPlacementScript.CLASSES else EnvironmentPlacementScript.classify(
 			entry,
@@ -743,6 +744,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			return left_shop_order < right_shop_order
 		return left_id < right_id
 	)
+	var class_overrides := _dict_view(surface_map.get("class_overrides", {}))
 	for record in ordered:
 		var object_id := str(record.get("object_id", "")).strip_edges()
 		var binding_source_id := str(record.get("slot_binding_source_id", "")).strip_edges()
@@ -752,7 +754,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			continue
 		if bindings.has(object_id):
 			continue
-		var class_override := str(_dict(surface_map.get("class_overrides", {})).get(object_id, ""))
+		var class_override := str(class_overrides.get(object_id, ""))
 		var record_class := str(record.get("placement_class", "")).strip_edges()
 		var placement_class := class_override if class_override in EnvironmentPlacementScript.CLASSES else record_class if record_class in EnvironmentPlacementScript.CLASSES else EnvironmentPlacementScript.classify(
 			record,
