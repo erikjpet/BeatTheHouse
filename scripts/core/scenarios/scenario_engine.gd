@@ -98,18 +98,21 @@ static func normalize_state(value: Variant) -> Dictionary:
 
 
 static func apply_to_archetype(archetype: Dictionary, state_value: Variant) -> Dictionary:
-	var state := normalize_state(state_value)
-	if state.is_empty():
+	# Generation reads only the target and the phases reached so far.
+	# Each mutation installs its own values in the detached archetype.
+	var state := _dict_view(state_value)
+	if str(state.get("id", "")).strip_edges().is_empty():
 		return archetype
 	var result := archetype.duplicate(true)
 	if not _state_targets_layer(state, result):
 		return result
-	_apply_mutations(result, JsonCoerceScript._copy_dict(state.get("mutations", {})), true)
-	var phases := JsonCoerceScript._copy_array(state.get("phases", []))
-	var phase_index := mini(maxi(0, int(state.get("phase_index", 0))), phases.size() - 1)
-	for index in range(phase_index + 1):
-		if index < phases.size() and typeof(phases[index]) == TYPE_DICTIONARY:
-			_apply_mutations(result, JsonCoerceScript._copy_dict((phases[index] as Dictionary).get("mutations", {})), true)
+	_apply_mutations(result, _dict_view(state.get("mutations")), true)
+	var phases: Variant = state.get("phases")
+	if phases is Array:
+		var phase_index := mini(maxi(0, int(state.get("phase_index", 0))), phases.size() - 1)
+		for index in range(phase_index + 1):
+			var phase := _dict_view(phases[index])
+			_apply_mutations(result, _dict_view(phase.get("mutations")), true)
 	return result
 
 

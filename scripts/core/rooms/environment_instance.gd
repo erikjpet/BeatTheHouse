@@ -234,10 +234,8 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 		return travel_preview_from_archetype(_archetype_for_layer(archetype, default_id), p_depth, layer_rng, library, challenge_config, selected_scenario)
 	if library != null:
 		archetype = library.environment_archetype_for_challenge(archetype, challenge_config)
-	var selected_is_state := selected_scenario.has("phase_index") or selected_scenario.has("phase_action_counter")
-	var selected_state := ScenarioEngineScript.normalize_state(selected_scenario) if selected_is_state else ScenarioEngineScript.initial_state(selected_scenario)
-	if not selected_state.is_empty():
-		archetype = ScenarioEngineScript.apply_to_archetype(archetype, selected_state)
+	if not selected_scenario.is_empty():
+		archetype = ScenarioEngineScript.apply_to_archetype(archetype, selected_scenario)
 	var environment := EnvironmentInstance.new()
 	environment.depth = p_depth
 	environment.tier = int(archetype.get("tier", 1))
