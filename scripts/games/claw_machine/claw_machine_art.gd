@@ -246,6 +246,14 @@ static func wheel_bed(s, m: Dictionary) -> void:
 			box(s,at.x+sin(clock(s)+i),at.y,2,1,Color("#fff1bc")))
 
 
+static func _felt_flecks(s, flecks: PackedColorArray) -> void:
+	for i in 132:
+		var fleck := Vector2(28+posmod(i*89,369), BED_BACK+2+posmod(i*31,140))
+		var pos := floor_point(fleck)
+		var scale := Cabinet.depth_scale(floor_depth(fleck.y))
+		box(s,pos.x,pos.y,(3+i%6)*scale,1.5*scale,flecks[i%3])
+
+
 static func count_felt(s) -> void:
 	for offset in [0,4]:
 		var border := Rect2(32+offset,BED_BACK+4+offset,366-2*offset,135-2*offset)
@@ -314,11 +322,11 @@ static func window(s, m: Dictionary, wheel_phase: float) -> void:
 			if kind == Variants.ORBIT: box(s,upper.x-1,upper.y+4,3,4,skin.light)
 	s.draw_line(back_top,back_left,skin.metal if kind in [Variants.ORBIT,Variants.COUNT] else BLUE,3)
 	s.draw_polygon(PackedVector2Array([back_left,back_right,right,left]),felt)
-	for i in 132:
-		var fleck := Vector2(28+posmod(i*89,369), BED_BACK+2+posmod(i*31,140))
-		var pos := floor_point(fleck)
-		var scale := Cabinet.depth_scale(floor_depth(fleck.y))
-		box(s,pos.x,pos.y,(3+i%6)*scale,1.5*scale,flecks[i%3])
+	if kind == Variants.COUNT:
+		# The hourly wheel changes the back panel on every frame.
+		s.surface_still("felt_flecks", _felt_flecks.bind(s, flecks), flecks)
+	else:
+		_felt_flecks(s, flecks)
 	s.draw_line(back_left,back_right,INK,2)
 	s.draw_line(left,back_left,CHROME.darkened(0.35),2)
 	s.draw_line(right,back_right,BLUE,2)
