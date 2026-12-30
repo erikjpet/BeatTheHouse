@@ -136,34 +136,31 @@ func route_for_target_prepared(map_data: Dictionary, current_id: String, target_
 		return {}
 	if not _travel_target_allowed_from_source(source_id, destination_id):
 		return {}
-	var source_node := node_by_id(normalized, source_id)
-	var destination_node := node_by_id(normalized, destination_id)
-	var direct_revisit_path := false
 	var path := prepared_path(path_query, destination_id)
+	var direct_blocks := 0
 	if path.size() < 2:
+		# Only an unlocked stop off the visible road network needs coordinates.
+		var source_node := _node_reference(normalized, source_id)
+		var destination_node := _node_reference(normalized, destination_id)
 		if source_node.is_empty() or destination_node.is_empty():
 			return {}
-		if str(destination_node.get("state", STATE_HIDDEN)) == STATE_VISITED:
-			return {}
-		if str(destination_node.get("state", STATE_HIDDEN)) != STATE_VISITED and not bool(destination_node.get("unlocked", false)):
+		if str(destination_node.get("state", STATE_HIDDEN)) == STATE_VISITED or not bool(destination_node.get("unlocked", false)):
 			return {}
 		path = [source_id, destination_id]
-		direct_revisit_path = true
-	var route := library.route(destination_id).duplicate(true) if library != null else {}
-	var edge_lookup_value: Variant = path_query.get("edges_by_id", {})
-	var edge_lookup: Dictionary = edge_lookup_value if typeof(edge_lookup_value) == TYPE_DICTIONARY else _index_by_id(normalized.get("edges", []))
-	var distance_blocks := _path_distance_blocks_prepared(edge_lookup, path)
-	if direct_revisit_path:
 		var source_position: Dictionary = source_node.get("position", {"x": 0.5, "y": 0.5}) if typeof(source_node.get("position", {})) == TYPE_DICTIONARY else {"x": 0.5, "y": 0.5}
 		var destination_position: Dictionary = destination_node.get("position", {"x": 0.5, "y": 0.5}) if typeof(destination_node.get("position", {})) == TYPE_DICTIONARY else {"x": 0.5, "y": 0.5}
 		var direct_distance := Vector2(float(source_position.get("x", 0.5)), float(source_position.get("y", 0.5))).distance_to(Vector2(float(destination_position.get("x", 0.5)), float(destination_position.get("y", 0.5))))
-		distance_blocks = maxi(1, ceili(direct_distance * 15.0))
+		direct_blocks = maxi(1, ceili(direct_distance * 15.0))
+	var route := library.route(destination_id).duplicate(true) if library != null else {}
+	var edge_lookup_value: Variant = path_query.get("edges_by_id", {})
+	var edge_lookup: Dictionary = edge_lookup_value if typeof(edge_lookup_value) == TYPE_DICTIONARY else _index_by_id(normalized.get("edges", []))
+	var distance_blocks := direct_blocks if direct_blocks > 0 else _path_distance_blocks_prepared(edge_lookup, path)
 	var band := _distance_band(distance_blocks)
 	var base_cost := _path_base_cost_prepared(edge_lookup, path)
 	var generated_cost := _path_cost_prepared(edge_lookup, path)
 	var risk_decay := _path_risk_decay_prepared(edge_lookup, path, band)
 	var edge_id := _route_edge_id_prepared(edge_lookup, path)
-	if direct_revisit_path:
+	if direct_blocks > 0:
 		edge_id = "revisit:%s:%s" % [source_id, destination_id]
 	if route.is_empty():
 		route = {
