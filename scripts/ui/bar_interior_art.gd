@@ -49,6 +49,7 @@ var atlas: Texture2D
 var neon_paths: Array[PackedVector2Array] = []
 var neon_colors: Array[Color] = []
 var neon_phases: Array[float] = []
+var _neon_lengths: Array[float] = []
 
 const WALL_VANISHING_POINT := Vector2(430, 240)
 const WALL_BACK_TOP := Vector2(-235, 65)
@@ -362,7 +363,7 @@ func _draw_moving_art(ink: PaintLayers) -> void:
 		_draw_falling_bottles()
 	paint.still("water station", _water_is_flat(), water_station)
 	for i in neon_paths.size():
-		trace_letter(neon_paths[i], neon_colors[i], neon_phases[i])
+		trace_letter(neon_paths[i], neon_colors[i], neon_phases[i], _neon_lengths[i])
 	draw_dart(Vector2(1280,220))
 	ceiling_fan()
 
@@ -890,13 +891,14 @@ func update_bottles(delta: float) -> void:
 		numbered_bottles_dropped.emit(numbered_drops)
 
 
-func trace_letter(path: PackedVector2Array, color: Color, phase: float) -> void:
-	var length: float = 0.0
-	for i in range(1,path.size()):
-		length += path[i-1].distance_to(path[i])
+func trace_letter(path: PackedVector2Array, color: Color, phase: float, length: float) -> void:
 	var head: float = fposmod(clock*42.0+phase,length+125.0)
+	if head-16.0 > length:
+		return
 	var walked: float = 0.0
 	for i in range(1,path.size()):
+		if walked >= head:
+			break
 		var d: float = path[i-1].distance_to(path[i])
 		if d < 0.01:
 			continue
@@ -931,7 +933,12 @@ func sign_word(word: String, origin: Vector2, scale: float, color: Color) -> voi
 			for xy in stroke:
 				var pt: Vector2 = origin+Vector2(i*21+float(xy[0])+(20.0-float(xy[1]))*0.16,float(xy[1]))*scale
 				points.append(pt)
-			neon_paths.append(PackedVector2Array(points))
+			var path := PackedVector2Array(points)
+			var length := 0.0
+			for j in range(1,path.size()):
+				length += path[j-1].distance_to(path[j])
+			neon_paths.append(path)
+			_neon_lengths.append(length)
 			neon_colors.append(color)
 			neon_phases.append(float(-i*17))
 
