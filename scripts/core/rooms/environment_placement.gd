@@ -62,6 +62,8 @@ static var _runtime_surface_revision := -1
 static var _scenario_layouts: Dictionary = {}
 static var _maps_with_catalog_scenarios: Dictionary = {}
 static var _surface_maps_loaded := false
+static var _source_mutex := Mutex.new()
+static var _surface_sources: Dictionary = {}
 
 
 static func classify(object_data: Dictionary, object_type: String = "", object_id: String = "", visual_prop: String = "") -> String:
@@ -569,21 +571,39 @@ static func shadow_kind(placement_class: String) -> String:
 	return "feet" if placement_class in PERSON_CLASSES else "base"
 
 
+static func _read_source(path: String) -> Dictionary:
+	if _surface_sources.has(path):
+		return _surface_sources[path]
+	var file := FileAccess.open(path, FileAccess.READ)
+	return _dict(JSON.parse_string(file.get_as_text())) if file != null else {}
+
+
+# The desktop title can parse the two large files alongside the content library.
+# Only the first room installs their maps and indexes the developer overrides.
+static func prefetch_surface_sources() -> void:
+	_source_mutex.lock()
+	if not _surface_maps_loaded and _surface_sources.is_empty():
+		_surface_sources[SURFACE_MAP_PATH] = _read_source(SURFACE_MAP_PATH)
+		_surface_sources[SCENARIO_LAYOUT_PATH] = _read_source(SCENARIO_LAYOUT_PATH)
+	_source_mutex.unlock()
+
+
 static func _ensure_surface_maps() -> void:
 	if _surface_maps_loaded:
 		return
-	_surface_maps_loaded = true
+	_source_mutex.lock()
+	if not _surface_maps_loaded:
+		_install_surface_maps()
+		_surface_sources.clear()
+		_surface_maps_loaded = true
+	_source_mutex.unlock()
+
+
+static func _install_surface_maps() -> void:
 	_effective_surface_maps.clear()
 	_scenario_layouts.clear()
 	_maps_with_catalog_scenarios.clear()
-	var file := FileAccess.open(SURFACE_MAP_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return
-	var root := _dict(parsed)
+	var root := _read_source(SURFACE_MAP_PATH)
 	if int(root.get("schema_version", 0)) != 3 or int(root.get("slot_schema_version", 0)) != SLOT_SCHEMA_VERSION:
 		return
 	for map_value in _array(root.get("maps", [])):
@@ -591,14 +611,7 @@ static func _ensure_surface_maps() -> void:
 		var map_id := str(map_data.get("id", ""))
 		if not map_id.is_empty() and _surface_map_v2_valid(map_data):
 			_surface_maps[map_id] = map_data
-	var layout_file := FileAccess.open(SCENARIO_LAYOUT_PATH, FileAccess.READ)
-	if layout_file == null:
-		return
-	var layout_parsed: Variant = JSON.parse_string(layout_file.get_as_text())
-	layout_file.close()
-	if typeof(layout_parsed) != TYPE_DICTIONARY:
-		return
-	var layout_root := _dict(layout_parsed)
+	var layout_root := _read_source(SCENARIO_LAYOUT_PATH)
 	if int(layout_root.get("schema_version", 0)) != 1 \
 			or int(layout_root.get("slot_schema_version", 0)) != SLOT_SCHEMA_VERSION:
 		return
