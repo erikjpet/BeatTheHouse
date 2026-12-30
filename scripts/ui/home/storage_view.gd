@@ -24,6 +24,10 @@ var selection := ""
 var _detail_row: Dictionary = {}
 
 
+class ItemButton extends Button:
+	var row: Dictionary
+
+
 func _init() -> void:
 	size_flags_vertical = SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 9)
@@ -176,7 +180,17 @@ func _render() -> void:
 	if data.is_empty(): return
 	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	var restore := focus != null and is_ancestor_of(focus) and focus is Button and not focus is OptionButton
-	_clear_rows()
+	# Keep controls for the same items on the same side. Night inventory
+	# keys are indices, so also check the row before reusing a button.
+	var previous := {}
+	for side in sides:
+		for node in side.box.get_children():
+			if node.is_queued_for_deletion(): continue
+			node.hide()
+			if node is ItemButton and not previous.has(node.row.key):
+				previous[node.row.key] = node
+			else:
+				node.queue_free()
 	detail.get_parent().scroll_vertical = 0
 	var field: String = ["name", "tier", "collection", "newest"][sort.selected]
 	var rows: Array = data.rows.duplicate()
@@ -185,7 +199,7 @@ func _render() -> void:
 		if field == "tier": return ["Blue","Purple","Pink","Red","Gold"].find(a.tier) < ["Blue","Purple","Pink","Red","Gold"].find(b.tier)
 		return a[field] > b[field] if field == "newest" else a[field] < b[field])
 	var choices := ButtonGroup.new()
-	var populated := [false, false]
+	var populated := [0, 0]
 	var inspected := false
 	var rule: Array = filters.get(filter.text, [])
 	for row in rows:
@@ -194,27 +208,21 @@ func _render() -> void:
 				if not row.games.has(rule[1]): continue
 			elif row[rule[0]] != rule[1]: continue
 		if not search.text.is_empty() and " ".join([row.name, row.summary, row.collection, row.place, row.tier, row.type]).findn(search.text) < 0: continue
-		var line := str(row.name)
-		if row.place not in ["Carrying", "At Home"]: line += "\n" + str(row.place)
-		var button := Button.new()
-		Counter.dress(button)
-		button.pressed.connect(_select.bind(row))
-		button.text = line
-		button.tooltip_text = line
-		button.accessibility_name = line + (", carrying" if row.packed else ", at Home")
-		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.custom_minimum_size.y = 54
-		button.clip_text = true
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.texture_filter = TEXTURE_FILTER_NEAREST
-		button.add_theme_constant_override("icon_max_width", 34)
+		var side := 0 if row.packed else 1
+		var box: VBoxContainer = sides[side].box
+		var button: ItemButton = previous.get(row.key)
+		if button != null and button.get_parent() == box and button.row == row:
+			previous.erase(row.key)
+			button.row = row
+		else:
+			button = _item_button(row)
 		button.icon = texture_for.call(row.art)
-		button.toggle_mode = true
 		button.button_group = choices
 		button.button_pressed = selection == row.key
-		var side := 0 if row.packed else 1
-		populated[side] = true
-		sides[side].box.add_child(button)
+		if button.get_parent() == null: box.add_child(button)
+		else: button.show()
+		if button.get_index() != populated[side]: box.move_child(button, populated[side])
+		populated[side] += 1
 		if selection == row.key:
 			if not inspected and is_same(_detail_row, row):
 				# Sorting and filtering can leave the same page in view.
@@ -227,8 +235,9 @@ func _render() -> void:
 			inspected = true
 			if restore: button.grab_focus()
 			if is_inside_tree(): lists.call_deferred("ensure_control_visible", button)
+	for old in previous.values(): old.queue_free()
 	for side in 2:
-		if not populated[side]:
+		if populated[side] == 0:
 			var empty := "Nothing packed" if side == 0 else "Nothing stored"
 			if filter.selected > 0 or not search.text.is_empty(): empty = "No matches"
 			sides[side].box.add_child(Counter.label(empty, 14, Marquee.QUIET))
@@ -236,6 +245,26 @@ func _render() -> void:
 		_clear_detail()
 		_copy("Your bag", 19)
 		_copy("Select an item to inspect it. Take packs it. Store leaves it at Home.", 15)
+
+
+func _item_button(row: Dictionary) -> ItemButton:
+	var line := str(row.name)
+	if row.place not in ["Carrying", "At Home"]: line += "\n" + str(row.place)
+	var button := ItemButton.new()
+	button.row = row
+	Counter.dress(button)
+	button.pressed.connect(func(): _select(button.row))
+	button.text = line
+	button.tooltip_text = line
+	button.accessibility_name = line + (", carrying" if row.packed else ", at Home")
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.custom_minimum_size.y = 54
+	button.clip_text = true
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.texture_filter = TEXTURE_FILTER_NEAREST
+	button.add_theme_constant_override("icon_max_width", 34)
+	button.toggle_mode = true
+	return button
 
 
 func _select(row: Dictionary) -> void:
