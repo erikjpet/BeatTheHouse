@@ -236,7 +236,7 @@ static func _apply_directional_route_overrides(route: Dictionary, source_id: Str
 	return result
 
 
-static func normalize(map_data: Dictionary) -> Dictionary:
+static func normalize(map_data: Dictionary, snapshot_room: Callable = Callable()) -> Dictionary:
 	if map_data.is_empty():
 		return {}
 	var shell := map_data.duplicate(false)
@@ -251,7 +251,7 @@ static func normalize(map_data: Dictionary) -> Dictionary:
 	normalized["start_node_id"] = str(normalized.get("start_node_id", ""))
 	normalized["current_node_id"] = str(normalized.get("current_node_id", normalized.get("start_node_id", "")))
 	normalized["revision"] = maxi(0, int(normalized.get("revision", 0)))
-	normalized["nodes"] = _normalize_nodes(nodes if nodes is Array else [])
+	normalized["nodes"] = _normalize_nodes(nodes if nodes is Array else [], true, snapshot_room)
 	normalized["edges"] = _normalize_edges(edges if edges is Array else [])
 	normalized["visited_path"] = JsonCoerceScript._string_array(map_data.get("visited_path", []))
 	return _enforce_beach_gateway_access(normalized)
@@ -1494,7 +1494,7 @@ static func _map_icon_path(archetype_id: String) -> String:
 	return "res://assets/art/map_icons/%s.png" % clean_id
 
 
-static func _normalize_nodes(nodes: Array, include_environment: bool = true) -> Array:
+static func _normalize_nodes(nodes: Array, include_environment: bool, snapshot_room: Callable = Callable()) -> Array:
 	var result: Array = []
 	for node_value in nodes:
 		if typeof(node_value) != TYPE_DICTIONARY:
@@ -1537,7 +1537,11 @@ static func _normalize_nodes(nodes: Array, include_environment: bool = true) -> 
 			"home_lost": bool(source.get("home_lost", false)),
 		}
 		if include_environment:
-			normalized_node["environment"] = JsonCoerceScript._copy_dict(source.get("environment", {}))
+			var room: Variant = source.get("environment", {})
+			if snapshot_room.is_valid() and room is Dictionary and not room.is_empty():
+				normalized_node["environment"] = snapshot_room.call(id, room)
+			else:
+				normalized_node["environment"] = JsonCoerceScript._copy_dict(room)
 		result.append(normalized_node)
 	return result
 

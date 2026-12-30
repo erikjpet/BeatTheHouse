@@ -1,6 +1,7 @@
 extends RefCounted
 
 var _source: Dictionary
+var _placement_revision := -1
 var _projection: Dictionary
 var _encoded_projection: Dictionary = {}
 var retained_bytes := 0
@@ -20,6 +21,7 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 	entry._source = environment.duplicate(true)
 	# Keep that graph separate from both the live room and the exact source receipt.
 	entry._projection = projector.call(environment.duplicate(true))
+	entry._placement_revision = DeveloperPlacementStore.authority_revision()
 	# Both snapshots are detached. Give a large room another frame for encoding.
 	if not frame_boundary.is_null() and Time.get_ticks_usec() - started >= 6000:
 		await frame_boundary
@@ -68,7 +70,9 @@ static func _cacheable(value: Variant, json_only: bool) -> bool:
 	return true
 
 
-func matches(environment: Dictionary) -> bool:
+func matches(environment: Dictionary, exact_only := false) -> bool:
+	if exact_only and _placement_revision != DeveloperPlacementStore.authority_revision():
+		return false
 	if not (environment == _source):
 		return false
 	var offered := var_to_bytes(environment)
@@ -76,6 +80,8 @@ func matches(environment: Dictionary) -> bool:
 	var receipt := _source_receipt if not _source_receipt.is_empty() else var_to_bytes(_source)
 	if not offered.is_empty() and offered == receipt:
 		return true
+	if exact_only:
+		return false
 	var codec: Script = load("res://scripts/core/persistence/run_save_codec.gd")
 	return codec._storage_numeric_refinement(environment, _source)
 

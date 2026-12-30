@@ -289,23 +289,12 @@ static func _project_normalized_environment(environment: Dictionary) -> Dictiona
 	return project_in_steps.call(environment, false, false, {}, Signal(), true)
 
 
-static func compact_world_map_ticket_storage(map_data: Dictionary) -> Dictionary:
-	if map_data.is_empty():
-		return {}
-	var nodes_value: Variant = map_data.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
-		return map_data
-	var nodes: Array = nodes_value
-	for index in range(nodes.size()):
-		if typeof(nodes[index]) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = nodes[index]
-		var environment_value: Variant = node.get("environment", {})
-		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			node["environment"] = _project_normalized_environment(environment_value as Dictionary)
-			nodes[index] = node
-	map_data["nodes"] = nodes
-	return map_data
+# Rollback snapshots preserve native types and key order, and own their rooms.
+static func snapshot_world_room(node_id: String, room: Dictionary, run: RunState) -> Dictionary:
+	var cached: RefCounted = run._inactive_storage_projections.get(node_id)
+	if cached != null and cached.matches(room, true):
+		return cached.snapshot()
+	return _project_normalized_environment(room.duplicate(true))
 
 
 static func normalize_world_map_environment_snapshots(map_data: Dictionary, frame_boundary: Signal) -> Dictionary:

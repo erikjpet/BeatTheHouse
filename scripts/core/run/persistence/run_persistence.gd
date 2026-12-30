@@ -57,7 +57,7 @@ static func schema_values(run: RunState) -> Dictionary:
 		"pending_drunk_absorption": run.pending_drunk_absorption.duplicate(true),
 		"drunk_distortion_suppression_turns": run.drunk_distortion_suppression_turns,
 		"current_environment": RunState._environment_for_persistent_storage(run.current_environment, true, true),
-		"world_map": RoomStorage.compact_world_map_ticket_storage(WorldMap.normalize(run.world_map)),
+		"world_map": WorldMap.normalize(run.world_map, RoomStorage.snapshot_world_room.bind(run)),
 		"scenario_state_schema_version": ScenarioEngineScript.STATE_SCHEMA_VERSION,
 		"scenario_recent_by_archetype": run.scenario_recent_by_archetype.duplicate(true),
 		"environment_situation_cycles_by_node": run.environment_situation_cycles_by_node.duplicate(true),
