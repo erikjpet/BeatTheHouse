@@ -102,9 +102,11 @@ const STEP_KEYS := ["id", "label", "kind", "command_id", "fact_type", "payload_e
 const AFTERMATH_KEYS := ["label", "revisit_feedback", "scene_ops", "interaction_ops", "actor_ops", "service_ops", "game_ops", "route_ops"]
 
 
+# Borrow the authored sequence for immediate reads. Changes belong
+# to the visit state, never the definition shared by room readers.
 static func sequence(definition: Dictionary) -> Dictionary:
-	var value: Variant = definition.get("sequence", {})
-	return (value as Dictionary).duplicate(false) if typeof(value) == TYPE_DICTIONARY else {}
+	var value: Variant = definition.get("sequence")
+	return value if value is Dictionary else {}
 
 
 static func is_sequence(definition: Dictionary) -> bool:
