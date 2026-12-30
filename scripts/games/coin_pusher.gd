@@ -2221,6 +2221,8 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 		var kind := str(event.get("body_kind", event_kind if not event_kind in ["tray", "gutter"] else "coin"))
 		if outcome == "gutter":
 			gutter_count += 1
+		if kind != "coin":
+			machine.get("live_session", {}).erase("presentation_feature_items")
 		if kind == "coin":
 			if outcome == "tray":
 				payout += maxi(1, int(machine.get("coin_value", _coin_value())))
@@ -2557,6 +2559,11 @@ func _assign_feature_items_from_pool(machine: Dictionary, item_pool: Array, seed
 
 
 func _feature_item_views(machine: Dictionary) -> Dictionary:
+	# Only feature arrivals and exits change the item badges during play.
+	var session_value: Variant = machine.get("live_session")
+	var session: Dictionary = session_value if typeof(session_value) == TYPE_DICTIONARY else {}
+	if session.has("presentation_feature_items"):
+		return session["presentation_feature_items"]
 	var result := {}
 	for feature_value in _logical_features(machine):
 		if typeof(feature_value) != TYPE_DICTIONARY:
@@ -2574,6 +2581,8 @@ func _feature_item_views(machine: Dictionary) -> Dictionary:
 			"asset_path": str(feature.get("item_asset_path", "")),
 			"icon_key": str(feature.get("item_icon_key", "")),
 		}
+	if not session.is_empty():
+		session["presentation_feature_items"] = result
 	return result
 
 
@@ -2683,6 +2692,7 @@ func _sync_physical_features(machine: Dictionary, announce := false) -> void:
 	var session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
 	if not session.is_empty():
 		session["native_cache_reset"] = true
+		session.erase("presentation_feature_items")
 		if not arrivals.is_empty():
 			var label := "Prize" if kind == "rider" else "Key piece" if kind == "fragment" else "Puck"
 			var moving: Dictionary = session.get("flights", {}).duplicate()
