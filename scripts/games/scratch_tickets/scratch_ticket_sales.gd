@@ -344,11 +344,19 @@ func _compact_purchase_receipt(ticket: Dictionary) -> Dictionary:
 	return receipt
 
 
+func _collection_tickets(value: Variant, environment: Dictionary) -> Array:
+	# The cabinet command already detached every ticket. Only the inventory
+	# mat works on a live machine and needs its own copies here.
+	if environment.get("inventory_mat", false):
+		return _dictionary_array(value)
+	return _array_ref(value).filter(func(ticket): return ticket is Dictionary)
+
+
 func _collect_scratch_tray(machine: Dictionary, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	var tray := _dictionary_array(machine.get("tray_stack", []))
+	var tray := _collection_tickets(machine.get("tray_stack"), environment)
 	if tray.is_empty():
 		return GameModule.surface_command({"message": "The delivery tray is empty."})
-	var queue := _dictionary_array(machine.get("pending_queue", []))
+	var queue := _collection_tickets(machine.get("pending_queue"), environment)
 	var active := _dict_ref(machine.get("active_ticket", {}))
 	if machine.get("line", "") == "checkout":
 		if float(machine.get("checkout_seconds", 0.0)) > 0.001:
