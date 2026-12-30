@@ -53,7 +53,8 @@ class FocusLayer:
 		draw_rect(anchor.grow(2.0), VisualStyle.YELLOW, false, 2.0)
 
 
-var lessons: Array = []
+var _tutorial_lessons: Array[Dictionary] = []
+var _normal_tips: Array[Dictionary] = []
 var seen: Dictionary = {}
 var queued_lessons: Array = []
 var queued_ids: Dictionary = {}
@@ -111,7 +112,15 @@ func _ready() -> void:
 
 
 func set_lessons(next_lessons: Array) -> void:
-	lessons = next_lessons.duplicate(true)
+	_tutorial_lessons.clear()
+	_normal_tips.clear()
+	for lesson in next_lessons.duplicate(true):
+		if lesson is not Dictionary:
+			continue
+		if str(lesson.get("scope", "")).strip_edges() == "tutorial_run":
+			_tutorial_lessons.append(lesson)
+		else:
+			_normal_tips.append(lesson)
 
 
 func restore_seen(next_seen: Dictionary) -> void:
@@ -133,14 +142,12 @@ func set_tips_enabled(enabled: bool) -> void:
 
 
 func begin_tutorial_run(completed_lessons: Dictionary = {}) -> void:
-	for lesson_value in lessons:
-		var lesson := _dict(lesson_value)
-		if str(lesson.get("scope", "")).strip_edges() == "tutorial_run":
-			var lesson_id := str(lesson.get("id", "")).strip_edges()
-			if bool(completed_lessons.get(lesson_id, false)):
-				seen[lesson_id] = true
-			else:
-				seen.erase(lesson_id)
+	for lesson in _tutorial_lessons:
+		var lesson_id := str(lesson.get("id", "")).strip_edges()
+		if bool(completed_lessons.get(lesson_id, false)):
+			seen[lesson_id] = true
+		else:
+			seen.erase(lesson_id)
 	suspend()
 
 
@@ -190,22 +197,20 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 			_render_active(false)
 	_complete_satisfied_frontier_lessons(observed_context)
 	# The first deal can also be the first tell. Recheck it on dismissal in _show_next.
-	var normal_tip_admitted := _normal_tip_pending()
-	for lesson_value in lessons:
-		if typeof(lesson_value) != TYPE_DICTIONARY:
-			continue
-		var lesson: Dictionary = lesson_value
+	var tutorial_run: bool = _path_value(observed_context, "run.tutorial") == true
+	var normal_tip_admitted := not tutorial_run and _normal_tip_pending()
+	var candidates := _tutorial_lessons if tutorial_run else _normal_tips
+	for lesson in candidates:
 		var lesson_id := str(lesson.get("id", "")).strip_edges()
 		if bool(queued_ids.get(lesson_id, false)) or (not active_lesson.is_empty() and str(active_lesson.get("id", "")) == lesson_id):
 			continue
-		var tutorial_lesson := str(lesson.get("scope", "")).strip_edges() == "tutorial_run"
-		if not tutorial_lesson and normal_tip_admitted:
+		if normal_tip_admitted:
 			if lesson_id != "tip07_rourke_first_tell" or _path_value(observed_context, "game.boss_duel_active") != true:
 				continue
 		if CoachViewModelScript.trigger_matches(lesson, observed_context, seen, tips_enabled):
 			queued_lessons.append({"lesson": lesson.duplicate(true), "context": observed_context.duplicate(true)})
 			queued_ids[lesson_id] = true
-			if not tutorial_lesson:
+			if not tutorial_run:
 				normal_tip_admitted = true
 	if bool(active_lesson.get("runtime_recovery", false)) and not queued_lessons.is_empty():
 		var entry: Dictionary = _dict(queued_lessons[0])
@@ -241,12 +246,7 @@ func _has_normal_action_boundary_candidate() -> bool:
 		return false
 	if not queued_lessons.is_empty():
 		return true
-	for lesson_value in lessons:
-		if typeof(lesson_value) != TYPE_DICTIONARY:
-			continue
-		var lesson: Dictionary = lesson_value
-		if str(lesson.get("scope", "")).strip_edges() == "tutorial_run":
-			continue
+	for lesson in _normal_tips:
 		var lesson_id := str(lesson.get("id", "")).strip_edges()
 		if lesson_id.is_empty() or bool(seen.get(lesson_id, false)) or bool(queued_ids.get(lesson_id, false)):
 			continue
@@ -766,12 +766,9 @@ func _request_active_dialogue_once(require_anchor: bool = true) -> void:
 func _complete_satisfied_frontier_lessons(context: Dictionary) -> void:
 	if _path_value(context, "run.tutorial") != true:
 		return
-	for _pass in range(lessons.size()):
+	for _pass in range(_tutorial_lessons.size()):
 		var completed_one := false
-		for lesson_value in lessons:
-			if typeof(lesson_value) != TYPE_DICTIONARY:
-				continue
-			var lesson: Dictionary = lesson_value
+		for lesson in _tutorial_lessons:
 			var lesson_id := str(lesson.get("id", "")).strip_edges()
 			if lesson_id.is_empty() \
 					or bool(seen.get(lesson_id, false)) \
@@ -790,10 +787,7 @@ func _queue_frontier_guardrail(context: Dictionary) -> void:
 	if _path_value(context, "run.tutorial") != true:
 		return
 	var frontier: Array = []
-	for lesson_value in lessons:
-		if typeof(lesson_value) != TYPE_DICTIONARY:
-			continue
-		var lesson: Dictionary = lesson_value
+	for lesson in _tutorial_lessons:
 		var lesson_id := str(lesson.get("id", "")).strip_edges()
 		if lesson_id.is_empty() \
 				or bool(seen.get(lesson_id, false)) \
@@ -840,8 +834,6 @@ func _queue_lesson(lesson: Dictionary, context: Dictionary) -> void:
 
 
 func _tutorial_frontier_ready(lesson: Dictionary, context: Dictionary) -> bool:
-	if str(lesson.get("scope", "")).strip_edges() != "tutorial_run":
-		return false
 	var trigger := _dict(lesson.get("trigger", {}))
 	for dependency_id in JsonCoerceScript._unique_string_array(trigger.get("depends_on", [])):
 		if not bool(seen.get(dependency_id, false)):
