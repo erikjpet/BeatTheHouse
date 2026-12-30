@@ -213,6 +213,9 @@ static func validate_for_environment(manifest_value: Variant, environment: Dicti
 	# Validation above checked normalization and the digest. This comparison
 	# only reads the rows and never publishes the returned dictionary.
 	var canonical := _reconcile(environment, active_entries, surface_map, manifest, expected_source_digest, false, true)
+	# Reconciliation returned these exact rows after checking the rebuilt inventory.
+	if is_same(canonical, manifest):
+		return errors
 	var canonical_by_id: Dictionary = {}
 	for row_value in _array(canonical.get("rows", [])):
 		var row := _dict(row_value)
