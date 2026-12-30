@@ -958,13 +958,15 @@ func _buffalo_feature_audio_cues(active_bonus: Dictionary, mode: String) -> Arra
 		{"phase": "buffalo_drums", "cue_id": "bonus_step_buffalo", "time_sec": 0.72, "marker": "buffalo_drums"},
 	]
 	if mode == "hold_and_spin":
-		var locks: Array = JsonCoerceScript._copy_array(active_bonus.get("locks", []))
-		for index in range(mini(locks.size(), 8)):
+		var locks: Variant = active_bonus.get("locks")
+		var locked: int = locks.size() if locks is Array else 0
+		for index in range(mini(locked, 8)):
 			cues.append({"phase": "coin_slam", "cue_id": "bonus_step_buffalo", "time_sec": 0.95 + float(index) * 0.10, "marker": "coin_slam_%d" % index, "pitch": 0.88 + float(index) * 0.025})
-		if _buffalo_fill_ratio(active_bonus) >= 1.0:
+		if _buffalo_meter_full(active_bonus, locked):
 			cues.append({"phase": "grand_roar", "cue_id": "jackpot_buffalo", "time_sec": 1.34, "marker": "grand_roar"})
 	elif mode == "free_games":
-		for index in range(mini(JsonCoerceScript._copy_array(active_bonus.get("last_collected_coins", [])).size(), 8)):
+		var coins: Variant = active_bonus.get("last_collected_coins")
+		for index in range(mini(coins.size(), 8) if coins is Array else 0):
 			cues.append({"phase": "coin_collect", "cue_id": "bonus_step_buffalo", "time_sec": 0.95 + float(index) * 0.08, "marker": "free_coin_%d" % index, "pitch": 1.0 + float(index) * 0.025})
 		if int(active_bonus.get("last_retrigger_grant", 0)) > 0:
 			cues.append({"phase": "retrigger", "cue_id": "bonus_total_buffalo", "time_sec": 1.18, "marker": "free_games_retrigger"})
@@ -976,13 +978,11 @@ func _buffalo_feature_audio_cues(active_bonus: Dictionary, mode: String) -> Arra
 	return cues
 
 
-func _buffalo_fill_ratio(active_bonus: Dictionary) -> float:
-	var meter: Dictionary = JsonCoerceScript._copy_dict(active_bonus.get("fill_meter", {}))
-	if not meter.is_empty():
-		return clampf(float(meter.get("ratio", 0.0)), 0.0, 1.0)
-	var locks: Array = JsonCoerceScript._copy_array(active_bonus.get("locks", []))
-	var max_cells := maxi(1, int(active_bonus.get("max_cells", maxi(1, locks.size()))))
-	return clampf(float(locks.size()) / float(max_cells), 0.0, 1.0)
+func _buffalo_meter_full(active_bonus: Dictionary, locked: int) -> bool:
+	var meter: Variant = active_bonus.get("fill_meter")
+	if meter is Dictionary and not meter.is_empty():
+		return float(meter.get("ratio", 0.0)) >= 1.0
+	return locked >= maxi(1, int(active_bonus.get("max_cells", locked)))
 
 
 func _surface_machine_view(machine: Dictionary) -> Dictionary:
