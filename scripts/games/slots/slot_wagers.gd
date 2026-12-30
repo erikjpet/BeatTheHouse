@@ -400,7 +400,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	resolved_machine_value = resolved.get("machine", resolved_machine)
 	if typeof(resolved_machine_value) == TYPE_DICTIONARY:
 		resolved_machine = resolved_machine_value as Dictionary
-	if _slot_feature_pending(resolved_machine):
+	if StateScript.active_bonus_incomplete(resolved_machine):
 		resolved_machine = _mark_slot_feature_pending(resolved_machine, GameModule.deterministic_time_msec(run_state, _ui_state))
 	elif resolved_machine.get("slot_celebration_tier") in ["jackpot", "grand"]:
 		_stop_paid_auto(resolved_machine)
@@ -541,7 +541,7 @@ func environment_runtime_tick(run_state: RunState, environment: Dictionary, rng:
 	}))
 	var resolved_machine_value: Variant = resolved.get("machine", machine)
 	var resolved_machine: Dictionary = resolved_machine_value as Dictionary if typeof(resolved_machine_value) == TYPE_DICTIONARY else machine
-	var feature_pending := _slot_feature_pending(resolved_machine)
+	var feature_pending := StateScript.active_bonus_incomplete(resolved_machine)
 	if feature_pending:
 		resolved_machine = _mark_slot_feature_pending(resolved_machine, now_msec)
 	elif resolved_machine.get("slot_celebration_tier") in ["jackpot", "grand"]:
@@ -562,10 +562,6 @@ func environment_runtime_tick(run_state: RunState, environment: Dictionary, rng:
 		"audio_cue": _slot_feature_audio_cue(resolved_machine) if feature_pending else "",
 		"audio_cue_volume_db": _slot_feature_audio_volume_db(resolved_machine) if feature_pending else -1.0,
 	}
-
-
-func _slot_feature_pending(machine: Dictionary) -> bool:
-	return StateScript.active_bonus_incomplete(machine)
 
 
 func wager_activity_incomplete(run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> bool:

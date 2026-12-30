@@ -249,29 +249,27 @@ func _normalized_fixture_state_key(state_key: String) -> String:
 func _slot_environment_runtime_state_for_machine(machine: Dictionary, preview: Dictionary = {}) -> Dictionary:
 	var active_bonus: Dictionary = _owned_dict(machine.get("active_bonus"))
 	var bonus_preview: Dictionary = _owned_dict(preview.get("bonus"))
-	var phase := str(preview.get("phase", ""))
-	if phase.is_empty():
-		phase = _slot_runtime_phase(machine, active_bonus, Time.get_ticks_msec())
-	var bonus_active := bool(bonus_preview.get("active", bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false))))
-	var active := bool(preview.get("active", _slot_preview_active(machine, active_bonus, phase)))
-	var caption := str(preview.get("caption", _slot_preview_caption(phase, machine, active_bonus)))
+	var standalone := preview.is_empty()
+	var bonus_active := StateScript.active_bonus_incomplete(machine) if standalone else bool(bonus_preview.active)
+	var autoplay := bool(machine.get("slot_autoplay_active", false))
+	var phase := _slot_runtime_phase(machine, bonus_active, Time.get_ticks_msec()) if standalone else str(preview.phase)
 	return {
-		"active": active,
-		"status_label": str(preview.get("status_label", _slot_preview_status_label(phase, machine, active_bonus))),
+		"active": autoplay or bonus_active,
+		"status_label": _slot_preview_status_label(phase, machine) if standalone else str(preview.status_label),
 		"status_summary": "Slot spins %d, coin in $%d, coin out $%d." % [int(machine.get("spin_count", 0)), int(machine.get("coin_in", 0)), int(machine.get("coin_out", 0))],
 		"spin_count": int(machine.get("spin_count", 0)),
-		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
+		"slot_autoplay_active": autoplay,
 		"slot_bonus_active": bonus_active,
-		"slot_pending_feature": bool(preview.get("pending_feature", bonus_active)),
+		"slot_pending_feature": bonus_active,
 		"slot_pending_feature_alert": bool(machine.get("slot_pending_feature_alert", false)),
 		"slot_bonus_family": str(bonus_preview.get("family", active_bonus.get("family", ""))),
-		"slot_feature_audio_cue": _slot_feature_audio_cue(machine) if bool(preview.get("pending_feature", bonus_active)) else "",
-		"slot_feature_audio_volume_db": _slot_feature_audio_volume_db(machine) if bool(preview.get("pending_feature", bonus_active)) else -1.0,
+		"slot_feature_audio_cue": _slot_feature_audio_cue(machine) if bonus_active else "",
+		"slot_feature_audio_volume_db": _slot_feature_audio_volume_db(machine) if bonus_active else -1.0,
 		"slot_free_spins": int(machine.get("free_spins", 0)),
 		"slot_last_payout": int(machine.get("last_payout", 0)),
 		"slot_last_classification": str(machine.get("last_classification", "idle")),
 		"slot_preview_phase": phase,
-		"slot_preview_caption": caption,
+		"slot_preview_caption": _slot_preview_caption(phase, machine, active_bonus) if standalone else str(preview.caption),
 	}
 
 
@@ -313,16 +311,18 @@ func _slot_environment_preview(machine: Dictionary) -> Dictionary:
 	var row_count := clampi(int(machine.get("row_count", 1)), 1, SLOT_ENV_PREVIEW_MAX_ROWS)
 	var active_bonus: Dictionary = _owned_dict(machine.get("active_bonus"))
 	var spin_plan: Dictionary = _owned_dict(machine.get("slot_animation_plan"))
-	var autoplay_delay := _slot_autoplay_delay_msec(machine) if bool(machine.get("slot_autoplay_active", false)) else 0
+	var autoplay := bool(machine.get("slot_autoplay_active", false))
+	var autoplay_delay := _slot_autoplay_delay_msec(machine) if autoplay else 0
 	var autoplay_next := maxi(0, int(machine.get("slot_autoplay_next_msec", 0)))
 	var remaining := maxi(0, autoplay_next - now_msec) if autoplay_next > 0 else 0
 	var elapsed := maxi(0, autoplay_delay - remaining) if autoplay_delay > 0 else 0
-	var phase := _slot_preview_phase(machine, active_bonus, elapsed, spin_plan)
+	var bonus := _slot_preview_bonus(machine, active_bonus)
+	var phase := _slot_preview_phase(machine, bonus.active, elapsed, spin_plan)
 	var preview := {
 		"schema_version": 1,
-		"active": _slot_preview_active(machine, active_bonus, phase),
+		"active": autoplay or bonus.active,
 		"phase": phase,
-		"status_label": _slot_preview_status_label(phase, machine, active_bonus),
+		"status_label": _slot_preview_status_label(phase, machine),
 		"caption": _slot_preview_caption(phase, machine, active_bonus),
 		"family": str(machine.get("type_id", "slot")),
 		"format_id": str(machine.get("format_id", "")),
@@ -340,8 +340,8 @@ func _slot_environment_preview(machine: Dictionary) -> Dictionary:
 		"celebration_tier": str(machine.get("slot_celebration_tier", "none")),
 		"spin_count": maxi(0, int(machine.get("spin_count", 0))),
 		"selected_bet": StateScript.selected_credits(machine),
-		"autoplay_active": bool(machine.get("slot_autoplay_active", false)),
-		"pending_feature": bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)),
+		"autoplay_active": autoplay,
+		"pending_feature": bonus.active,
 		"pending_feature_alert": bool(machine.get("slot_pending_feature_alert", false)),
 		"autoplay_next_msec": autoplay_next,
 		"autoplay_delay_msec": autoplay_delay,
@@ -352,13 +352,13 @@ func _slot_environment_preview(machine: Dictionary) -> Dictionary:
 			"duration_msec": maxi(0, int(machine.get("slot_animation_duration_msec", 0))),
 			"timeline": _slot_preview_timeline(machine.get("slot_reel_timeline", spin_plan.get("reel_timeline", []))),
 		},
-		"bonus": _slot_preview_bonus(machine, active_bonus),
+		"bonus": bonus,
 	}
 	return preview
 
 
-func _slot_runtime_phase(machine: Dictionary, active_bonus: Dictionary, now_msec: int) -> String:
-	if bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)):
+func _slot_runtime_phase(machine: Dictionary, bonus_active: bool, now_msec: int) -> String:
+	if bonus_active:
 		return "bonus"
 	if bool(machine.get("slot_autoplay_active", false)):
 		var animation_id := str(machine.get("slot_animation_id", ""))
@@ -369,8 +369,8 @@ func _slot_runtime_phase(machine: Dictionary, active_bonus: Dictionary, now_msec
 	return _slot_outcome_phase(machine)
 
 
-func _slot_preview_phase(machine: Dictionary, active_bonus: Dictionary, elapsed: int, spin_plan: Dictionary) -> String:
-	if bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)):
+func _slot_preview_phase(machine: Dictionary, bonus_active: bool, elapsed: int, spin_plan: Dictionary) -> String:
+	if bonus_active:
 		return "bonus"
 	if bool(machine.get("slot_autoplay_active", false)):
 		if not str(machine.get("slot_animation_id", "")).is_empty() and elapsed < _slot_spin_reveal_msec(spin_plan):
@@ -389,15 +389,7 @@ func _slot_outcome_phase(machine: Dictionary) -> String:
 	return "autoplay_wait" if bool(machine.get("slot_autoplay_active", false)) else "loss"
 
 
-func _slot_preview_active(machine: Dictionary, active_bonus: Dictionary, phase: String) -> bool:
-	if bool(machine.get("slot_autoplay_active", false)):
-		return true
-	if bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)):
-		return true
-	return ["spinning", "bonus"].has(phase)
-
-
-func _slot_preview_status_label(phase: String, machine: Dictionary, _active_bonus: Dictionary) -> String:
+func _slot_preview_status_label(phase: String, machine: Dictionary) -> String:
 	match phase:
 		"spinning":
 			return "SPIN"
@@ -484,9 +476,8 @@ func _slot_preview_timeline(value: Variant) -> Array:
 
 
 func _slot_preview_bonus(machine: Dictionary, active_bonus: Dictionary) -> Dictionary:
-	var active := bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false))
 	return {
-		"active": active,
+		"active": StateScript.active_bonus_incomplete(machine),
 		"family": str(active_bonus.get("family", machine.get("type_id", ""))),
 		"mode": str(active_bonus.get("mode", "")),
 		"step_index": int(active_bonus.get("step_index", 0)),
