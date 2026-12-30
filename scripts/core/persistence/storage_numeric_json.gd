@@ -93,18 +93,21 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal()) -> Dic
 			index = end
 			continue
 		var token := text.substr(index, end - index)
-		var approximate := token.to_float()
-		var corrected: float
+		# A null entry means the native parser already has the exact bits.
+		var corrected: Variant = null
 		if context.cache.has(token):
 			corrected = context.cache[token]
 		else:
-			corrected = _number(token, approximate, context)
+			var approximate := token.to_float()
+			var exact := _number(token, approximate, context)
+			if _bits(exact) != _bits(approximate):
+				corrected = exact
 			if context.cache.size() < CACHE_LIMIT:
 				context.cache[token] = corrected
 			if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 				await frame_boundary
 				frame_started = Time.get_ticks_usec()
-		if _bits(corrected) != _bits(approximate):
+		if corrected != null:
 			if replacements.is_empty():
 				# With no escapes, every string prefix is literal in the source.
 				if text.contains(NUMBER_PREFIX) or text.contains("\\"):
