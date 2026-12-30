@@ -89,13 +89,11 @@ static func _action(row: Dictionary, action: String, label: String, payload: Dic
 
 static func _row(item: Dictionary, base: Dictionary, key: String, id: int, carried: bool) -> Dictionary:
 	var text := Text.describe(item)
-	var game := str(Text.Badges.item_game_affinity_id(item))
-	var games: Array = text.get("games", [game])
 	var collection := str(base.get("collection_id", ""))
 	var icon := str(item.get("icon_key", base.get("icon_key", "")))
 	var art := str(base.get("asset_path", Model._asset_path_for_icon(icon)))
 	return {"key": key, "name": text.name, "newest": id, "tier": str(base.get("tier", "")).capitalize(),
-		"games": games, "type": str(base.get("item_class", base.get("class", ""))).capitalize(),
+		"games": text.games, "type": str(base.get("item_class", base.get("class", ""))).capitalize(),
 		"collection": collection.capitalize(), "packed": carried, "place": "Carrying" if carried else "At Home",
 		"summary": text.summary if not str(text.summary).is_empty() else item.get("description", base.get("flavor", "")),
 		"wear": "", "worn": false, "price": "", "art": art, "actions": [],
