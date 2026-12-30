@@ -282,14 +282,16 @@ func _find_blockers(targets: Array[AABB], direction: Vector3) -> Dictionary:
 		var start := target.get_center()
 		var end := start + direction * REVEAL_LENGTH
 		for index: int in _blocker_candidates(target, direction):
-			var item: Variant = buildings[index]
-			if item is MeshInstance3D and (highlighted.has(item) or next.has(item)):
+			var building := bounds[index]
+			var box := AABB(building.position - half_size, building.size + target.size)
+			if box.intersects_segment(start, end) == null:
 				continue
-			var box := AABB(bounds[index].position - half_size, bounds[index].size + target.size)
-			if box.intersects_segment(start, end) != null:
-				if not item is MeshInstance3D:
-					item = _instantiate_cutaway(index)
-				next[item] = true
+			var item: Variant = buildings[index]
+			if item is MeshInstance3D and highlighted.has(item):
+				continue
+			if not item is MeshInstance3D:
+				item = _instantiate_cutaway(index)
+			next[item] = true
 	return next
 
 
