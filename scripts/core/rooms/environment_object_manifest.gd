@@ -815,9 +815,10 @@ static func _manifest_matches(existing: Dictionary, environment: Dictionary, row
 	var saved: Array = existing["rows"]
 	if saved.size() != rows.size():
 		return false
-	# JSON often reorders metadata. In that case the two binary encodings
-	# cannot match, so go straight to the verified digest comparison.
-	if _same_metadata_order(saved, rows) and saved == rows:
+	# On the main thread, digest() can reuse the verified result after
+	# encoding only the rebuilt rows. Workers have no digest cache, so
+	# keep their binary shortcut when metadata is in the same order.
+	if OS.get_thread_caller_id() != OS.get_main_thread_id() and _same_metadata_order(saved, rows) and saved == rows:
 		var encoded := var_to_bytes(saved)
 		if not encoded.is_empty() and encoded == var_to_bytes(rows):
 			return true
