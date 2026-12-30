@@ -140,6 +140,11 @@ func detached_travel_preview_candidate() -> TownNetwork:
 
 
 func seed_scenario_for_node(node_id: String, scenario: Dictionary) -> bool:
+	return seed_owned_scenario_for_node(node_id, scenario.duplicate(true))
+
+
+# The generator hands over a private definition when it primes the town.
+func seed_owned_scenario_for_node(node_id: String, scenario: Dictionary) -> bool:
 	var clean_node := node_id.strip_edges()
 	var scenario_id := str(scenario.get("id", "")).strip_edges()
 	if clean_node.is_empty() or scenario_id.is_empty():
@@ -151,11 +156,9 @@ func seed_scenario_for_node(node_id: String, scenario: Dictionary) -> bool:
 		"tags": JsonCoerceScript._string_array(scenario.get("tags", [])),
 	}
 	seeded_scenarios_by_node[clean_node] = public_scenario
-	# Own nested authored records before runtime normalization.
-	var persistent_definition := scenario.duplicate(true)
 	# Do not persist process-local catalog receipts with living-world data.
-	persistent_definition.erase("__scenario_sequence_catalog_resolved")
-	seeded_scenario_definitions_by_node[clean_node] = persistent_definition
+	scenario.erase("__scenario_sequence_catalog_resolved")
+	seeded_scenario_definitions_by_node[clean_node] = scenario
 	return register_rumor_fact(RUMOR_CLASS_SCENARIO, "scenario:%s" % clean_node, {
 		"target_node_id": clean_node,
 		"source_id": scenario_id,

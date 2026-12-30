@@ -1709,8 +1709,8 @@ func _prime_town_scenarios(run_state: RunState, map_data: Dictionary, frame_boun
 		var perf_rng_finished_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 		var scenario := _select_scenario(run_state, node_id, scenario_rng, ScenarioUse.TOWN)
 		var perf_select_finished_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
-		if not scenario.is_empty():
-			run_state.seed_scenario_for_node(node_id, scenario)
+		if not scenario.is_empty() and run_state.town_state != null and run_state.town_state.living_world != null:
+			run_state.town_state.living_world.seed_owned_scenario_for_node(node_id, scenario)
 		if _world_environment_timing_enabled:
 			_world_scenario_prime_stages_usec[node_id] = {
 				"rng": perf_rng_finished_usec - perf_node_started_usec,
@@ -1776,7 +1776,7 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 		var legacy_id := str(legacy_seeded.get("id", "")).strip_edges()
 		if not legacy_id.is_empty() and ScenarioVenueCycleScript.window_minutes(legacy_seeded) <= minutes_remaining:
 			_remember_scenario_situation(run_state, archetype_id, cycle_id, legacy_id)
-			var resolved_legacy := library._runtime_validated_scenario_definition(legacy_seeded) if use == ScenarioUse.ROOM else legacy_seeded
+			var resolved_legacy := _scenario_for_use(legacy_seeded, use, true)
 			return _apply_scenario_pin_suppression(run_state, archetype_id, resolved_legacy)
 	# Tutorial overrides author the complete room unless explicitly pinned.
 	if tutorial_overrides.has(archetype_id) and pinned_id.is_empty():
@@ -1867,12 +1867,13 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 	return resolved_selected
 
 
-func _scenario_for_use(definition: Dictionary, use: ScenarioUse) -> Dictionary:
+func _scenario_for_use(definition: Dictionary, use: ScenarioUse, legacy := false) -> Dictionary:
 	# Scouting reads the base mutations and phases, never the playable sequence.
 	if use == ScenarioUse.PREVIEW:
 		return definition
 	if use == ScenarioUse.TOWN:
-		return library._runtime_scenario_definition_unvalidated(definition)
+		# The overlay builder returns a fresh copy. Legacy records still belong to the old town.
+		return definition.duplicate(true) if legacy else library._runtime_scenario_definition_unvalidated(definition)
 	return library._runtime_validated_scenario_definition(definition)
 
 
