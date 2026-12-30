@@ -265,19 +265,7 @@ func _apply_tutorial_xray_stock(deals: Array, run_state: RunState) -> void:
 		return
 	var deal: Dictionary = deals[0]
 	var sleeve := _int_array(deal.get("ticket_sleeve", []))
-	var prizes := _dictionary_array(deal.get("prizes", []))
-	if sleeve.is_empty() or prizes.is_empty():
-		return
-	var winner_index := -1
-	var winner_payout := 0
-	for index in range(sleeve.size()):
-		var prize_index := int(sleeve[index])
-		if prize_index < 0 or prize_index >= prizes.size():
-			continue
-		var payout := maxi(0, int((prizes[prize_index] as Dictionary).get("payout", 0)))
-		if payout > winner_payout:
-			winner_payout = payout
-			winner_index = index
+	var winner_index := _highest_winner_offset(sleeve, _prize_view(deal))
 	if winner_index < 0:
 		return
 	var target_offset := clampi(desired_offset, 0, sleeve.size() - 1)
@@ -688,7 +676,7 @@ func _current_xray_target_for_deal(machine: Dictionary, deal_index: int, source_
 	# the actual prize and cost from the remaining sleeve.
 	var sleeve: Array = deal.get("ticket_sleeve", [])
 	if offset >= sleeve.size(): return {}
-	var target := _winner_target_payload(deal, deal_index, int(sleeve[offset]), offset)
+	var target := _winner_target_payload(deal, deal_index, int(sleeve[offset]), offset, _prize_view(deal))
 	if int(target.get("payout", 0)) <= 0: return {}
 	target["consumed"] = false
 	target["total_cost"] = (offset + 1) * int(deal.price)
@@ -720,8 +708,7 @@ func _nearest_winner_column(machine: Dictionary, skip := -1) -> int:
 
 func _closest_winner_offset(deal: Dictionary) -> int:
 	var sleeve := _array_view(deal.get("ticket_sleeve"))
-	# Prize indices count dictionary entries only, including in older saves.
-	var prizes := _array_view(deal.get("prizes")).filter(func(prize): return prize is Dictionary)
+	var prizes := _prize_view(deal)
 	for offset in sleeve.size():
 		var prize_index := int(sleeve[offset])
 		if prize_index < 0 or prize_index >= prizes.size():
@@ -1078,7 +1065,7 @@ func _xray_selected_deal_indices(deals: Array, rng: RngStream) -> Array:
 	for deal_index in range(deals.size()):
 		if typeof(deals[deal_index]) != TYPE_DICTIONARY:
 			continue
-		if not _highest_remaining_winner_target(deals[deal_index] as Dictionary, deal_index).is_empty():
+		if _closest_winner_offset(deals[deal_index]) >= 0:
 			candidates.append(deal_index)
 	if rng != null and candidates.size() > 1:
 		for index in range(candidates.size() - 1, 0, -1):
@@ -1169,25 +1156,34 @@ func _sync_legacy_xray_fields(item_state: Dictionary) -> Dictionary:
 
 
 func _highest_remaining_winner_target(deal: Dictionary, deal_index: int) -> Dictionary:
-	var sleeve := _int_array(deal.get("ticket_sleeve", []))
-	var prizes := _dictionary_array(deal.get("prizes", []))
-	var best_target := {}
-	var best_payout := 0
-	for offset in range(sleeve.size()):
-		var prize_index := int(sleeve[offset])
+	var sleeve := _array_view(deal.get("ticket_sleeve"))
+	var prizes := _prize_view(deal)
+	var offset := _highest_winner_offset(sleeve, prizes)
+	if offset < 0:
+		return {}
+	return _winner_target_payload(deal, deal_index, int(sleeve[offset]), offset, prizes)
+
+
+func _prize_view(deal: Dictionary) -> Array:
+	# Prize indices count dictionary entries only, including in older saves.
+	return _array_view(deal.get("prizes")).filter(func(prize): return prize is Dictionary)
+
+
+func _highest_winner_offset(sleeve: Array, prizes: Array) -> int:
+	var winner_index := -1
+	var winner_payout := 0
+	for index in range(sleeve.size()):
+		var prize_index := int(sleeve[index])
 		if prize_index < 0 or prize_index >= prizes.size():
 			continue
-		var prize: Dictionary = prizes[prize_index]
-		var payout := maxi(0, int(prize.get("payout", 0)))
-		if payout <= best_payout:
-			continue
-		best_payout = payout
-		best_target = _winner_target_payload(deal, deal_index, prize_index, offset)
-	return best_target
+		var payout := maxi(0, int((prizes[prize_index] as Dictionary).get("payout", 0)))
+		if payout > winner_payout:
+			winner_payout = payout
+			winner_index = index
+	return winner_index
 
 
-func _winner_target_payload(deal: Dictionary, deal_index: int, prize_index: int, offset: int) -> Dictionary:
-	var prizes := _dictionary_array(deal.get("prizes", []))
+func _winner_target_payload(deal: Dictionary, deal_index: int, prize_index: int, offset: int, prizes: Array) -> Dictionary:
 	if prize_index < 0 or prize_index >= prizes.size():
 		return {}
 	var prize: Dictionary = prizes[prize_index]
