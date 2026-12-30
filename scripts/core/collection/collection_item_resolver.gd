@@ -287,7 +287,7 @@ func resolve_run_item(instance: Dictionary) -> Dictionary:
 			"face_value": maxi(0, int(normalized.get("face_value", 0))),
 			"loadout_eligible": bool(definition.get("loadout_eligible", true)),
 		},
-		"meta_value_multiplier": value_multiplier(definition, normalized),
+		"meta_value_multiplier": value_multiplier(definition, normalized, band),
 	}
 
 
@@ -328,7 +328,7 @@ func condition_band(definition: Dictionary, instance: Dictionary) -> Dictionary:
 	return selected.duplicate(true)
 
 
-func value_multiplier(definition: Dictionary, instance: Dictionary) -> float:
+func value_multiplier(definition: Dictionary, instance: Dictionary, band: Dictionary) -> float:
 	if str(definition.get("item_class", ITEM_CLASS_COLLECTION)) != ITEM_CLASS_COLLECTION:
 		return 1.0
 	var condition_binding := _binding_view(definition, "condition")
@@ -336,7 +336,6 @@ func value_multiplier(definition: Dictionary, instance: Dictionary) -> float:
 	var usage := clampf(float(instance.get("usage", 0.0)), 0.0, 1.0)
 	if usage <= 0.0:
 		return spent_value_multiplier
-	var band := condition_band(definition, instance)
 	var condition_multiplier := maxf(0.0, float(band.get("value_multiplier", 1.0)))
 	return snappedf(condition_multiplier * lerpf(spent_value_multiplier, 1.0, usage), 0.001)
 
