@@ -231,10 +231,17 @@ static func validate_base_layout_authority(
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return _validate_base_layout_authority_uncached(environment, current_records, allow_unbound_records, validation_context)
 	# Only the surface lookup observes mutable placement authority.
-	var context := validation_context
-	if not context.get("surface_map") is Dictionary:
-		context = validation_context.duplicate(false)
-		context["surface_map"] = EnvironmentPlacementScript.surface_map(environment)
+	var context := validation_context.duplicate(false)
+	var surface: Variant = context.get("surface_map")
+	if not surface is Dictionary:
+		surface = EnvironmentPlacementScript.surface_map(environment)
+	# Overrides are already applied to the slots. Keep the resolved slots
+	# and leave scenery and editor inputs out of the validation cache.
+	var slot_surface: Dictionary = surface.duplicate(false)
+	for field in ["scenario_overrides", "object_slot_positions", "scenario_object_slot_positions",
+			"developer_slot_positions", "developer_slot_layers", "developer_slot_scales", "counters"]:
+		slot_surface.erase(field)
+	context["surface_map"] = slot_surface
 	var authority_inputs := {}
 	for key in ["id", "world_node_id", "archetype_id", "current_layer_id", "layer_id", "kind",
 			"layout", "object_manifest", "game_ids", "event_ids", "service_ids", "lender_hooks", "item_offers"]:
