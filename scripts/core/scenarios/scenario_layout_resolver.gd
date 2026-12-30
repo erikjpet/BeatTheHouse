@@ -195,8 +195,8 @@ static func _ordered_semantic_values(value: Dictionary) -> Array:
 static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 	if not bool(layout_result.get("ok", false)):
 		return {"ok": false, "errors": _array(layout_result.get("errors", ["Scenario renderer requires sealed layout authority."]))}
-	var projection := _dict(layout_result.get("projection", {}))
-	var semantic_state := _dict(projection.get("semantic_state", {}))
+	var projection := _record_view(layout_result.get("projection", {}))
+	var semantic_state := _record_view(projection.get("semantic_state", {}))
 	var authority := _dict(layout_result.get("layout_authority", {}))
 	var authority_digest := str(layout_result.get("layout_authority_digest", ""))
 	var layout_audit := _dict(layout_result.get("layout_audit", {}))
@@ -210,14 +210,14 @@ static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 		[semantic_state.get("scene_objects", {}), false],
 		[semantic_state.get("actors", {}), true],
 	]:
-		var family := _dict((family_value as Array)[0])
+		var family := _record_view((family_value as Array)[0])
 		var actor := bool((family_value as Array)[1])
 		var identities := family.keys()
 		identities.sort()
 		for identity_value in identities:
 			var identity := str(identity_value)
-			var semantic := _dict(family.get(identity_value, {}))
-			var sealed := _dict(authority.get(identity, {}))
+			var semantic := _record_view(family.get(identity_value, {}))
+			var sealed := _record_view(authority.get(identity, {}))
 			if semantic.is_empty() or not bool(semantic.get("present", true)):
 				continue
 			if sealed.is_empty() or str(sealed.get("identity", "")) != identity:
@@ -274,10 +274,10 @@ static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 		# Keep placement diagnostics outside sealed authority.
 		"warnings": [],
 		"visual_objects": visuals,
-		"interaction_overlays": _ordered_semantic_values(_dict(semantic_state.get("interactions", {}))),
-		"services": _ordered_semantic_values(_dict(semantic_state.get("services", {}))),
-		"games": _ordered_semantic_values(_dict(semantic_state.get("games", {}))),
-		"routes": _ordered_semantic_values(_dict(semantic_state.get("routes", {}))),
+		"interaction_overlays": _ordered_semantic_values(_record_view(semantic_state.get("interactions", {}))),
+		"services": _ordered_semantic_values(_record_view(semantic_state.get("services", {}))),
+		"games": _ordered_semantic_values(_record_view(semantic_state.get("games", {}))),
+		"routes": _ordered_semantic_values(_record_view(semantic_state.get("routes", {}))),
 		"active_stages": _array(projection.get("active_stages", [])),
 		"layout_authority": authority,
 		"layout_authority_digest": authority_digest,
