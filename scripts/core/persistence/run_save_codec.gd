@@ -753,7 +753,8 @@ static func _z85_decode_gdscript(encoded_text: String, expected_size: int) -> Pa
 		var c := digit_by_byte[encoded[start + 2]]
 		var d := digit_by_byte[encoded[start + 3]]
 		var e := digit_by_byte[encoded[start + 4]]
-		if a == 255 or b == 255 or c == 255 or d == 255 or e == 255:
+		# Digits are 0..84. Only the invalid byte (255) sets the high bit.
+		if (a | b | c | d | e) == 255:
 			return PackedByteArray()
 		var value := (((a * 85 + b) * 85 + c) * 85 + d) * 85 + e
 		decoded.encode_u32(group * 4, value & 0xffffffff)
