@@ -21,6 +21,7 @@ var bag := OptionButton.new()
 var sides := []
 var detail := VBoxContainer.new()
 var selection := ""
+var _detail_row: Dictionary = {}
 
 
 func _init() -> void:
@@ -114,6 +115,7 @@ func _draw_capacity(pips: Control, side: int, tint: Color) -> void:
 
 
 func refresh(model: Dictionary, art: Callable) -> void:
+	_detail_row = {}
 	data = model
 	texture_for = art
 	selection = model.selected_key
@@ -151,10 +153,15 @@ func clear_items() -> void:
 	filters.clear()
 	bag.clear()
 	_clear_rows()
+	_clear_detail()
 
 
 func _clear_rows() -> void:
 	for side in sides: _clear(side.box)
+
+
+func _clear_detail() -> void:
+	_detail_row = {}
 	_clear(detail)
 
 
@@ -209,8 +216,15 @@ func _render() -> void:
 		populated[side] = true
 		sides[side].box.add_child(button)
 		if selection == row.key:
+			if not inspected and is_same(_detail_row, row):
+				# Sorting and filtering can leave the same page in view.
+				Counter.turn_page(detail, reduced)
+			else:
+				if not inspected: _clear(detail)
+				_details(row)
+			# Legacy containers can have several items with the same key.
+			_detail_row = {} if inspected else row
 			inspected = true
-			_details(row)
 			if restore: button.grab_focus()
 			if is_inside_tree(): lists.call_deferred("ensure_control_visible", button)
 	for side in 2:
@@ -219,6 +233,7 @@ func _render() -> void:
 			if filter.selected > 0 or not search.text.is_empty(): empty = "No matches"
 			sides[side].box.add_child(Counter.label(empty, 14, Marquee.QUIET))
 	if not inspected:
+		_clear_detail()
 		_copy("Your bag", 19)
 		_copy("Select an item to inspect it. Take packs it. Store leaves it at Home.", 15)
 
@@ -229,6 +244,7 @@ func _select(row: Dictionary) -> void:
 	selection = row.key
 	selected.emit(selection)
 	_clear(detail)
+	_detail_row = row
 	_details(row)
 
 
