@@ -1250,16 +1250,19 @@ func sale_quote(kind: String, instance_id: int) -> Dictionary:
 
 
 func ordinary_collection_price_breakdown(instance: Dictionary, listing_mode: String = LISTING_MODE_PAWN) -> Dictionary:
-	var resolver: Variant = _collection_resolver()
-	var normalized: Dictionary = resolver.normalize_instance_for_definition(instance)
-	var definition: Dictionary = resolver.item_definition(int(normalized.get("itemdef_id", -1)))
+	var definition := _collection_resolver().item_definition(int(instance.get("itemdef_id", -1)))
+	return _collection_price(instance, definition, listing_mode)
+
+
+# Ordinary collectibles only need the four clamped rolls and the instance ID.
+func _collection_price(instance: Dictionary, definition: Dictionary, listing_mode: String) -> Dictionary:
 	if definition.is_empty() or str(definition.get("item_class", CollectionItemResolverScript.ITEM_CLASS_COLLECTION)) != CollectionItemResolverScript.ITEM_CLASS_COLLECTION:
 		return {"ok": false, "message": "That item does not use Sal's collection price curve."}
 	var floats := {
-		"potency": clampf(float(normalized.get("potency", 0.0)), 0.0, 1.0),
-		"condition": clampf(float(normalized.get("condition", 0.0)), 0.0, 1.0),
-		"resonance": clampf(float(normalized.get("resonance", 0.0)), 0.0, 1.0),
-		"usage": clampf(float(normalized.get("usage", 0.0)), 0.0, 1.0),
+		"potency": clampf(float(instance.get("potency", 0.0)), 0.0, 1.0),
+		"condition": clampf(float(instance.get("condition", 0.0)), 0.0, 1.0),
+		"resonance": clampf(float(instance.get("resonance", 0.0)), 0.0, 1.0),
+		"usage": clampf(float(instance.get("usage", 0.0)), 0.0, 1.0),
 	}
 	var potency_score := snappedf(pow(absf(2.0 * float(floats.get("potency", 0.0)) - 1.0), 4.0), 0.000000000001)
 	var resonance_score := snappedf(pow(absf(2.0 * float(floats.get("resonance", 0.0)) - 1.0), 4.0), 0.000000000001)
@@ -1310,8 +1313,8 @@ func ordinary_collection_price_breakdown(instance: Dictionary, listing_mode: Str
 			final_price = maxi(1, int(ceil(float(pawn_quote) * listing_multiplier)))
 	return {
 		"ok": true,
-		"itemdef_id": int(normalized.get("itemdef_id", -1)),
-		"instance_id": int(normalized.get("instance_id", 0)),
+		"itemdef_id": int(instance.get("itemdef_id", -1)),
+		"instance_id": maxi(0, int(instance.get("instance_id", 0))),
 		"display_name": str(definition.get("display_name", "Collection Item")),
 		"collection_id": str(definition.get("collection_id", "")),
 		"tier": tier,
@@ -2782,10 +2785,10 @@ func _item_sale_quote(instance_id: int) -> Dictionary:
 		breakdown = {"ok": true, "instance_id": instance_id, "display_name": definition.display_name,
 			"price": maxi(1, roundi(restored * float(instance.usage))), "reason": "A souvenir from a night out."}
 	else:
-		breakdown = ordinary_collection_price_breakdown(instance, LISTING_MODE_PAWN)
+		breakdown = _collection_price(instance, definition, LISTING_MODE_PAWN)
 		if not breakdown.get("ok", false): return {"ok": false, "message": "Keep your Players Card."}
 		if worn:
-			restored = int(ordinary_collection_price_breakdown(instance.merged({"usage": 1.0}, true)).price)
+			restored = int(_collection_price(instance.merged({"usage": 1.0}, true), definition, LISTING_MODE_PAWN).price)
 		breakdown.reason = "%s tier, like new." % str(definition.tier).capitalize()
 	if worn:
 		breakdown.repair = maxi(1, ceili(float(Carry.config().repair_multiplier) * (restored - int(breakdown.price))))
