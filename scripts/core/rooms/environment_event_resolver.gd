@@ -6,7 +6,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 # Share event selection rules with catalog validation.
 
 
-static func candidate_ids(archetype: Dictionary, event_definitions: Array) -> Array:
+static func candidate_ids(archetype: Dictionary, event_definitions: Array, definitions_by_id: Dictionary = {}) -> Array:
 	var pool := JsonCoerceScript._string_array(archetype.get("event_pool", []))
 	if event_definitions.is_empty():
 		# A raw pool is not event authority.
@@ -18,11 +18,12 @@ static func candidate_ids(archetype: Dictionary, event_definitions: Array) -> Ar
 			continue
 		var definition := definition_value as Dictionary
 		var event_id := str(definition.get("id", "")).strip_edges()
-		if event_id.is_empty() or result.has(event_id):
+		if event_id.is_empty() or (not pool.is_empty() and not pool.has(event_id)) or result.has(event_id):
 			continue
+		# Class conflicts use the first definition even if a later one qualifies.
+		if not definitions_by_id.has(event_id):
+			definitions_by_id[event_id] = definition
 		if str(definition.get("interaction_mode", "interactable")) != "interactable":
-			continue
-		if not pool.is_empty() and not pool.has(event_id):
 			continue
 		if _event_fits(definition, scopes):
 			result.append(event_id)
@@ -30,17 +31,21 @@ static func candidate_ids(archetype: Dictionary, event_definitions: Array) -> Ar
 
 
 static func select_ids(archetype: Dictionary, event_definitions: Array, rng: Variant) -> Array:
-	var candidates := candidate_ids(archetype, event_definitions)
-	var required := _required_ids(archetype, candidates)
 	var count := _count(archetype.get("event_count", 1), rng)
+	var definitions_by_id: Dictionary = {}
+	var candidates: Array = []
+	if count > 0 or archetype.has("required_event_ids"):
+		candidates = candidate_ids(archetype, event_definitions, definitions_by_id)
+	var required := _required_ids(archetype, candidates)
 	var picked := _pick_ids_with_required(candidates, count, required, rng)
-	var resolved := _filter_unique_event_ids(picked, event_definitions)
+	var resolved := _filter_unique_event_ids(picked, definitions_by_id)
 	return rng.shuffled(resolved)
 
 
 # Exact membership envelope over every selection permitted by the authored count range.
 static func selection_contract(archetype: Dictionary, event_definitions: Array) -> Dictionary:
-	var candidates := candidate_ids(archetype, event_definitions)
+	var definitions_by_id: Dictionary = {}
+	var candidates := candidate_ids(archetype, event_definitions, definitions_by_id)
 	var required := _required_ids(archetype, candidates)
 	var optional: Array = []
 	for event_id in candidates:
@@ -51,7 +56,6 @@ static func selection_contract(archetype: Dictionary, event_definitions: Array) 
 	var maximum_selected := mini(candidates.size(), maxi(int(count_bounds[1]), required.size()))
 	var minimum_optional := maxi(0, minimum_selected - required.size())
 	var maximum_optional := maxi(0, maximum_selected - required.size())
-	var definitions_by_id := _definitions_by_id(event_definitions)
 	var candidate_indexes: Dictionary = {}
 	for index in range(candidates.size()):
 		candidate_indexes[str(candidates[index])] = index
@@ -125,8 +129,7 @@ static func _pick_ids_with_required(candidates: Array, count: int, required: Arr
 	return result
 
 
-static func _filter_unique_event_ids(event_ids: Array, event_definitions: Array) -> Array:
-	var definitions_by_id := _definitions_by_id(event_definitions)
+static func _filter_unique_event_ids(event_ids: Array, definitions_by_id: Dictionary) -> Array:
 	var result: Array = []
 	var class_indexes: Dictionary = {}
 	for event_id_value in event_ids:
@@ -194,18 +197,6 @@ static func _count_bounds(requested_count: Variant) -> Array:
 		return [mini(first, second), maxi(first, second)]
 	var count := maxi(0, int(requested_count))
 	return [count, count]
-
-
-static func _definitions_by_id(event_definitions: Array) -> Dictionary:
-	var result: Dictionary = {}
-	for definition_value in event_definitions:
-		if typeof(definition_value) != TYPE_DICTIONARY:
-			continue
-		var definition := definition_value as Dictionary
-		var event_id := str(definition.get("id", "")).strip_edges()
-		if not event_id.is_empty() and not result.has(event_id):
-			result[event_id] = definition
-	return result
 
 
 static func _dict(value: Variant) -> Dictionary:
