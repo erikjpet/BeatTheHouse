@@ -369,10 +369,12 @@ func _render(browsing := false) -> void:
 	_browse_toolbar.visible = mode != "inspect" or all_items.size() > 5 or not _search_query.is_empty() or _filter_mode != "all"
 	# A filter can leave the same item selected. Only reuse its actions
 	# while browsing this model, never after a new quote or inventory change.
-	var previous := _selected_item(_display_model.get("items", [])) if browsing else {}
+	var previous_items: Array = _display_model.get("items", [])
+	var previous := _selected_item(previous_items) if browsing else {}
 	_display_model = _filtered_display_model()
 	var items := _item_array(_display_model.get("items", []))
-	_container_surface.update_model(_display_model)
+	if not browsing or items != previous_items or _container_surface.selected_key() != _selected_item_selection_key:
+		_container_surface.update_model(_display_model)
 	_update_inventory_header(items, all_items.size())
 	if items.is_empty():
 		_render_detail({})
