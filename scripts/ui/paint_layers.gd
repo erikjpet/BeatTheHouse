@@ -799,6 +799,17 @@ static func _font_kind(font: Font, font_size: int) -> String:
 ## Only for small shapes. A bigger one is cheaper as a mesh.
 static func _is_convex(points: PackedVector2Array) -> bool:
 	var count := points.size()
+	if count == 4:
+		# Check the four turns directly. A convex outline turns the same
+		# way at every corner and cannot reverse horizontally four times.
+		var ab := points[1] - points[0]
+		var bc := points[2] - points[1]
+		var cd := points[3] - points[2]
+		var da := points[0] - points[3]
+		var first := da.cross(ab)
+		if first * ab.cross(bc) <= 0.0 or first * bc.cross(cd) <= 0.0 or first * cd.cross(da) <= 0.0:
+			return false
+		return not (ab.x * bc.x < 0.0 and bc.x * cd.x < 0.0 and cd.x * da.x < 0.0)
 	if count > 8:
 		return false
 	var turn := 0.0
