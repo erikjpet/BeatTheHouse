@@ -44,7 +44,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 func scalper_gift_status(run_state: RunState, environment: Dictionary) -> Dictionary:
 	if run_state == null:
 		return {"available": false, "reason": "No active run."}
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _room_machine_summary(run_state, environment)
 	if _is_practice_environment(environment) or run_state.is_tutorial_run():
 		return {"available": false, "reason": "Vince does not trade during practice."}
 	if not bool(machine.get("scalper_present", false)):
@@ -525,9 +525,11 @@ func play_pocket_copy(run: RunState, id: String) -> bool:
 
 func _eligible_scalper_gift_ticket(machine: Dictionary) -> Dictionary:
 	for source in ["tray_stack", "pending_queue"]:
-		var tickets := _dictionary_array(machine.get(source, []))
-		for index in range(tickets.size()):
-			var ticket: Dictionary = tickets[index]
+		# Consumption filters malformed entries before using this index.
+		var index := 0
+		for ticket in _array_ref(machine.get(source)):
+			if not ticket is Dictionary:
+				continue
 			if _ticket_is_unscratched(ticket):
 				return {
 					"source": source,
@@ -535,6 +537,7 @@ func _eligible_scalper_gift_ticket(machine: Dictionary) -> Dictionary:
 					"ticket_id": str(ticket.get("id", "")),
 					"ticket_name": str(ticket.get("display_name", "Scratch Ticket")),
 				}
+			index += 1
 	var active := _dict_ref(machine.get("active_ticket", {}))
 	if _ticket_is_unscratched(active):
 		return {
