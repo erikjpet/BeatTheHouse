@@ -143,8 +143,10 @@ func get_interaction_mode() -> String:
 	return str(definition.get("interaction_mode", "interactable"))
 
 
+# Read the authored list in place. Detach each response before applying
+# contextual effects or exposing it to the caller.
 func choices(run_state: RunState = null, environment: Dictionary = {}) -> Array:
-	var payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
+	var payload := _readonly_dict(definition.get("payload", {}))
 	if get_id() == "crew_planning_table":
 		return run_state.crew_heist_table_choices() if run_state != null else []
 	if get_id() == "heist_live_table":
@@ -180,7 +182,7 @@ func choices(run_state: RunState = null, environment: Dictionary = {}) -> Array:
 	if str(payload.get("kind", "")) == "grand_casino_high_roller_cashout":
 		return _grand_casino_high_roller_choices(payload, run_state)
 	var result: Array = []
-	for choice_value in JsonCoerceScript._copy_array(payload.get("choices", [])):
+	for choice_value in _readonly_array(payload.get("choices", [])):
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
 		var choice_data: Dictionary = (choice_value as Dictionary).duplicate(true)
@@ -191,7 +193,7 @@ func choices(run_state: RunState = null, environment: Dictionary = {}) -> Array:
 
 # Resolve choices against current authority.
 func choice_views(run_state: RunState = null, environment: Dictionary = {}) -> Array:
-	var payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
+	var payload := _readonly_dict(definition.get("payload", {}))
 	if get_id() in ["crew_planning_table", "heist_live_table"] \
 			or str(payload.get("kind", "")) in [
 				"crew_rook_signpost", "crew_rook_leads", "crew_contact",
@@ -215,12 +217,12 @@ func choice_views(run_state: RunState = null, environment: Dictionary = {}) -> A
 			dynamic_views.append(choice_data)
 		return dynamic_views
 	var result: Array = []
-	for choice_value in JsonCoerceScript._copy_array(payload.get("choices", [])):
+	for choice_value in _readonly_array(payload.get("choices", [])):
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
 		var choice_data := (choice_value as Dictionary).duplicate(true)
 		var enabled := _choice_conditions_allow(choice_data, run_state, environment)
-		var choice_conditions := JsonCoerceScript._copy_dict(choice_data.get("conditions", {}))
+		var choice_conditions := _readonly_dict(choice_data.get("conditions", {}))
 		if not enabled:
 			if not bool(choice_conditions.get("requires_active_count", false)):
 				continue
@@ -240,7 +242,7 @@ func conversation_summary(run_state: RunState = null, environment: Dictionary = 
 		if bool(run_state.narrative_flags.get("crew_delivery_post_miss", false)):
 			return "You missed the last package. No more excuses: take the replacement and finish the job. Refusing adds 18 Heat. %d deliveries still owed." % run_state.crew_delivery_obligation_count()
 		return "The Crew wants a package delivered. %d deliveries owed; no cash repayment. Refusing adds 9 Heat." % run_state.crew_delivery_obligation_count()
-	var payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
+	var payload := _readonly_dict(definition.get("payload", {}))
 	var views := projected_choices if not projected_choices.is_empty() else choice_views(run_state, environment)
 	var summary := str(payload.get("summary", "")).strip_edges()
 	if summary.is_empty():
@@ -266,7 +268,7 @@ func conversation_summary(run_state: RunState = null, environment: Dictionary = 
 	if not any_enabled and not active_count_missing_line.is_empty():
 		summary = active_count_missing_line
 	var rumor_importance_line := str(payload.get("rumor_importance_line", "")).strip_edges()
-	var event_conditions := JsonCoerceScript._copy_dict(definition.get("conditions", {}))
+	var event_conditions := _readonly_dict(definition.get("conditions", {}))
 	if bool(event_conditions.get("requires_available_rumor", false)) and not rumor_importance_line.is_empty() and not summary.contains(rumor_importance_line):
 		summary = "%s\n%s" % [summary, rumor_importance_line] if not summary.is_empty() else rumor_importance_line
 	return _short_conversation_summary(summary)
@@ -1400,9 +1402,9 @@ func _conditions_allow(run_state: RunState, environment: Dictionary, context: Di
 
 
 func _rumor_delivery_choice(choice_data: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	var conditions := JsonCoerceScript._copy_dict(definition.get("conditions", {}))
+	var conditions := _readonly_dict(definition.get("conditions", {}))
 	var required := bool(conditions.get("requires_available_rumor", false))
-	var speaker := JsonCoerceScript._copy_dict(definition.get("speaker", {}))
+	var speaker := _readonly_dict(definition.get("speaker", {}))
 	var dave_delivery := str(speaker.get("character_id", "")) == "dave_bus_regular"
 	if not required and not bool(definition.get("rumor_delivery", false)) and not dave_delivery:
 		return choice_data
@@ -1423,7 +1425,7 @@ func _rumor_delivery_choice(choice_data: Dictionary, run_state: RunState, enviro
 
 
 func _traveler_context_choice(choice_data: Dictionary, run_state: RunState) -> Dictionary:
-	var speaker := JsonCoerceScript._copy_dict(definition.get("speaker", {}))
+	var speaker := _readonly_dict(definition.get("speaker", {}))
 	var character_id := str(speaker.get("character_id", "")).strip_edges()
 	if run_state == null or character_id != "dave_bus_regular" or run_state.town_state == null:
 		return choice_data
@@ -1431,7 +1433,7 @@ func _traveler_context_choice(choice_data: Dictionary, run_state: RunState) -> D
 	if context_line.contains("{") or context_line.contains(" ."):
 		context_line = ""
 	if context_line.is_empty():
-		context_line = str(JsonCoerceScript._copy_dict(definition.get("payload", {})).get("summary", "")).strip_edges()
+		context_line = str(_readonly_dict(definition.get("payload", {})).get("summary", "")).strip_edges()
 	if context_line.is_empty():
 		return choice_data
 	var resolved := choice_data.duplicate(true)
@@ -1520,7 +1522,7 @@ func _has_debt_with_status(run_state: RunState, statuses: Array) -> bool:
 
 
 func _choice_conditions_allow(choice_data: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
-	var choice_conditions := JsonCoerceScript._copy_dict(choice_data.get("conditions", {}))
+	var choice_conditions := _readonly_dict(choice_data.get("conditions", {}))
 	if choice_conditions.is_empty():
 		return true
 	return _conditions_allow(run_state, environment, {"choice_conditions": true, "conditions_override": choice_conditions})

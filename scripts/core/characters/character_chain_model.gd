@@ -97,15 +97,14 @@ static func scenario_weight_multiplier(run_state: RunState, archetype_id: String
 
 
 static func contextualize_choice(event_id: String, choice_data: Dictionary, run_state: RunState) -> Dictionary:
-	if run_state == null:
+	if run_state == null or event_id != "chain06_trio_rent_payoff":
 		return choice_data
 	var resolved := choice_data.duplicate(true)
-	if event_id == "chain06_trio_rent_payoff":
-		var memory := trio_gift_memory(run_state)
-		var names := JsonCoerceScript._string_array(memory.get("names", []))
-		var phrase := "the nights you stayed" if names.is_empty() else ", ".join(names)
-		resolved["text"] = str(resolved.get("text", "")).replace("{gift_memory}", phrase)
-		resolved["trio_gift_memory"] = memory
+	var memory := trio_gift_memory(run_state)
+	var names := JsonCoerceScript._string_array(memory.get("names", []))
+	var phrase := "the nights you stayed" if names.is_empty() else ", ".join(names)
+	resolved["text"] = str(resolved.get("text", "")).replace("{gift_memory}", phrase)
+	resolved["trio_gift_memory"] = memory
 	return resolved
 
 
