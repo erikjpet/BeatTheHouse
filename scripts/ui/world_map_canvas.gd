@@ -35,6 +35,9 @@ var icon_texture_cache: Dictionary = {}
 var background_texture_cache: Dictionary = {}
 var nodes_by_id_cache: Dictionary = {}
 var _destination_labels: Dictionary = {}
+var _stop_markers: Array[Dictionary] = []
+var _marker_selection := ""
+var _city_pins := false
 var _destination_font: Font
 var node_screen_position_cache: Dictionary = {}
 var map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
@@ -506,19 +509,41 @@ func _replay_marker_state() -> Dictionary:
 	return {"progress": replay_progress, "segment_count": replay_segments.size(), "kind": kind, "node_id": from_node_id if kind == "dwell" else "", "from_node_id": from_node_id, "to_node_id": to_node_id, "amount": amount, "label": label, "leg_index": int(selected.get("leg_index", 0))}
 
 
-func _draw_nodes() -> void:
-	var current_id := str(snapshot.get("current_node_id", ""))
+func _draw_nodes(city_pins := false) -> void:
 	var selected_id := str(snapshot.get("selected_node_id", ""))
+	if _stop_markers.is_empty() or _marker_selection != selected_id or _city_pins != city_pins:
+		_marker_selection = selected_id
+		_city_pins = city_pins
+		_prepare_stop_markers(selected_id)
+	for marker in _stop_markers:
+		var node_id: String = marker.id
+		var pos := _node_position(nodes_by_id_cache, node_id)
+		if not _point_in_view(pos, MARKER_RADIUS + 8.0):
+			continue
+		ink.draw_set_transform(pos)
+		ink.still(node_id, marker.stamp, marker.paint)
+		ink.draw_set_transform(Vector2.ZERO)
+		if marker.current_label:
+			_draw_current_node_label(pos, marker.label)
+		elif marker.destination_label:
+			_draw_destination_node_label(pos, marker.node, marker.color)
+		if marker.target:
+			ink.draw_circle(pos + Vector2(MARKER_RADIUS - 2.0, -MARKER_RADIUS + 2.0), 4.0, marker.status_color)
+		if marker.delivery:
+			ink.draw_arc(pos, MARKER_RADIUS + 8.0, 0.0, TAU, 4, marker.delivery_color, 3.0)
+			ink.draw_string(ThemeDB.fallback_font, pos + Vector2(-40.0, MARKER_RADIUS + 24.0), marker.delivery_label, HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, marker.delivery_color)
+
+
+# Camera movement changes the positions, while stop art follows the snapshot and selection.
+func _prepare_stop_markers(selected_id: String) -> void:
+	_stop_markers.clear()
+	var current_id := str(snapshot.get("current_node_id", ""))
 	for node_value in _array_view(snapshot.get("nodes", [])):
 		if typeof(node_value) != TYPE_DICTIONARY:
 			continue
 		var node: Dictionary = node_value
 		var node_id := str(node.get("id", ""))
-		var pos := _node_position(nodes_by_id_cache, node_id)
-		if not _point_in_view(pos, MARKER_RADIUS + 8.0):
-			continue
 		var state := str(node.get("state", "hidden"))
-		var radius := MARKER_RADIUS
 		var is_current := node_id == current_id
 		var travel_enabled := bool(node.get("travel_enabled", false))
 		var travel_target := bool(node.get("travel_target", false))
@@ -538,27 +563,29 @@ func _draw_nodes() -> void:
 		if is_current:
 			color = Color("#5df2a2", 1.0)
 			fill = Color("#173927", 0.98)
-		ink.draw_set_transform(pos)
-		ink.still(node_id, [_plain_marker(is_current, travel_enabled), node_id == selected_id, color, fill, alpha, travel_enabled, is_current, _texture_for_node(node)],
-			_draw_stop_marker.bind(Vector2.ZERO, node, is_current, node_id == selected_id, color, fill, alpha))
-		ink.draw_set_transform(Vector2.ZERO)
-		if is_current:
-			if allows_node_title(node_id):
-				_draw_current_node_label(pos, str(node.get("label", node.get("display_name", "Current stop"))))
-		elif (travel_target or node_id == selected_id) and allows_node_title(node_id):
-			_draw_destination_node_label(pos, node, color)
+		var selected := node_id == selected_id
+		var marker := {
+			"id": node_id, "node": node, "color": color,
+			"stamp": [_plain_marker(is_current, travel_enabled), selected, color, fill, alpha, travel_enabled, is_current, _texture_for_node(node)],
+			"paint": _draw_stop_marker.bind(Vector2.ZERO, node, is_current, selected, color, fill, alpha),
+			"current_label": is_current and allows_node_title(node_id),
+			"destination_label": not is_current and (travel_target or selected) and allows_node_title(node_id),
+			"target": travel_target, "delivery": bool(node.get("delivery_target", false)),
+		}
+		if marker.current_label:
+			marker["label"] = str(node.get("label", node.get("display_name", "Current stop")))
 		if travel_target:
 			var status_color := Color("#5df2a2", alpha)
 			if bool(node.get("closing_soon", false)):
 				status_color = Color("#ffd36a", alpha)
 			elif not bool(node.get("open_now", true)):
 				status_color = Color("#f26d7d", alpha)
-			ink.draw_circle(pos + Vector2(radius - 2.0, -radius + 2.0), 4.0, status_color)
-		if bool(node.get("delivery_target", false)):
+			marker["status_color"] = status_color
+		if marker.delivery:
 			var delivered := str(node.get("delivery_target_status", "pending")) == "delivered"
-			var delivery_color := Color("#5df2a2") if delivered else Color("#f27fb3")
-			ink.draw_arc(pos, radius + 8.0, 0.0, TAU, 4, delivery_color, 3.0)
-			ink.draw_string(ThemeDB.fallback_font, pos + Vector2(-40.0, radius + 24.0), str(node.get("delivery_marker_label", "DROP")), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, delivery_color)
+			marker["delivery_color"] = Color("#5df2a2") if delivered else Color("#f27fb3")
+			marker["delivery_label"] = str(node.get("delivery_marker_label", "DROP"))
+		_stop_markers.append(marker)
 
 
 ## Whether a stop uses the marker drawn here.
@@ -702,6 +729,7 @@ func _current_marker_pulse_active() -> bool:
 
 func _rebuild_snapshot_cache() -> void:
 	_destination_labels.clear()
+	_stop_markers.clear()
 	nodes_by_id_cache = {}
 	courier_edge_reads_by_id = {}
 	var courier_layer := JsonCoerceScript._copy_dict(snapshot.get("courier_layer", {}))

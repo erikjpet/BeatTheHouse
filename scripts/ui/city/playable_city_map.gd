@@ -1430,7 +1430,7 @@ func _paint_map() -> void:
 		ink.draw_line(pin, anchor, PIN_INK, 4.0, true)
 		ink.draw_line(pin, anchor, ROUTE_PIN, 2.0, true)
 		ink.draw_circle(anchor, 3.0, ROUTE_PIN, true, -1.0, true)
-	_draw_nodes()
+	_draw_nodes(true)
 	_draw_you_tag()
 	_draw_courier_header()
 	_draw_sweep_marker()
