@@ -151,6 +151,11 @@ class MembershipPublication extends RefCounted:
 	signal advance
 	var result: Dictionary = {}
 
+	func discard() -> void:
+		# Finish only the detached work. Publishing requires a live arrival.
+		while not advance.get_connections().is_empty():
+			advance.emit()
+
 
 func prepare_environment_presentation_boundary(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var stage := begin_room_presentation_boundary(run_state, environment)
@@ -177,11 +182,14 @@ func begin_room_presentation_boundary(run_state: RunState, environment: Dictiona
 
 func advance_room_presentation_boundary(run_state: RunState, stage: Dictionary) -> Dictionary:
 	if run_state == null or stage.get("run") != run_state or not is_same(stage.get("environment"), run_state.current_environment):
+		if stage.has("discard"):
+			stage.discard.call()
 		return {"ok": false, "changed": false, "errors": ["Scratch presentation changed before the candidate was ready."]}
 	var candidate: RunState = stage["candidate"]
 	if not stage.has("publication"):
 		var publication := MembershipPublication.new()
 		stage["publication"] = publication
+		stage["discard"] = publication.discard
 		_finish_detached_membership(candidate, publication.advance, weakref(publication))
 	else:
 		stage["publication"].advance.emit()

@@ -169,7 +169,15 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 		app.get_viewport().gui_release_focus()
 
 
+func _discard_pending_game_source() -> void:
+	# A suspended game may still own a temporary run awaiting another step.
+	var pending: Dictionary = app.travel_destination_preparation.get("game_source_preparation", {})
+	if pending.has("discard"):
+		pending.discard.call()
+
+
 func cancel_travel_presentation() -> void:
+	_discard_pending_game_source()
 	app.travel_destination_preparation = {}
 	app.travel_destination_reuse_on_refresh = false
 	app.travel_presentation_active = false
@@ -184,6 +192,7 @@ func cancel_travel_presentation() -> void:
 
 
 func queue_arrival_preparation(journey_id: String, local_transition: bool = false) -> void:
+	_discard_pending_game_source()
 	app.travel_destination_preparation = {
 		"run": app.run_state, "environment": app.run_state.current_environment,
 		"journey_id": journey_id, "local_transition": local_transition,
