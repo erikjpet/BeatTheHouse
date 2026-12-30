@@ -239,14 +239,17 @@ func cage_gift_shop_offer_view_list(only_item_id: String = "") -> Array:
 	return result
 
 
+func _cage_gift_shop_offer(item_id: String) -> Dictionary:
+	for offer in cage_gift_shop_offer_view_list(item_id):
+		if offer is Dictionary and str(offer.get("item_id", "")) == item_id:
+			return offer
+	return {}
+
+
 func buy_cage_gift_shop_offer(item_id: String) -> Dictionary:
 	if not is_ready() or str(run_state.current_environment.get("archetype_id", "")) != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		return _service_error("The Grand Casino gift case is inside the Cage.")
-	var offer: Dictionary = {}
-	for offer_value in cage_gift_shop_offer_view_list(item_id):
-		if typeof(offer_value) == TYPE_DICTIONARY and str((offer_value as Dictionary).get("item_id", "")) == item_id:
-			offer = (offer_value as Dictionary).duplicate(true)
-			break
+	var offer := _cage_gift_shop_offer(item_id)
 	if offer.is_empty() or bool(offer.get("sold", false)):
 		return _service_error("That gift-case item is no longer available.")
 	var eligibility := runtime_item_purchase_eligibility(item_id)
@@ -317,11 +320,7 @@ func _commit_cage_gift_transaction(item_id: String, quoted_price: int) -> Dictio
 	candidate_service.setup(library, candidate)
 	if str(candidate.current_environment.get("archetype_id", "")) != RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		return _service_error("The gift case changed before the purchase could commit.")
-	var candidate_offer: Dictionary = {}
-	for offer_value in candidate_service.cage_gift_shop_offer_view_list(item_id):
-		if typeof(offer_value) == TYPE_DICTIONARY and str((offer_value as Dictionary).get("item_id", "")) == item_id:
-			candidate_offer = (offer_value as Dictionary).duplicate(true)
-			break
+	var candidate_offer := candidate_service._cage_gift_shop_offer(item_id)
 	if candidate_offer.is_empty() or bool(candidate_offer.get("sold", false)) or int(candidate_offer.get("chip_price", -1)) != price:
 		return _service_error("The gift-case offer changed before the purchase could commit.")
 	var item_definition := library.item(item_id)
