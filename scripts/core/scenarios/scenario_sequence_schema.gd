@@ -947,8 +947,9 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 			if not _contains_error(errors, "material path repeats phase %s" % phase_id): errors.append("sequence material path repeats phase %s; phase cycles are not permitted." % phase_id)
 			continue
 		visited.append(phase_id)
-		# Siblings share a finished phase until each takes its own working copy.
-		var targets: Dictionary = item.targets.duplicate(true)
+		# Both projections copy each collection and record before editing it.
+		# Keep the other collections shared until the terminal paths leave here.
+		var targets: Dictionary = item.targets.duplicate(false)
 		for family in ["scene_ops", "interaction_ops", "actor_ops"]:
 			for operation_value in _array(phase_data.get(family, [])):
 				var operation := _dict(operation_value)
@@ -988,7 +989,6 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 					for path_value in paths:
 						if _material_fingerprint(path_value) == terminal_fingerprint: duplicate = true
 				if not duplicate:
-					# Cleanup takes a private copy of each terminal path.
 					paths.append(targets)
 					if fingerprint_cache_enabled:
 						fingerprints[terminal_fingerprint] = true
@@ -1011,7 +1011,9 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 	for outcome_value in outcomes.keys():
 		var cleaned_paths: Array = []
 		for path_value in _array(outcomes.get(outcome_value, [])):
-			cleaned_paths.append(_proven_cleanup_projection(authored, _dict(path_value), base_targets, "terminal path for outcome %s" % str(outcome_value), errors, terminal_obligations))
+			var cleaned := _proven_cleanup_projection(authored, path_value, base_targets, "terminal path for outcome %s" % str(outcome_value), errors, terminal_obligations)
+			# Independent outcomes need only the records that survived cleanup.
+			cleaned_paths.append(cleaned.duplicate(true))
 		cleaned_outcomes[outcome_value] = cleaned_paths
 	return cleaned_outcomes
 
@@ -1173,7 +1175,7 @@ static func _apply_cleanup_material_projection(family: String, operation: Dictio
 
 
 static func _proven_cleanup_projection(authored: Dictionary, targets_value: Dictionary, base_targets: Dictionary, path_label: String, errors: Array, terminal_obligations: Dictionary = {}) -> Dictionary:
-	var cleaned := targets_value.duplicate(true)
+	var cleaned := targets_value.duplicate(false)
 	for cleanup_value in _array(_dict(authored.get("cleanup", {})).get("operations", [])):
 		var cleanup := _dict(cleanup_value)
 		var family := str(cleanup.get("family", ""))
