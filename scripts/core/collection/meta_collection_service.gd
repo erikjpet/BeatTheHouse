@@ -1947,8 +1947,13 @@ func confirm_trade_up(token: String) -> Dictionary:
 	var rng := _meta_rng()
 	var output_def := JsonCoerceScript._copy_dict(options[rng.randi_range(0, options.size() - 1)])
 	var output := _mean_trade_up_instance(int(output_def.get("itemdef_id", -1)), inputs)
+	var consumed := {}
 	for id_value in ids:
-		remove_instance(int(id_value))
+		var id := int(id_value)
+		_clear_display(id)
+		consumed[id] = true
+	_remove_inventory_entries("owned_instances", consumed, -1)
+	_rebuild_owned_instance_index()
 	var granted := grant_instance(output)
 	_store["meta_rng"] = rng.snapshot()
 	var history := JsonCoerceScript._copy_array(_store.get("trade_up_history", []))
@@ -1986,18 +1991,20 @@ func owned_instances() -> Array:
 func remove_instance(instance_id: int) -> bool:
 	_clear_display(instance_id)
 	_ensure_store_ready()
-	var instances := JsonCoerceScript._copy_array(_store.get("owned_instances", []))
-	var next_instances: Array = []
-	var removed := false
-	for instance_value in instances:
-		var instance := JsonCoerceScript._copy_dict(instance_value)
-		if int(instance.get("instance_id", -1)) == instance_id:
-			removed = true
-			continue
-		next_instances.append(instance)
-	_store["owned_instances"] = next_instances
+	var removed := _remove_inventory_entries("owned_instances", {instance_id: true}, -1)
 	_rebuild_owned_instance_index()
 	return removed
+
+
+func _remove_inventory_entries(field: String, ids: Dictionary, missing_id: int) -> bool:
+	var entries := JsonCoerceScript._copy_array(_store.get(field, []))
+	var kept: Array = []
+	for value in entries:
+		var entry: Dictionary = value if value is Dictionary else {}
+		if not ids.has(int(entry.get("instance_id", missing_id))):
+			kept.append(entry)
+	_store[field] = kept
+	return kept.size() != entries.size()
 
 
 func add_gold(amount: int, reason := "Night reward") -> int:
@@ -2712,19 +2719,10 @@ func _owned_instance(instance_id: int) -> Dictionary:
 
 
 func _remove_bag(instance_id: int) -> bool:
-	var bags := JsonCoerceScript._copy_array(_store.get("unopened_bags", []))
-	var next_bags: Array = []
-	var removed := false
-	for bag_value in bags:
-		var bag := JsonCoerceScript._copy_dict(bag_value)
-		if int(bag.get("instance_id", 0)) == instance_id:
-			removed = true
-			continue
-		next_bags.append(bag)
-	_store["unopened_bags"] = next_bags
+	var removed := _remove_inventory_entries("unopened_bags", {instance_id: true}, 0)
 	ticket_shelf().hand_wrappers.erase(str(instance_id))
 	_unopened_bag_index.erase(instance_id)
-	_unopened_bag_index_source_count = next_bags.size()
+	_unopened_bag_index_source_count = _store.unopened_bags.size()
 	return removed
 
 
