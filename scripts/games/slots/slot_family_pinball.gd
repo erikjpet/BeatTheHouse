@@ -9,6 +9,7 @@ const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
 
 const FAMILY_ID := "pinball"
 const FEATURE_CLASS := "bonus"
+const MIN_LINE_MATCH := 3
 const FILL_REEL_SYMBOLS := [
 	["BUMPER", "CHERRY"],
 	["BALL", "BAR"],
@@ -113,7 +114,7 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 		for cell_value in cells:
 			var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
 			line_symbols.append(MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
-		for start_index in range(line_symbols.size()):
+		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
 			var segment: Array = line_symbols.slice(start_index, line_symbols.size())
 			best = maxi(best, _line_payout(segment, safe_stake, safe_stake_cost, symbols))
 	return best
@@ -336,7 +337,7 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 	var reel_count := grid.size()
 	for line_index in range(MathScript.payline_count(row_count)):
 		var line_cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
-		for start_index in range(line_cells.size()):
+		for start_index in range(line_cells.size() - MIN_LINE_MATCH + 1):
 			var first_non_wild := ""
 			for probe_index in range(start_index, line_cells.size()):
 				var probe_cell: Dictionary = line_cells[probe_index] as Dictionary
@@ -359,7 +360,7 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 						cells.append(cell)
 					else:
 						break
-				if cells.size() >= 3 and not MathScript.all_cells_protected(cells, protected_cells):
+				if cells.size() >= MIN_LINE_MATCH and not MathScript.all_cells_protected(cells, protected_cells):
 					return {"cells": cells, "symbol": candidate, "line_index": line_index}
 	return {}
 
@@ -460,7 +461,7 @@ func _line_payout(line_symbols: Array, stake: int, stake_cost: int, symbols: Dic
 				multiplier = mini(8, multiplier * _pinball_multiplier(symbol))
 			else:
 				break
-		if consecutive < 3:
+		if consecutive < MIN_LINE_MATCH:
 			continue
 		if candidate == "CHERRY" and consecutive == 3 and stake_cost > 1:
 			best = maxi(best, stake + 1)
