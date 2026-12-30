@@ -1380,7 +1380,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 	var feature_views := _feature_views(simulation, feature_kind)
 	var feature_item_views := _feature_item_views(machine)
 	var variation_state := _variation_state(machine)
-	var vault_views: Dictionary = VaultDropScript.views(variation_state) if variation_id == "vault_drop" else {}
+	var vault_views: Dictionary = VaultDropScript.views(variation_state, session) if variation_id == "vault_drop" else {}
 	var feature_hardware := _feature_hardware_descriptor_for_session(machine, vault_views, session)
 	var cabinet := _resolved_cabinet(variation_id)
 	var geometry: Dictionary = (definition.get("geometry", {}) as Dictionary).duplicate(true) if typeof(definition.get("geometry", {})) == TYPE_DICTIONARY else {}
@@ -1505,7 +1505,7 @@ func _v3_realtime_presentation_patch(machine: Dictionary, current_surface_state:
 	var variation_state := _variation_state(machine)
 	var variation_id := str(machine.get("variation_id", ""))
 	var goal := _machine_goal_state_for_session(machine, simulation, session)
-	var vault_views: Dictionary = VaultDropScript.views(variation_state) if variation_id == "vault_drop" else {}
+	var vault_views: Dictionary = VaultDropScript.views(variation_state, session) if variation_id == "vault_drop" else {}
 	var patch := {
 		"coin_pusher_body_count": current_packed.size() / 9 if not current_packed.is_empty() else body_views.size(),
 		"coin_pusher_bodies": body_views,
@@ -2916,6 +2916,8 @@ func _resolve_vault_action(action_id: String, run_state: RunState, environment: 
 			outcome = VaultDropScript.open_cell(state, cell_index)
 	if outcome.is_empty() or not bool(outcome.get("ok", false)):
 		return _empty_pusher_result(action_id, environment, str(outcome.get("message", "The vault does not move.")))
+	# A peek, opening or new set can change the visible doors.
+	machine.live_session.erase("presentation_vault")
 	var config := _variation_config("vault_drop")
 	if bool(outcome.get("reset", false)) or bool(outcome.get("jackpot", false)):
 		var reset_meter := run_state.set_progressive_meter_value(str(state.get("meter_id", "")), int(config.get("progressive_floor", 120))) if run_state != null else {}
@@ -2935,7 +2937,7 @@ func _resolve_vault_action(action_id: String, run_state: RunState, environment: 
 			award = "+1 KEY" if int(outcome.fragment_refund) == 1 else "+%d KEYS" % int(outcome.fragment_refund)
 		caption = "DOOR %d   %s" % [cell_index + 1, award]
 	elif action_id == VAULT_PEEK_ACTION:
-		caption = "X-RAY   %d   %s" % [cell_index + 1, str(VaultDropScript.views(state).cells[cell_index].label).to_upper()]
+		caption = "X-RAY   %d   %s" % [cell_index + 1, str(VaultDropScript.views(state, machine.live_session).cells[cell_index].label).to_upper()]
 	elif action_id == VAULT_STOP_ACTION:
 		caption = "KEYS SAVED"
 	machine.live_session["door_result"] = {

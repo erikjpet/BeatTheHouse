@@ -155,7 +155,11 @@ static func peek_cell(state: Dictionary, cell_index: int) -> Dictionary:
 	return {"ok": true, "cell_index": cell_index, "cell": cell, "message": str(state.get("last_feature_message", ""))}
 
 
-static func views(state: Dictionary) -> Dictionary:
+static func views(state: Dictionary, session: Dictionary = {}) -> Dictionary:
+	# A progressive can move independently of a door action.
+	var meter := int(state.get("meter_value", 0))
+	if session.has("presentation_vault") and session.get("presentation_vault_meter") == meter:
+		return session["presentation_vault"]
 	var cell_views: Array = []
 	var peeked := int(state.get("peeked_cell", -1))
 	var cells: Array = state.get("vault_cells", []) if typeof(state.get("vault_cells", [])) == TYPE_ARRAY else []
@@ -165,9 +169,13 @@ static func views(state: Dictionary) -> Dictionary:
 		cell_views.append({
 			"index": index, "opened": bool(cell.get("opened", false)), "peeked": index == peeked,
 			"kind": str(cell.get("kind", "")) if visible else "hidden",
-			"label": _cell_label(cell, int(state.get("meter_value", 0))) if visible else "?",
+			"label": _cell_label(cell, meter) if visible else "?",
 		})
-	return {"cells": cell_views}
+	var view := {"cells": cell_views}
+	if not session.is_empty():
+		session["presentation_vault"] = view
+		session["presentation_vault_meter"] = meter
+	return view
 
 
 static func _seed_cells(config: Dictionary, rng: RngStream) -> Array:
