@@ -665,6 +665,11 @@ func _developer_placement_progress_snapshot(environment: Dictionary) -> Dictiona
 
 
 func build_interactable_object_view_list() -> Array:
+	return interactable_object_views().duplicate(true)
+
+
+# Borrowed for immediate reads. Use the snapshot above to retain or edit rows.
+func interactable_object_views() -> Array:
 	var catalog_key := _interactable_object_cache_key()
 	if not app.interactable_object_catalog_cache_valid or app.interactable_object_catalog_cache_key != catalog_key:
 		app.interactable_object_catalog_cache = app.EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
@@ -675,7 +680,7 @@ func build_interactable_object_view_list() -> Array:
 		app.interactable_object_view_cache_valid = false
 	var view_key := "%s|%s|%s|%s|%d" % [catalog_key, app.hover_target_id, app.focus_target_id, app.selected_object_id, FoundationMain.CharacterOfferModelScript.interaction_cache_stamp(app.run_state)]
 	if app.interactable_object_view_cache_valid and app.interactable_object_view_cache_key == view_key:
-		return app.interactable_object_view_cache.duplicate(true)
+		return app.interactable_object_view_cache
 	app.interactable_object_view_cache = []
 	var offer_records: Array = app.EnvironmentInteractionControllerScript._attach_character_offers(app, app.interactable_object_catalog_cache)
 	for object_value in offer_records:
@@ -689,7 +694,7 @@ func build_interactable_object_view_list() -> Array:
 		app.interactable_object_view_cache.append(object_data)
 	app.interactable_object_view_cache_valid = true
 	app.interactable_object_view_cache_key = view_key
-	return app.interactable_object_view_cache.duplicate(true)
+	return app.interactable_object_view_cache
 
 
 func _interactable_object_cache_key() -> String:

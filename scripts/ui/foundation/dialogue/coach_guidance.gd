@@ -846,7 +846,7 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 	var objects: Dictionary = {}
 	if app.environment_canvas != null:
 		var tutorial_meta_container_rect := Rect2()
-		for object_value in app._interactable_object_view_list():
+		for object_value in app.room_catalog.interactable_object_views():
 			if typeof(object_value) != TYPE_DICTIONARY:
 				continue
 			var object_data: Dictionary = object_value
