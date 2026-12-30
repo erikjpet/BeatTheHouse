@@ -235,7 +235,7 @@ func _slot_environment_object_state_for_machine(machine: Dictionary, run_state: 
 		"display_name": str(machine.get("environment_display_name", "Slot")),
 		"status_summary": str(runtime.get("status_summary", "")),
 		"state_badge": str(runtime.get("status_label", "")),
-		"token_heat_preview": HeatScript.preview_token_heat(machine, run_state, definition, environment, _slot_cross_game_item_effects(run_state, machine, true)),
+		"token_heat_preview": HeatScript.preview_token_heat(machine, run_state, definition, environment, _slot_token_heat_effects(run_state, machine)),
 		"runtime_state": runtime,
 		"visual_state": _slot_environment_visual_state(machine, preview),
 	}
@@ -588,7 +588,6 @@ func _slot_active_bonus_family(machine: Dictionary) -> String:
 func _slot_cross_game_item_effects(run_state: RunState, machine: Dictionary, is_cheat: bool) -> Dictionary:
 	if run_state == null:
 		return {}
-	var item_state: Dictionary = _copy_dict(machine.get("slot_item_state", {}))
 	var effects := run_state.item_effect_totals(SLOT_LEGAL_ITEM_EFFECT_KEYS, get_family(), "legal")
 	var reel_weight := int(effects["slot_reel_win_weight_percent"])
 	if reel_weight == 0:
@@ -600,12 +599,25 @@ func _slot_cross_game_item_effects(run_state: RunState, machine: Dictionary, is_
 	for key_value in contextual.keys():
 		effects[key_value] = contextual[key_value]
 	effects["cheat_suspicion_delta"] = run_state.item_effect_total("cheat_suspicion_delta", get_family(), "cheat")
+	_apply_slot_item_overrides(machine, effects)
+	return effects
+
+
+func _slot_token_heat_effects(run_state: RunState, machine: Dictionary) -> Dictionary:
+	if run_state == null:
+		return {}
+	var effects := run_state.item_effect_totals(["cheat_suspicion_delta", "slot_cold_quarter_heat_reduction"], get_family(), "cheat")
+	_apply_slot_item_overrides(machine, effects)
+	return effects
+
+
+func _apply_slot_item_overrides(machine: Dictionary, effects: Dictionary) -> void:
+	var item_state := _owned_dict(machine.get("slot_item_state"))
 	for override_key in [
 		"slot_cold_quarter_heat_reduction",
 		"slot_split_reel_note_perfect_msec_bonus",
 		"slot_split_reel_note_close_msec_bonus",
 	]:
 		var state_key: String = override_key.trim_prefix("slot_")
-		if item_state.has(state_key):
+		if effects.has(override_key) and item_state.has(state_key):
 			effects[override_key] = int(item_state.get(state_key, 0))
-	return effects

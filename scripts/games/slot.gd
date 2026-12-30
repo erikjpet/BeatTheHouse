@@ -148,7 +148,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	surface["slot_handle_distance"] = float(ui_state.get("slot_handle_distance",0.0))
 	var allowed := run_state == null or not run_state.challenge_cheat_actions_disabled()
 	if allowed and machine.get("slot_animation_plan", {}).get("spring", {}).has("bell"):
-		var effects := _slot_cross_game_item_effects(run_state, machine, true)
+		var effects := _slot_token_heat_effects(run_state, machine)
 		surface["slot_nudge_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects, false).suspicion_delta
 		surface["slot_nudge_miss_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects).suspicion_delta
 		surface["surface_action_bindings"]["cheat"] = {"action": "slot_nudge", "index": 0}
