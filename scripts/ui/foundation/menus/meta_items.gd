@@ -413,6 +413,8 @@ func front_door() -> void:
 	app.popup_choices.home_action("Change loadout", _pack_at_door, "", 1)
 	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "", 1)
 	app.popup_choices.finish_home_ticket()
+	# Both starting a night and visiting Sal need the full catalog.
+	app.run_start.start_content_worker()
 
 
 func _pack_at_door() -> void:

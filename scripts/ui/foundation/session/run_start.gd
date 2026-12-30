@@ -532,7 +532,7 @@ func _load_player_start_content() -> ContentLibrary:
 	return prepared
 
 
-func _start_content_worker() -> void:
+func start_content_worker() -> void:
 	if not OS.has_feature("web") and app.library != null and not app.library.is_fully_loaded() and _player_start_content_thread == null:
 		_player_start_content_thread = Thread.new()
 		if _player_start_content_thread.start(_load_player_start_content) != OK:
@@ -551,7 +551,7 @@ func queue_title_play() -> void:
 	var resume := app.autosave_loadable_available or (not OS.has_feature("web") and app._has_foundation_save())
 	if not resume and not app._crt_practice_active() and app.run_configuration.mandatory_tutorial_seed_locked():
 		# Load the game while the player reads the title's lesson choice.
-		_start_content_worker()
+		start_content_worker()
 		if app.main_menu.open_first_lesson_choice() and OS.has_feature("web"):
 			_web_lesson_prefetch_frame = Engine.get_process_frames() + 1
 		return
@@ -565,7 +565,7 @@ func queue_player_start(action: Callable) -> void:
 	_player_start_request_frame = Engine.get_process_frames()
 	if app.start_status_label != null:
 		app.start_status_label.text = "Preparing the game..."
-	_start_content_worker()
+	start_content_worker()
 	if not app.run_ui_built and not app.run_ui_build_in_progress:
 		app._prewarm_run_ui_after_web_start()
 
