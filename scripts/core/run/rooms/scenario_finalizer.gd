@@ -192,7 +192,7 @@ static func _authoritative_environment_for_finalization(run: RunState, definitio
 					restored_event_ids.append(resolved_event_id)
 		result["event_ids"] = restored_event_ids
 		result["resolved_event_ids"] = []
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
+	var semantic := _semantic_state_view(run.current_environment)
 	var expected_version := int(run.current_environment.get("scenario_semantic_inventory_version", 0))
 	var expected_digest := str(run.current_environment.get("scenario_semantic_digest", ""))
 	if expected_version > 0 and not expected_digest.is_empty() \
@@ -275,7 +275,7 @@ static func _sealed_crew_baseline_layout_ids(run: RunState) -> Array[String]:
 	var result: Array[String] = []
 	if str(run.current_environment.get("archetype_id", "")) != RunState.TIER_TWO_UNDERGROUND_SOURCE_ID or str(run.current_environment.get("current_layer_id", "")) != "casino":
 		return result
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
+	var semantic := _semantic_state_view(run.current_environment)
 	if typeof(run.current_environment.get("scenario_semantic_inventory_version")) != TYPE_INT or typeof(run.current_environment.get("scenario_semantic_digest")) != TYPE_STRING:
 		return result
 	var expected_version := int(run.current_environment.get("scenario_semantic_inventory_version", 0))
@@ -296,8 +296,7 @@ static func _sealed_crew_baseline_layout_ids(run: RunState) -> Array[String]:
 
 
 static func _persisted_base_event_ids(environment: Dictionary) -> Dictionary:
-	var state := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {}))
-	var semantic := JsonCoerceScript._copy_dict(state.get("semantic_state", {}))
+	var semantic := _semantic_state_view(environment)
 	var expected_version := int(environment.get("scenario_semantic_inventory_version", 0))
 	var expected_digest := str(environment.get("scenario_semantic_digest", ""))
 	if expected_version <= 0 or expected_digest.is_empty() \
@@ -336,7 +335,7 @@ static func _refresh_authoritative_baseline_layout(environment: Dictionary, libr
 	var layout := EnvironmentInstance.ensure_generated_layout(environment, library, placement_context)
 	if not environment.has("scenario_sequence_base_layout_object_rects"):
 		return layout
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
+	var semantic := _semantic_state_view(environment)
 	var expected_version := int(environment.get("scenario_semantic_inventory_version", 0))
 	var expected_digest := str(environment.get("scenario_semantic_digest", ""))
 	if expected_version <= 0 or not JsonCoerceScript._valid_sha256(expected_digest) \
@@ -370,7 +369,7 @@ static func _terminal_authoritative_environment(run: RunState, definition: Dicti
 	var result := run.current_environment.duplicate(true)
 	var layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
 	var object_rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(result.get("scenario_sequence_state", {})).get("semantic_state", {}))
+	var semantic := _semantic_state_view(result)
 	for service_value in JsonCoerceScript._copy_dict(semantic.get("services", {})).values():
 		var service := JsonCoerceScript._copy_dict(service_value)
 		if str(service.get("owner_namespace", "")) != "scenario" or bool(service.get("enabled", true)):
@@ -477,7 +476,7 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 		return _invalidate_scenario_semantic_proof(run, "scenario semantic inventory proof reference is malformed; explicit migration is required")
 	if has_expected_version and (expected_version != next_version or expected_digest != next_digest):
 		return _invalidate_scenario_semantic_proof(run, "scenario semantic inventory version or digest changed; explicit migration is required")
-	if proof_ready and JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).is_empty():
+	if proof_ready and _dict_view(run.current_environment.get("scenario_sequence_state")).is_empty():
 		return _invalidate_scenario_semantic_proof(run, "Scenario semantic refresh requires an initialized sequence state.")
 	var candidate := run.current_environment.duplicate(false)
 	if str(candidate.get("scenario_id", "")).strip_edges().is_empty(): candidate["scenario_id"] = definition_id
@@ -498,7 +497,7 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 	candidate["scenario_layout_context"] = layout_context.duplicate(true)
 	if proof_ready:
 		var refreshed_state := ScenarioEngineScript.ensure_sequence_state(candidate, definition)
-		if refreshed_state.is_empty() or str(refreshed_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED and str(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED:
+		if refreshed_state.is_empty() or str(refreshed_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED and str(_dict_view(run.current_environment.get("scenario_sequence_state")).get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED:
 			return _semantic_finalization_failure(run, JsonCoerceScript._copy_array(refreshed_state.get("errors", ["Scenario semantic refresh failed closed."])), refresh_attempt)
 		if not frame_boundary.is_null():
 			await frame_boundary
@@ -781,7 +780,7 @@ static func _prior_sealed_inventory_for_current_layer(run: RunState, newly_seale
 		else:
 			prior_interactions.append(record)
 	var prior_environment := semantic_environment.duplicate(false)
-	var prior_semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
+	var prior_semantic := _semantic_state_view(run.current_environment)
 	var prior_target_inventory := JsonCoerceScript._copy_dict(prior_semantic.get("target_inventory", {}))
 	var prior_world_routes: Array[String] = []
 	for route_identity_value in JsonCoerceScript._copy_array(prior_target_inventory.get("routes", [])):
@@ -1152,10 +1151,10 @@ static func _terminal_layout_base_records(run: RunState, live_records: Array, in
 
 
 static func _terminal_semantic_refresh(run: RunState, definition: Dictionary) -> bool:
-	var state := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_state", {}))
+	var state := _dict_view(run.current_environment.get("scenario_sequence_state"))
 	if str(state.get("status", "")) in [ScenarioSequenceRuntimeScript.STATUS_AFTERMATH, ScenarioSequenceRuntimeScript.STATUS_CLEANED]:
 		return true
-	return bool(JsonCoerceScript._copy_dict(ScenarioSequenceSchemaScript.phase(definition, str(state.get("phase_id", "")))).get("terminal", false))
+	return bool(ScenarioSequenceSchemaScript.phase(definition, str(state.get("phase_id", ""))).get("terminal", false))
 
 
 static func _base_producer_context(run: RunState) -> Dictionary:
@@ -1192,6 +1191,11 @@ static func _semantic_finalization_failure(run: RunState, errors: Array, invalid
 	if invalidate_if_ready:
 		_invalidate_scenario_semantic_proof(run, str(failure_errors[0]))
 	return {"ok": false, "errors": failure_errors}
+
+
+# Only for synchronous reads of the journal and its target references.
+static func _semantic_state_view(environment: Dictionary) -> Dictionary:
+	return _dict_view(_dict_view(environment.get("scenario_sequence_state")).get("semantic_state"))
 
 
 static func _dict_view(value: Variant) -> Dictionary:
