@@ -9,6 +9,7 @@ const DATA_PATH := "res://data/environments/character_offers.json"
 const ARCHETYPES_PATH := "res://data/environments/archetypes.json"
 
 static var _definitions: Array = []
+static var _by_venue: Dictionary = {}
 static var _characters: Dictionary = {}
 static var _archetypes: Dictionary = {}
 
@@ -20,7 +21,7 @@ static func interaction_cache_stamp(run_state: RunState) -> int:
 	var has_host := false
 	var route_dependencies: Array = []
 	var route_targets := {}
-	for offer in _definitions_readonly():
+	for offer in _venue_offers(run_state.current_environment):
 		if not _host_id(offer, run_state.current_environment).is_empty():
 			has_host = true
 			var ride_target_id := str(offer.get("ride_target_node_id", ""))
@@ -54,7 +55,7 @@ static func visible_cache_stamp(run_state: RunState, library: ContentLibrary, of
 		if not eligibility_results.has(offer_id):
 			eligibility_results[offer_id] = bool(offer_eligibility.call(offer))
 		return bool(eligibility_results[offer_id])
-	for offer in _definitions_readonly():
+	for offer in _venue_offers(run_state.current_environment):
 		var host_id := _host_id(offer, run_state.current_environment)
 		if host_id.is_empty():
 			continue
@@ -108,8 +109,20 @@ static func _definitions_readonly() -> Array:
 	if _definitions.is_empty():
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
 		if typeof(parsed) == TYPE_ARRAY:
+			var venues := {}
+			for offer in parsed:
+				for venue in _dict(offer.get("hosts")):
+					venues.get_or_add(venue, []).append(offer)
+			_by_venue = venues
 			_definitions = parsed
 	return _definitions
+
+
+# Preserve authored order and check the current layer's actual hosts at use.
+static func _venue_offers(environment: Dictionary) -> Array:
+	if _definitions.is_empty():
+		_definitions_readonly()
+	return _by_venue.get(str(environment.get("archetype_id", "")), [])
 
 
 static func _archetype(id: String) -> Dictionary:
@@ -234,7 +247,7 @@ static func _can_view(run_state: RunState, library: ContentLibrary) -> bool:
 # Alternate offers share a single roll and claim.
 static func _select_for_host(run_state: RunState, library: ContentLibrary, host: Dictionary, offer_eligibility: Callable = Callable()) -> void:
 	var alternatives: Array = []
-	for offer in _definitions_readonly():
+	for offer in _venue_offers(run_state.current_environment):
 		if str(host.get("manifest_object_id", "")) in _host_ids(offer, run_state.current_environment):
 			alternatives.append(offer)
 	alternatives.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("alternative_priority", 0)) < int(b.get("alternative_priority", 0)))
@@ -432,7 +445,7 @@ static func _dict(value: Variant) -> Dictionary:
 static func prepared_view_for_host(run_state: RunState, library: ContentLibrary, host: Dictionary, offer_eligibility: Callable = Callable()) -> Dictionary:
 	if not _can_view(run_state, library):
 		return {}
-	for offer in _definitions_readonly():
+	for offer in _venue_offers(run_state.current_environment):
 		if str(host.get("manifest_object_id", "")) in _host_ids(offer, run_state.current_environment):
 			var result := prepared_view(run_state, library, str(offer.get("id", "")))
 			if not result.is_empty():
