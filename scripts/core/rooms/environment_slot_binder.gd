@@ -1316,23 +1316,24 @@ static func layout_records_digest(records: Dictionary) -> String:
 
 
 static func base_layout_commit_proof(environment: Dictionary) -> String:
-	var layout := _dict(environment.get("layout", {}))
-	var bindings := _dict(layout.get("slot_bindings", {}))
-	var rects := _dict(layout.get("object_rects", {}))
+	var manifest := _dict_view(environment.get("object_manifest"))
+	var layout := _dict_view(environment.get("layout", {}))
+	var bindings := _dict_view(layout.get("slot_bindings", {}))
+	var rects := _dict_view(layout.get("object_rects", {}))
 	var rect_rows: Array = []
 	var rect_ids := rects.keys()
 	rect_ids.sort_custom(func(left: Variant, right: Variant) -> bool: return str(left) < str(right))
 	for rect_id_value in rect_ids:
 		var rect_id := str(rect_id_value)
-		rect_rows.append([rect_id, _dict(rects.get(rect_id_value, {}))])
-	var overflow_ids := _array(layout.get("slot_overflow_ids", [])).duplicate()
+		rect_rows.append([rect_id, _dict_view(rects.get(rect_id_value, {}))])
+	var overflow_ids := _array_view(layout.get("slot_overflow_ids", [])).duplicate()
 	overflow_ids.sort_custom(func(left: Variant, right: Variant) -> bool: return str(left) < str(right))
 	return JSON.stringify({
 		"environment_id": str(environment.get("id", environment.get("world_node_id", environment.get("archetype_id", "")))),
 		"archetype_id": str(environment.get("archetype_id", "")),
 		"layer_id": str(environment.get("current_layer_id", environment.get("layer_id", ""))),
-		"manifest_digest": str(environment.get("object_manifest_digest", _dict(environment.get("object_manifest", {})).get("digest", ""))),
-		"manifest_revision": int(environment.get("object_manifest_revision", _dict(environment.get("object_manifest", {})).get("revision", 0))),
+		"manifest_digest": str(environment.get("object_manifest_digest", manifest.get("digest", ""))),
+		"manifest_revision": int(environment.get("object_manifest_revision", manifest.get("revision", 0))),
 		"slot_schema_version": int(layout.get("slot_schema_version", 0)),
 		"slot_map_digest": str(layout.get("slot_map_digest", "")),
 		"slot_binding_digest": str(layout.get("slot_binding_digest", "")),
