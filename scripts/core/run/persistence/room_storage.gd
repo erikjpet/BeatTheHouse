@@ -314,5 +314,10 @@ static func normalize_world_map_environment_snapshots(map_data: Dictionary, fram
 		if environment is Dictionary and not environment.is_empty():
 			if not frame_boundary.is_null():
 				await frame_boundary
-			node["environment"] = SaveNormalization.normalize_owned_environment(_project_normalized_environment(environment))
+			# Projection and normalization both rebuild the room's object inventory.
+			var started := Time.get_ticks_usec() if not frame_boundary.is_null() else 0
+			var projected := _project_normalized_environment(environment)
+			if not frame_boundary.is_null() and Time.get_ticks_usec() - started >= 6000:
+				await frame_boundary
+			node["environment"] = SaveNormalization.normalize_owned_environment(projected)
 	return map_data
