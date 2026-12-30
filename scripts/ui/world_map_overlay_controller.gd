@@ -69,7 +69,6 @@ func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_no
 			nodes_layer_node.child_order_changed.connect(reset_button_layout)
 		reset_button_layout()
 		node_button_pool.clear()
-		node_button_pool.resize(WORLD_MAP_NODE_BUTTON_POOL_SIZE)
 	nodes_layer = nodes_layer_node
 	title_label = title_node
 	detail_popup = detail_popup_node
@@ -131,7 +130,7 @@ func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> bool:
 		return _position_node_buttons(snapshot, false)
 	var node_ids := node_ids(snapshot)
 	if node_ids != button_ids or layer_size != button_layout_size:
-		_ensure_node_button_pool()
+		_ensure_node_button_pool(node_ids.size())
 		clear_node_buttons()
 		_position_node_buttons(snapshot, true, true)
 		button_ids = node_ids.duplicate()
@@ -143,7 +142,7 @@ func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> bool:
 func clear_node_buttons() -> void:
 	if nodes_layer == null:
 		return
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(node_button_pool.size()):
 		var button := _pool_button(index)
 		if button == null:
 			continue
@@ -179,7 +178,7 @@ func global_rect_for_node(node_id: String) -> Rect2:
 		var confirm_rect := confirm_button.get_global_rect()
 		if confirm_rect.has_area():
 			return confirm_rect
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(node_button_pool.size()):
 		var button := _pool_button(index)
 		if button == null or not button.is_visible_in_tree():
 			continue
@@ -281,7 +280,7 @@ func _node_button_holder_rect(node_id: String) -> Rect2:
 	if nodes_layer == null:
 		return Rect2()
 	var clean_id := node_id.strip_edges()
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(node_button_pool.size()):
 		var button := _pool_button(index)
 		if button == null or not button.visible:
 			continue
@@ -616,7 +615,7 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 		var node_id := str(node.get("id", ""))
 		if node_id.is_empty():
 			continue
-		if index >= WORLD_MAP_NODE_BUTTON_POOL_SIZE:
+		if index >= node_button_pool.size():
 			break
 		var button := _pool_button(index)
 		if button == null:
@@ -767,7 +766,7 @@ func _hit_button(callback: Callable) -> Button:
 func _apply_small_screen_button_sizes() -> void:
 	var target_size := SmallScreenPolicyScript.map_node_size(small_screen_mode)
 	if nodes_layer != null:
-		for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+		for index in range(node_button_pool.size()):
 			var button := _pool_button(index)
 			if button == null:
 				continue
@@ -777,10 +776,14 @@ func _apply_small_screen_button_sizes() -> void:
 		confirm_button.custom_minimum_size.y = SmallScreenPolicyScript.control_height(40.0, small_screen_mode)
 
 
-func _ensure_node_button_pool() -> void:
+func _ensure_node_button_pool(node_count: int) -> void:
 	if nodes_layer == null:
 		return
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	# Keep buttons for reuse as the player discovers more destinations.
+	var needed := mini(node_count, WORLD_MAP_NODE_BUTTON_POOL_SIZE)
+	if needed > node_button_pool.size():
+		node_button_pool.resize(needed)
+	for index in range(node_button_pool.size()):
 		if _pool_button(index) != null:
 			continue
 		var button := _hit_button(Callable(self, "_on_pool_button_pressed").bind(index))
@@ -800,7 +803,7 @@ func _ensure_node_button_pool() -> void:
 
 func focus_first_available(fallback: Control = null) -> bool:
 	var preferred: Button = null
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(node_button_pool.size()):
 		var button := _pool_button(index)
 		if button == null or not button.is_visible_in_tree() or button.disabled:
 			continue
@@ -820,7 +823,7 @@ func focus_first_available(fallback: Control = null) -> bool:
 
 func focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(node_button_pool.size()):
 		var button := _pool_button(index)
 		if button != null and button.is_visible_in_tree() and not button.disabled:
 			controls.append(button)
@@ -837,7 +840,7 @@ func refresh_focus_neighbors() -> void:
 
 func _refresh_spatial_focus_neighbors() -> void:
 	var buttons: Array[Button] = []
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(node_button_pool.size()):
 		var button := _pool_button(index)
 		if button != null and button.visible and not button.disabled:
 			buttons.append(button)
@@ -883,7 +886,7 @@ func _set_spatial_focus_neighbors(source: Button, candidates: Array[Button]) -> 
 
 
 func _pool_button(index: int) -> Button:
-	if nodes_layer == null:
+	if nodes_layer == null or index < 0 or index >= node_button_pool.size():
 		return null
 	var button := node_button_pool[index]
 	if is_instance_valid(button) and button.get_parent() == nodes_layer:
@@ -979,7 +982,7 @@ func _node_id_at_holder_position(local_position: Vector2) -> String:
 	if nodes_layer == null:
 		return ""
 	var nodes_layer_offset := nodes_layer.position
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE - 1, -1, -1):
+	for index in range(node_button_pool.size() - 1, -1, -1):
 		var button := _pool_button(index)
 		if button == null or not button.visible or button.disabled:
 			continue
