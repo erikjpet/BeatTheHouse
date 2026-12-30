@@ -79,6 +79,7 @@ const WEB_CABINET_LOAD_ORDER := {
 		"res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd",
 		"res://scripts/games/scratch_tickets/scratch_mat_renderer.gd",
 		GameModuleRegistryScript.ROOM_SOURCE_PATHS[SCRATCH_TICKETS_MODULE_PATH],
+		"res://scripts/games/scratch_tickets/scratch_ticket_counter.gd",
 		SCRATCH_TICKETS_MODULE_PATH,
 	],
 	"pull_tabs": [

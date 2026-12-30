@@ -141,9 +141,10 @@ stand in it. `EnvironmentInteractionViewModel.room_signature()` decides that.
 ## Where to make a change
 
 Follow a feature across folders. The [ticket market](../scripts/core/tickets/)
-sets prices. The [game](../scripts/games/scratch_tickets.gd) resolves purchases
-and redemption, [cabinet helpers](../scripts/games/scratch_tickets/) draw the
-machine and [ticket views](../scripts/ui/tickets/) display packs and quotes.
+sets prices. The [counter](../scripts/games/scratch_tickets/scratch_ticket_counter.gd)
+handles the queue, purchases and redemption. The [game](../scripts/games/scratch_tickets.gd)
+adds input and drawing. Web loads these scripts in separate frames.
+[Ticket views](../scripts/ui/tickets/) display packs and quotes.
 The [game catalog](../data/games/games.json) points to the entry scripts in
 `scripts/games/`. Some artwork and [trailer recipes](../branding/content-packages/)
 also load scripts by path. Check those references before moving a script.
