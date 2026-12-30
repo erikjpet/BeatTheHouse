@@ -343,24 +343,27 @@ static func return_position(gantry: Vector2, progress: float, home: Vector2i = H
 	return Variants.route(gantry,progress,home)
 
 
-static func item_rect(id: Variant, at: Vector2, scale: float) -> Rect2:
-	var dims: Vector2 = (Prizes.entry(id).sprite_size * PRIZE_SCALE * scale).round()
+static func item_rect(prize: Dictionary, at: Vector2, scale: float) -> Rect2:
+	var dims: Vector2 = (prize.sprite_size * PRIZE_SCALE * scale).round()
 	return Rect2((at - Vector2(dims.x * 0.5, dims.y * 0.64)).round(), dims)
 
 
 static func ink_rect(id: Variant, at: Vector2, size_scale: float) -> Rect2:
-	var sprite := item_rect(id, at, size_scale)
-	var ink: Rect2 = Prizes.entry(id).ink
+	var prize := Prizes.entry(id)
+	return _sprite_ink(prize, item_rect(prize, at, size_scale))
+
+
+static func _sprite_ink(prize: Dictionary, sprite: Rect2) -> Rect2:
+	var ink: Rect2 = prize.ink
 	var scale := sprite.size / 32.0
 	return Rect2(sprite.position + ink.position * scale, ink.size * scale)
 
 
 # Fit replacement art inside the original grip target so a cosmetic choice cannot change a win.
-static func prize_draw_rect(id: Variant, at: Vector2, size_scale: float) -> Rect2:
-	var prize := Prizes.entry(id)
+static func prize_draw_rect(prize: Dictionary, sprite: Rect2) -> Rect2:
 	if not prize.has("draw_ink"):
-		return item_rect(id, at, size_scale)
-	var target := ink_rect(id, at, size_scale)
+		return sprite
+	var target := _sprite_ink(prize, sprite)
 	var ink: Rect2 = prize.draw_ink
 	var scale := minf(target.size.x / ink.size.x, target.size.y / ink.size.y)
 	var texture: Texture2D = prize.texture
@@ -459,12 +462,13 @@ static func fall_into_chute(s, id: Variant, release: Vector2, scale: float, prog
 	var fall := clampf(progress, 0, 1)
 	var mouth := floor_point(mouth_for(home).get_center())
 	var rim_y := floor_point(mouth_for(home).end).y
-	var bottom := rim_y + item_rect(id, Vector2.ZERO, scale).size.y
+	var prize := Prizes.entry(id)
+	var bottom := rim_y + item_rect(prize, Vector2.ZERO, scale).size.y
 	var at := Vector2(lerpf(release.x, mouth.x, smoothstep(0, 0.8, fall)), lerpf(release.y, bottom, fall*fall))
-	var sprite := prize_draw_rect(id, at, scale)
+	var sprite := prize_draw_rect(prize, item_rect(prize, at, scale))
 	var visible_height := clampf(rim_y - sprite.position.y, 0, sprite.size.y)
 	if visible_height <= 0: return
-	var texture: Texture2D = Prizes.entry(id).texture
+	var texture: Texture2D = prize.texture
 	var source := Rect2(Vector2.ZERO, texture.get_size())
 	source.size.y *= visible_height / sprite.size.y
 	sprite.size.y = visible_height
@@ -550,7 +554,8 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 			else:
 				at = falling_prize(release_point, landing_ground, fall)
 		if not entering_chute:
-			s.draw_texture_rect(Prizes.entry(id).texture,prize_draw_rect(id,at,prize_scale),false)
+			var art := Prizes.entry(id)
+			s.draw_texture_rect(art.texture,prize_draw_rect(art,item_rect(art,at,prize_scale)),false)
 			if show_grip_markers: grip_marker(s,at,not attached)
 	CheatArt.falls(s,m,now,show_grip_markers)
 	crane(s,head,depth,grip_closure(m.phase, flight),pivot_ground.x)
@@ -579,11 +584,12 @@ static func prizes(s, m: Dictionary, stock: Array, held: int, now: int) -> void:
 			var at := Cheats.slid(m,p,lean)
 			pos = bed(at.x,at.y)+CheatArt.rattle(s,lean,i)
 		var scale := Cabinet.depth_scale(depth_at_floor(pos))
-		var sprite := item_rect(p.item,pos,scale)
+		var prize := Prizes.entry(p.item)
+		var sprite := item_rect(prize,pos,scale)
 		box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
-		s.draw_texture_rect(Prizes.entry(p.item).texture,prize_draw_rect(p.item,pos,scale),false)
+		s.draw_texture_rect(prize.texture,prize_draw_rect(prize,sprite),false)
 		if m.phase in ["idle","aim"] and m.prompt=="" and lean == 0:
-			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
+			hit(s,_sprite_ink(prize,sprite).grow(2),"claw_prize",i)
 
 
 static func prize_tag(s, m: Dictionary, target: int) -> void:
