@@ -32,9 +32,13 @@ const WEB_UI_DEPENDENCIES := {
 	],
 	"CrystalBallServiceScript": [
 		"res://scripts/core/run_solver/opening_policy.gd",
+		"res://scripts/core/run_solver/duel_policy.gd",
 		"res://scripts/core/run_solver/crew_brain.gd",
+		"res://scripts/core/run_solver/first_night_brain.gd",
+		"res://scripts/core/run_solver/rourke_brain.gd",
 		"res://scripts/core/run_solver/gold_brain.gd",
 		"res://scripts/core/run_solver/run_solver_engine.gd",
+		"res://scripts/core/run_solver/public_observation.gd",
 		"res://scripts/core/run_solver/runtime_observer.gd",
 	],
 }
