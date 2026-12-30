@@ -949,8 +949,11 @@ func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void
 
 func _record_strip(points: PackedVector2Array, colors: PackedColorArray) -> void:
 	var triangles := PackedInt32Array()
+	triangles.resize((points.size() - 2) * 3)
 	for index in points.size() - 2:
-		triangles.append_array(PackedInt32Array([index, index + 1, index + 2]))
+		triangles[index * 3] = index
+		triangles[index * 3 + 1] = index + 1
+		triangles[index * 3 + 2] = index + 2
 	_record_shape(points, colors, triangles)
 
 
