@@ -2930,7 +2930,7 @@ func _refresh_world_header(selected_world_object_override: Dictionary = {}) -> v
 	else:
 		var selected_world_object := selected_world_object_override
 		if selected_world_object.is_empty() or str(selected_world_object.get("object_id", "")) != selected_object_id:
-			selected_world_object = _interactable_object(selected_object_id)
+			selected_world_object = {} if selected_object_id.is_empty() else _interactable_object(selected_object_id)
 		if selected_world_object.is_empty():
 			title_label.text = str(environment.get("display_name", environment.get("id", "Environment")))
 			var room_description := str(environment.get("visual_context", {}).get("description", ""))
