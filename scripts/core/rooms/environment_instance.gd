@@ -885,9 +885,28 @@ static func _layout_digests(
 
 static func _compute_layout_digests(source: Dictionary, supplied_map_digest: String) -> Dictionary:
 	return {
-		"grounding_signature": JSON.stringify(source).sha256_text(),
+		"grounding_signature": _grounding_signature(source),
 		"slot_map_digest": supplied_map_digest if not supplied_map_digest.is_empty() else EnvironmentSlotBinderScript.slot_map_digest(source.surface_map),
 	}
+
+
+static func _grounding_signature(source: Dictionary) -> String:
+	var surface: Dictionary = source.surface_map
+	var key: Variant = EnvironmentPlacementScript.surface_memo_key(surface, {})
+	if key is not Array:
+		return JSON.stringify(source).sha256_text()
+	# Objects change during arrival, but the frozen map is identical until
+	# the next placement revision. Keep its JSON in UTF-8 in the bounded memo.
+	var encoded: PackedByteArray = PureValueMemo.get_value(&"surface_json", key,
+		func() -> PackedByteArray: return JSON.stringify(surface).to_utf8_buffer())
+	var fields := source.duplicate(false)
+	fields.surface_map = null
+	# Sorted JSON puts only the integer version after the top-level map.
+	# Split from the right so a nested field of the same name stays intact.
+	var parts := JSON.stringify(fields).rsplit('"surface_map":null', true, 1)
+	if parts.size() != 2:
+		return JSON.stringify(source).sha256_text()
+	return (parts[0] + '"surface_map":' + encoded.get_string_from_utf8() + parts[1]).sha256_text()
 
 
 static func _build_name(archetype: Dictionary, rng: RngStream) -> String:
