@@ -116,7 +116,6 @@ var surface_animation_redraw_accumulator := 0.0
 var surface_animation_redraw_count := 0
 var perf_surface_animation_scheduler_elapsed_sec := 0.0
 var surface_animation_handoff_until_msec := 0
-var surface_render_elapsed_sec := 0.0
 var surface_simulation_clock_msec := 0.0
 var table_clock_sync_frame := -1
 var surface_presentation_clock_msec := 0.0
@@ -199,7 +198,6 @@ func capture_checkpoint() -> Dictionary:
 		"surface_animation_redraw_count": surface_animation_redraw_count,
 		"continuous_redraw_was_active": continuous_redraw_was_active,
 		"flicker": flicker,
-		"surface_render_elapsed_sec": surface_render_elapsed_sec,
 		"surface_simulation_clock_msec": surface_simulation_clock_msec,
 		"surface_presentation_clock_msec": surface_presentation_clock_msec,
 	}
@@ -215,7 +213,6 @@ func restore_checkpoint(checkpoint: Dictionary) -> void:
 	surface_animation_redraw_count = checkpoint["surface_animation_redraw_count"]
 	continuous_redraw_was_active = checkpoint["continuous_redraw_was_active"]
 	flicker = checkpoint["flicker"]
-	surface_render_elapsed_sec = checkpoint["surface_render_elapsed_sec"]
 	surface_simulation_clock_msec = checkpoint["surface_simulation_clock_msec"]
 	surface_presentation_clock_msec = checkpoint["surface_presentation_clock_msec"]
 
@@ -256,7 +253,6 @@ func clear_runtime_state() -> void:
 	surface_animation_redraw_count = 0
 	perf_surface_animation_scheduler_elapsed_sec = 0.0
 	surface_animation_handoff_until_msec = 0
-	surface_render_elapsed_sec = 0.0
 	surface_clock_reset_pending = true
 	transient_surface_loop_deadline_msec = 0
 	transient_surface_loop_id = ""
@@ -269,7 +265,6 @@ func render_game_snapshot(snapshot: Dictionary) -> void:
 	# Resume animation without waiting for input.
 	_arm_animation_heartbeat()
 	uses_foundation_snapshot = true
-	surface_render_elapsed_sec = 0.0
 	view_data = snapshot.duplicate(false)
 	surface_state_revision += 1
 	art_changed = true
@@ -540,13 +535,8 @@ func debug_advance_idle_liveness(delta: float) -> Dictionary:
 		return surface_runtime_status()
 	var clamped_delta := maxf(0.0, delta)
 	flicker += clamped_delta
-	surface_render_elapsed_sec += clamped_delta
 	_schedule_surface_animation_redraws(clamped_delta)
 	return surface_runtime_status()
-
-
-func surface_render_elapsed_msec() -> int:
-	return maxi(0, int(round(surface_render_elapsed_sec * 1000.0)))
 
 
 func debug_surface_motion_sample() -> Dictionary:
@@ -1502,12 +1492,10 @@ func _process(delta: float) -> void:
 		surface_simulation_clock_msec += clamped_delta * 1000.0
 	if reduce_motion:
 		flicker = 0.0
-		surface_render_elapsed_sec = 0.0
 		continuous_redraw_was_active = false
 		surface_animation_redraw_accumulator = 0.0
 		return
 	flicker += clamped_delta
-	surface_render_elapsed_sec += clamped_delta
 	# Keep presentation time during tutorial pauses.
 	surface_presentation_clock_msec += clamped_delta * 1000.0
 	_schedule_surface_animation_redraws(clamped_delta)
