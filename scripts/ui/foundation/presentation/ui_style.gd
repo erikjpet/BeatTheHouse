@@ -2,7 +2,6 @@ extends RefCounted
 
 const RUN_HUD_COMPACT_MAX_WIDTH := 1280.0
 const RUN_ITEM_ICON_TEXTURE_CACHE_LIMIT := 64
-const ACCESSIBILITY_BASE_COLOR_META := "accessibility_base_font_color"
 const ACCESSIBILITY_STYLEBOX_META_PREFIX := "accessibility_base_stylebox_"
 const CONFIRMATION_FRAME_HEADER := 82.0
 const CONFIRMATION_FRAME_FOOTER := 40.0
@@ -85,59 +84,15 @@ func compact_run_hud_enabled() -> bool:
 func apply_accessibility_to_node(node: Node, font_scale: float, control_scale: float) -> void:
 	var control := node as Control
 	if control != null:
-		_apply_accessibility_font(control, font_scale)
-		apply_accessibility_minimum_size(control, control_scale)
-		_apply_accessibility_color(control)
+		FoundationWidgets.apply_accessibility(control, font_scale, control_scale, is_small_screen(), VisualStyle.high_contrast_enabled)
 		_apply_accessibility_styleboxes(control)
 	for child in node.get_children():
 		apply_accessibility_to_node(child, font_scale, control_scale)
 
 
-func _apply_accessibility_font(control: Control, font_scale: float) -> void:
-	if not _control_uses_text(control):
-		return
-	if not control.has_meta(FoundationMain.ACCESSIBILITY_BASE_FONT_META):
-		var base_size := FoundationMain.DEFAULT_CONTROL_FONT_SIZE
-		if control.has_theme_font_size_override("font_size"):
-			base_size = control.get_theme_font_size("font_size")
-		control.set_meta(FoundationMain.ACCESSIBILITY_BASE_FONT_META, base_size)
-	var stored: Variant = control.get_meta(FoundationMain.ACCESSIBILITY_BASE_FONT_META)
-	var base_font_size := FoundationMain.DEFAULT_CONTROL_FONT_SIZE
-	if typeof(stored) == TYPE_INT or typeof(stored) == TYPE_FLOAT:
-		base_font_size = int(stored)
-	control.add_theme_font_size_override("font_size", maxi(8, int(round(float(base_font_size) * font_scale))))
-
-
 func apply_accessibility_minimum_size(control: Control, control_scale: float) -> void:
-	if not _control_uses_text(control) and not (control is HSlider):
-		return
-	if not control.has_meta(FoundationMain.ACCESSIBILITY_BASE_MIN_SIZE_META):
-		control.set_meta(FoundationMain.ACCESSIBILITY_BASE_MIN_SIZE_META, control.custom_minimum_size)
-	var stored: Variant = control.get_meta(FoundationMain.ACCESSIBILITY_BASE_MIN_SIZE_META)
-	if typeof(stored) != TYPE_VECTOR2:
-		return
-	var base_size: Vector2 = stored
-	var next_size := Vector2(base_size.x, base_size.y * control_scale)
-	if is_small_screen() and (control is BaseButton or control is LineEdit or control is SpinBox or control is HSlider):
-		next_size.y = maxf(next_size.y, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	control.custom_minimum_size = next_size
-
-
-func _apply_accessibility_color(control: Control) -> void:
-	if not _control_uses_text(control):
-		return
-	if not control.has_meta(ACCESSIBILITY_BASE_COLOR_META):
-		var base_color := VisualStyle.SOFT
-		if control.has_theme_color_override("font_color"):
-			base_color = control.get_theme_color("font_color")
-		elif control is Button or control is LineEdit or control is OptionButton or control is CheckBox:
-			base_color = VisualStyle.WHITE
-		control.set_meta(ACCESSIBILITY_BASE_COLOR_META, base_color)
-	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_COLOR_META)
-	var color := VisualStyle.SOFT
-	if typeof(stored) == TYPE_COLOR:
-		color = stored
-	control.add_theme_color_override("font_color", VisualStyle.accessible_color(color))
+	if control is HSlider or FoundationWidgets.uses_text(control):
+		FoundationWidgets.apply_control_scale(control, control_scale, is_small_screen())
 
 
 func _apply_accessibility_styleboxes(control: Control) -> void:
@@ -159,18 +114,6 @@ func _apply_accessibility_styleboxes(control: Control) -> void:
 		next_style.bg_color = VisualStyle.accessible_color(base_style.bg_color)
 		next_style.border_color = VisualStyle.accessible_color(base_style.border_color)
 		control.add_theme_stylebox_override(style_name, next_style)
-
-
-func _control_uses_text(control: Control) -> bool:
-	return (
-		control is Label
-		or control is Button
-		or control is LineEdit
-		or control is OptionButton
-		or control is CheckBox
-		or control is SpinBox
-		or control is TextEdit
-	)
 
 
 func style_confirmation_dialog(dialog: ConfirmationDialog, destructive: bool = false) -> void:
@@ -291,10 +234,10 @@ func _confirmation_button_plate(fill: Color, edge: Color) -> StyleBoxFlat:
 
 func _apply_confirmation_dialog_text_scale(message: Label, button_row: Control) -> void:
 	var font_scale := accessibility_font_scale()
-	_apply_accessibility_font(message, font_scale)
+	FoundationWidgets.apply_font_scale(message, font_scale)
 	for child in button_row.get_children():
 		if child is Button:
-			_apply_accessibility_font(child, font_scale)
+			FoundationWidgets.apply_font_scale(child, font_scale)
 
 
 func texture_for_image_asset_path(asset_path: String) -> Texture2D:

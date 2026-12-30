@@ -3,6 +3,7 @@ extends RefCounted
 
 const ACCESSIBILITY_BASE_FONT_META := "accessibility_base_font_size"
 const ACCESSIBILITY_BASE_COLOR_META := "accessibility_base_font_color"
+const ACCESSIBILITY_BASE_MIN_SIZE_META := "accessibility_base_min_size"
 const DEFAULT_CONTROL_FONT_SIZE := VisualStyle.TYPE_BODY
 const MIN_NATIVE_TOUCH_TARGET_HEIGHT := VisualStyle.TOUCH_TARGET
 
@@ -91,6 +92,60 @@ static func set_control_font_size(control: Control, base_size: int) -> void:
 static func set_control_font_color(control: Control, color: Color) -> void:
 	control.set_meta(ACCESSIBILITY_BASE_COLOR_META, color)
 	control.add_theme_color_override("font_color", VisualStyle.accessible_color(color))
+
+
+static func uses_text(control: Control) -> bool:
+	return control is Label or control is Button or control is LineEdit or control is SpinBox or control is TextEdit
+
+
+static func apply_accessibility(control: Control, font_scale: float, control_scale: float, small_screen: bool, high_contrast: bool) -> void:
+	if control is HSlider:
+		apply_control_scale(control, control_scale, small_screen)
+	elif uses_text(control):
+		apply_font_scale(control, font_scale)
+		apply_control_scale(control, control_scale, small_screen)
+		_apply_font_color(control, high_contrast)
+
+
+static func apply_font_scale(control: Control, font_scale: float) -> void:
+	if not control.has_meta(ACCESSIBILITY_BASE_FONT_META):
+		var base_size := DEFAULT_CONTROL_FONT_SIZE
+		if control.has_theme_font_size_override("font_size"):
+			base_size = control.get_theme_font_size("font_size")
+		control.set_meta(ACCESSIBILITY_BASE_FONT_META, base_size)
+	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_FONT_META)
+	var base_font_size := DEFAULT_CONTROL_FONT_SIZE
+	if typeof(stored) == TYPE_INT or typeof(stored) == TYPE_FLOAT:
+		base_font_size = int(stored)
+	control.add_theme_font_size_override("font_size", maxi(8, int(round(float(base_font_size) * font_scale))))
+
+
+static func apply_control_scale(control: Control, control_scale: float, small_screen: bool) -> void:
+	if not control.has_meta(ACCESSIBILITY_BASE_MIN_SIZE_META):
+		control.set_meta(ACCESSIBILITY_BASE_MIN_SIZE_META, control.custom_minimum_size)
+	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_MIN_SIZE_META)
+	if typeof(stored) != TYPE_VECTOR2:
+		return
+	var base_size: Vector2 = stored
+	var next_size := Vector2(base_size.x, base_size.y * control_scale)
+	if small_screen and (control is BaseButton or control is LineEdit or control is SpinBox or control is HSlider):
+		next_size.y = maxf(next_size.y, SmallScreenPolicy.CONTROL_TOUCH_TARGET_HEIGHT)
+	control.custom_minimum_size = next_size
+
+
+static func _apply_font_color(control: Control, high_contrast: bool) -> void:
+	if not control.has_meta(ACCESSIBILITY_BASE_COLOR_META):
+		var base_color := VisualStyle.SOFT
+		if control.has_theme_color_override("font_color"):
+			base_color = control.get_theme_color("font_color")
+		elif control is Button or control is LineEdit:
+			base_color = VisualStyle.WHITE
+		control.set_meta(ACCESSIBILITY_BASE_COLOR_META, base_color)
+	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_COLOR_META)
+	var color := VisualStyle.SOFT
+	if typeof(stored) == TYPE_COLOR:
+		color = stored
+	control.add_theme_color_override("font_color", VisualStyle.accessible_color_for_mode(color, high_contrast))
 
 
 static func style_selected_button(button_node: Button) -> void:

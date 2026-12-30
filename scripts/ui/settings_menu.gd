@@ -22,10 +22,6 @@ const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.g
 const WINDOW_MODE_LABELS := ["Windowed", "Fullscreen", "Borderless"]
 const TEXT_SIZE_LABELS := ["Small", "Normal", "Large"]
 const DRUNK_EFFECT_LABELS := ["Wavy Distortion", "Classic Overlay"]
-const ACCESSIBILITY_BASE_FONT_META := "accessibility_base_font_size"
-const ACCESSIBILITY_BASE_MIN_SIZE_META := "accessibility_base_min_size"
-const ACCESSIBILITY_BASE_COLOR_META := "accessibility_base_font_color"
-const DEFAULT_SETTINGS_FONT_SIZE := 13
 
 var settings: UserSettings
 var draft: UserSettings
@@ -655,68 +651,15 @@ func _apply_accessibility_settings() -> void:
 			font_scale = minf(1.5, font_scale * SmallScreenPolicyScript.FONT_SCALE)
 			control_scale = maxf(control_scale, SmallScreenPolicyScript.CONTROL_SCALE)
 		high_contrast_enabled = bool(active_settings.high_contrast)
-	_apply_accessibility_to_node(self, font_scale, control_scale, high_contrast_enabled)
+	_apply_accessibility_to_node(self, font_scale, control_scale, high_contrast_enabled, active_settings != null and active_settings.play_on_small_screen)
 	if is_inside_tree():
 		apply_viewport_layout(get_viewport_rect().size)
 
 
-func _apply_accessibility_to_node(node: Node, font_scale: float, control_scale: float, high_contrast_enabled: bool) -> void:
+func _apply_accessibility_to_node(node: Node, font_scale: float, control_scale: float, high_contrast_enabled: bool, small_screen: bool) -> void:
 	var control := node as Control
-	if control != null:
-		_apply_accessibility_font(control, font_scale)
-		_apply_accessibility_minimum_size(control, control_scale)
-		_apply_accessibility_colors(control, high_contrast_enabled)
+	# The notices editor follows the applied settings.
+	if control != null and not control is TextEdit:
+		FoundationWidgets.apply_accessibility(control, font_scale, control_scale, small_screen, high_contrast_enabled)
 	for child in node.get_children():
-		_apply_accessibility_to_node(child, font_scale, control_scale, high_contrast_enabled)
-
-
-func _apply_accessibility_font(control: Control, font_scale: float) -> void:
-	if not _control_uses_text(control):
-		return
-	if not control.has_meta(ACCESSIBILITY_BASE_FONT_META):
-		var base_size := DEFAULT_SETTINGS_FONT_SIZE
-		if control.has_theme_font_size_override("font_size"):
-			base_size = control.get_theme_font_size("font_size")
-		control.set_meta(ACCESSIBILITY_BASE_FONT_META, base_size)
-	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_FONT_META)
-	var base_font_size := DEFAULT_SETTINGS_FONT_SIZE
-	if typeof(stored) == TYPE_INT or typeof(stored) == TYPE_FLOAT:
-		base_font_size = int(stored)
-	control.add_theme_font_size_override("font_size", maxi(8, int(round(float(base_font_size) * font_scale))))
-
-
-func _apply_accessibility_minimum_size(control: Control, control_scale: float) -> void:
-	if not _control_uses_text(control) and not (control is HSlider):
-		return
-	if not control.has_meta(ACCESSIBILITY_BASE_MIN_SIZE_META):
-		control.set_meta(ACCESSIBILITY_BASE_MIN_SIZE_META, control.custom_minimum_size)
-	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_MIN_SIZE_META)
-	if typeof(stored) != TYPE_VECTOR2:
-		return
-	var base_size: Vector2 = stored
-	var next_size := Vector2(base_size.x, base_size.y * control_scale)
-	var active_settings: UserSettings = draft if draft != null else settings
-	if active_settings != null and active_settings.play_on_small_screen and (control is BaseButton or control is LineEdit or control is SpinBox or control is HSlider):
-		next_size.y = maxf(next_size.y, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	control.custom_minimum_size = next_size
-
-
-func _apply_accessibility_colors(control: Control, high_contrast_enabled: bool) -> void:
-	if not _control_uses_text(control):
-		return
-	if not control.has_meta(ACCESSIBILITY_BASE_COLOR_META):
-		var base_color := VisualStyleScript.SOFT
-		if control.has_theme_color_override("font_color"):
-			base_color = control.get_theme_color("font_color")
-		elif control is Button or control is LineEdit or control is OptionButton or control is CheckBox:
-			base_color = VisualStyleScript.WHITE
-		control.set_meta(ACCESSIBILITY_BASE_COLOR_META, base_color)
-	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_COLOR_META)
-	var color := VisualStyleScript.SOFT
-	if typeof(stored) == TYPE_COLOR:
-		color = stored
-	control.add_theme_color_override("font_color", VisualStyleScript.accessible_color_for_mode(color, high_contrast_enabled))
-
-
-func _control_uses_text(control: Control) -> bool:
-	return control is Label or control is Button or control is LineEdit or control is OptionButton or control is CheckBox or control is SpinBox
+		_apply_accessibility_to_node(child, font_scale, control_scale, high_contrast_enabled, small_screen)
