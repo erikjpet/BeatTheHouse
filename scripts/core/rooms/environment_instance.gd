@@ -1320,14 +1320,14 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	var filtered := _filter_unique_object_layout_entries(entries)
 	var hints: Variant = layout.get("object_placement_hints")
 	var placement_hints: Dictionary = hints if hints is Dictionary else {}
-	var class_overrides := JsonCoerceScript._copy_dict(surface_map.get("class_overrides", {}))
-	for entry_value in filtered:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value
-		var hint := JsonCoerceScript._copy_dict(placement_hints.get(str(entry.get("object_id", "")), {}))
-		for key in hint.keys():
-			entry[key] = hint[key]
+	var overrides: Variant = surface_map.get("class_overrides")
+	var class_overrides: Dictionary = overrides if overrides is Dictionary else {}
+	if placement_hints.is_empty() and class_overrides.is_empty():
+		return filtered
+	for entry: Dictionary in filtered:
+		var hint: Variant = placement_hints.get(str(entry.get("object_id", "")))
+		if hint is Dictionary:
+			entry.merge(hint.duplicate(true), true)
 		var object_id := str(entry.get("object_id", ""))
 		var class_override := str(class_overrides.get(object_id, ""))
 		if class_override in EnvironmentPlacementScript.CLASSES:
