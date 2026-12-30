@@ -293,21 +293,7 @@ func _node_visual_holder_rect(node_id: String, index: int) -> Rect2:
 		return result
 	var to_global := nodes_layer.get_global_transform()
 	var to_holder := holder.get_global_transform().affine_inverse()
-	var corners := [
-		local_rect.position,
-		Vector2(local_rect.end.x, local_rect.position.y),
-		local_rect.end,
-		Vector2(local_rect.position.x, local_rect.end.y),
-	]
-	var minimum := Vector2(INF, INF)
-	var maximum := Vector2(-INF, -INF)
-	for corner_value in corners:
-		var holder_point := to_holder * (to_global * (corner_value as Vector2))
-		minimum.x = minf(minimum.x, holder_point.x)
-		minimum.y = minf(minimum.y, holder_point.y)
-		maximum.x = maxf(maximum.x, holder_point.x)
-		maximum.y = maxf(maximum.y, holder_point.y)
-	var visual_rect := Rect2(minimum, maximum - minimum)
+	var visual_rect := _holder_bounds(local_rect, to_holder, to_global)
 	return result.merge(visual_rect) if result.has_area() else visual_rect
 
 
@@ -316,17 +302,28 @@ func set_reserved_overlay_global_rect(rect: Rect2) -> void:
 
 
 func _reserved_overlay_holder_rect() -> Rect2:
-	if holder == null or not reserved_overlay_global_rect.has_area() or not holder.get_global_rect().intersects(reserved_overlay_global_rect):
+	if holder == null or not reserved_overlay_global_rect.has_area():
 		return Rect2()
-	var intersection := holder.get_global_rect().intersection(reserved_overlay_global_rect)
-	var inverse := holder.get_global_transform().affine_inverse()
-	var top_left := inverse * intersection.position
-	var top_right := inverse * Vector2(intersection.end.x, intersection.position.y)
-	var bottom_left := inverse * Vector2(intersection.position.x, intersection.end.y)
-	var bottom_right := inverse * intersection.end
-	var minimum := Vector2(minf(minf(top_left.x, top_right.x), minf(bottom_left.x, bottom_right.x)), minf(minf(top_left.y, top_right.y), minf(bottom_left.y, bottom_right.y)))
-	var maximum := Vector2(maxf(maxf(top_left.x, top_right.x), maxf(bottom_left.x, bottom_right.x)), maxf(maxf(top_left.y, top_right.y), maxf(bottom_left.y, bottom_right.y)))
-	return Rect2(minimum, maximum - minimum)
+	var bounds := holder.get_global_rect()
+	if not bounds.intersects(reserved_overlay_global_rect):
+		return Rect2()
+	var intersection := bounds.intersection(reserved_overlay_global_rect)
+	return _holder_bounds(intersection, holder.get_global_transform().affine_inverse())
+
+
+static func _holder_bounds(rect: Rect2, to_holder: Transform2D, to_global := Transform2D.IDENTITY) -> Rect2:
+	# Panning and scaling keep opposite corners at the extremes. Apply the
+	# transforms separately so fractional map scales round as before.
+	var first := to_holder * (to_global * rect.position)
+	var last := to_holder * (to_global * rect.end)
+	var low := first.min(last)
+	var high := first.max(last)
+	if to_global.x.y != 0.0 or to_global.y.x != 0.0 or to_holder.x.y != 0.0 or to_holder.y.x != 0.0:
+		var top_right := to_holder * (to_global * Vector2(rect.end.x, rect.position.y))
+		var bottom_left := to_holder * (to_global * Vector2(rect.position.x, rect.end.y))
+		low = low.min(top_right).min(bottom_left)
+		high = high.max(top_right).max(bottom_left)
+	return Rect2(low, high - low)
 
 
 func set_detail_badges(badges_value: Variant) -> void:
