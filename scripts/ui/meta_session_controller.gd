@@ -111,14 +111,13 @@ func sal_shelf_rows() -> Array:
 		var slot := JsonCoerceScript._copy_dict(slot_value)
 		var item := JsonCoerceScript._copy_dict(slot.get("item", {}))
 		var definition: Dictionary = resolver.item_definition(int(item.get("itemdef_id", -1)))
-		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", "")))
 		var quote := JsonCoerceScript._copy_dict(slot.get("quote_basis", {}))
 		var words := ItemText.describe(definition, {"home": true, "effect": resolver.resolved_effect(definition, item)})
 		slot["display_name"] = words.name if bool(slot.get("occupied", false)) else "Empty Shelf"
 		slot["effect_summary"] = words.summary
 		slot["effect_lines"] = words.lines
 		slot["condition_band"] = str(resolver.condition_band(definition, item).get("display_name", "")) if not definition.is_empty() else ""
-		slot["collection_display_name"] = str(collection.get("display_name", "Collection"))
+		slot["collection_display_name"] = resolver.collection_display_name(str(definition.get("collection_id", "")))
 		slot["tier"] = str(definition.get("tier", ""))
 		slot["icon_key"] = str(definition.get("icon_key", "pawn_receipt_sleeve"))
 		slot["gold_balance"] = gold_balance

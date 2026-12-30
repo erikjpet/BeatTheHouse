@@ -135,7 +135,6 @@ static func _valid_trade_selection(resolver: Variant, owned: Array, requested_id
 static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: Array, carried_ids: Array, mode: String, trade_selected_ids: Array) -> Array:
 	var result: Array = []
 	var definitions_by_id: Dictionary = {}
-	var collections_by_id: Dictionary = {}
 	var trade_position_by_id: Dictionary = {}
 	for trade_index in range(trade_selected_ids.size()):
 		trade_position_by_id[int(trade_selected_ids[trade_index])] = trade_index + 1
@@ -155,10 +154,12 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 		var definition: Dictionary = _cached_item_definition(resolver, definitions_by_id, int(instance.get("itemdef_id", -1)))
 		if definition.is_empty():
 			continue
-		var collection: Dictionary = _cached_collection_definition(resolver, collections_by_id, str(definition.get("collection_id", "")))
+		var collection_id := str(definition.get("collection_id", ""))
 		var item_class := str(definition.get("item_class", CollectionItemResolverScript.ITEM_CLASS_COLLECTION))
-		if item_class == CollectionItemResolverScript.ITEM_CLASS_KEEPSAKE:
-			collection = {"display_name": "Run keepsakes"}
+		var group_name: String = "Run keepsakes" if item_class == CollectionItemResolverScript.ITEM_CLASS_KEEPSAKE else resolver.collection_display_name(collection_id)
+		var collection_name := group_name
+		if item_class not in [CollectionItemResolverScript.ITEM_CLASS_COLLECTION, CollectionItemResolverScript.ITEM_CLASS_KEEPSAKE]:
+			collection_name = resolver.collection_display_name(collection_id, "Grand Casino Rewards")
 		var presentation_definition := definition
 		var presentation_tier := str(definition.get("tier", ""))
 		var presentation_description := str(definition.get("flavor", ""))
@@ -229,11 +230,11 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"games": words.games,
 			"synergy_lines": words.synergies,
 			"effect": exact_effect.duplicate(true),
-			"collection_display_name": str(collection.get("display_name", "Grand Casino Rewards" if item_class != CollectionItemResolverScript.ITEM_CLASS_COLLECTION else "Collection")),
-			"collection_id": str(definition.get("collection_id", "")),
+			"collection_display_name": collection_name,
+			"collection_id": collection_id,
 			"tier": presentation_tier,
 			"group_label": "%s · %s%s" % [
-				str(collection.get("display_name", "Collection")),
+				group_name,
 				presentation_tier.capitalize() + " · " if not presentation_tier.is_empty() else "",
 				"Carried" if packed else "Stored",
 			],
@@ -271,7 +272,8 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 		var bag: Dictionary = bag_value
 		var instance_id := int(bag.get("instance_id", 0))
 		var definition: Dictionary = resolver.bag_definition(int(bag.get("bagdef_id", -1)))
-		var collection: Dictionary = resolver.collection_definition(str(definition.get("collection_id", bag.get("collection_id", ""))))
+		var collection_id := str(definition.get("collection_id", bag.get("collection_id", "")))
+		var collection_name: String = resolver.collection_display_name(collection_id)
 		var quote: Dictionary = meta_service.sale_quote(MetaCollectionServiceScript.SALE_KIND_BAG, instance_id) if mode == MODE_SALE and meta_service != null and meta_service.has_method("sale_quote") else {}
 		var actions: Array = []
 		var instructions := "Choose Take after opening to pack it for next night."
@@ -294,10 +296,10 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 			"effect_summary": contents,
 			"effect_lines": [contents],
 			"use_instructions": instructions,
-			"collection_display_name": str(collection.get("display_name", "Collection")),
-			"collection_id": str(definition.get("collection_id", bag.get("collection_id", ""))),
+			"collection_display_name": collection_name,
+			"collection_id": collection_id,
 			"tier": str(definition.get("tier", bag.get("tier", ""))),
-			"group_label": "Unopened Bags · %s · %s" % [str(collection.get("display_name", "Collection")), str(definition.get("tier", bag.get("tier", ""))).capitalize()],
+			"group_label": "Unopened Bags · %s · %s" % [collection_name, str(definition.get("tier", bag.get("tier", ""))).capitalize()],
 			"count": 1,
 			"item_class": "unopened_bag",
 			"domain": "meta",
@@ -467,9 +469,3 @@ static func _cached_item_definition(resolver: Variant, cache: Dictionary, itemde
 	if not cache.has(itemdef_id):
 		cache[itemdef_id] = resolver.item_definition(itemdef_id)
 	return cache.get(itemdef_id, {}) as Dictionary
-
-
-static func _cached_collection_definition(resolver: Variant, cache: Dictionary, collection_id: String) -> Dictionary:
-	if not cache.has(collection_id):
-		cache[collection_id] = resolver.collection_definition(collection_id)
-	return cache.get(collection_id, {}) as Dictionary

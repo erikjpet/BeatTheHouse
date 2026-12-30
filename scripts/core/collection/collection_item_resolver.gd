@@ -116,14 +116,13 @@ func bag_item_definitions(collection_id: String = "", tier: String = "") -> Arra
 	return bags
 
 
-func collection_definition(collection_id: String) -> Dictionary:
+func collection_display_name(collection_id: String, fallback := "Collection") -> String:
 	_ensure_loaded()
 	var clean_id := collection_id.strip_edges()
-	for collection_value in _collections:
-		var collection := JsonCoerceScript._copy_dict(collection_value)
+	for collection: Dictionary in _collections:
 		if str(collection.get("id", "")) == clean_id:
-			return collection
-	return {}
+			return str(collection.get("display_name", fallback))
+	return fallback
 
 
 func meta_home_config() -> Dictionary:

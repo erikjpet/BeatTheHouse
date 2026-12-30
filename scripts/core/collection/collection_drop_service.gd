@@ -450,12 +450,11 @@ func _enriched_marker(marker: Dictionary) -> Dictionary:
 	var bag: Dictionary = _collection_item_resolver.bag_definition(int(marker.get("bagdef_id", -1)))
 	if bag.is_empty():
 		return marker
-	var collection: Dictionary = _collection_item_resolver.collection_definition(str(bag.get("collection_id", marker.get("collection_id", ""))))
 	var enriched := marker.duplicate(true)
 	enriched["schema_version"] = 1
 	enriched["bagdef_id"] = int(bag.get("itemdef_id", marker.get("bagdef_id", -1)))
 	enriched["collection_id"] = str(bag.get("collection_id", marker.get("collection_id", "")))
-	enriched["collection_display_name"] = str(collection.get("display_name", enriched.get("collection_id", "Collection")))
+	enriched["collection_display_name"] = _collection_item_resolver.collection_display_name(enriched.collection_id, enriched.collection_id)
 	enriched["tier"] = str(bag.get("tier", marker.get("tier", "")))
 	enriched["tier_label"] = str(enriched.get("tier", "")).capitalize()
 	enriched["display_name"] = str(bag.get("display_name", marker.get("display_name", "Collection Bag")))
