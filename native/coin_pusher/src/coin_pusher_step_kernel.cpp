@@ -60,7 +60,12 @@ inline int64_t posmod(int64_t v, int64_t m) {
 inline int64_t isqrt(int64_t v) {
   if (v <= 0)
     return 0;
-  int64_t estimate = v, next = divi(estimate + divi(v, estimate), 2);
+  // Each pair of input bits needs one root bit. Start Newton's method
+  // just above the root so contact distances need fewer divisions.
+  int64_t estimate = 1;
+  for (int64_t remaining = v; remaining > 0; remaining >>= 2)
+    estimate <<= 1;
+  int64_t next = divi(estimate + divi(v, estimate), 2);
   while (next < estimate) {
     estimate = next;
     next = divi(estimate + divi(v, estimate), 2);
