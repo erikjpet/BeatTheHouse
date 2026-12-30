@@ -224,8 +224,13 @@ func _add_strip(strip: SurfaceTool, points: PackedVector3Array, vertex: int = 0)
 		strip.set_uv(Vector2(1.0, length))
 		strip.add_vertex(point)
 		if i > 0:
-			for corner: int in [0,1,2,2,1,3]:
-				strip.add_index(vertex - 2 + corner)
+			# Connect the previous pair to this one in triangle order.
+			strip.add_index(vertex - 2)
+			strip.add_index(vertex - 1)
+			strip.add_index(vertex)
+			strip.add_index(vertex)
+			strip.add_index(vertex - 1)
+			strip.add_index(vertex + 1)
 		vertex += 2
 	return vertex
 
