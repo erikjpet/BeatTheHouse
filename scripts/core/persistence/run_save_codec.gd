@@ -290,7 +290,31 @@ static func _compact_environment_registry_entry(registry: Dictionary, ref_value:
 	return true
 
 
+# Replaced values and their field names occur on both sides. Count only
+# the extra {"v":...} or {"d":...} around each change. Ignoring unchanged
+# fields inside nested dictionaries gives an upper bound on the extra cost.
+static func _patch_overhead(patch: Dictionary) -> int:
+	var overhead := 6
+	if patch.has(PATCH_ERASE_KEY):
+		overhead += 5 + JSON.stringify(patch[PATCH_ERASE_KEY], "", false).length()
+	if patch.has(PATCH_DICTIONARY_KEY):
+		for child in patch[PATCH_DICTIONARY_KEY].values():
+			overhead += _patch_overhead(child)
+	return overhead
+
+
 static func _delta_is_smaller(delta: Dictionary, environment: Dictionary) -> bool:
+	var patch: Dictionary = delta[SCENARIO_DEFINITION_PATCH_KEY]
+	var changed: Dictionary = patch.get(PATCH_DICTIONARY_KEY, {})
+	var header := {ENVIRONMENT_BASE_REF_KEY: delta[ENVIRONMENT_BASE_REF_KEY], SCENARIO_DEFINITION_PATCH_KEY: 0}
+	var extra := JSON.stringify(header, "", false).length() - 1 + _patch_overhead(patch)
+	for key in environment:
+		if changed.has(key):
+			continue
+		extra -= JSON.stringify({key: environment[key]}, "", false).length() - 1
+		if extra < 0:
+			return true
+	# Measure close calls exactly, keeping the full room on a tie.
 	var limit := JSON.stringify(delta, "", false).length()
 	# Count the opening brace once. Each field contributes its key, value
 	# and a comma or closing brace. Stop once the full room is larger.
