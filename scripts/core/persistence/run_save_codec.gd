@@ -83,6 +83,7 @@ static var _z85_pair_values := PackedInt32Array()
 static var _z85_pairs_mutex := Mutex.new()
 static var _scenario_definition_cache_mutex := Mutex.new()
 static var _scenario_definition_cache: Dictionary = {}
+static var _scenario_number_fields: Dictionary = {}
 static var debug_storage_byte_limit_override: int = 0
 static var debug_force_compression_failure: bool = false
 
@@ -967,10 +968,54 @@ static func _encode_seeded_scenario_definition(definition: Variant) -> Variant:
 	if scenario_id.is_empty() or catalog_definition.is_empty():
 		return _encode_exact_integers(definition)
 	var entry := {SCENARIO_DEFINITION_REF_KEY: scenario_id}
+	if definition == catalog_definition and _catalog_numbers_match(scenario_id, definition, catalog_definition):
+		return entry
 	var patch: Variant = _dictionary_patch(definition, catalog_definition)
 	if patch != null:
 		entry[SCENARIO_DEFINITION_PATCH_KEY] = _encode_exact_integers(patch)
 	return entry
+
+
+# Native equality has matched the whole definition. Only numeric fields
+# can still differ for storage, including integers and signed zero.
+# Index the immutable catalog on first use, never the run or its patches.
+static func _catalog_numbers_match(scenario_id: String, definition: Dictionary, catalog: Dictionary) -> bool:
+	_scenario_definition_cache_mutex.lock()
+	if not _scenario_number_fields.has(scenario_id):
+		_scenario_number_fields[scenario_id] = _number_fields(catalog, 0)
+	var fields: Dictionary = _scenario_number_fields[scenario_id]
+	_scenario_definition_cache_mutex.unlock()
+	return _numbers_match(definition, fields)
+
+
+static func _number_fields(source: Variant, depth: int) -> Dictionary:
+	var fields := {}
+	if depth > NATIVE_EQUALITY_MAX_RECURSION:
+		return fields
+	for key in source if source is Dictionary else source.size():
+		var child: Variant = source[key]
+		if child is String:
+			continue
+		if child is Dictionary or child is Array:
+			if child.is_empty():
+				continue
+			var nested := _number_fields(child, depth + 2)
+			if not nested.is_empty():
+				fields[key] = nested
+		elif child is int or child is float or child is PackedFloat32Array or child is PackedFloat64Array:
+			fields[key] = child
+	return fields
+
+
+static func _numbers_match(value: Variant, fields: Dictionary) -> bool:
+	for key in fields:
+		var expected: Variant = fields[key]
+		if expected is Dictionary:
+			if not _numbers_match(value[key], expected):
+				return false
+		elif not _storage_numeric_refinement(value[key], expected):
+			return false
+	return true
 
 
 static func _decode_seeded_scenario_definition(entry: Dictionary) -> Dictionary:
