@@ -569,7 +569,7 @@ func _slot_feature_pending(machine: Dictionary) -> bool:
 
 
 func wager_activity_incomplete(run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> bool:
-	return StateScript.active_bonus_incomplete(_read_machine(environment))
+	return StateScript.active_bonus_incomplete(_peek_machine(environment))
 
 
 func _mark_slot_feature_pending(machine: Dictionary, now_msec: int) -> Dictionary:

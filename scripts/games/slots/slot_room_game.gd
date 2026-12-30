@@ -205,7 +205,7 @@ func environment_runtime_next_due_msec(_run_state: RunState, environment: Dictio
 
 
 func environment_runtime_state(_run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine: Dictionary = _read_machine(environment)
+	var machine: Dictionary = _peek_machine(environment)
 	if machine.is_empty():
 		return {}
 	return _slot_environment_runtime_state_for_machine(machine)
