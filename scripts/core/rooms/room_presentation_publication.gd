@@ -12,7 +12,7 @@ var _environment: Dictionary
 var _proof: Dictionary
 var _authority_game_inputs: Dictionary = {}
 var _proof_reuse_safe := false
-var _surface_input_bytes := PackedByteArray()
+var _surface_input: Variant
 var _compilation_input_bytes := PackedByteArray()
 var _empty_flush_definition_bytes := PackedByteArray()
 var _empty_flush_input_bytes := PackedByteArray()
@@ -87,7 +87,7 @@ func capture_live_reuse_proof(environment: Dictionary) -> void:
 	if not environment.is_empty() and _proof_reuse_safe:
 		var surface := EnvironmentPlacementScript.surface_map(environment)
 		_proof_reuse_safe = not _has_opaque_reference(surface)
-		_surface_input_bytes = var_to_bytes(surface)
+		_surface_input = surface
 
 
 func snapshot() -> Dictionary:
@@ -143,8 +143,13 @@ func matches_environment(environment: Dictionary) -> bool:
 # which can change independently of the live room during a layout edit.
 func can_republish(environment: Dictionary) -> bool:
 	return bool(_proof.get("ok", false)) and matches_environment(environment) \
-		and not _surface_input_bytes.is_empty() \
-		and var_to_bytes(EnvironmentPlacementScript.surface_map(environment)) == _surface_input_bytes
+		and _matches_surface(EnvironmentPlacementScript.surface_map(environment))
+
+
+# Placement freezes the published map, including its nested slots. After
+# an editor change a different map may still describe this exact room.
+func _matches_surface(surface: Dictionary) -> bool:
+	return _surface_input != null and (is_same(surface, _surface_input) or var_to_bytes(surface) == var_to_bytes(_surface_input))
 
 
 func proof_for_live_environment(environment: Dictionary) -> Dictionary:
@@ -180,7 +185,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 		return null
 	if slot_write and (not bool(_proof.get("ok", false)) or var_to_bytes(shell) != var_to_bytes(expected) \
 			or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
-			or var_to_bytes(EnvironmentPlacementScript.surface_map(environment)) != _surface_input_bytes):
+			or not _matches_surface(EnvironmentPlacementScript.surface_map(environment))):
 		return null
 	# Private roots can share immutable child graphs. Every public snapshot and proof is detached.
 	var publication: RefCounted = get_script().new({}, {})
@@ -188,7 +193,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 	publication._proof = _proof
 	publication._authority_game_inputs = _authority_game_inputs
 	publication._proof_reuse_safe = _proof_reuse_safe
-	publication._surface_input_bytes = _surface_input_bytes
+	publication._surface_input = _surface_input
 	return publication
 
 
@@ -236,14 +241,14 @@ func with_drained_transitions(environment: Dictionary, state_fingerprint_key: St
 	var game_inputs := _game_authority_input_view(environment)
 	if shell != expected or var_to_bytes(shell) != var_to_bytes(expected) \
 			or game_inputs != _authority_game_inputs or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
-			or var_to_bytes(EnvironmentPlacementScript.surface_map(environment)) != _surface_input_bytes:
+			or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)):
 		return null
 	var publication: RefCounted = get_script().new({}, {}, true)
 	publication._environment = expected
 	publication._proof = _proof
 	publication._authority_game_inputs = _authority_game_inputs
 	publication._proof_reuse_safe = true
-	publication._surface_input_bytes = _surface_input_bytes
+	publication._surface_input = _surface_input
 	return publication
 
 
@@ -269,7 +274,7 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	if var_to_bytes(shell) != expected_bytes \
 			or var_to_bytes(_game_authority_input_view(environment)) != var_to_bytes(_authority_game_inputs): return null
 	var surface := EnvironmentPlacementScript.surface_map(environment)
-	if var_to_bytes(surface) != _surface_input_bytes: return null
+	if not _matches_surface(surface): return null
 	var game_inputs := _authority_game_inputs
 	var candidate := input.duplicate(false)
 	var machines: Dictionary = {}
@@ -331,7 +336,7 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	var manifest_errors := EnvironmentObjectManifestScript.validate(canonical)
 	manifest_errors.append_array(EnvironmentInstanceScript.ticket_redemption_manifest_errors(candidate))
 	if not manifest_errors.is_empty() or _array(canonical.get("rows", [])).is_empty(): return null
-	var proof := _authenticated_event_removal_proof(candidate, event_id, game_inputs, _surface_input_bytes)
+	var proof := _authenticated_event_removal_proof(candidate, event_id, game_inputs, surface)
 	if not bool(proof.get("ok", false)): return null
 	# Such rooms use the established path until that separate compiler owns it.
 	for value in _array(canonical.get("rows", [])):
@@ -346,7 +351,7 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	publication._authority_game_inputs = game_inputs
 	publication._proof_reuse_safe = true
 	publication._compilation_input_bytes = expected_bytes
-	publication._surface_input_bytes = _surface_input_bytes
+	publication._surface_input = _surface_input
 	# Carry this private verified empty-batch receipt, never a caller-provided readiness token.
 	publication._empty_flush_definition_bytes = _empty_flush_definition_bytes
 	publication._empty_flush_input_bytes = _empty_flush_input_bytes
@@ -355,9 +360,9 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	return publication
 
 
-func _authenticated_event_removal_proof(candidate: Dictionary, event_id: String, game_inputs: Dictionary, surface_bytes: PackedByteArray) -> Dictionary:
+func _authenticated_event_removal_proof(candidate: Dictionary, event_id: String, game_inputs: Dictionary, surface: Dictionary) -> Dictionary:
 	if not bool(_proof.get("ok", false)) or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs): return {}
-	if surface_bytes != _surface_input_bytes: return {}
+	if not _matches_surface(surface): return {}
 	var old_manifest := _dict(_environment.get("object_manifest", {}))
 	var new_manifest := _dict(candidate.get("object_manifest", {}))
 	var old_by_id: Dictionary = {}
@@ -398,7 +403,7 @@ func commit_compiled_event_membership(environment: Dictionary) -> bool:
 	shell.erase("game_states")
 	if var_to_bytes(shell) != _compilation_input_bytes \
 			or var_to_bytes(_game_authority_input_view(environment)) != var_to_bytes(_authority_game_inputs) \
-			or var_to_bytes(EnvironmentPlacementScript.surface_map(environment)) != _surface_input_bytes: return false
+			or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)): return false
 	for key in ["object_manifest", "object_manifest_digest", "object_manifest_revision", "layout"]:
 		var value: Variant = _environment.get(key)
 		if key == "layout" and var_to_bytes(value) == var_to_bytes(environment.get(key)): continue
