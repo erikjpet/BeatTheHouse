@@ -255,13 +255,17 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 				candidates.append(Vector2(x, y))
 	var best_rect := Rect2(preferred.clamp(bounds.position, limit), popup_size)
 	var best_score := INF
+	var has_reserved := reserved_rect.has_area()
 	for candidate_index in range(candidates.size()):
 		var candidate := candidates[candidate_index]
 		var clamped := Rect2(candidate.clamp(bounds.position, limit), popup_size)
-		var icon_overlap_area := _rect_overlap_area(clamped, icon_keepout)
-		var reserved_overlap_area := _rect_overlap_area(clamped, reserved_rect)
 		var movement_cost := clamped.position.distance_squared_to(preferred) * 0.01
-		var score := icon_overlap_area * 1000000000.0 + reserved_overlap_area * 1000000.0 + movement_cost + float(candidate_index)
+		# All penalties are nonnegative. Distant candidates may already lose.
+		if movement_cost + float(candidate_index) >= best_score:
+			continue
+		var icon := clamped.intersection(icon_keepout).size
+		var reserved := clamped.intersection(reserved_rect).size if has_reserved else Vector2.ZERO
+		var score := icon.x * icon.y * 1000000000.0 + reserved.x * reserved.y * 1000000.0 + movement_cost + float(candidate_index)
 		if score >= best_score:
 			continue
 		if check_route and nodes_layer.route_overlaps_card(clamped, origin_rect):
@@ -329,13 +333,6 @@ func _reserved_overlay_holder_rect() -> Rect2:
 	var minimum := Vector2(minf(minf(top_left.x, top_right.x), minf(bottom_left.x, bottom_right.x)), minf(minf(top_left.y, top_right.y), minf(bottom_left.y, bottom_right.y)))
 	var maximum := Vector2(maxf(maxf(top_left.x, top_right.x), maxf(bottom_left.x, bottom_right.x)), maxf(maxf(top_left.y, top_right.y), maxf(bottom_left.y, bottom_right.y)))
 	return Rect2(minimum, maximum - minimum)
-
-
-func _rect_overlap_area(a: Rect2, b: Rect2) -> float:
-	if not a.has_area() or not b.has_area() or not a.intersects(b):
-		return 0.0
-	var intersection := a.intersection(b)
-	return intersection.size.x * intersection.size.y
 
 
 func set_detail_badges(badges_value: Variant) -> void:
