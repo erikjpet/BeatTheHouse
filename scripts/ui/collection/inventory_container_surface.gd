@@ -340,7 +340,7 @@ func _build() -> void:
 	_stage.add_child(_empty_label)
 
 
-func _render_active_container() -> void:
+func _render_active_container(previous_slots: Array = []) -> void:
 	if _stage == null:
 		return
 	_ensure_container_art_pool(_containers.size())
@@ -348,7 +348,7 @@ func _render_active_container() -> void:
 	_slot_models = []
 	var aggregate_used_count := 0
 	if _grouped_card_mode():
-		_render_grouped_card_container()
+		_render_grouped_card_container(previous_slots)
 		return
 	for index in range(_container_backgrounds.size()):
 		(_container_backgrounds[index] as TextureRect).visible = false
@@ -422,7 +422,7 @@ func _render_active_container() -> void:
 	_apply_slot_styles()
 
 
-func _render_grouped_card_container() -> void:
+func _render_grouped_card_container(previous_slots: Array) -> void:
 	for index in range(_container_backgrounds.size()):
 		(_container_backgrounds[index] as TextureRect).visible = false
 		(_container_foregrounds[index] as TextureRect).visible = false
@@ -449,6 +449,13 @@ func _render_grouped_card_container() -> void:
 	_ensure_slot_pool(_slot_models.size())
 	for index in range(_slot_buttons.size()):
 		var visible := index < _slot_models.size()
+		# Only a resize passes previous slots. Keep each card still bound
+		# to the same entry. Layout and focus cues update below.
+		if visible and index < previous_slots.size():
+			var prior: Dictionary = previous_slots[index]
+			var current: Dictionary = _slot_models[index]
+			if prior.container_index == current.container_index and prior.presentation_slot_index == current.presentation_slot_index:
+				continue
 		if _at_counter and visible:
 			visible = bool(_slot_models[index].get("occupied", false))
 		var button := _slot_buttons[index] as Button
@@ -750,7 +757,7 @@ func _render_compact_badges(host: HBoxContainer, badges_value: Variant) -> void:
 
 func _on_stage_resized() -> void:
 	if _grouped_card_mode():
-		_render_active_container()
+		_render_active_container(_slot_models)
 	else:
 		_layout_slots()
 
