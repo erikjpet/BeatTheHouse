@@ -566,11 +566,7 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		choice["availability_turn"] = int(status.get("availability_turn", 0))
 	if status.has("travel_lock_remaining"):
 		choice["travel_lock_remaining"] = int(status.get("travel_lock_remaining", 0))
-	var full_preview = host._travel_full_preview_enabled_for(target_id)
-	var preview_environment = {}
-	if full_preview and host.generator != null:
-		preview_environment = host.generator.preview_environment(host.run_state, target_id, true)
-	var preview = host.run_state.travel_route_preview(route, archetype, preview_environment, full_preview)
+	var preview := route_preview_for_choice(host, target_id, route, archetype, host._travel_full_preview_enabled_for(target_id))
 	choice["preview"] = preview
 	choice["preview_level"] = str(preview.get("level", "partial"))
 	choice["preview_lines"] = JsonCoerceScript._copy_array(preview.get("lines", []))
@@ -929,6 +925,13 @@ static func travel_label_from_archetype(host: Variant, archetype: Dictionary, fa
 	if not nouns.is_empty():
 		return str(nouns[0])
 	return fallback_id.replace("_", " ").capitalize()
+
+
+static func route_preview_for_choice(host: Variant, target_id: String, route: Dictionary, archetype: Dictionary, full_preview: bool) -> Dictionary:
+	var preview_environment := {}
+	if full_preview and host.generator != null:
+		preview_environment = host.generator.preview_environment(host.run_state, target_id, true)
+	return host.run_state.travel_route_preview(route, archetype, preview_environment, full_preview)
 
 
 static func travel_full_preview_enabled(host: Variant) -> bool:

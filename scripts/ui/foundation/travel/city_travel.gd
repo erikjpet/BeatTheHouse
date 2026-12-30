@@ -578,11 +578,8 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 		app.world_map_detail_label.max_lines_visible = 8
 		app.world_map_detail_label.text = "That stop is not visible from here."
 		return
-	# Selecting an unvisited stop can unlock its exact scout. Rebuild that
-	# quote after selection if the click only obtained a partial preview.
 	var choice := quoted_choice
-	if (choice.get("id", "") != app.selected_world_map_node_id
-			or (choice.get("preview_level", "") != "full" and app._travel_full_preview_enabled_for(app.selected_world_map_node_id))):
+	if choice.get("id", "") != app.selected_world_map_node_id:
 		choice = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_world_map_node_id)
 	var node_archetype := app._environment_archetype(str(node.get("archetype_id", app.selected_world_map_node_id)))
 	var arrival_minute := app.run_state.game_minute_of_day()
@@ -614,6 +611,10 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 	if not heard_rumor.is_empty():
 		detail_lines.append("Heard: %s" % heard_rumor)
 	var preview: Dictionary = choice.get("preview", {})
+	# Selection can unlock a scout. Only the preview changes while the map is open.
+	if not preview.is_empty() and preview.get("level") != "full" and app._travel_full_preview_enabled_for(app.selected_world_map_node_id):
+		preview = app.FoundationTravelViewModelScript.route_preview_for_choice(app, app.selected_world_map_node_id,
+			choice.route, app._environment_archetype(app.selected_world_map_node_id), true)
 	var has_full_preview := str(preview.get("level", "")) == "full"
 	if has_full_preview:
 		detail_lines.append_array(preview.get("lines", []))
