@@ -16,6 +16,8 @@ const ENVIRONMENT_SITUATION_CYCLE_KEY := "environment_situation_cycle_id"
 const REAL_RUN_ROURKE := "rourke_table"
 const REAL_RUN_GOLD := "gold_card_ready"
 
+enum ScenarioUse { ROOM, TOWN, PREVIEW }
+
 var library: ContentLibrary
 var _last_environment_install_errors: Array = []
 var _last_environment_install_failure: Dictionary = {}
@@ -436,7 +438,7 @@ func _preview_world_environment_data(run_state: RunState, target_archetype_id: S
 	var scenario_seed_rng := run_state.create_rng("town_scenario_seed:%s" % target_id)
 	# Keep the cycle selection and its draws. Scouting doesn't publish the
 	# resulting definition or rumor to the town.
-	_select_scenario(run_state, target_id, scenario_seed_rng, false)
+	_select_scenario(run_state, target_id, scenario_seed_rng, ScenarioUse.PREVIEW)
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["scenario_seed"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
@@ -448,7 +450,7 @@ func _preview_world_environment_data(run_state: RunState, target_archetype_id: S
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["archetype"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
-	var scenario := _select_scenario(run_state, str(archetype.get("id", target_id)), rng, false)
+	var scenario := _select_scenario(run_state, str(archetype.get("id", target_id)), rng, ScenarioUse.PREVIEW)
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["scenario_select"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
@@ -1705,7 +1707,7 @@ func _prime_town_scenarios(run_state: RunState, map_data: Dictionary, frame_boun
 		var perf_node_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 		var scenario_rng := run_state.create_rng("town_scenario_seed:%s" % node_id)
 		var perf_rng_finished_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
-		var scenario := _select_scenario(run_state, node_id, scenario_rng, false)
+		var scenario := _select_scenario(run_state, node_id, scenario_rng, ScenarioUse.TOWN)
 		var perf_select_finished_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 		if not scenario.is_empty():
 			run_state.seed_scenario_for_node(node_id, scenario)
@@ -1734,7 +1736,7 @@ func _remember_scenario_situation(run_state: RunState, archetype_id: String, cyc
 	run_state.environment_situation_cycles_by_node[archetype_id] = record
 
 
-func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream, validate_runtime: bool = true) -> Dictionary:
+func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream, use: ScenarioUse = ScenarioUse.ROOM) -> Dictionary:
 	var perf_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 	var perf_stage_usec := perf_started_usec
 	var perf_stages: Dictionary = {}
@@ -1768,13 +1770,13 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 		var retained_id := str(lifecycle.get("scenario_id", "")).strip_edges()
 		if retained_id.is_empty():
 			return {}
-		return _scenario_definition_from_pool(run_state, archetype_id, retained_id, pool, validate_runtime)
+		return _scenario_definition_from_pool(run_state, archetype_id, retained_id, pool, use)
 	if lifecycle.is_empty():
 		var legacy_seeded := run_state._seeded_scenario_definition_for_node_readonly(archetype_id)
 		var legacy_id := str(legacy_seeded.get("id", "")).strip_edges()
 		if not legacy_id.is_empty() and ScenarioVenueCycleScript.window_minutes(legacy_seeded) <= minutes_remaining:
 			_remember_scenario_situation(run_state, archetype_id, cycle_id, legacy_id)
-			var resolved_legacy := library._runtime_validated_scenario_definition(legacy_seeded) if validate_runtime else legacy_seeded
+			var resolved_legacy := library._runtime_validated_scenario_definition(legacy_seeded) if use == ScenarioUse.ROOM else legacy_seeded
 			return _apply_scenario_pin_suppression(run_state, archetype_id, resolved_legacy)
 	# Tutorial overrides author the complete room unless explicitly pinned.
 	if tutorial_overrides.has(archetype_id) and pinned_id.is_empty():
@@ -1788,7 +1790,7 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 			if str(pinned.get("id", "")) == pinned_id and ScenarioVenueCycleScript.window_minutes(pinned) <= minutes_remaining:
 				run_state.remember_scenario_selection(archetype_id, pinned_id)
 				_remember_scenario_situation(run_state, archetype_id, cycle_id, pinned_id)
-				var resolved_pinned := library._runtime_validated_scenario_definition(pinned) if validate_runtime else library._runtime_scenario_definition_unvalidated(pinned)
+				var resolved_pinned := _scenario_for_use(pinned, use)
 				return _apply_scenario_pin_suppression(run_state, archetype_id, resolved_pinned)
 		_remember_scenario_situation(run_state, archetype_id, cycle_id, "")
 		return {}
@@ -1857,23 +1859,31 @@ func _select_scenario(run_state: RunState, archetype_id: String, rng: RngStream,
 	if _world_environment_timing_enabled:
 		perf_stages["choose"] = Time.get_ticks_usec() - perf_stage_usec
 		perf_stage_usec = Time.get_ticks_usec()
-	var resolved_selected := library._runtime_validated_scenario_definition(selected) if validate_runtime else library._runtime_scenario_definition_unvalidated(selected)
+	var resolved_selected := _scenario_for_use(selected, use)
 	if _world_environment_timing_enabled:
 		perf_stages["resolve"] = Time.get_ticks_usec() - perf_stage_usec
 		perf_stages["total"] = Time.get_ticks_usec() - perf_started_usec
 		_world_scenario_select_stages_usec[archetype_id] = perf_stages
-	# Both resolution paths return an owned or immutable canonical definition.
 	return resolved_selected
 
 
-func _scenario_definition_from_pool(run_state: RunState, archetype_id: String, scenario_id: String, pool: Array, validate_runtime: bool) -> Dictionary:
+func _scenario_for_use(definition: Dictionary, use: ScenarioUse) -> Dictionary:
+	# Scouting reads the base mutations and phases, never the playable sequence.
+	if use == ScenarioUse.PREVIEW:
+		return definition
+	if use == ScenarioUse.TOWN:
+		return library._runtime_scenario_definition_unvalidated(definition)
+	return library._runtime_validated_scenario_definition(definition)
+
+
+func _scenario_definition_from_pool(run_state: RunState, archetype_id: String, scenario_id: String, pool: Array, use: ScenarioUse) -> Dictionary:
 	for definition_value in pool:
 		if typeof(definition_value) != TYPE_DICTIONARY:
 			continue
 		var definition: Dictionary = definition_value
 		if str(definition.get("id", "")) != scenario_id:
 			continue
-		var resolved := library._runtime_validated_scenario_definition(definition) if validate_runtime else library._runtime_scenario_definition_unvalidated(definition)
+		var resolved := _scenario_for_use(definition, use)
 		return _apply_scenario_pin_suppression(run_state, archetype_id, resolved)
 	return {}
 
