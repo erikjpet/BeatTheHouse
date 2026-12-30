@@ -961,14 +961,12 @@ func _counter_speaker_override(environment: Dictionary) -> Dictionary:
 
 
 func _normalize_prizes(value: Variant) -> Array:
-	var result: Array = []
-	for prize in _dictionary_array(value):
-		var prize_data: Dictionary = prize.duplicate(true)
+	var result := _dictionary_array(value)
+	for prize_data: Dictionary in result:
 		prize_data["count"] = maxi(0, int(prize_data.get("count", 0)))
 		prize_data["remaining"] = maxi(0, int(prize_data.get("remaining", prize_data.get("count", 0))))
 		prize_data["payout"] = maxi(0, int(prize_data.get("payout", 0)))
 		prize_data["symbols"] = _string_array(prize_data.get("symbols", []))
-		result.append(prize_data)
 	return result
 
 
@@ -988,9 +986,8 @@ func _legacy_ticket_sleeve_for_deal(deal: Dictionary) -> Array:
 
 
 func _deal_array(value: Variant) -> Array:
-	var result: Array = []
-	for deal in _dictionary_array(value):
-		var deal_data: Dictionary = deal.duplicate(true)
+	var result := _dictionary_array(value)
+	for deal_data: Dictionary in result:
 		deal_data["price"] = maxi(1, int(deal_data.get("price", 1)))
 		deal_data["ticket_count"] = maxi(0, int(deal_data.get("ticket_count", DEFAULT_DEAL_COUNT)))
 		deal_data["remaining"] = clampi(int(deal_data.get("remaining", deal_data.get("ticket_count", DEFAULT_DEAL_COUNT))), 0, int(deal_data.get("ticket_count", DEFAULT_DEAL_COUNT)))
@@ -1006,8 +1003,7 @@ func _deal_array(value: Variant) -> Array:
 		deal_data["ticket_sleeve"] = sleeve
 		if not sleeve.is_empty() or int(deal_data.get("remaining", 0)) <= 0:
 			deal_data["remaining"] = sleeve.size()
-		deal_data["palette"] = _copy_dict(deal_data.get("palette", {}))
-		result.append(deal_data)
+		deal_data["palette"] = _owned_dict(deal_data.get("palette"))
 	return result
 
 
