@@ -2225,7 +2225,7 @@ func _deal_for_ticket(machine: Dictionary, ticket: Dictionary) -> Dictionary:
 
 
 func _add_ticket_result_fields(result: Dictionary, ticket: Dictionary, deal: Dictionary, payout: int, cost: int) -> void:
-	result["pull_tab_ticket"] = _ticket_display_payload(ticket, deal)
+	result["pull_tab_ticket"] = _ticket_display_payload(ticket.duplicate(true), deal)
 	result["pull_tab_deal"] = deal.duplicate(true)
 	result["pull_tab_payout"] = payout
 	result["pull_tab_cost"] = cost
@@ -2378,14 +2378,14 @@ func _ticket_stack_view(machine: Dictionary, ui_state: Dictionary) -> Array:
 		if ticket.is_empty():
 			continue
 		var ticket_id := str(ticket.get("id", ""))
-		var rows := _copy_array(ticket.get("rows", []))
-		var revealed := maxi(clampi(int(ticket.get("revealed_count", 0)), 0, rows.size()), clampi(int(reveals.get(ticket_id, 0)), 0, rows.size()))
+		var row_count := _array_size(ticket.get("rows", []))
+		var revealed := maxi(clampi(int(ticket.get("revealed_count", 0)), 0, row_count), clampi(int(reveals.get(ticket_id, 0)), 0, row_count))
 		var deal := _deal_for_ticket(machine, ticket)
 		var ticket_view := _ticket_display_payload(ticket, deal)
 		ticket_view["stack_index"] = source_index
 		ticket_view["selected"] = source_index == cursor
 		ticket_view["revealed_count"] = revealed
-		ticket_view["fully_revealed"] = revealed >= rows.size()
+		ticket_view["fully_revealed"] = revealed >= row_count
 		if ticket_id == reveal_ticket_id:
 			ticket_view["reveal_animation_id"] = reveal_animation_id
 		result.append(ticket_view)
@@ -2538,13 +2538,12 @@ func _ticket_pile_view_list(machine: Dictionary, pile_name: String) -> Array:
 	var result: Array = []
 	var start_index := maxi(0, tickets.size() - SORTED_PILE_VIEW_LIMIT)
 	for ticket_index in range(start_index, tickets.size()):
-		var ticket := _ticket_dict(tickets[ticket_index])
-		if ticket.is_empty():
+		var view := _ticket_dict(tickets[ticket_index])
+		if view.is_empty():
 			continue
-		var view := ticket.duplicate(true)
 		view["pile"] = pile_name
 		view["stack_index"] = ticket_index
-		view["pile_depth_index"] = maxi(0, int(ticket.get("pile_depth_index", ticket_index)))
+		view["pile_depth_index"] = maxi(0, int(view.get("pile_depth_index", ticket_index)))
 		result.append(view)
 	return result
 
@@ -2725,9 +2724,9 @@ func _selected_surface_actions(ui_state: Dictionary) -> Array:
 	return []
 
 
-func _ticket_display_payload(ticket: Dictionary, deal: Dictionary) -> Dictionary:
-	var view := ticket.duplicate(true)
-	view["prize_rows"] = _ticket_prize_rows_for_view(ticket, deal)
+# Hand and tray views own the normalized ticket from _ticket_dict.
+func _ticket_display_payload(view: Dictionary, deal: Dictionary) -> Dictionary:
+	view["prize_rows"] = _ticket_prize_rows_for_view(view, deal)
 	if bool(view.get("tarot_converted", false)):
 		view["tarot_reading"] = _normalize_tarot_reading(view.get("tarot_reading", []), TAROT_READING_COUNT)
 	return view
