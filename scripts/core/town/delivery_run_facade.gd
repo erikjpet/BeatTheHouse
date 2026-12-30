@@ -719,7 +719,7 @@ func _delivery_resolve_targets(spec: Dictionary, preview_only: bool) -> Dictiona
 	# Checking an offer needs the roads and visibility, never the saved rooms.
 	var offered_map: Dictionary
 	if preview_only:
-		offered_map = WorldMap.unlock_runtime_nodes(WorldMap.normalize_topology(_run.world_map), reveal_ids)
+		offered_map = WorldMap.unlock_runtime_nodes(offer_path_query.normalized, reveal_ids)
 	else:
 		offered_map = WorldMap.unlock_nodes(_run.world_map, reveal_ids, WorldMap.DISCOVERY_SOURCE_EVENT)
 	var offered_path_query := WorldMap.prepare_path_query(offered_map, origin_id, true)
