@@ -325,7 +325,15 @@ func _open_desk(mode: String, binders := false) -> void:
 
 func refresh() -> void:
 	_home_chrome()
+	# While Sal's counter is open, keep unchanged sale buttons attached.
+	# Requote every bag below before reusing its action.
+	var sales := {}
 	for child in rows.get_children():
+		if visible and screen_mode == "Sealed stock" and child.has_meta(&"sealed_sale"):
+			var key: Array = child.get_meta(&"sealed_sale")
+			if not sales.has(key):
+				sales[key] = child
+				continue
 		rows.remove_child(child)
 		child.queue_free()
 	var run: RunState = host.run_state
@@ -409,7 +417,19 @@ func refresh() -> void:
 				if bag.has("product"):
 					var quote := service.sale_quote("bag", int(bag.instance_id))
 					if quote.get("ok", false):
-						_button(_actions(), "Sell %s · %d gold" % [service.Collectibles.container_label(bag, resolver), quote.price], _sell_product.bind(int(bag.instance_id)))
+						var id := int(bag.instance_id)
+						var caption := "Sell %s · %d gold" % [service.Collectibles.container_label(bag, resolver), quote.price]
+						var key := [id, caption]
+						if sales.has(key):
+							rows.move_child(sales[key], rows.get_child_count() - 1)
+							sales.erase(key)
+						else:
+							var actions := _actions()
+							actions.set_meta(&"sealed_sale", key)
+							_button(actions, caption, _sell_product.bind(id))
+			for obsolete in sales.values():
+				rows.remove_child(obsolete)
+				obsolete.queue_free()
 
 
 func _market_clock_text(run: RunState) -> String:
