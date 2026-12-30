@@ -378,28 +378,16 @@ func dialogue_option_for_entry(entry: Dictionary) -> Dictionary:
 
 
 func dialogue_node(dialogue: Dictionary, node_id: String) -> Dictionary:
-	var nodes := _dialogue_nodes_map(dialogue.get("nodes", {}))
-	if nodes.has(node_id):
-		var node_value: Variant = nodes.get(node_id, {})
-		if typeof(node_value) == TYPE_DICTIONARY:
-			return (node_value as Dictionary).duplicate(true)
+	var nodes: Variant = dialogue.get("nodes")
+	if nodes is Dictionary:
+		return FoundationMain.JsonCoerceScript._copy_dict(nodes.get(node_id))
+	if nodes is Array and not node_id.is_empty():
+		# A later definition wins when a list repeats a node ID.
+		for index in range(nodes.size() - 1, -1, -1):
+			var node: Variant = nodes[index]
+			if node is Dictionary and str(node.get("id", "")).strip_edges() == node_id:
+				return node.duplicate(true)
 	return {}
-
-
-func _dialogue_nodes_map(value: Variant) -> Dictionary:
-	if typeof(value) == TYPE_DICTIONARY:
-		return (value as Dictionary).duplicate(true)
-	if typeof(value) != TYPE_ARRAY:
-		return {}
-	var result := {}
-	for node_value in value as Array:
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		var node_id := str(node.get("id", "")).strip_edges()
-		if not node_id.is_empty():
-			result[node_id] = node.duplicate(true)
-	return result
 
 
 func _dialogue_choice_views(dialogue_id: String, node: Dictionary) -> Array:
