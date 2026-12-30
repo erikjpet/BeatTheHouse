@@ -183,18 +183,20 @@ static func route_preview(run: RunState, route_data: Dictionary, destination_arc
 		"lines": [],
 	}
 	var source_environment := destination_environment if full_preview and not destination_environment.is_empty() else {}
-	var game_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("game_ids", [])))
-	var service_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("service_ids", [])))
-	var lender_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("lender_hooks", [])))
-	var item_ids := _travel_item_offer_ids(JsonCoerceScript._copy_array(source_environment.get("item_offers", [])))
+	var game_ids := JsonCoerceScript._string_array(source_environment.get("game_ids"))
+	var service_ids := JsonCoerceScript._string_array(source_environment.get("service_ids"))
+	var lender_ids := JsonCoerceScript._string_array(source_environment.get("lender_hooks"))
+	var item_ids := _travel_item_offer_ids(source_environment.get("item_offers"))
 	if not source_environment.has("game_ids"):
-		game_ids = run._unique_strings(JsonCoerceScript._copy_array(destination_archetype.get("required_game_ids", [])) + JsonCoerceScript._copy_array(destination_archetype.get("game_pool", [])))
+		var required: Variant = destination_archetype.get("required_game_ids")
+		var pool: Variant = destination_archetype.get("game_pool")
+		game_ids = JsonCoerceScript._unique_string_array((required if required is Array else []) + (pool if pool is Array else []))
 	if service_ids.is_empty():
-		service_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(destination_archetype.get("service_pool", [])))
+		service_ids = JsonCoerceScript._string_array(destination_archetype.get("service_pool"))
 	if lender_ids.is_empty():
-		lender_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(destination_archetype.get("lender_hooks", [])))
+		lender_ids = JsonCoerceScript._string_array(destination_archetype.get("lender_hooks"))
 	if item_ids.is_empty():
-		item_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(destination_archetype.get("item_pool", [])))
+		item_ids = JsonCoerceScript._string_array(destination_archetype.get("item_pool"))
 	var game_range := _travel_count_range(destination_archetype.get("game_count", game_ids.size()), game_ids.size())
 	var item_range := _travel_count_range(destination_archetype.get("item_count", item_ids.size()), item_ids.size())
 	preview["game_count_min"] = int(game_range[0])
@@ -212,13 +214,13 @@ static func route_preview(run: RunState, route_data: Dictionary, destination_arc
 	var heard := run.heard_rumor_for_node(archetype_id)
 	if not full_preview and not heard.is_empty():
 		preview["level"] = "heard"
-		preview["heard_rumor"] = heard.duplicate(true)
+		preview["heard_rumor"] = heard
 		lines.append("Heard: %s" % str(heard.get("line", "")))
 	if full_preview:
-		preview["game_ids"] = game_ids.duplicate(true)
-		preview["service_ids"] = service_ids.duplicate(true)
-		preview["lender_ids"] = lender_ids.duplicate(true)
-		preview["item_ids"] = item_ids.duplicate(true)
+		preview["game_ids"] = game_ids
+		preview["service_ids"] = service_ids
+		preview["lender_ids"] = lender_ids
+		preview["item_ids"] = item_ids
 		lines.append("Scout: games %s." % _travel_id_list_text(game_ids, "none"))
 		if not service_ids.is_empty() or not lender_ids.is_empty():
 			lines.append("Scout: services %s; lenders %s." % [_travel_id_list_text(service_ids, "none"), _travel_id_list_text(lender_ids, "none")])
@@ -374,8 +376,10 @@ static func _travel_unlock_conditions(run: RunState, route_data: Dictionary, sta
 	return conditions
 
 
-static func _travel_item_offer_ids(item_offers: Array) -> Array:
+static func _travel_item_offer_ids(item_offers: Variant) -> Array:
 	var ids: Array = []
+	if item_offers is not Array:
+		return ids
 	for offer_value in item_offers:
 		if typeof(offer_value) == TYPE_DICTIONARY:
 			var item_id := str((offer_value as Dictionary).get("id", "")).strip_edges()
@@ -412,7 +416,7 @@ static func _travel_count_range_label(noun: String, count_range: Array) -> Strin
 
 static func _travel_id_list_text(ids: Array, empty_text: String) -> String:
 	var labels: Array = []
-	for id_value in JsonCoerceScript._string_array(ids):
+	for id_value in ids:
 		labels.append(str(id_value).replace("_", " "))
 	if labels.is_empty():
 		return empty_text
