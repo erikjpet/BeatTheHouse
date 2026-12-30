@@ -114,9 +114,15 @@ static func is_sequence(definition: Dictionary) -> bool:
 static func validate_definition(definition: Dictionary, operation_registry: Variant = null, target_inventory: Dictionary = {}) -> Array:
 	if operation_registry == null:
 		operation_registry = DefaultOperationRegistryScript
-	var memo_input := [definition, target_inventory]
+	var memo_input: Array = []
 	var memo_key := PackedByteArray()
 	if OS.get_thread_caller_id() == OS.get_main_thread_id() and is_same(operation_registry, DefaultOperationRegistryScript):
+		# Only the ID and sequence feed validation. Continue restores the
+		# target collections in JSON key order. Lookups use their names.
+		var targets := target_inventory.duplicate(false)
+		if _all_type(targets.keys(), TYPE_STRING):
+			targets.sort()
+		memo_input = [definition.get("id"), definition.get("sequence"), targets]
 		memo_key = var_to_bytes(memo_input)
 		if memo_key.size() > PureValueMemo.MAX_INPUT_BYTES:
 			memo_key = PackedByteArray()
