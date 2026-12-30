@@ -816,10 +816,14 @@ func count_starter_cards() -> int:
 	if app.meta_collection_service == null:
 		return 0
 	var count := 0
-	for instance_value in FoundationMain.JsonCoerceScript._copy_array(app.meta_collection_service.snapshot().get("owned_instances", [])):
-		var instance := FoundationMain.JsonCoerceScript._copy_dict(instance_value)
-		var stamp := FoundationMain.JsonCoerceScript._copy_dict(instance.get("instance_data", {}))
-		if bool(stamp.get("starter_card", false)):
+	var owned: Variant = app.meta_collection_service.presentation_snapshot().get("owned_instances", [])
+	if owned is not Array:
+		return 0
+	for instance in owned:
+		if instance is not Dictionary:
+			continue
+		var stamp: Variant = instance.get("instance_data", {})
+		if stamp is Dictionary and bool(stamp.get("starter_card", false)):
 			count += 1
 	return count
 
