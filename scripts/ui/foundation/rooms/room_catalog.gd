@@ -454,21 +454,18 @@ func render_embedded_action_snapshot_patch() -> bool:
 	if debug_enabled:
 		debug_timing["refresh_snapshot_model"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
-	var prospective_state: Dictionary = current_state.duplicate(false)
-	for patch_key in patch.keys():
-		prospective_state[patch_key] = patch[patch_key]
-	var now_msec := app._environment_simulation_time_msec()
 	var realtime_refresh_required := bool(patch.get("surface_action_realtime_refresh_required", true))
+	var prospective_state := current_state.merged(patch, true) if realtime_refresh_required else {}
+	var now_msec := app._environment_simulation_time_msec()
 	var realtime_patch := app.surface_clock.game_surface_realtime_state_patch(now_msec, prospective_state) if realtime_refresh_required else {}
-	var combined_patch := patch.duplicate(false)
-	combined_patch.erase("surface_action_realtime_refresh_required")
-	for realtime_key in realtime_patch.keys():
-		combined_patch[realtime_key] = realtime_patch[realtime_key]
+	# The view model builds a new patch for this action. Only its nested values are shared.
+	patch.erase("surface_action_realtime_refresh_required")
+	patch.merge(realtime_patch, true)
 	if debug_enabled:
 		debug_timing["refresh_snapshot_realtime"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
 	app.game_surface_canvas.set_game_module(app.current_game)
-	app.game_surface_canvas.apply_surface_state_patch(combined_patch)
+	app.game_surface_canvas.apply_surface_state_patch(patch)
 	if debug_enabled:
 		debug_timing["refresh_snapshot_canvas_apply"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if not realtime_patch.is_empty():
