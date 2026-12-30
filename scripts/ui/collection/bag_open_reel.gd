@@ -74,6 +74,7 @@ func close() -> void:
 		_focus_scope.pop_scope(self)
 	visible = false
 	_model = {}
+	_texture_cache.clear()
 	_name_sizes.clear()
 	_sequence = []
 	_contents = []
