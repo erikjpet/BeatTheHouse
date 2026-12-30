@@ -1944,11 +1944,27 @@ func _advance_strategy_hint_job(budget_usec: int = STRATEGY_HINT_SLICE_USEC) -> 
 				second = first + 1
 			mask_done = first >= deck.size() - 1
 		else:
-			var pool := deck.duplicate()
-			for slot in slots:
-				var pick := sample_rng.randi_range(0, pool.size() - 1)
-				completed[slot] = pool[pick]
-				pool.remove_at(pick)
+			# Each pick indexes a shorter deck. Undo prior removals in reverse
+			# order to find the same cards without copying the deck per sample.
+			var last := deck.size() - 1
+			var one := sample_rng.randi_range(0, last)
+			var two := sample_rng.randi_range(0, last - 1)
+			var three := sample_rng.randi_range(0, last - 2)
+			completed[slots[0]] = deck[one]
+			completed[slots[1]] = deck[two + int(two >= one)]
+			var pick := three + int(three >= two)
+			completed[slots[2]] = deck[pick + int(pick >= one)]
+			if draw_count >= 4:
+				var four := sample_rng.randi_range(0, last - 3)
+				pick = four + int(four >= three)
+				pick += int(pick >= two)
+				completed[slots[3]] = deck[pick + int(pick >= one)]
+				if draw_count == 5:
+					pick = sample_rng.randi_range(0, last - 4)
+					pick += int(pick >= four)
+					pick += int(pick >= three)
+					pick += int(pick >= two)
+					completed[slots[4]] = deck[pick + int(pick >= one)]
 			mask_done = samples + 1 >= STRATEGY_SAMPLE_CAP
 		total += _strategy_numeric_pay(completed, pays, wild_order, is_wild, variant_id, progressive, sequential)
 		samples += 1
