@@ -537,17 +537,15 @@ func _prepare_inspection_render() -> bool:
 	if size.x < 2.0 or size.y < 2.0:
 		return false
 	var origin := str(snapshot.get("current_node_id", ""))
-	# The surveyed paths are already available. Build their mesh buffers
-	# before the first click and share them across preview, focus and ride.
+	# Each inspection calls set_trip, preparing its curve and street labels
+	# before the first click. The same route stays available for the ride.
 	var routes: Array = []
 	for id: String in nodes_by_id_cache:
 		var stop: Dictionary = nodes_by_id_cache[id]
 		_prepare_silhouette_parts(buildings.venue_meshes.get(survey.venue(_archetype(id)), []))
 		if id != origin and stop.get("travel_enabled", false):
 			_inspection_warmup_stops.append(id)
-			var legs := survey.route(_archetype(origin), _archetype(id), str(stop.get("city_method", "walk")))
-			routes.append(legs)
-			street.prepare_street_labels(street.prepare_trip(legs))
+			routes.append(survey.route(_archetype(origin), _archetype(id), str(stop.get("city_method", "walk"))))
 	if _inspection_warmup_stops.is_empty():
 		return false
 	# Build each alternate route mesh on the frame that first draws it.

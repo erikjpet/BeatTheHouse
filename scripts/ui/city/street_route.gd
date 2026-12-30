@@ -240,11 +240,6 @@ func _add_strip(strip: SurfaceTool, points: PackedVector3Array, vertex: int = 0)
 		vertex += 2
 	return vertex
 
-func prepare_street_labels(visual: TripVisual) -> void:
-	for name_text: String in visual.labels:
-		_label_for_street(name_text)
-
-
 func _label_for_street(name_text: String) -> Label3D:
 	if not _street_labels_by_name.has(name_text):
 		var label := create_street_label()
