@@ -52,7 +52,7 @@ static func legend_entries() -> Array:
 	var result: Array = []
 	for glyph_id_value in glyph_ids():
 		var glyph_id := str(glyph_id_value)
-		var glyph := glyph_definition(glyph_id)
+		var glyph := _glyph_definition_ref(glyph_id)
 		if glyph.is_empty():
 			continue
 		result.append({
@@ -252,7 +252,7 @@ static func for_lender(lender: Dictionary) -> Array:
 
 static func palette_token_for_badge(badge: Dictionary) -> String:
 	var glyph_id := str(badge.get("glyph_id", "")).strip_edges()
-	var glyph := glyph_definition(glyph_id)
+	var glyph := _glyph_definition_ref(glyph_id)
 	var polarity := str(badge.get("polarity", "")).strip_edges().to_lower()
 	match polarity:
 		"good":
