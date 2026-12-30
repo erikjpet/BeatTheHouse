@@ -63,7 +63,7 @@ func pop_scope(modal_root: Control) -> void:
 		if _is_focusable(fallback) and not _belongs_to(fallback, modal_root):
 			restore = fallback
 		elif restore == null:
-			restore = _first_focusable_outside(modal_root)
+			restore = _first_focusable_outside(_viewport, modal_root)
 	if restore != null:
 		restore.grab_focus()
 	_redirecting = false
@@ -278,13 +278,20 @@ func _controls_for_entry(entry: Dictionary) -> Array[Control]:
 	return controls
 
 
-func _first_focusable_outside(excluded_root: Control) -> Control:
-	if _viewport == null:
+func _first_focusable_outside(parent: Node, excluded_root: Control) -> Control:
+	if parent == null:
 		return null
-	for node in _viewport.find_children("*", "Control", true, false):
-		var control := node as Control
-		if _is_focusable(control) and not _belongs_to(control, excluded_root):
-			return control
+	# Match find_children's tree order, including internal controls, but
+	# stop at the first eligible control outside the closing modal.
+	for child in parent.get_children(true):
+		if child == excluded_root:
+			continue
+		if child is Control and _is_focusable(child):
+			return child
+		if child.get_child_count(true) > 0:
+			var found := _first_focusable_outside(child, excluded_root)
+			if found != null:
+				return found
 	return null
 
 
