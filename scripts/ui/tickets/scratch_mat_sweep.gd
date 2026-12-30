@@ -69,7 +69,7 @@ func advance(progress: float) -> int:
 		var fraction := clampf(inverse_lerp(lengths[cursor-1],end,distance),0,1)
 		var next := path[cursor-1].lerp(path[cursor],fraction)
 		if not point.is_equal_approx(next):
-			erased += int(Mask.scratch(face,point,next,frame).erased_samples)
+			erased += int(Mask.scratch(face,point,next,frame,true).erased_samples)
 			point = next
 		if distance < end: break
 		cursor += 1

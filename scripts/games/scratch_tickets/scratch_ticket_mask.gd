@@ -118,7 +118,7 @@ static func ensure(ticket: Dictionary) -> void:
 	ticket["result_ready"] = ticket_complete(ticket)
 
 
-static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect: Rect2) -> Dictionary:
+static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect: Rect2, animation_only := false) -> Dictionary:
 	ensure(ticket)
 	var scratch_data: Dictionary = ticket.get("scratch", {}) if typeof(ticket.get("scratch", {})) == TYPE_DICTIONARY else {}
 	var brush_radius := maxf(8.0, float(scratch_data.get("brush_radius", DEFAULT_BRUSH_RADIUS)))
@@ -203,8 +203,13 @@ static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect:
 		regions[region_index] = region
 	ticket["latex_mask"] = mask
 	ticket["scratch_regions"] = regions
-	ticket["sections"] = sections_from_regions(regions)
+	# Auto scratch paints a private copy after filing. Only the changing foil
+	# and the number of samples erased feed that animation.
+	if not animation_only:
+		ticket["sections"] = sections_from_regions(regions)
 	ticket["mask_revision"] = int(ticket.get("mask_revision", 0)) + 1
+	if animation_only:
+		return {"erased_samples": erased_samples}
 	var complete := ticket_complete(ticket)
 	ticket["result_ready"] = complete
 	var interpolated_dabs := maxi(1, ceili(from.distance_to(to) / maxf(2.0, brush_radius * 0.32)))
