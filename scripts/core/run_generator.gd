@@ -650,9 +650,7 @@ func enter_layer_in_steps(run_state: RunState, target_layer_id: String, advance_
 	var stored_game_states: Variant = layer_state.get("game_states", null)
 	if typeof(stored_game_states) != TYPE_DICTIONARY or (stored_game_states as Dictionary).is_empty() and not JsonCoerceScript._copy_array(layer_state.get("game_ids", [])).is_empty():
 		var game_rng := run_state.create_rng("environment_layer_games:%s:%s" % [str(run_state.current_environment.get("world_node_id", run_state.current_environment.get("archetype_id", ""))), target_id])
-		if not step.is_null():
-			await step
-		layer_state["game_states"] = _generated_game_states(run_state, layer_state, game_rng)
+		layer_state["game_states"] = await _generated_game_states_steps(run_state, layer_state, game_rng, step)
 		if not step.is_null():
 			await step
 	if run_state.has_world_map():
