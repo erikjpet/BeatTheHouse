@@ -514,12 +514,7 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 				"errors": physical_inventory_errors,
 				"layout_audit": JsonCoerceScript._copy_dict(refresh_layout.get("layout_audit", {})),
 			}
-		for key in ["scenario_id", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_sealed_producer_context", "scenario_live_producer_projection", "scenario_semantic_action_digest", "scenario_semantic_inventory", "scenario_semantic_inventory_version", "scenario_semantic_digest", "scenario_semantic_ready", "scenario_restore_contract", "scenario_event_choices", "scenario_sequence_state", ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "scenario_sequence_projection", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot", "game_ids", "service_ids", "travel_hooks", "scenario_game_modifiers", "scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids", "scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers", "scenario_sequence_base_layout_object_rects"]:
-			run.current_environment[key] = candidate.get(key).duplicate(true) if typeof(candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else candidate.get(key)
-		for key in ["layout", "object_manifest", "object_manifest_digest", "object_manifest_revision"]:
-			run.current_environment[key] = candidate.get(key).duplicate(true) if typeof(candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else candidate.get(key)
-		run.current_environment.erase("scenario_sequence_lifecycle_errors")
-		run.current_environment.erase("scenario_restore_pending_trusted_rebuild")
+		_commit_scenario_fields(run.current_environment, candidate, true)
 		RoomMembership.release_completed_engine_trouble_travel_lock(run.current_environment, refreshed_state, definition)
 		if not definition_id.is_empty(): run._scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
 		return _finalized_scenario_layout_result(run, true, next_digest, refreshed_state, stamped_records, refresh_layout)
@@ -553,15 +548,41 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 		"warnings": JsonCoerceScript._copy_array(reentry.get("warnings", [])),
 		"errors": [],
 	}
-	for key in ["scenario_id", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_sealed_producer_context", "scenario_live_producer_projection", "scenario_semantic_action_digest", "scenario_semantic_inventory", "scenario_semantic_inventory_version", "scenario_semantic_digest", "scenario_semantic_ready", "scenario_restore_contract", "scenario_event_choices", "scenario_sequence_migration", "scenario_sequence_state", ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "scenario_sequence_projection", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot", "game_ids", "service_ids", "travel_hooks", "scenario_game_modifiers", "scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids", "scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers", "scenario_sequence_base_layout_object_rects"]:
-		run.current_environment[key] = candidate.get(key).duplicate(true) if typeof(candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else candidate.get(key)
-	run.current_environment.erase("scenario_sequence_pending_visit_id")
-	run.current_environment.erase("scenario_sequence_lifecycle_errors")
-	run.current_environment.erase("scenario_restore_pending_trusted_rebuild")
+	_commit_scenario_fields(run.current_environment, candidate, false)
 	RoomMembership.release_completed_engine_trouble_travel_lock(run.current_environment, JsonCoerceScript._copy_dict(reentry.get("state", {})), definition)
 	if not definition_id.is_empty(): run._scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
 	await RoomMembership.reconcile_manifest_in_steps(run, true, frame_boundary)
 	return _finalized_scenario_layout_result(run, false, next_digest, JsonCoerceScript._copy_dict(reentry.get("state", {})), stamped_records, candidate_layout)
+
+
+static func _commit_scenario_fields(environment: Dictionary, candidate: Dictionary, refreshing: bool) -> void:
+	var fields := [
+		"scenario_id", "scenario_base_interactions", "scenario_base_actors",
+		"scenario_base_producer_context", "scenario_sealed_producer_context",
+		"scenario_live_producer_projection", "scenario_semantic_action_digest",
+		"scenario_semantic_inventory", "scenario_semantic_inventory_version",
+		"scenario_semantic_digest", "scenario_semantic_ready", "scenario_restore_contract",
+		"scenario_event_choices", "scenario_sequence_migration", "scenario_sequence_state",
+		ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY,
+		ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "scenario_sequence_projection",
+		"scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority",
+		"scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot",
+		"game_ids", "service_ids", "travel_hooks", "scenario_game_modifiers",
+		"scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids",
+		"scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers",
+		"scenario_sequence_base_layout_object_rects",
+	]
+	if refreshing:
+		# Refresh keeps the original migration and has already checked the physical inventory.
+		fields.erase("scenario_sequence_migration")
+		fields.append_array(["layout", "object_manifest", "object_manifest_digest", "object_manifest_revision"])
+	for key in fields:
+		var value: Variant = candidate.get(key)
+		environment[key] = value.duplicate(true) if value is Dictionary or value is Array else value
+	if not refreshing:
+		environment.erase("scenario_sequence_pending_visit_id")
+	environment.erase("scenario_sequence_lifecycle_errors")
+	environment.erase("scenario_restore_pending_trusted_rebuild")
 
 
 static func scratch_scalper_environment(environment: Dictionary) -> bool:
