@@ -2,7 +2,7 @@ extends RefCounted
 
 const Carry := preload("res://scripts/core/run/player/carry_rules.gd")
 const Text := preload("res://scripts/core/items/item_text.gd")
-const Model := preload("res://scripts/ui/collection/meta_item_interaction_view_model.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
 static func build(app: FoundationMain, selected: String, display: int, notice: String) -> Dictionary:
@@ -92,7 +92,7 @@ static func _row(item: Dictionary, base: Dictionary, key: String, id: int, carri
 	var text := Text.describe(item, {}, false)
 	var collection := str(base.get("collection_id", ""))
 	var icon := str(item.get("icon_key", base.get("icon_key", "")))
-	var art := str(base.get("asset_path", Model._asset_path_for_icon(icon)))
+	var art := str(base.get("asset_path", ItemIconArt.asset_path_for_icon(icon)))
 	return {"key": key, "name": text.name, "newest": id, "tier": str(base.get("tier", "")).capitalize(),
 		"games": text.games, "type": str(base.get("item_class", base.get("class", ""))).capitalize(),
 		"collection": collection.capitalize(), "packed": carried, "place": "Carrying" if carried else "At Home",

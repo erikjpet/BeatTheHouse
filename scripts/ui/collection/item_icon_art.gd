@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ASSET_PATH_CACHE_LIMIT := 256
 const ITEM_DIR := "res://assets/art/items/"
 const ALTERNATE_DIR := ITEM_DIR + "alternate/"
 const DEDICATED_ICONS := {
@@ -9,6 +10,21 @@ const DEDICATED_ICONS := {
 
 static var enabled := false
 static var _alternate_paths: Dictionary = {}
+static var _asset_path_cache: Dictionary = {}
+
+
+static func asset_path_for_icon(icon_key: String) -> String:
+	var clean_key := icon_key.strip_edges()
+	if clean_key.is_empty():
+		return ""
+	if _asset_path_cache.has(clean_key):
+		return str(_asset_path_cache.get(clean_key, ""))
+	var candidate := ITEM_DIR + clean_key + ".png"
+	var resolved := candidate if ResourceLoader.exists(candidate) else ""
+	if _asset_path_cache.size() >= ASSET_PATH_CACHE_LIMIT:
+		_asset_path_cache.clear()
+	_asset_path_cache[clean_key] = resolved
+	return resolved
 
 
 static func path(original: String, item_id: String = "") -> String:

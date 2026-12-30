@@ -1,7 +1,7 @@
 class_name RunInventoryViewModel
 extends RefCounted
 
-const MetaItems := preload("res://scripts/ui/collection/meta_item_interaction_view_model.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -36,7 +36,7 @@ static func _stack_item_models(items: Array) -> Array:
 		var item: Dictionary = (item_value as Dictionary).duplicate(true)
 		# Packed collection items have an icon key instead of a run asset path.
 		if str(item.get("asset_path", "")).is_empty() and not str(item.get("icon_key", "")).is_empty():
-			item["asset_path"] = MetaItems._asset_path_for_icon(str(item.icon_key))
+			item["asset_path"] = ItemIconArt.asset_path_for_icon(str(item.icon_key))
 		var key := "%s|%s|%s|%s" % [
 			str(item.get("id", "")),
 			str(item.get("storage_source", "carried")),

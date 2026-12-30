@@ -1,6 +1,7 @@
 class_name MetaItemInteractionViewModel
 extends RefCounted
 
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 const ItemText := preload("res://scripts/core/items/item_text.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -9,7 +10,6 @@ const CollectionItemResolverScript := preload("res://scripts/core/collection/col
 const MetaCollectionServiceScript := preload("res://scripts/core/collection/meta_collection_service.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const BADGE_CACHE_LIMIT := 256
-const ASSET_PATH_CACHE_LIMIT := 256
 
 const MODE_CONTAINER := "meta_container"
 const MODE_BAGS := "meta_bags"
@@ -18,7 +18,6 @@ const MODE_TRADE := "meta_trade"
 
 static var _badge_cache: Dictionary = {}
 static var _collection_words: Dictionary = {}
-static var _asset_path_cache: Dictionary = {}
 
 
 static func build(meta_service: Variant, mode: String, selected_key: String = "", trade_selected_ids: Array = []) -> Dictionary:
@@ -235,7 +234,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"item_class": item_class,
 			"domain": "meta",
 			"icon_key": str(definition.get("icon_key", "")),
-			"asset_path": str(definition.asset_path) if definition.has("asset_path") else _asset_path_for_icon(str(definition.get("icon_key", ""))),
+			"asset_path": str(definition.asset_path) if definition.has("asset_path") else ItemIconArt.asset_path_for_icon(str(definition.get("icon_key", ""))),
 			"storage_source": MetaCollectionServiceScript.AWAY_MESSAGE if away else ("carried" if packed else "stored"),
 			"packed": packed,
 			"packable": packable,
@@ -312,7 +311,7 @@ static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, m
 			"item_class": "unopened_bag",
 			"domain": "meta",
 			"icon_key": str(definition.get("icon_key", "")),
-			"asset_path": _asset_path_for_icon(str(definition.get("icon_key", ""))),
+			"asset_path": ItemIconArt.asset_path_for_icon(str(definition.get("icon_key", ""))),
 			"storage_source": "unopened",
 			"source": str(bag.get("source", "bag")),
 			"source_id": str(bag.get("source_id", "")),
@@ -404,20 +403,6 @@ static func _empty_text(mode: String) -> String:
 		MODE_SALE: return "Nothing for Sal yet. Bring home bags or keepsakes first."
 		MODE_TRADE: return "Trade-up needs five matching collection pieces. Keep cracking bags."
 		_: return "No collection items yet. Start a run, beat a route, and bring something home."
-
-
-static func _asset_path_for_icon(icon_key: String) -> String:
-	var clean_key := icon_key.strip_edges()
-	if clean_key.is_empty():
-		return ""
-	if _asset_path_cache.has(clean_key):
-		return str(_asset_path_cache.get(clean_key, ""))
-	var path := "res://assets/art/items/%s.png" % clean_key
-	var resolved := path if ResourceLoader.exists(path) else ""
-	if _asset_path_cache.size() >= ASSET_PATH_CACHE_LIMIT:
-		_asset_path_cache.clear()
-	_asset_path_cache[clean_key] = resolved
-	return resolved
 
 
 static func _cached_attribute_badges(definition: Dictionary, sale_price: int) -> Array:
