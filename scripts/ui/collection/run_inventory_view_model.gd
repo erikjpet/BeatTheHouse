@@ -301,7 +301,7 @@ static func _held_container_inventory_details(run_state: RunState, run_action_se
 	if run_state == null or run_action_service == null:
 		return result
 	var selected_id := run_action_service.selected_active_item_id()
-	for item_id in JsonCoerceScript._string_array(run_state.inventory):
+	for item_id in _loose_item_ids(run_state):
 		var option := RunActionService.container_item_option(run_action_service.library, item_id)
 		if option.is_empty():
 			continue
@@ -447,11 +447,24 @@ static func _empty_text(mode: String) -> String:
 			return "No run items yet."
 
 
+static func _loose_item_ids(run_state: RunState) -> Array[String]:
+	# Storage transfers use string IDs. Packed instances already appear in
+	# their read-only container and serializing them produces no usable ID.
+	var ids: Array[String] = []
+	for entry in run_state.inventory:
+		if entry is Dictionary:
+			continue
+		var item_id := str(entry).strip_edges()
+		if not item_id.is_empty():
+			ids.append(item_id)
+	return ids
+
+
 static func _storable_inventory_item_ids(run_state: RunState, run_action_service: RunActionService) -> Array:
 	var result: Array = []
 	if run_state == null:
 		return result
-	for item_id in JsonCoerceScript._string_array(run_state.inventory):
+	for item_id in _loose_item_ids(run_state):
 		if RunState.is_portable_ticket_pile_item(item_id):
 			continue
 		if run_action_service == null or RunActionService.container_item_option(run_action_service.library, item_id).is_empty():
