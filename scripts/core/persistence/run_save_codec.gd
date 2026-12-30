@@ -330,9 +330,9 @@ static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
 	return {"encoded": encoded_state, "limit": _storage_write_limit(), "phase": "serialize"}
 
 
-# Keep the native serializer for every value. The root has string keys,
-# so sorting once and joining its members preserves the canonical bytes.
-static func _serialize_snapshot(job: Dictionary, drain: bool) -> String:
+# The root and room registry have string keys. Sorting each once and
+# joining its members preserves the native serializer's canonical bytes.
+static func _serialize_snapshot(job: Dictionary, drain: bool, started: int = -1) -> String:
 	var encoded: Dictionary = job["encoded"]
 	if not job.has("keys"):
 		var sorted_keys := encoded.keys()
@@ -344,10 +344,22 @@ static func _serialize_snapshot(job: Dictionary, drain: bool) -> String:
 		job["members"] = PackedStringArray()
 	var keys: Array = job["keys"]
 	var members: PackedStringArray = job["members"]
-	var started := Time.get_ticks_usec()
+	var root := started < 0
+	if root:
+		started = Time.get_ticks_usec()
 	while members.size() < keys.size():
 		var key: String = keys[members.size()]
-		members.append(JSON.stringify(key) + ":" + JSON.stringify(encoded[key], "", true, true))
+		var text: String
+		if root and key == REGISTRY_KEY and encoded[key] is Dictionary:
+			# Resume inside the registry on the same budget as the root.
+			var rooms: Dictionary = job.get_or_add("rooms", {"encoded": encoded[key]})
+			text = _serialize_snapshot(rooms, drain, started)
+			if text.is_empty():
+				return ""
+			job.erase("rooms")
+		else:
+			text = JSON.stringify(encoded[key], "", true, true)
+		members.append(JSON.stringify(key) + ":" + text)
 		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
 			return ""
 	job.erase("keys")
