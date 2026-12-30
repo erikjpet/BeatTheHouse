@@ -110,7 +110,7 @@ func sal_shelf_rows() -> Array:
 	for slot: Dictionary in rows:
 		var item: Dictionary = slot.item if slot.get("item") is Dictionary else {}
 		var definition: Dictionary = resolver.item_definition(int(item.get("itemdef_id", -1)))
-		var words := ItemText.describe(definition, {"home": true, "effect": resolver.resolved_effect(definition, item)})
+		var words := ItemText.describe(definition, {"home": true, "effect": resolver.resolved_effect(definition, item)}, false)
 		slot["display_name"] = words.name if bool(slot.get("occupied", false)) else "Empty Shelf"
 		slot["effect_summary"] = words.summary
 		slot["effect_lines"] = words.lines
