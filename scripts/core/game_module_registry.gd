@@ -110,7 +110,7 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 		return
 	var room_script := _load_script(path)
 	if room_script != null and bool(room_script.call("requires_playable_module", environment)):
-		await _prepare_slot_in_steps(frame_boundary)
+		await _prepare_slot_in_steps(frame_boundary, environment)
 
 
 # Prewarm both for mixed rooms and for saves with an unknown cabinet.
@@ -133,11 +133,14 @@ static func slot_family_paths(environment: Dictionary) -> Array:
 	return [PINBALL_SIM_PATH, PINBALL_FEATURE_PATH, PINBALL_FAMILY_PATH, PINBALL_RENDERER_PATH] if family == "pinball" else [BUFFALO_FAMILY_PATH]
 
 
-static func _prepare_slot_in_steps(frame_boundary: Signal) -> void:
+static func _prepare_slot_in_steps(frame_boundary: Signal, environment: Dictionary) -> void:
 	if ResourceLoader.has_cached(SLOT_MODULE_PATH):
 		return
 	var retained: Array[Script] = []
+	var families := slot_family_paths(environment)
 	for path in SLOT_MODULE_LOAD_ORDER:
+		if path in SLOT_FAMILY_PATHS and path not in families:
+			continue
 		if not ResourceLoader.has_cached(path):
 			await frame_boundary
 		var script := _load_script(path)
