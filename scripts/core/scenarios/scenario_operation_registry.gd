@@ -278,6 +278,9 @@ static func apply_operation_families(state_value: Dictionary, source: Dictionary
 	for index in families.size():
 		var family: String = families[index]
 		var operations := _array(source.get(family, []))
+		# The first batch also normalizes and detaches the incoming state.
+		if index > 0 and operations.is_empty() and OP_FAMILIES.has(family):
+			continue
 		var result: Dictionary
 		if index == 0:
 			result = apply_operations(state, family, operations, boundary_id)
