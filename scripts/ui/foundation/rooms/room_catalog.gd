@@ -599,6 +599,7 @@ func environment_view_snapshot() -> Dictionary:
 	var recent_result := app.report_view.recent_result_snapshot()
 	var archetype: Dictionary = app.FoundationTravelViewModelScript.current_environment_archetype(app)
 	var world_map_visible := app.world_map_overlay != null and app.world_map_overlay.visible
+	var open_status := app._environment_open_status(archetype)
 	var snapshot: Dictionary = app.EnvironmentInteractionViewModelScript.environment_snapshot(app.run_state, {
 		"recent_result": recent_result,
 		"drunk_effect_mode": app.ui_style.drunk_effect_mode(),
@@ -608,8 +609,8 @@ func environment_view_snapshot() -> Dictionary:
 		"travel_choices": app._travel_choice_view_list(),
 		"selected_travel_target_id": app.selected_travel_target_id,
 		"selected_travel_label": app.selected_travel_label,
-		"venue_open_status": app._environment_open_status(archetype),
-		"venue_open_status_text": FoundationMain.TutorialFlowScript.environment_status_text(app.run_state, archetype, app.run_state.game_minute_of_day()),
+		"venue_open_status": open_status,
+		"venue_open_status_text": EnvironmentHours.travel_status_text(open_status),
 		"world_map_overlay_visible": world_map_visible,
 		"world_map": app.FoundationTravelViewModelScript.world_map_snapshot(app) if world_map_visible else {},
 		"event_options": app._eligible_event_option_view_list(),

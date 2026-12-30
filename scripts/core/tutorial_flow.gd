@@ -41,13 +41,6 @@ static func environment_open_at(run_state: RunState, archetype: Dictionary, minu
 	return bool(environment_open_status(run_state, archetype, minute_of_day).get("open", true))
 
 
-static func environment_status_text(run_state: RunState, archetype: Dictionary, minute_of_day: int) -> String:
-	var status := environment_open_status(run_state, archetype, minute_of_day)
-	if bool(status.get("tutorial_override", false)):
-		return "Open for lessons"
-	return EnvironmentHours.travel_status_text(archetype, minute_of_day)
-
-
 # Keep the direct tutorial migration for schema-less 0.5.1 saves.
 static func repair_legacy_tutorial_save(run_state: RunState) -> bool:
 	if run_state == null or not run_state.is_tutorial_run():

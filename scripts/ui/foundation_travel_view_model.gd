@@ -223,7 +223,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 				var node_archetype = environment_archetype(host, node_id)
 				var arrival_minute = arrival_minute_for_route(host, route, false)
 				var open_status = host._environment_open_status_at(node_archetype, arrival_minute)
-				open_status_text = host.TutorialFlowScript.environment_status_text(host.run_state, node_archetype, arrival_minute)
+				open_status_text = EnvironmentHours.travel_status_text(open_status)
 				open_now = bool(open_status.get("open", true))
 				closing_soon = bool(open_status.get("closing_soon", false))
 				if not open_now and not bool(status.get("venue_hours_override", false)):
@@ -530,7 +530,7 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 	var arrival_minute = arrival_minute_for_route(host, route, forced_walk)
 	var open_status = host._environment_open_status_at(archetype, arrival_minute)
 	choice["open_status"] = open_status.duplicate(true)
-	choice["open_status_text"] = host.TutorialFlowScript.environment_status_text(host.run_state, archetype, arrival_minute)
+	choice["open_status_text"] = EnvironmentHours.travel_status_text(open_status)
 	choice["open_now"] = bool(open_status.get("open", true))
 	choice["closing_soon"] = bool(open_status.get("closing_soon", false))
 	choice["arrival_minute"] = arrival_minute

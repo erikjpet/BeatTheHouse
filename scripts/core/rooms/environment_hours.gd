@@ -71,10 +71,9 @@ static func status_at(archetype: Dictionary, minute_of_day: int) -> Dictionary:
 	}
 
 
-static func travel_status_text(archetype: Dictionary, minute_of_day: int) -> String:
-	var status := status_at(archetype, minute_of_day)
+static func travel_status_text(status: Dictionary) -> String:
 	if bool(status.get("always_open", false)):
-		return "Open 24h"
+		return str(status.label)
 	if bool(status.get("open", false)):
 		if bool(status.get("closing_soon", false)):
 			return "Closing soon: %s" % str(status.get("closes_at", ""))
