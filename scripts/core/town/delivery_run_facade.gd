@@ -157,7 +157,8 @@ func _delivery_begin(spec: Dictionary) -> Dictionary:
 	var state := DeliveryRunModelScript.begin(normalized, _run._crew_action_index())
 	if state.is_empty():
 		return {"ok": false, "message": "That route cannot be carried on this town map."}
-	_run.world_map = JsonCoerceScript._copy_dict(resolved_targets.get("world_map", _run.world_map))
+	# Accepting a job uses unlock_nodes, which already detached every room.
+	_run.world_map = resolved_targets["world_map"]
 	active_delivery_run = state
 	if str(JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {})).get("cargo_state", "")) == DeliveryRunModelScript.CARGO_CARRIED:
 		_delivery_add_inventory_cargo()
