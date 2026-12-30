@@ -97,9 +97,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var presentation_time_msec := _pull_tab_presentation_time_msec(ui_state, run_state)
 	var sweep_start := int(machine.get("scan_started_msec", 0))
 	var sweeping := sweep_start > 0 and presentation_time_msec >= sweep_start and presentation_time_msec - sweep_start < MachineSpecScript.PULL_TAB_SCAN_MSEC
-	# Build each visible receipt once.
-	var winner_pile_views := _ticket_pile_view_list(machine, "winner_pile")
-	var loser_pile_views := _ticket_pile_view_list(machine, "loser_pile")
 	var counter_ritual := _pull_tab_counter_ritual(machine, run_state, environment)
 	var glimmer_projection := _pull_tab_glimmer_public_projection(machine, environment, ui_state)
 	var capacity := run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0
@@ -109,7 +106,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		var winners := _array_view(machine.get("winner_pile", []))
 		var risk := _redemption_context(machine, winners, run_state, environment, maxi(1, _ticket_cost_total(winners)))
 		cashout_heat = int(risk.heat)
-	return GameModule.surface_spec({
+	var spec := GameModule.surface_spec({
 		"surface_renderer": "pull_tab_machine",
 		"room_focus_size": RendererScript.DESIGN,
 		"surface_renderer_opaque": true,
@@ -141,11 +138,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"pull_tab_staff": _counter_staff_label(environment),
 		"pull_tab_cashout_heat": cashout_heat,
 		"pull_tab_collect_column": int(ui_state.get("pull_tab_collect_column", 0)),
-		"pull_tab_stack": _ticket_stack_view(machine, ui_state),
-		"pull_tab_tray_stack": _tray_ticket_view_list(machine),
 		"pull_tab_tray_column_counts": _tray_column_counts(machine),
-		"pull_tab_winner_pile": winner_pile_views,
-		"pull_tab_loser_pile": loser_pile_views,
 		"pull_tab_pending_payout": pending_payout,
 		"pull_tab_pending_payout_label": PlayerTextScript.format_currency_account_balance(wager_currency, pending_payout),
 		"pull_tab_pending_payout_text": PlayerTextScript.format_currency_amount(wager_currency, pending_payout),
@@ -237,6 +230,12 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
+	# Each view already owns a detached copy of its tickets.
+	spec["pull_tab_stack"] = _ticket_stack_view(machine, ui_state)
+	spec["pull_tab_tray_stack"] = _tray_ticket_view_list(machine)
+	spec["pull_tab_winner_pile"] = _ticket_pile_view_list(machine, "winner_pile")
+	spec["pull_tab_loser_pile"] = _ticket_pile_view_list(machine, "loser_pile")
+	return spec
 
 
 func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
