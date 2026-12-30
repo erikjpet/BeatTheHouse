@@ -996,7 +996,7 @@ static func _finalized_scenario_layout_result(run: RunState, replayed: bool, dig
 
 
 static func _declared_base_records(records: Array, definition: Dictionary, collection_keys: Array) -> Array:
-	var declared := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(ScenarioSequenceSchemaScript.sequence(definition)).get("declared_targets", {}))
+	var declared := _dict_view(ScenarioSequenceSchemaScript.sequence(definition).get("declared_targets"))
 	var allowed: Dictionary = {}
 	for collection_value in collection_keys:
 		for identity_value in JsonCoerceScript._copy_array(declared.get(str(collection_value), [])):
@@ -1013,7 +1013,7 @@ static func _declared_base_records(records: Array, definition: Dictionary, colle
 static func _terminal_semantic_interactions(run: RunState, live_records: Array, definition: Dictionary) -> Array:
 	if not _terminal_semantic_refresh(run, definition):
 		return live_records
-	var declared := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(ScenarioSequenceSchemaScript.sequence(definition)).get("declared_targets", {}))
+	var declared := _dict_view(ScenarioSequenceSchemaScript.sequence(definition).get("declared_targets"))
 	var declared_interactions: Dictionary = {}
 	for identity_value in JsonCoerceScript._copy_array(declared.get("interactions", [])):
 		declared_interactions[str(identity_value)] = true
