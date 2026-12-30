@@ -685,12 +685,14 @@ func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selecte
 		ink.draw_arc(pos, radius + 6.5, -PI*0.75, PI*0.75, 32, ROUTE_PIN, 2.5, true)
 
 
-func _you_tag_rect(pos: Vector2) -> Rect2:
+# Both visibility and visual bounds refresh the projected stops before this lookup.
+func _you_tag_rect(node_id: String) -> Rect2:
+	var pos: Vector2 = node_screen_position_cache.get(node_id, Vector2.ZERO)
 	var tag_size := Vector2(39, 18)
 	var above := pos.y >= 41
 	if above and pos.y + 42 < size.y:
 		for id in route_options:
-			var other: Vector2 = local_position_for_node(id)
+			var other: Vector2 = node_screen_position_cache.get(id, Vector2.ZERO)
 			if absf(other.x - pos.x) < 42 and other.y < pos.y and other.y > pos.y - 64:
 				above = false
 				break
@@ -702,7 +704,7 @@ func _draw_you_tag() -> void:
 	var current := str(snapshot.get("current_node_id", ""))
 	if current.is_empty() or current == snapshot.get("selected_node_id", "") or not node_is_in_view(current):
 		return
-	var rect := _you_tag_rect(local_position_for_node(current))
+	var rect := _you_tag_rect(current)
 	ink.draw_rect(rect.grow(2), PIN_INK)
 	ink.draw_rect(rect, PLAYER_PIN)
 	var font := ThemeDB.fallback_font
@@ -887,7 +889,7 @@ func _selected_building_rect() -> Rect2:
 func local_visual_rect_for_node(node_id: String) -> Rect2:
 	var marker := super(node_id)
 	if _active_city() and node_id == snapshot.get("current_node_id", "") and not allows_node_title(node_id):
-		marker = marker.merge(_you_tag_rect(local_position_for_node(node_id)).grow(2))
+		marker = marker.merge(_you_tag_rect(node_id).grow(2))
 	if _active_city() and not selection_points.is_empty() and node_id == snapshot.get("selected_node_id",""):
 		return marker.merge(_selected_building_rect())
 	return marker
