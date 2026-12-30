@@ -414,6 +414,9 @@ static func _from_int(value: int) -> PackedInt64Array:
 
 
 static func _from_digits(digits: String) -> PackedInt64Array:
+	# The coefficient contains only digits. Even 18 nines fit in an int.
+	if digits.length() <= 18:
+		return _from_int(digits.to_int())
 	var result := PackedInt64Array([0])
 	for index in range(digits.length()):
 		result = _small(result, 10, digits.unicode_at(index) - 48)
