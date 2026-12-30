@@ -84,16 +84,12 @@ static func _reconcile(
 		var declaration := _dict(declarations[declaration_index]) if declaration_index >= 0 else {}
 		if declaration_index >= 0:
 			used_declarations[declaration_index] = true
-		var family := _entry_family(entry, presentation_id, family_overrides, scenario_owned)
-		if not declaration.is_empty():
-			family = "fixed"
+		var family := "fixed" if not declaration.is_empty() else _entry_family(entry, presentation_id, family_overrides, scenario_owned)
 		# The saved envelope can carry missing presentation authority.
 		if family == "scenario" and not snapshot_present and not fresh_projection \
 				and not _row_is_runtime_projection(entry):
 			continue
-		var row := _row_from_entry(environment, entry, family, surface_map)
-		if not declaration.is_empty():
-			row = _merge_declaration(row, declaration, surface_map)
+		var row := _row_from_entry(environment, entry, family, surface_map, declaration)
 		_upsert_row(rows_by_id, instance_by_presentation, _finish_row(row))
 
 	for declaration_index in range(declarations.size()):
@@ -295,8 +291,21 @@ static func active_rows_view(manifest_value: Variant, family: String = "") -> Ar
 	return result
 
 
-static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: String, surface_map: Dictionary) -> Dictionary:
+static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: String, surface_map: Dictionary, declaration: Dictionary) -> Dictionary:
 	var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
+	var action_ids := _strings(entry.get("action_ids", [presentation_id]))
+	var metadata := _entry_metadata(entry)
+	metadata["environment_id"] = str(environment.get("id", ""))
+	if not declaration.is_empty():
+		# Fixed objects inherit only the live actions and metadata.
+		var row := _row_from_declaration(declaration, surface_map)
+		for action_id in row["action_ids"]:
+			if not action_ids.has(action_id):
+				action_ids.append(action_id)
+		row["action_ids"] = action_ids
+		metadata.merge(row["metadata"], true)
+		row["metadata"] = metadata
+		return row
 	var object_type := str(entry.get("object_type", entry.get("visual_type", "object"))).strip_edges()
 	var source_field: String = ENTRY_SOURCE_FIELDS.get(str(entry.get("object_type", "object")), "environment_instance")
 	var source_id := str(entry.get("source_id", "")).strip_edges()
@@ -308,10 +317,7 @@ static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: 
 	if placement_class != "shop_item":
 		exact_slot_id = _exact_slot_preference(surface_map, family, presentation_id, presentation_id, source_id)
 	var render_key := str(entry.get("render_key", entry.get("visual_type", entry.get("visual_prop", object_type)))).strip_edges()
-	var action_ids := _strings(entry.get("action_ids", [presentation_id]))
 	var index := maxi(0, int(entry.get("index", 0)))
-	var metadata := _entry_metadata(entry)
-	metadata["environment_id"] = str(environment.get("id", ""))
 	return {
 		"instance_object_id": presentation_id,
 		"presentation_object_id": presentation_id,
@@ -371,21 +377,6 @@ static func _row_from_declaration(declaration: Dictionary, surface_map: Dictiona
 		"spot_field": str(declaration.get("spot_field", "fixed_objects")).strip_edges(),
 		"metadata": metadata,
 	}
-
-
-static func _merge_declaration(generated: Dictionary, declaration: Dictionary, surface_map: Dictionary) -> Dictionary:
-	# The declaration supplies the complete row. Only actions and metadata
-	# also carry information from the generated object.
-	var row := _row_from_declaration(declaration, surface_map)
-	var actions := _strings(generated.get("action_ids", []))
-	for action_id in row["action_ids"]:
-		if not actions.has(action_id):
-			actions.append(action_id)
-	row["action_ids"] = actions
-	var metadata := _dict(generated.get("metadata", {}))
-	metadata.merge(row["metadata"], true)
-	row["metadata"] = metadata
-	return row
 
 
 static func _scenario_rows(environment: Dictionary) -> Array:
