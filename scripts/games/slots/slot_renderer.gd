@@ -11,7 +11,6 @@ const Plug := preload("res://scripts/games/slots/slot_plug.gd")
 const Flood := preload("res://scripts/games/cheats/coin_flood.gd")
 const Sight := preload("res://scripts/games/cheats/sight.gd")
 const Cabinet := preload("res://scripts/games/slots/slot_cabinet.gd")
-const Playfield := preload("res://scripts/games/slots/pinball/pinball_renderer.gd")
 const BUFFALO_FEATURE_SPIN_SYMBOLS := ["BUFFALO", "EAGLE", "WOLF", "HORSE", "ELK", "SUNSET", "A", "K", "Q", "J", "10"]
 const REEL_GAP := 4.0
 var reels := Rect2(107,103,556,262)
@@ -19,7 +18,12 @@ const WHITE := Cabinet.WHITE
 const DARK := Cabinet.DARK
 const GOLD := Cabinet.GOLD
 var cab := Cabinet.new()
-var playfield := Playfield.new()
+var playfield
+
+
+func prepare_pinball() -> void:
+	if playfield == null:
+		playfield = (load(GameModuleRegistry.PINBALL_RENDERER_PATH) as Script).new()
 
 
 func draw(s, state: Dictionary, definition: Dictionary) -> bool:
@@ -44,6 +48,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		s.surface_label_centered(str(state.get("slot_bonus_recovery_message","")),Rect2(135,226,690,84),16,WHITE)
 	elif pin:
 		var pinball: Dictionary = state.slot_active_bonus
+		prepare_pinball()
 		playfield.draw(s,cab,pinball)
 		if SlotPresentation.bonus_event(pinball) == "pinball":
 			var balls := int(pinball.get("balls_remaining", 0))

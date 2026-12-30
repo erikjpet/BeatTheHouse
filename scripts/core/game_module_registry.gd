@@ -9,11 +9,13 @@ const PINBALL_FEATURE_PATH := "res://scripts/games/slots/pinball/pinball_feature
 const PINBALL_FAMILY_PATH := "res://scripts/games/slots/slot_family_pinball.gd"
 const BUFFALO_FAMILY_PATH := "res://scripts/games/slots/slot_family_buffalo.gd"
 const PINBALL_SIM_PATH := "res://scripts/games/slots/pinball/pinball_sim.gd"
-const SLOT_FAMILY_PATHS := [PINBALL_SIM_PATH, PINBALL_FEATURE_PATH, PINBALL_FAMILY_PATH, BUFFALO_FAMILY_PATH]
+const PINBALL_RENDERER_PATH := "res://scripts/games/slots/pinball/pinball_renderer.gd"
+const SLOT_FAMILY_PATHS := [PINBALL_SIM_PATH, PINBALL_FEATURE_PATH, PINBALL_FAMILY_PATH, PINBALL_RENDERER_PATH, BUFFALO_FAMILY_PATH]
 const SLOT_MODULE_LOAD_ORDER := [
 	PINBALL_SIM_PATH,
 	PINBALL_FEATURE_PATH,
 	PINBALL_FAMILY_PATH,
+	PINBALL_RENDERER_PATH,
 	BUFFALO_FAMILY_PATH,
 	"res://scripts/games/slots/slot_resolver.gd",
 	# Nudge also prepares the cabinet shared by the tray and reel renderer.
@@ -128,7 +130,7 @@ static func slot_family_paths(environment: Dictionary) -> Array:
 		family = machine.type_id
 	if family.is_empty():
 		return SLOT_FAMILY_PATHS
-	return [PINBALL_SIM_PATH, PINBALL_FEATURE_PATH, PINBALL_FAMILY_PATH] if family == "pinball" else [BUFFALO_FAMILY_PATH]
+	return [PINBALL_SIM_PATH, PINBALL_FEATURE_PATH, PINBALL_FAMILY_PATH, PINBALL_RENDERER_PATH] if family == "pinball" else [BUFFALO_FAMILY_PATH]
 
 
 static func _prepare_slot_in_steps(frame_boundary: Signal) -> void:

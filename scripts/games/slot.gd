@@ -83,6 +83,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
 	var machine: Dictionary = _read_machine(environment)
 	if str(machine.get("type_id", "pinball")) == "pinball":
+		renderer.prepare_pinball()
 		# Use the same board modifiers as a spin, including explicit zero totals.
 		var effects := run_state.item_effect_totals(SLOT_LEGAL_ITEM_EFFECT_KEYS, get_family(), "legal") if run_state != null else {}
 		GameModuleRegistry.pinball_family.feature_script.prewarm_board_template(machine, effects)
