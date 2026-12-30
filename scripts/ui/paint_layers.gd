@@ -632,12 +632,15 @@ func draw_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: Pac
 
 
 func draw_primitive(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D = null) -> void:
-	if _recording and texture == null and points.size() > 2:
+	if not _recording:
+		if not pen.is_valid():
+			_leaf()
+		_put_primitive(points, colors, uvs, texture)
+	elif texture == null and points.size() > 2:
 		_record_shape(points, colors, _QUAD if points.size() == 4 else _TRIANGLE)
-	elif _recording and texture != null:
-		_record_call(&"_put_primitive", "primitive %d %d" % [texture.get_instance_id(), points.size()], _around(points, 1.0), [points, colors, uvs, texture])
 	else:
-		_put_or_record(&"_put_primitive", _around(points, 1.0), [points, colors, uvs, texture])
+		var kind: Variant = "primitive %d %d" % [texture.get_instance_id(), points.size()] if texture != null else null
+		_record_call(&"_put_primitive", kind, _around(points, 1.0), [points, colors, uvs, texture])
 
 
 func draw_texture(texture: Texture2D, position: Vector2, modulate: Color = Color.WHITE) -> void:
