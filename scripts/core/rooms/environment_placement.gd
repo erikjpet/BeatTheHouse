@@ -578,8 +578,8 @@ static func _read_source(path: String) -> Dictionary:
 	return _dict(JSON.parse_string(file.get_as_text())) if file != null else {}
 
 
-# Desktop parses both files alongside the library. Web reads one per frame.
-# Only the first room installs their maps and indexes the developer overrides.
+# Desktop parses both files alongside the library. Web reads one per frame,
+# then indexes the maps and loads overrides on a separate frame.
 static func prefetch_surface_sources(single_file: bool = false) -> bool:
 	var read_file := false
 	_source_mutex.lock()
@@ -592,6 +592,10 @@ static func prefetch_surface_sources(single_file: bool = false) -> bool:
 			if single_file:
 				break
 	_source_mutex.unlock()
+	if single_file and not read_file and not _surface_maps_loaded:
+		_ensure_surface_maps()
+		DeveloperPlacementStoreScript.authority_revision()
+		return true
 	return read_file
 
 
