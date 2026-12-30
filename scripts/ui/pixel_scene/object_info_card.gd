@@ -56,6 +56,7 @@ var canvas: PixelSceneCanvas
 var ink: PaintLayers
 var _compact_info_text_cache: Dictionary = {}
 var _wrapped_info_line_cache: Dictionary = {}
+var _warmed_cards := {}
 var _last_drawn_card: Dictionary = {}
 var _closing_card: Dictionary = {}
 var _closing_card_started := 0.0
@@ -270,6 +271,11 @@ func _rect_nearly_equal(a: Rect2, b: Rect2, epsilon: float) -> bool:
 
 
 func warm_layout_cache(object_data: Dictionary) -> void:
+	# This only warms text caches. Selection measures the actual card independently.
+	var selected := canvas.selected_object_id == str(object_data.get("id", ""))
+	var key := hash([object_data, selected, canvas.get_theme_default_font(), canvas.small_screen_mode])
+	if _warmed_cards.has(key):
+		return
 	var title := str(object_data.get("label", "")).strip_edges()
 	var lines := body_lines(object_data)
 	if title.is_empty() and lines.is_empty():
@@ -278,6 +284,9 @@ func warm_layout_cache(object_data: Dictionary) -> void:
 	if object_rect.size.x <= 0.0 or object_rect.size.y <= 0.0:
 		return
 	measure(title, lines, str(object_data.get("type", "item")), _card_bounds(), object_data)
+	if _warmed_cards.size() >= INFO_TEXT_CACHE_LIMIT:
+		_warmed_cards.clear()
+	_warmed_cards[key] = true
 
 
 func snapshot() -> Dictionary:
@@ -480,6 +489,7 @@ func _append_wrapped_info_lines(lines: Array, text: String, max_chars: int, max_
 	if not _wrapped_info_line_cache.has(key):
 		if _wrapped_info_line_cache.size() >= 256:
 			_wrapped_info_line_cache.clear()
+			_warmed_cards.clear()
 		_wrapped_info_line_cache[key] = _wrap_info_lines(text, max_chars, limit)
 	lines.append_array(_wrapped_info_line_cache[key])
 
