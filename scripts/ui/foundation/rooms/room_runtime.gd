@@ -50,9 +50,13 @@ func advance_ticket_line(machine: Dictionary, delta: float) -> bool:
 	return true
 
 
-func _stored_ticket_counter() -> GameModule:
+func ticket_counter() -> GameModule:
+	if not OS.has_feature("web") or app.game_module_script_cache.has(FoundationMain.SCRATCH_TICKETS_MODULE_PATH) or app.game_module_cache.has("scratch_tickets"):
+		return app._game_module_for_id("scratch_tickets")
 	var script := app.script_prewarm_terminal_results.get(FoundationMain.SCRATCH_COUNTER_PATH) as Script
-	if script == null or app.game_module_script_cache.has(FoundationMain.SCRATCH_TICKETS_MODULE_PATH) or app.game_module_cache.has("scratch_tickets"):
+	if script == null:
+		script = app.script_loader.load_and_publish_script_prewarm_path(FoundationMain.SCRATCH_COUNTER_PATH)
+	if script == null:
 		return app._game_module_for_id("scratch_tickets")
 	var source := app.room_game_source_cache.get("scratch_tickets") as GameModule
 	if source == null or source.get_script() != script:
@@ -76,7 +80,7 @@ func advance_stored_ticket_lines(active: Dictionary, seconds: float) -> void:
 		elif stored.get("id", "") == active.get("id", ""):
 			continue
 		if game == null:
-			game = _stored_ticket_counter()
+			game = ticket_counter()
 			if game == null:
 				return
 		if has_machine:

@@ -797,6 +797,19 @@ func _queue_update(run: RunState, machine: Dictionary, changed: bool, queue_chan
 	return {}
 
 
+# An empty hand can still offer cash for filed tickets. A live print
+# needs the playable module to restore its foil and mask.
+func wallet_overview(run: RunState, environment: Dictionary) -> Dictionary:
+	var machine := _ensure_machine_state(run, environment, false)
+	if not _dict_ref(machine.get("active_ticket")).is_empty():
+		return {}
+	return {
+		"scratch_pending_payout": _pending_payout(machine),
+		"scratch_winner_count": _ticket_count(machine.get("winner_pile")),
+		"scratch_winner_pile": machine.get("winner_pile", []),
+	}
+
+
 func play_pocket_copy(run: RunState, id: String) -> bool:
 	var wallet: Dictionary = run.narrative_flags.get(TicketTrade.WALLET, {})
 	if not wallet.has(id):

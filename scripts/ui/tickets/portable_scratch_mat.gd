@@ -366,7 +366,7 @@ func open_mat() -> void:
 	host.close_run_inventory()
 	if host.meta_session_active:
 		host._ensure_full_content_library_loaded()
-	game = host._game_module_for_id("scratch_tickets")
+	game = host._game_module_for_id("scratch_tickets") if home else host.room_runtime.ticket_counter()
 	if game == null: return
 	mat = {"id":"player_ticket_wallet","display_name":"Ticket wallet","inventory_mat":true,"game_states":{}}
 	ui = {"reduce_motion":host.user_settings.reduce_motion, "scratch_single_focus":true}
@@ -913,13 +913,25 @@ func _clear_opening() -> void:
 	opening.clear()
 
 
+func _mat_surface_state() -> Dictionary:
+	if browsing_hand and not home and hand.items.is_empty():
+		var overview: Dictionary = game.call("wallet_overview", host.run_state, mat)
+		if not overview.is_empty():
+			return overview
+	var playable: GameModule = host._game_module_for_id("scratch_tickets")
+	if game != playable:
+		game = playable
+		surface.set_game_module(game)
+	return game.surface_state(host.run_state, mat, ui)
+
+
 func _render() -> void:
 	tab_orders.visible = browsing_hand and tab_orders.get_popup().item_count > 0
 	if filing or seal.visible: return
 	if opening_scroll.visible:
 		_render_opening()
 		return
-	var state := game.surface_state(host.run_state,mat,ui)
+	var state := _mat_surface_state()
 	state.game_id = "scratch_tickets"
 	state.surface_controls_native = false
 	state.surface_renderer_opaque = true
