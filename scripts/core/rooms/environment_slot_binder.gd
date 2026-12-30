@@ -98,17 +98,20 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 			current_entry_ids[current_entry_id] = true
 	# Invalidate the signature while preserving retained slot ownership.
 	var dormant_item_ids: Dictionary = {}
-	var prior_authority := validate_base_layout_authority(environment, entries, true, validation_context)
-	if bool(prior_authority.get("ok", false)):
-		var prior_bindings := _dict_view(prior_authority.get("slot_bindings", {}))
-		for identity_value in prior_bindings.keys():
-			var identity := str(identity_value).strip_edges()
-			var prior_binding := _dict(prior_bindings.get(identity_value, {}))
-			if not _binding_reserves_consumed_item_slot(identity, prior_binding):
-				continue
-			bindings[identity] = prior_binding
-			if not current_entry_ids.has(identity):
-				dormant_item_ids[identity] = true
+	var prior_bindings := _dict_view(_dict_view(environment.get("layout")).get("slot_bindings"))
+	for identity_value in prior_bindings:
+		var identity := str(identity_value).strip_edges()
+		var prior_binding := _dict_view(prior_bindings.get(identity_value))
+		if not _binding_reserves_consumed_item_slot(identity, prior_binding):
+			continue
+		# Validate the whole prior layout once, before retaining its first item.
+		if bindings.is_empty():
+			var prior_authority := validate_base_layout_authority(environment, entries, true, validation_context)
+			if not bool(prior_authority.get("ok", false)):
+				break
+		bindings[identity] = prior_binding.duplicate(true)
+		if not current_entry_ids.has(identity):
+			dormant_item_ids[identity] = true
 	if not bindings.is_empty():
 		var retained_item_ids: Dictionary = {}
 		for identity_value in bindings.keys():
