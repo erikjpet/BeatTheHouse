@@ -1364,6 +1364,8 @@ func _feature_hardware_descriptor_for_session(machine: Dictionary, vault_views: 
 
 
 func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null, environment: Dictionary = {}, ui_state: Dictionary = {}) -> Dictionary:
+	if str(machine.get("variation_id", "")) == "jackpot_ridge":
+		CoinPusherLiveSessionScript.sync_native_body_state(machine)
 	var definition := _definition_for_machine(machine)
 	var simulation := _simulation(machine) if _has_v3_simulation(machine) else CoinPusherLiveSessionScript.restore_snapshot(machine.get("settled_state", {}), definition)
 	var session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
@@ -1643,7 +1645,7 @@ func _machine_goal_state_for_session(machine: Dictionary, simulation: Dictionary
 
 func _realtime_binding_signature(machine: Dictionary, simulation: Dictionary, tray: Array) -> int:
 	var variation_state := _variation_state(machine)
-	return (1 if _drop_refused(machine) else 0) \
+	return (1 if _drop_refused(machine, true) else 0) \
 		| ((1 if bool(simulation.get("skill_stop_engaged", false)) else 0) << 1) \
 		| ((1 if not tray.is_empty() else 0) << 2) \
 		| ((1 if bool(machine.get("locked_down", false)) else 0) << 3) \
@@ -1912,9 +1914,7 @@ func _write_live_durable(run_state: RunState, environment: Dictionary, live_mach
 	_write_machine_state(environment, durable)
 
 
-func _drop_refused(machine: Dictionary) -> bool:
-	if str(machine.get("variation_id", "")) == "jackpot_ridge":
-		CoinPusherLiveSessionScript.sync_native_body_state(machine)
+func _drop_refused(machine: Dictionary, for_display := false) -> bool:
 	var definition := _definition_for_machine(machine)
 	var simulation := _simulation(machine) if _has_v3_simulation(machine) else CoinPusherLiveSessionScript.restore_snapshot(machine.get("settled_state", {}), definition)
 	var session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
@@ -1923,6 +1923,13 @@ func _drop_refused(machine: Dictionary) -> bool:
 	if simulation.is_empty() or live_body_count >= int(definition.get("ceiling", 600)):
 		return true
 	if str(machine.get("variation_id", "")) == "jackpot_ridge":
+		# The Web display can exclude a jam without copying the native pile.
+		# Only full bodies identify duds, so check those on any possible jam or action.
+		if for_display and bool(session.get("native_body_state_dirty", false)) \
+				and int(session.get("presentation_view_serial", -1)) == int(session.get("liveness_ticks", 0)) \
+				and not packed.is_empty() and packed.size() % 9 == 0 \
+				and not JackpotRidgeScript.packed_puck_near_mouth(packed, definition):
+			return false
 		return _jammed_holes(machine, simulation).has(int(simulation.get("selected_hole", 0)))
 	return false
 
@@ -1930,6 +1937,7 @@ func _drop_refused(machine: Dictionary) -> bool:
 func _jammed_holes(machine: Dictionary, simulation: Dictionary) -> Array:
 	if str(machine.get("variation_id", "")) != "jackpot_ridge":
 		return []
+	CoinPusherLiveSessionScript.sync_native_body_state(machine)
 	return JackpotRidgeScript.jammed_holes(_variation_state(machine), simulation.get("bodies", []), _definition_for_machine(machine))
 
 
@@ -3006,6 +3014,8 @@ func _register_pile_rumor(run_state: RunState, environment: Dictionary, machine:
 	if node_id.is_empty():
 		return
 	var simulation := _simulation(machine) if _has_v3_simulation(machine) else CoinPusherLiveSessionScript.restore_snapshot(machine.get("settled_state", {}), _definition_for_machine(machine))
+	if str(machine.get("variation_id", "")) == "jackpot_ridge":
+		CoinPusherLiveSessionScript.sync_native_body_state(machine)
 	var hangers := CoinPusherSolverScript.edge_hanger_count(simulation)
 	var pile_count := CoinPusherSolverScript.coin_count(simulation)
 	var tray: Array = simulation.get("tray_ledger", []) if typeof(simulation.get("tray_ledger", [])) == TYPE_ARRAY else []

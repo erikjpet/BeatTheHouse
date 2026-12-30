@@ -182,13 +182,32 @@ static func motor_rate_multiplier(state: Dictionary, config: Dictionary) -> int:
 	return maxi(1, int(config.get("ridge_run_rate", 2))) if int(state.get("ridge_run_cycles_remaining", 0)) > 0 else 1
 
 
+static func _mouth_y(apparatus: Dictionary) -> int:
+	var board: Dictionary = apparatus.get("drop_board", {}) if typeof(apparatus.get("drop_board", {})) == TYPE_DICTIONARY else {}
+	return int(board.get("y", 73000))
+
+
+static func _jam_radius(machine_definition: Dictionary) -> int:
+	var sub_game: Dictionary = machine_definition.get("sub_game", {}) if typeof(machine_definition.get("sub_game", {})) == TYPE_DICTIONARY else {}
+	return maxi(1, int(sub_game.get("jam_radius", 5200)))
+
+
+static func packed_puck_near_mouth(packed: PackedInt64Array, machine_definition: Dictionary) -> bool:
+	var apparatus: Dictionary = machine_definition.get("apparatus", {}) if typeof(machine_definition.get("apparatus", {})) == TYPE_DICTIONARY else {}
+	var mouth_y := _mouth_y(apparatus)
+	var radius := _jam_radius(machine_definition)
+	# Native presentation records hold nine integers, with y at 3 and kind at 7.
+	for offset in range(0, packed.size(), 9):
+		if packed[offset + 7] == 2 and absi(packed[offset + 3] - mouth_y) <= radius:
+			return true
+	return false
+
+
 static func jammed_holes(state: Dictionary, bodies: Array, machine_definition: Dictionary) -> Array:
 	var apparatus: Dictionary = machine_definition.get("apparatus", {}) if typeof(machine_definition.get("apparatus", {})) == TYPE_DICTIONARY else {}
-	var sub_game: Dictionary = machine_definition.get("sub_game", {}) if typeof(machine_definition.get("sub_game", {})) == TYPE_DICTIONARY else {}
 	var holes: Array = apparatus.get("holes", []) if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else []
-	var board: Dictionary = apparatus.get("drop_board", {}) if typeof(apparatus.get("drop_board", {})) == TYPE_DICTIONARY else {}
-	var mouth_y := int(board.get("y", 73000))
-	var radius := maxi(1, int(sub_game.get("jam_radius", 5200)))
+	var mouth_y := _mouth_y(apparatus)
+	var radius := _jam_radius(machine_definition)
 	var dud_ids := {}
 	for puck_value in state.get("pucks", []):
 		if typeof(puck_value) == TYPE_DICTIONARY and str((puck_value as Dictionary).get("kind", "")) == "dud":
