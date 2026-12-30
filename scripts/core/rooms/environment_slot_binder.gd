@@ -1085,11 +1085,9 @@ static func scenario_visual_art_key(surface_map: Dictionary, entry: Dictionary) 
 
 
 static func slot_map_digest(surface_map: Dictionary) -> String:
-	return PureValueMemo.get_value(&"slot_map_digest", surface_map, slot_map_digest_uncached.bind(surface_map))
-
-
-static func slot_map_digest_uncached(surface_map: Dictionary) -> String:
-	return JSON.stringify({
+	# The placement surface also carries art and editor data. Only cache
+	# the inputs actually serialized for this check.
+	var source := {
 		"schema_version": int(surface_map.get("slot_schema_version", 0)),
 		"map_id": str(surface_map.get("id", "")),
 		"fixed_slots": _array_view(surface_map.get("fixed_slots", [])),
@@ -1119,7 +1117,12 @@ static func slot_map_digest_uncached(surface_map: Dictionary) -> String:
 		"scenario_art_keys": _dict_view(surface_map.get("scenario_art_keys", {})),
 		"scenario_overflow_ids": _array_view(surface_map.get("scenario_overflow_ids", [])),
 		"scenario_position_route_ids": _dict_view(surface_map.get("scenario_position_route_ids", {})),
-	}).sha256_text()
+	}
+	return PureValueMemo.get_value(&"slot_map_digest", source, _digest_slot_map.bind(source))
+
+
+static func _digest_slot_map(source: Dictionary) -> String:
+	return JSON.stringify(source).sha256_text()
 
 
 static func _validate_scenario_art_policy(surface_map: Dictionary, art_keys: Dictionary, errors: Array) -> void:
