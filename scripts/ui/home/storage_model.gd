@@ -14,6 +14,7 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 	var rows := []
 	var resolver := CollectionItemResolver.new()
 	var shown: Dictionary = saved.shown
+	var display_slots := int(service.housing_definition().display_slots) if between and display < 0 else 0
 	for item in saved.owned_instances:
 		var id := int(item.instance_id)
 		var packed := active.has(id)
@@ -42,7 +43,7 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 				_action(row, "display", "Show here", {"id": id, "slot": display})
 			else:
 				var names := ["Dresser", "TV", "Counter"]
-				for i in int(service.housing_definition().display_slots):
+				for i in display_slots:
 					if not shown.has(str(i)): _action(row, "display", "Show on " + (names[i] if i < names.size() else "shelf %d" % (i + 1)), {"id": id, "slot": i})
 		rows.append(row)
 	if not between:
