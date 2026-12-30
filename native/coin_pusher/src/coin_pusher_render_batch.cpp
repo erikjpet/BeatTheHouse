@@ -92,14 +92,23 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
   const Color default_color = Color::from_string(
       String(body_colors.get("default", "#c9c5b8")), Color(0.788, 0.773, 0.722));
 
+  struct DrawOrder {
+    int64_t index;
+    int64_t depth;
+    String id;
+  };
+  std::vector<DrawOrder> order;
+  order.reserve(current.size());
   bool aligned = safe_alpha < 0.999 && previous.size() == current.size();
-  if (aligned) {
-    for (int64_t i = 0; i < current.size(); ++i) {
-      Dictionary now = current[i], before = previous[i];
-      if (String(now.get("id", "")) != String(before.get("id", ""))) {
-        aligned = false;
-        break;
-      }
+  for (int64_t i = 0; i < current.size(); ++i) {
+    const Dictionary body = current[i];
+    const String id = body.get("id", "");
+    const int64_t depth =
+        int64_t(body.get("y", 0)) * 100000 - int64_t(body.get("z", 0));
+    order.push_back({i, depth, id});
+    if (aligned) {
+      const Dictionary before = previous[i];
+      aligned = id == String(before.get("id", ""));
     }
   }
   Dictionary previous_by_id;
@@ -110,16 +119,8 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
     }
   }
 
-  std::vector<int64_t> order(size_t(current.size()));
-  for (int64_t i = 0; i < current.size(); ++i)
-    order[size_t(i)] = i;
-  std::sort(order.begin(), order.end(), [&current](int64_t ai, int64_t bi) {
-    Dictionary a = current[ai], b = current[bi];
-    const int64_t ak = int64_t(a.get("y", 0)) * 100000 - int64_t(a.get("z", 0));
-    const int64_t bk = int64_t(b.get("y", 0)) * 100000 - int64_t(b.get("z", 0));
-    if (ak != bk)
-      return ak > bk;
-    return String(a.get("id", "")) < String(b.get("id", ""));
+  std::sort(order.begin(), order.end(), [](const DrawOrder &a, const DrawOrder &b) {
+    return a.depth != b.depth ? a.depth > b.depth : a.id < b.id;
   });
 
   PackedFloat32Array buffer;
@@ -129,9 +130,10 @@ Dictionary CoinPusherNativeCore::build_live_render_batch(
   float *instances = count > 0 ? buffer.ptrw() : nullptr;
   Array shadows, features;
   for (int64_t instance = 0; instance < count; ++instance) {
-    const int64_t body_index = order[size_t(instance)];
+    const DrawOrder &entry = order[size_t(instance)];
+    const int64_t body_index = entry.index;
     Dictionary body = current[body_index];
-    const String id = body.get("id", "");
+    const String &id = entry.id;
     const String kind = body.get("kind", "coin");
     double x = int64_t(body.get("x", 0));
     double y = int64_t(body.get("y", 0));
