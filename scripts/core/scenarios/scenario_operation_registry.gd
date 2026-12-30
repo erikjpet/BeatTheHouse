@@ -311,13 +311,13 @@ static func _apply_bounded_operations(state_value: Dictionary, family: String, o
 	var errors: Array = []
 	var authored_receipts: Dictionary = {}
 	var pending: Array = []
-	var fingerprints := _dict(original.get("operation_fingerprints", {}))
+	var fingerprints: Dictionary = original.operation_fingerprints
 	var collection_key := _collection_key(family)
 	var known_targets := _dict(original.get(collection_key, {}))
 	# Declared targets independently gate each mutation.
 	for target_value in JsonCoerceScript._unique_string_array(_dict(original.get("target_inventory", {})).get(collection_key, [])):
 		known_targets[str(target_value)] = true
-	var existing_receipts := JsonCoerceScript._unique_string_array(original.get("operation_receipts", []))
+	var existing_receipts: Array = original.operation_receipts
 	for index in range(operations.size()):
 		if typeof(operations[index]) != TYPE_DICTIONARY:
 			errors.append("%s[%d] is not a dictionary." % [family, index])
@@ -362,29 +362,30 @@ static func _apply_bounded_operations(state_value: Dictionary, family: String, o
 		else: _apply_operation(state, family, _dict(item.get("operation", {})), receipt_id, boundary_id, str(item.get("fingerprint", "")), cleanup_restore)
 	if not errors.is_empty():
 		return {"ok": false, "state": original, "applied": [], "errors": errors}
+	# The normalized copy owns its receipt lists. Replay checks still
+	# read the original so only successful new operations extend the log.
+	var records: Array = state.operation_receipt_records
+	var stored_boundary := boundary_id.strip_edges()
+	var ordinal := _boundary_ordinal(records, boundary_id) if new_receipt_count > 0 else 0
 	for pending_value in pending:
 		var item := pending_value as Dictionary
 		var receipt_id := str(item.get("receipt_id", ""))
 		if existing_receipts.has(receipt_id):
 			continue
-		var receipts := JsonCoerceScript._unique_string_array(state.get("operation_receipts", []))
-		receipts.append(receipt_id)
-		state["operation_receipts"] = receipts
-		fingerprints[receipt_id] = str(item.get("fingerprint", ""))
-		state["operation_fingerprints"] = fingerprints.duplicate(true)
-		var records := _array(state.get("operation_receipt_records", []))
+		state.operation_receipts.append(receipt_id)
+		state.operation_fingerprints[receipt_id] = str(item.get("fingerprint", ""))
 		records.append({
 			"receipt_key": receipt_id,
-			"boundary_id": boundary_id.strip_edges(),
+			"boundary_id": stored_boundary,
 			"boundary_kind": _boundary_kind(boundary_id),
-			"boundary_ordinal": _boundary_ordinal(records, boundary_id),
+			"boundary_ordinal": ordinal,
 			"family": family,
 			"authored_receipt_id": str(item.get("authored_receipt_id", "")),
 			"operation_index": int(item.get("operation_index", -1)),
 			"fingerprint": str(item.get("fingerprint", "")),
 			"source_ref": _boundary_source_ref(boundary_id),
 		})
-		state["operation_receipt_records"] = records
+		if stored_boundary == boundary_id: ordinal += 1
 		applied.append(receipt_id)
 	var result_validation := validate_bounded_variant("scenario semantic state after operation batch", state)
 	if not result_validation.is_empty():
@@ -821,7 +822,7 @@ static func _boundary_source_ref(boundary_id: String) -> String:
 static func _boundary_ordinal(records: Array, boundary_id: String) -> int:
 	var ordinal := 0
 	for record_value in records:
-		if str(_dict(record_value).get("boundary_id", "")) == boundary_id: ordinal += 1
+		if record_value is Dictionary and str(record_value.get("boundary_id", "")) == boundary_id: ordinal += 1
 	return ordinal
 
 
