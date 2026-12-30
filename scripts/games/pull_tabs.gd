@@ -2341,11 +2341,11 @@ func mat_tickets(run: RunState, environment: Dictionary, ui_state: Dictionary) -
 		var value := PlayerTextScript.format_currency_amount(currency, ticket.payout) if won else ""
 		var order := int(ticket.purchase_order)
 		cards.append({
-			"pull_tab": true, "id": ticket.id, "name": ticket.display_name, "palette": ticket.palette,
+			"pull_tab": true, "id": ticket.id, "name": ticket.display_name, "palette": _copy_dict(ticket.palette),
 			"stack_index": i, "order": order,
 			"collection": "Purchase %03d" % order,
 			"attributes": "%s   /   %s   /   %s" % [PlayerTextScript.format_currency_amount(currency, ticket.price), ticket.serial, ticket.ticket_number],
-			"opened": opened, "won": won, "rows": ticket.rows if opened else [],
+			"opened": opened, "won": won, "rows": _copy_array(ticket.rows) if opened else [],
 			"read_mark": str(ticket.get("read_mark", "")),
 			"note": "Won " + value if won else "No match" if opened else str(ticket.read_mark) + " mark" if ticket.has("read_mark") else "Sealed",
 		})

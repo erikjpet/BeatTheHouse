@@ -369,13 +369,14 @@ func _machine_name_for_environment(environment: Dictionary) -> String:
 	return "%s's Pull-Tab Counter Stock" % _counter_staff_label(environment)
 
 
+# Read-only projections borrow wallet piles. Copy any ticket data kept by a view.
 func _read_machine_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var states: Variant = environment.get("game_states")
 	var stored: Variant = states.get(get_id()) if states is Dictionary else null
-	return _machine_preview(run_state, environment, stored if stored is Dictionary else {}, true)
+	return _machine_preview(run_state, environment, stored if stored is Dictionary else {}, true, true)
 
 
-func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dictionary, normalize: bool) -> Dictionary:
+func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dictionary, normalize: bool, borrow_piles: bool = false) -> Dictionary:
 	var portable := run_state.portable_ticket_state(get_id(), environment) if run_state != null else {}
 	var piles := ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]
 	var machine: Dictionary
@@ -393,7 +394,7 @@ func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dict
 	if not portable.is_empty():
 		for field in piles:
 			var value: Variant = portable.get(field, [])
-			machine[field] = value.duplicate(true) if value is Array or value is Dictionary else value
+			machine[field] = value.duplicate(true) if not borrow_piles and (value is Array or value is Dictionary) else value
 		machine["loser_archive_count"] = maxi(0, int(portable.get("loser_archive_count", 0)))
 	return machine
 
