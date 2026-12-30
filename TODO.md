@@ -80,6 +80,7 @@ Include the in-game steps and what the player sees.
 ### Performance and reliability
 
 - Shorten the Web pause after Skip Tutorial while a new Apartment run loads.
+  Decide whether a quicker start is worth a longer wait for the first end-of-run recap.
 - After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
   are less likely to affect another.
 - Check Windows Compatibility startup on lower-end GPUs.
