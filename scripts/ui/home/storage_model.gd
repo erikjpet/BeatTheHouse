@@ -88,7 +88,7 @@ static func _action(row: Dictionary, action: String, label: String, payload: Dic
 
 
 static func _row(item: Dictionary, base: Dictionary, key: String, id: int, carried: bool) -> Dictionary:
-	var text := Text.describe(item)
+	var text := Text.describe(item, {}, false)
 	var collection := str(base.get("collection_id", ""))
 	var icon := str(item.get("icon_key", base.get("icon_key", "")))
 	var art := str(base.get("asset_path", Model._asset_path_for_icon(icon)))

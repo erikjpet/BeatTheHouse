@@ -33,7 +33,7 @@ static func display_name(item: Dictionary, context: Dictionary = {}) -> String:
 
 # The summary is the first sentence on the card. Details retain every other
 # ability, including costs, scoped modifiers and conditional combinations.
-static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
+static func describe(item: Dictionary, context: Dictionary = {}, build_badges := true) -> Dictionary:
 	var words := {
 		"name": display_name(item, context),
 		"summary": "", "lines": [], "games": [], "synergies": [], "badges": [], "use": "",
@@ -47,7 +47,7 @@ static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
 		words.affinity = item.get("game_affinity_label", affinity(words.games))
 		words.synergies = item.get("synergy_lines", [])
 		words.use = str(item.get("use_instructions", ""))
-		if words.badges.is_empty():
+		if build_badges and words.badges.is_empty():
 			words.badges = Badges.for_item(item)
 		return words
 
@@ -56,10 +56,6 @@ static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
 	var kind := _item_kind(item)
 	var rolled := kind == Resolver.ITEM_CLASS_COLLECTION or item.has("float_bindings")
 	words["indirect"] = rolled
-	var source := item.duplicate(false)
-	source["effect"] = effect
-	if context.has("sale_price"):
-		source["sale_price"] = context.sale_price
 	if kind == Resolver.ITEM_CLASS_PLAYERS_CARD:
 		var help := Resolver.new().players_card_help()
 		words.lines = help.effect_lines
@@ -92,9 +88,14 @@ static func describe(item: Dictionary, context: Dictionary = {}) -> Dictionary:
 		words.affinity = item.get("game_affinity_label", words.affinity)
 		words.use = item.get("use_instructions", words.use)
 		words.synergies = item.get("synergy_lines", [])
-	source["game_affinity_label"] = words.affinity
-	source["games"] = words.games
-	words.badges = Badges.for_item(source)
+	if build_badges:
+		var source := item.duplicate(false)
+		source["effect"] = effect
+		if context.has("sale_price"):
+			source["sale_price"] = context.sale_price
+		source["game_affinity_label"] = words.affinity
+		source["games"] = words.games
+		words.badges = Badges.for_item(source)
 	return words
 
 
