@@ -158,16 +158,21 @@ static func coerce_enum(value: Variant, allowed: Array, fallback: String) -> Str
 static func can_encode_directly(value: Variant, allow_floats: bool, depth_left: int = 0x7fffffff) -> bool:
 	if depth_left < 0:
 		return false
-	if typeof(value) == TYPE_DICTIONARY:
-		var source := value as Dictionary
-		for key in source:
-			if typeof(key) != TYPE_STRING or not can_encode_directly(source[key], allow_floats, depth_left - 1):
-				return false
-	elif typeof(value) == TYPE_ARRAY:
-		for item in value as Array:
-			if not can_encode_directly(item, allow_floats, depth_left - 1):
-				return false
-	return allow_floats or typeof(value) != TYPE_FLOAT
+	var keyed := value is Dictionary
+	if not keyed and value is not Array:
+		return allow_floats or typeof(value) != TYPE_FLOAT
+	if depth_left == 0:
+		return value.is_empty()
+	# Recurse only into containers. Most fields in a room record are scalars.
+	for entry in value:
+		if keyed and typeof(entry) != TYPE_STRING:
+			return false
+		var child: Variant = value[entry] if keyed else entry
+		if not allow_floats and typeof(child) == TYPE_FLOAT:
+			return false
+		if (child is Dictionary or child is Array) and not can_encode_directly(child, allow_floats, depth_left - 1):
+			return false
+	return true
 
 
 static func matches_fields(value: Dictionary, required: Array, optional: Array) -> bool:
