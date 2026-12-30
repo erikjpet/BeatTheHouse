@@ -184,10 +184,6 @@ func _is_outdated(layer: Layer) -> bool:
 	return false
 
 
-func is_painting_still() -> bool:
-	return _still != null
-
-
 ## Paints art that only changes with its stamp. The current transform may
 ## change freely; the art moves with it. Stills may hold other stills.
 func still(key: Variant, stamp: Variant, paint: Callable) -> Layer:
@@ -580,13 +576,6 @@ func draw_polyline(points: PackedVector2Array, color: Color, width: float = NO_W
 	RenderingServer.canvas_item_add_polyline(pen if pen.is_valid() else _leaf(), points, PackedColorArray([color]), width, antialiased)
 
 
-func draw_polyline_colors(points: PackedVector2Array, colors: PackedColorArray, width: float = NO_WIDTH, antialiased: bool = false) -> void:
-	if _recording and width > 0.0 and points.size() > 1 and not colors.is_empty():
-		_record_polyline(points, colors, width, antialiased)
-		return
-	_put_or_record(&"_put_polyline_colors", _around(points, maxf(2.0, width * 2.0) + 1.0), [points, colors, width, antialiased])
-
-
 func draw_multiline(points: PackedVector2Array, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
 	if points.is_empty():
 		return
@@ -704,10 +693,6 @@ func draw_string_outline(font: Font, position: Vector2, text: String, alignment:
 
 func draw_style_box(style_box: StyleBox, rect: Rect2) -> void:
 	_put_or_record(&"_put_style_box", style_box.get_draw_rect(rect).grow(1.0), [style_box, rect])
-
-
-func draw_triangles(indices: PackedInt32Array, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
-	_put_or_record(&"_put_triangles", _around(points, 1.0), [indices, points, colors, uvs, texture])
 
 
 ## Like draw_polygon() for a convex shape whose colors blend evenly across it.
@@ -1078,20 +1063,12 @@ func _put_polyline(points: PackedVector2Array, color: Color, width: float, antia
 	RenderingServer.canvas_item_add_polyline(pen, points, PackedColorArray([color]), width, antialiased)
 
 
-func _put_polyline_colors(points: PackedVector2Array, colors: PackedColorArray, width: float, antialiased: bool) -> void:
-	RenderingServer.canvas_item_add_polyline(pen, points, colors, width, antialiased)
-
-
 func _put_multiline(points: PackedVector2Array, color: Color, width: float, antialiased: bool) -> void:
 	RenderingServer.canvas_item_add_multiline(pen, points, PackedColorArray([color]), width, antialiased)
 
 
 func _put_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
 	RenderingServer.canvas_item_add_polygon(pen, points, colors, uvs, texture.get_rid() if texture != null else RID())
-
-
-func _put_triangles(indices: PackedInt32Array, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
-	RenderingServer.canvas_item_add_triangle_array(pen, indices, points, colors, uvs, PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
 
 
 func _put_text_line(line: TextLine, position: Vector2, modulate: Color) -> void:
