@@ -215,11 +215,8 @@ func _install_environment_steps(run_state: RunState, environment_data: Dictionar
 		_world_environment_install_stages_usec["trusted_copy"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
 	var state_timing := {"enabled": true} if _world_environment_timing_enabled else {}
-	var installed: Dictionary
-	if frame_boundary.is_null():
-		installed = run_state.set_environment(install_data, state_timing)
-	else:
-		installed = await run_state.install_environment_in_steps(install_data, state_timing, frame_boundary)
+	# The trusted room is a private deep copy, even across travel frames.
+	var installed := await RunState.RoomEntry.install_in_steps(run_state, install_data, state_timing, frame_boundary, true)
 	if _world_environment_timing_enabled:
 		_world_environment_install_stages_usec["set_environment"] = Time.get_ticks_usec() - perf_stage_started_usec
 		_world_environment_install_stages_usec["set_environment_stages"] = state_timing

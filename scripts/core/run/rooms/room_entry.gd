@@ -51,7 +51,8 @@ static func reconcile_health_inspector_venue_scope(run: RunState) -> bool:
 	return false
 
 
-static func install_in_steps(run: RunState, environment_data: Dictionary, debug_timing: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
+static func install_in_steps(run: RunState, environment_data: Dictionary, debug_timing: Dictionary = {},
+		frame_boundary: Signal = Signal(), take_ownership := false) -> Dictionary:
 	var perf_timing_enabled := not debug_timing.is_empty()
 	var perf_stage_started_usec := Time.get_ticks_usec() if perf_timing_enabled else 0
 	var previous_was_grand_casino := run._is_grand_casino_environment(run.current_environment)
@@ -94,7 +95,10 @@ static func install_in_steps(run: RunState, environment_data: Dictionary, debug_
 	if not frame_boundary.is_null():
 		await frame_boundary
 	CharacterOfferModelScript.expire_departure(run)
-	run.current_environment = SaveNormalization.normalize_environment(environment_data)
+	if take_ownership:
+		run.current_environment = SaveNormalization.normalize_owned_environment(environment_data)
+	else:
+		run.current_environment = SaveNormalization.normalize_environment(environment_data)
 	_retain_world_sequences_bound_to_environment(run.current_environment)
 	if perf_timing_enabled:
 		debug_timing["destination_normalize"] = Time.get_ticks_usec() - perf_stage_started_usec
