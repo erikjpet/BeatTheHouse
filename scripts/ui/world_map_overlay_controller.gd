@@ -6,7 +6,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 signal node_pressed(node_id: String)
 
 const WORLD_MAP_NODE_BUTTON_POOL_SIZE := 24
-const WORLD_MAP_DETAIL_BADGE_CELL_POOL_SIZE := 6
+const MAX_DETAIL_BADGES := 6
 const WORLD_MAP_POPUP_ICON_GAP := 12.0
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
@@ -21,8 +21,6 @@ var detail_popup: PanelContainer
 var badge_slot: VBoxContainer
 var confirm_button: Button
 var close_button: Button
-var badge_row: HFlowContainer
-var badge_cells: Array = []
 var button_ids: Array = []
 var node_button_pool: Array[Button] = []
 var button_layout_size := Vector2(-1.0, -1.0)
@@ -337,20 +335,19 @@ func _reserved_overlay_holder_rect() -> Rect2:
 func set_detail_badges(badges_value: Variant) -> void:
 	if badge_slot == null:
 		return
-	var badges := JsonCoerceScript._copy_array(badges_value)
-	detail_badges_snapshot = badges.duplicate(true)
-	var should_show := not badges.is_empty()
-	var badges_key := JSON.stringify(badges)
+	detail_badges_snapshot = JsonCoerceScript._copy_array(badges_value)
+	var should_show := not detail_badges_snapshot.is_empty()
+	var badges_key := JSON.stringify(detail_badges_snapshot)
 	if badges_key == detail_badges_key and badge_slot.visible == should_show:
 		if not should_show or badge_slot.get_child_count() > 0:
 			return
 	detail_badges_key = badges_key
 	badge_slot.visible = should_show
-	if badges.is_empty():
-		_update_detail_badge_cells([])
-		return
-	_ensure_detail_badge_pool()
-	_update_detail_badge_cells(badges)
+	for child in badge_slot.get_children():
+		badge_slot.remove_child(child)
+		child.queue_free()
+	if should_show:
+		AttributeBadgeRowScript.add_to(badge_slot, detail_badges_snapshot.slice(0, MAX_DETAIL_BADGES))
 
 
 func detail_badge_prewarm_sample() -> Array:
@@ -659,88 +656,6 @@ func _fallback_node_position(node: Dictionary) -> Vector2:
 
 func _node_label(node: Dictionary, node_id: String) -> String:
 	return str(node.get("label", node.get("display_name", node_id.replace("_", " ").capitalize()))).strip_edges()
-
-
-func _ensure_detail_badge_pool() -> void:
-	if badge_slot == null:
-		return
-	if badge_row == null:
-		badge_row = HFlowContainer.new()
-		badge_row.add_theme_constant_override("h_separation", 4)
-		badge_row.add_theme_constant_override("v_separation", 4)
-		badge_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		badge_slot.add_child(badge_row)
-	while badge_cells.size() < WORLD_MAP_DETAIL_BADGE_CELL_POOL_SIZE:
-		var cell := PanelContainer.new()
-		cell.visible = false
-		cell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		cell.mouse_filter = Control.MOUSE_FILTER_STOP
-		cell.mouse_default_cursor_shape = Control.CURSOR_ARROW
-		cell.custom_minimum_size = Vector2(24.0, 22.0)
-		cell.add_theme_stylebox_override("panel", AttributeBadgeRowScript.cell_style(VisualStyleScript.CYAN_2))
-		var cell_box := HBoxContainer.new()
-		cell_box.add_theme_constant_override("separation", 3)
-		cell.add_child(cell_box)
-		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(16, 16)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		cell_box.add_child(icon)
-		var label := Label.new()
-		label.clip_text = true
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		label.add_theme_font_size_override("font_size", 10)
-		label.custom_minimum_size = Vector2(112.0, 0.0)
-		label.visible = false
-		cell_box.add_child(label)
-		cell.mouse_entered.connect(func() -> void:
-			cell.custom_minimum_size = Vector2(142.0, 22.0)
-			label.visible = not label.text.strip_edges().is_empty()
-		)
-		cell.mouse_exited.connect(func() -> void:
-			label.visible = false
-			cell.custom_minimum_size = Vector2(24.0, 22.0)
-		)
-		badge_row.add_child(cell)
-		badge_cells.append({
-			"cell": cell,
-			"icon": icon,
-			"label": label,
-		})
-
-
-func _update_detail_badge_cells(badges: Array) -> void:
-	var max_count := badge_cells.size()
-	for index in range(max_count):
-		var cell_data: Dictionary = badge_cells[index]
-		var cell := cell_data.get("cell", null) as PanelContainer
-		var icon := cell_data.get("icon", null) as TextureRect
-		var label := cell_data.get("label", null) as Label
-		if cell == null or icon == null or label == null:
-			continue
-		if index >= badges.size() or typeof(badges[index]) != TYPE_DICTIONARY:
-			cell.visible = false
-			icon.texture = null
-			label.text = ""
-			label.visible = false
-			continue
-		var badge: Dictionary = badges[index]
-		var glyph_id := str(badge.get("glyph_id", "")).strip_edges()
-		if glyph_id.is_empty():
-			cell.visible = false
-			icon.texture = null
-			label.text = ""
-			label.visible = false
-			continue
-		var accent := VisualStyleScript.color(AttributeBadgesScript.palette_token_for_badge(badge), VisualStyleScript.CYAN_2)
-		var detail_text := AttributeBadgeRowScript.tooltip_text(badge)
-		cell.visible = true
-		cell.tooltip_text = detail_text
-		cell.custom_minimum_size = Vector2(24.0, 22.0)
-		cell.add_theme_stylebox_override("panel", AttributeBadgeRowScript.cell_style(accent))
-		icon.texture = AttributeBadgeRowScript.texture_for_badge(badge, 16, false)
-		label.text = detail_text
-		label.visible = false
-		label.add_theme_color_override("font_color", VisualStyleScript.accessible_color(accent))
 
 
 func _hit_button(callback: Callable) -> Button:
