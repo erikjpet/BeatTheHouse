@@ -98,7 +98,7 @@ static func wheel_disc(c, t: Transform2D, radius: float, height: float, color: C
 	c.draw_colored_polygon(points,color)
 
 
-static func roulette_wall(c, t: Transform2D, phase: float) -> void:
+static func _wheel_rim(c, t: Transform2D, outer: float) -> void:
 	var line := t.x.length()
 	c.draw_rect(t*Rect2(25,4,380,160),Color("#1f3a37"))
 	for x in [30,400]:
@@ -113,9 +113,37 @@ static func roulette_wall(c, t: Transform2D, phase: float) -> void:
 	wheel_disc(c,t,WHEEL_RADIUS-1,5,Color("#cea76d"))
 	wheel_disc(c,t,WHEEL_RADIUS-4,5,Color("#653d33"))
 	c.draw_polyline(wheel_arc(t,WHEEL_RADIUS-6,5,PI,TAU,32),Color("#ae7450"),maxf(1,line*2))
+	wheel_disc(c,t,outer+2,2,Color("#debd83"))
+
+
+static func _wheel_center(c, t: Transform2D, inner: float) -> void:
+	var line := t.x.length()
+	wheel_disc(c,t,inner,-3,Color("#e3c28b"))
+	wheel_disc(c,t,inner-3,-3,Color("#4d332e"))
+	wheel_disc(c,t,WHEEL_RADIUS*0.58,-6,Color("#875a43"))
+	c.draw_polyline(wheel_arc(t,WHEEL_RADIUS*0.53,-6,0,PI,32),Color("#b87c51"),maxf(1,2*line))
+
+
+static func _wheel_axle(c, t: Transform2D, spindle: Vector2) -> void:
+	var line := t.x.length()
+	wheel_disc(c,t,19,-5,Color("#493335"))
+	wheel_disc(c,t,16,-2,Color("#c49e66"))
+	c.draw_line(t*wheel_point(Vector2.ZERO,-2),t*spindle,Color("#ab8454"),maxf(1,line*7))
+
+
+static func _wheel_ball(c, t: Transform2D, spindle: Vector2) -> void:
+	oval(c,t,spindle,Vector2(6,6),Color("#f6d99a"))
+	var ball := wheel_point(Vector2.from_angle(BALL_ANGLE)*WHEEL_RADIUS*0.79,1)
+	oval(c,t,ball+Vector2(2,2),Vector2(5.5,5),INK)
+	oval(c,t,ball,Vector2(5,5),Color("#f2dfb7"))
+	oval(c,t,ball-Vector2(1.5,1.5),Vector2(2,2),Color("#fff6d9"))
+
+
+static func roulette_wall(c, t: Transform2D, phase: float) -> void:
+	var line := t.x.length()
 	var outer := WHEEL_RADIUS*0.90
 	var inner := WHEEL_RADIUS*0.67
-	wheel_disc(c,t,outer+2,2,Color("#debd83"))
+	c.surface_still("wheel_rim", _wheel_rim.bind(c,t,outer), t)
 	for i in 36:
 		var a := phase+TAU*i/36
 		var b := a+TAU/36
@@ -123,26 +151,17 @@ static func roulette_wall(c, t: Transform2D, phase: float) -> void:
 		sector.append_array(wheel_arc(t,inner,-3,b,a,3))
 		c.draw_colored_polygon(sector,Color("#ad4846") if i%2==0 else Color("#252930"))
 		c.draw_line(sector[0],sector[-1],Color("#bb9c68"),maxf(0.6,line))
-	wheel_disc(c,t,inner,-3,Color("#e3c28b"))
-	wheel_disc(c,t,inner-3,-3,Color("#4d332e"))
-	wheel_disc(c,t,WHEEL_RADIUS*0.58,-6,Color("#875a43"))
-	c.draw_polyline(wheel_arc(t,WHEEL_RADIUS*0.53,-6,0,PI,32),Color("#b87c51"),maxf(1,2*line))
+	c.surface_still("wheel_center", _wheel_center.bind(c,t,inner), t)
 	for i in 8:
 		var v := Vector2.from_angle(phase+i*TAU/8)
 		star(c,t,wheel_point(v*WHEEL_RADIUS*0.47,-5),3,Color("#d7af79"))
-	wheel_disc(c,t,19,-5,Color("#493335"))
-	wheel_disc(c,t,16,-2,Color("#c49e66"))
 	var spindle := wheel_point(Vector2.ZERO,12)
-	c.draw_line(t*wheel_point(Vector2.ZERO,-2),t*spindle,Color("#ab8454"),maxf(1,line*7))
+	c.surface_still("wheel_axle", _wheel_axle.bind(c,t,spindle), t)
 	for i in 4:
 		var arm := wheel_point(Vector2.from_angle(phase+i*PI/2)*21,12)
 		c.draw_line(t*spindle,t*arm,Color("#e6c88e"),maxf(1,line*3))
 		oval(c,t,arm,Vector2(3,3),Color("#f6dc9c"))
-	oval(c,t,spindle,Vector2(6,6),Color("#f6d99a"))
-	var ball := wheel_point(Vector2.from_angle(BALL_ANGLE)*WHEEL_RADIUS*0.79,1)
-	oval(c,t,ball+Vector2(2,2),Vector2(5.5,5),INK)
-	oval(c,t,ball,Vector2(5,5),Color("#f2dfb7"))
-	oval(c,t,ball-Vector2(1.5,1.5),Vector2(2,2),Color("#fff6d9"))
+	c.surface_still("wheel_ball", _wheel_ball.bind(c,t,spindle), t)
 
 
 static func roulette_phase(m: Dictionary, now: int) -> float:
