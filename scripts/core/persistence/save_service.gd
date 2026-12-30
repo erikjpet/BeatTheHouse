@@ -42,7 +42,7 @@ func has_run(slot_id: String = "autosave") -> bool:
 	io_mutex.lock()
 	var result := _primary_digest_is_trusted(clean_slot, run_save_path(clean_slot))
 	if not result:
-		result = bool(_slot_status_unlocked(clean_slot).get("has_loadable", false))
+		result = bool(_slot_status_unlocked(clean_slot, true).get("has_loadable", false))
 	io_mutex.unlock()
 	return result
 
@@ -464,18 +464,25 @@ func last_load_result() -> Dictionary:
 	return last_load_outcome.duplicate(true)
 
 
-func slot_status(slot_id: String = "autosave") -> Dictionary:
+# Resume needs the backup fields only when the primary cannot be loaded.
+# Full inspection still checks and reports both files.
+func slot_status(slot_id: String = "autosave", backup_on_failure_only: bool = false) -> Dictionary:
 	var clean_slot := _slot_id(slot_id)
 	io_mutex.lock()
-	var result := _slot_status_unlocked(clean_slot)
+	var result := _slot_status_unlocked(clean_slot, backup_on_failure_only)
 	io_mutex.unlock()
 	return result
 
 
-func _slot_status_unlocked(clean_slot: String) -> Dictionary:
+func _slot_status_unlocked(clean_slot: String, backup_on_failure_only: bool) -> Dictionary:
 	var primary := _slot_generation_status(run_save_path(clean_slot))
-	var backup := _slot_generation_status(backup_save_path(clean_slot))
 	var primary_loadable := bool(primary.get("loadable", false))
+	if primary_loadable and backup_on_failure_only:
+		return {
+			"slot_id": clean_slot, "has_loadable": true,
+			"primary_exists": true, "primary_loadable": true, "primary_corrupt": false,
+		}
+	var backup := _slot_generation_status(backup_save_path(clean_slot))
 	var backup_loadable := bool(backup.get("loadable", false))
 	if not primary_loadable:
 		trusted_primary_fingerprints.erase(clean_slot)

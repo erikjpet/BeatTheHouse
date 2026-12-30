@@ -78,7 +78,7 @@ func restore_main_menu_surface_visibility() -> void:
 func refresh_start_screen() -> void:
 	if app.release_version_label != null:
 		app.release_version_label.text = app._release_version_text()
-	var save_slot_status := app.save_service.slot_status(app.autosave_slot_id) if app.save_service != null else {}
+	var save_slot_status := app.save_service.slot_status(app.autosave_slot_id, true) if app.save_service != null else {}
 	var has_save := bool(save_slot_status.get("has_loadable", false))
 	if app.start_status_label != null:
 		if not app.content_validation_status_message.is_empty():
