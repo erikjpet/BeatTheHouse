@@ -96,6 +96,20 @@ static func reconcile_manifest_in_steps(run: RunState, refresh_layout: bool, fra
 	return JsonCoerceScript._copy_dict(run.current_environment.get("object_manifest", {}))
 
 
+static func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
+
+
+static func _membership_errors(environment: Dictionary) -> Array:
+	var errors := EnvironmentInstance.object_manifest_errors(environment)
+	var layout := _dict_view(environment.get("layout"))
+	for error_value in JsonCoerceScript._copy_array(layout.get("placement_errors", [])):
+		var message := str(error_value).strip_edges()
+		if not message.is_empty() and not errors.has(message):
+			errors.append(message)
+	return errors
+
+
 static func reconcile_in_steps(run: RunState, environment: Dictionary, publish_current: bool, frame_boundary: Signal = Signal()) -> Dictionary:
 	var legacy_rejection := RunState._scratch_scalper_legacy_rejection_errors(environment)
 	if not legacy_rejection.is_empty():
@@ -108,12 +122,7 @@ static func reconcile_in_steps(run: RunState, environment: Dictionary, publish_c
 	environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment, null, {}, frame_boundary)
 	if not frame_boundary.is_null():
 		await frame_boundary
-	var errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(environment))
-	var layout := JsonCoerceScript._copy_dict(environment.get("layout", {}))
-	for error_value in JsonCoerceScript._copy_array(layout.get("placement_errors", [])):
-		var message := str(error_value).strip_edges()
-		if not message.is_empty() and not errors.has(message):
-			errors.append(message)
+	var errors := _membership_errors(environment)
 	if is_same(environment, run.current_environment):
 		if not errors.is_empty():
 			run._room_presentation_publication = null
@@ -152,11 +161,7 @@ static func publish_scenario_candidate_in_steps(run: RunState, candidate: Dictio
 		_resolve_terminal_scenario_action_aliases(candidate)
 		candidate["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(candidate, null, {}, frame_boundary)
 		if not frame_boundary.is_null(): await frame_boundary
-		membership_errors = JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(candidate))
-		for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(candidate.get("layout", {})).get("placement_errors", [])):
-			var placement_error := str(error_value).strip_edges()
-			if not placement_error.is_empty() and not membership_errors.has(placement_error):
-				membership_errors.append(placement_error)
+		membership_errors = _membership_errors(candidate)
 	if not membership_errors.is_empty():
 		var errors: Array = ["Scenario %s physical membership reconciliation failed closed." % operation_label]
 		for error_value in membership_errors:
@@ -208,11 +213,11 @@ static func release_completed_engine_trouble_travel_lock(environment: Dictionary
 
 
 static func _resolve_terminal_scenario_action_aliases(candidate: Dictionary) -> void:
-	var sequence_state := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_state", {}))
+	var sequence_state := _dict_view(candidate.get("scenario_sequence_state"))
 	if str(sequence_state.get("status", "")) not in ["aftermath", "cleaned"]:
 		return
 	var action_host_ids := JsonCoerceScript._copy_dict(
-		JsonCoerceScript._copy_dict(candidate.get("layout", {})).get("scenario_instance_action_host_ids", {})
+		_dict_view(candidate.get("layout")).get("scenario_instance_action_host_ids", {})
 	)
 	action_host_ids.merge(EnvironmentInstance.scenario_action_host_ids(candidate), true)
 	if action_host_ids.is_empty():
@@ -299,7 +304,7 @@ static func prepare_new_event(run: RunState, library: ContentLibrary) -> Diction
 	if not run._room_event_membership_pending_context.is_empty() and run._room_event_membership_pending_context != context:
 		run._room_event_membership_pending_context = {}
 	var retry_pending := not run._room_event_membership_pending_context.is_empty()
-	var hints := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run.current_environment.get("layout", {})).get("object_placement_hints", {}))
+	var hints := _dict_view(_dict_view(run.current_environment.get("layout")).get("object_placement_hints"))
 	var resolved := JsonCoerceScript._copy_array(run.current_environment.get("resolved_event_ids", []))
 	var missing := false
 	for event_id in JsonCoerceScript._raw_string_array(run.current_environment.get("event_ids", [])):
