@@ -412,7 +412,8 @@ func _index_definitions() -> void:
 		if not collection_value is Dictionary:
 			continue
 		var collection: Dictionary = collection_value
-		collection["items"] = ItemAbilities.accepted(JsonCoerceScript._copy_array(collection.get("items", [])))
+		var items: Variant = collection.get("items")
+		collection["items"] = ItemAbilities.accepted(items if items is Array else [])
 		var collection_id := str(collection.get("id", "")).strip_edges()
 		if not collection_id.is_empty():
 			_index_collection(collection, collection_id, used_itemdef_ids)
@@ -435,23 +436,24 @@ func _index_special_items(items: Array, used_itemdef_ids: Dictionary) -> void:
 
 
 func _index_collection(collection: Dictionary, collection_id: String, used_itemdef_ids: Dictionary) -> void:
-	for bag_value in JsonCoerceScript._copy_array(collection.get("bag_defs", [])):
-		var bag := JsonCoerceScript._copy_dict(bag_value)
+	# Both indexes are private. Share nested data from the fresh parse, keeping
+	# collection_id on the lookup entries alone.
+	var bags: Variant = collection.get("bag_defs")
+	for bag in bags if bags is Array else []:
+		if bag is not Dictionary:
+			continue
 		var bag_itemdef_id := int(bag.get("itemdef_id", -1))
 		if bag_itemdef_id <= 0 or used_itemdef_ids.has(bag_itemdef_id):
 			continue
 		used_itemdef_ids[bag_itemdef_id] = true
-		bag["collection_id"] = collection_id
-		_bags_by_itemdef_id[bag_itemdef_id] = bag
-	for item_value in JsonCoerceScript._copy_array(collection.get("items", [])):
-		var item := JsonCoerceScript._copy_dict(item_value)
+		_bags_by_itemdef_id[bag_itemdef_id] = bag.merged({"collection_id": collection_id}, true)
+	for item: Dictionary in collection.items:
 		var item_tier := str(item.get("tier", "")).strip_edges()
 		var itemdef_id := int(item.get("itemdef_id", -1))
 		if not TIERS.has(item_tier) or itemdef_id <= 0 or used_itemdef_ids.has(itemdef_id):
 			continue
 		used_itemdef_ids[itemdef_id] = true
-		item["collection_id"] = collection_id
-		_items_by_itemdef_id[itemdef_id] = item
+		_items_by_itemdef_id[itemdef_id] = item.merged({"collection_id": collection_id}, true)
 	_collections.append(collection)
 
 
