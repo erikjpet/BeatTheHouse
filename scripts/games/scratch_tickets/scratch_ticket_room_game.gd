@@ -680,14 +680,18 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	var value: Variant = states.get(get_id(), {})
 	if typeof(value) == TYPE_DICTIONARY and not (value as Dictionary).is_empty():
 		var machine := value as Dictionary if persist else (value as Dictionary).duplicate(true)
-		_normalize_machine_state(machine, run_state)
+		var copied_from: Dictionary = {}
+		if not persist and _machine_state_is_current(machine):
+			copied_from = value
+		else:
+			_normalize_machine_state(machine, run_state)
 		# Persistent callers commit the same projection.
 		_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
 		_advance_restock_schedule(run_state, environment, machine, reconcile_membership)
 		if persist:
 			_sync_portable_ticket_state(run_state, environment, machine)
 		else:
-			_merge_portable_ticket_state_readonly(run_state, environment, machine)
+			_merge_portable_ticket_state_readonly(run_state, environment, machine, copied_from)
 		return machine
 	var generated := _generate_machine_state(run_state, environment, null)
 	_normalize_machine_state(generated, run_state)
@@ -745,7 +749,7 @@ func _sync_portable_ticket_state(run_state: RunState, environment: Dictionary, m
 	_normalize_machine_state(machine, run_state)
 
 
-func _merge_portable_ticket_state_readonly(run_state: RunState, environment: Dictionary, machine: Dictionary) -> void:
+func _merge_portable_ticket_state_readonly(run_state: RunState, environment: Dictionary, machine: Dictionary, copied_from: Dictionary = {}) -> void:
 	if run_state == null:
 		return
 	var portable := run_state.portable_ticket_state(get_id(), environment)
@@ -754,6 +758,9 @@ func _merge_portable_ticket_state_readonly(run_state: RunState, environment: Dic
 	for field in ["active_ticket", "tray_stack", "pending_queue", "winner_pile", "loser_pile", "loser_archive_count", "pending_penalty", "penalty_shields_remaining", "last_settled_ticket", "last_settled_pile", "last_file_id", "file_started_msec", "last_sweep_id", "last_sweep_section", "sweep_started_msec"]:
 		if portable.has(field):
 			var value: Variant = portable[field]
+			# The stock and Vince updates leave the detached ticket piles untouched.
+			if copied_from.has(field) and is_same(value, copied_from[field]):
+				continue
 			if typeof(value) == TYPE_DICTIONARY:
 				machine[field] = (value as Dictionary).duplicate(true)
 			elif typeof(value) == TYPE_ARRAY:
