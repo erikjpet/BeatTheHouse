@@ -568,7 +568,7 @@ func draw_polyline(points: PackedVector2Array, color: Color, width: float = NO_W
 	if points.size() < 2:
 		return
 	if _recording and width > 0.0:
-		_record_polyline(points, PackedColorArray([color]), width, antialiased)
+		_record_polyline(points, color, width, antialiased)
 		return
 	if _recording:
 		_record_call(&"_put_polyline", null, _around(points, 3.0), [points, color, width, antialiased])
@@ -953,7 +953,7 @@ static func _append_strip_indices(indices: PackedInt32Array, first: int, count: 
 		offset += 3
 
 
-func _record_polyline(points: PackedVector2Array, colors: PackedColorArray, width: float, smooth: bool) -> void:
+func _record_polyline(points: PackedVector2Array, color: Color, width: float, smooth: bool) -> void:
 	var count := points.size()
 	var loop := points[0].is_equal_approx(points[count - 1])
 	var first := Vector2.ZERO
@@ -968,8 +968,12 @@ func _record_polyline(points: PackedVector2Array, colors: PackedColorArray, widt
 			break
 	var feather := FEATHER * minf(1.0, width)
 	# The line itself, then the fade on either side of it.
-	var strips: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array(), PackedVector2Array()]
-	var shades: Array[PackedColorArray] = [PackedColorArray(), PackedColorArray(), PackedColorArray()]
+	var line := PackedVector2Array()
+	var left_edge := PackedVector2Array()
+	var right_edge := PackedVector2Array()
+	var line_colors := PackedColorArray()
+	var edge_colors := PackedColorArray()
+	var clear := Color(color, 0.0)
 	var before := Vector2.ZERO
 	for index in count:
 		var along := before
@@ -988,39 +992,36 @@ func _record_polyline(points: PackedVector2Array, colors: PackedColorArray, widt
 		var fade := across * feather
 		var left := points[index] + half
 		var right := points[index] - half
-		var color := colors[mini(index, colors.size() - 1)]
-		var clear := Color(color, 0.0)
 		if smooth and open_start:
 			var cap := -along * feather
-			strips[0].append_array([left + cap, right + cap])
-			strips[1].append_array([left + cap, left + cap + fade])
-			strips[2].append_array([right + cap, right + cap - fade])
-			for shade in shades:
-				shade.append_array([clear, clear])
-		strips[0].append(left)
-		strips[0].append(right)
-		shades[0].append(color)
-		shades[0].append(color)
+			line.append_array([left + cap, right + cap])
+			left_edge.append_array([left + cap, left + cap + fade])
+			right_edge.append_array([right + cap, right + cap - fade])
+			line_colors.append_array([clear, clear])
+			edge_colors.append_array([clear, clear])
+		line.append(left)
+		line.append(right)
+		line_colors.append(color)
+		line_colors.append(color)
 		if smooth:
-			strips[1].append(left)
-			strips[1].append(left + fade)
-			strips[2].append(right)
-			strips[2].append(right - fade)
-			shades[1].append(color)
-			shades[1].append(clear)
-			shades[2].append(color)
-			shades[2].append(clear)
+			left_edge.append(left)
+			left_edge.append(left + fade)
+			right_edge.append(right)
+			right_edge.append(right - fade)
+			edge_colors.append(color)
+			edge_colors.append(clear)
 		if smooth and open_end:
 			var cap := before * feather
-			strips[0].append_array([left + cap, right + cap])
-			shades[0].append_array([clear, clear])
-			strips[1].append_array([left, left + cap + fade, left + cap])
-			strips[2].append_array([right, right + cap - fade, right + cap])
-			shades[1].append_array([color, clear, clear])
-			shades[2].append_array([color, clear, clear])
+			line.append_array([left + cap, right + cap])
+			line_colors.append_array([clear, clear])
+			left_edge.append_array([left, left + cap + fade, left + cap])
+			right_edge.append_array([right, right + cap - fade, right + cap])
+			edge_colors.append_array([color, clear, clear])
 		before = along
-	for index in 3 if smooth else 1:
-		_record_strip(strips[index], shades[index])
+	_record_strip(line, line_colors)
+	if smooth:
+		_record_strip(left_edge, edge_colors)
+		_record_strip(right_edge, edge_colors)
 
 
 ## Which way, and how far, the corner between two parts of a line points.
