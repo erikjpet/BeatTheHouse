@@ -404,7 +404,7 @@ static func _next_restock_after(absolute_minute: int, phase_minute: int) -> int:
 	return candidate
 
 
-func _advance_restock_schedule(run_state: RunState, environment: Dictionary, machine: Dictionary, reconcile_membership: bool = true) -> bool:
+func _advance_restock_schedule(run_state: RunState, environment: Dictionary, machine: Dictionary, reconcile_membership: bool = true, borrowed_stock: bool = false) -> bool:
 	if run_state == null:
 		return false
 	var scalper_was_present_at_entry := bool(machine.get("scalper_present", false))
@@ -412,6 +412,9 @@ func _advance_restock_schedule(run_state: RunState, environment: Dictionary, mac
 	var phase := clampi(int(machine.get("restock_phase_minute", 0)), 0, RESTOCK_INTERVAL_MINUTES - 1)
 	var cursor := maxi(0, int(machine.get("restock_cursor_absolute_minute", now)))
 	var next_boundary := _next_restock_after(cursor, phase)
+	if borrowed_stock and next_boundary <= now:
+		# A projected delivery edits the slots and must leave the cabinet untouched.
+		machine.stock = (machine.stock as Array).duplicate(true)
 	var changed := false
 	while next_boundary <= now:
 		var rng := run_state.create_rng("scratch-restock:%s:%d" % [_machine_identity(environment), next_boundary])
@@ -693,15 +696,12 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	elif _machine_state_is_current(stored):
 		copied_from = stored
 		machine = stored.duplicate(not summary_only)
-		if summary_only:
-			# Only stock changes in place during the visit and restock projection.
-			machine.stock = (stored.stock as Array).duplicate(true)
 	else:
 		machine = stored.duplicate(true)
 	if copied_from.is_empty():
 		_normalize_machine_state(machine, run_state)
 	_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
-	_advance_restock_schedule(run_state, environment, machine, reconcile_membership)
+	_advance_restock_schedule(run_state, environment, machine, reconcile_membership, summary_only and not copied_from.is_empty())
 	if not persist:
 		_merge_portable_ticket_state_readonly(run_state, environment, machine, copied_from)
 		return machine
