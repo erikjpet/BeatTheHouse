@@ -1652,6 +1652,15 @@ static func _item_slot_preference_comes_from_category(surface_map: Dictionary, f
 
 
 static func _surface_map_errors(surface_map: Dictionary) -> Array:
+	# Only share schema checks for the current immutable catalog entry.
+	# Callers append their own room errors to the returned array.
+	var key: Variant = EnvironmentPlacementScript.surface_memo_key(surface_map, {})
+	if key is Array:
+		return PureValueMemo.get_value(&"surface_map_errors", key, _check_surface_map.bind(surface_map))
+	return _check_surface_map(surface_map)
+
+
+static func _check_surface_map(surface_map: Dictionary) -> Array:
 	var errors: Array = []
 	var map_id := str(surface_map.get("id", "<unknown>"))
 	if int(surface_map.get("slot_schema_version", 0)) != SLOT_SCHEMA_VERSION:
