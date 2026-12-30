@@ -256,11 +256,7 @@ static func digest(manifest: Dictionary) -> String:
 	return _fingerprint(authority)
 
 
-static func active_rows(manifest_value: Variant, family: String = "") -> Array:
-	return active_rows_view(manifest_value, family).duplicate(true)
-
-
-# Read only. Layout generation adds binding data to its own copy.
+# A new list of borrowed rows. Keep changes local to the caller.
 static func active_rows_view(manifest_value: Variant, family: String = "") -> Array:
 	var result: Array = []
 	var wanted_family := family.strip_edges()

@@ -633,7 +633,7 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 	else:
 		layout["scenario_instance_action_host_ids"] = action_host_ids
 	placement_environment["layout"] = layout
-	var active_entries := active_object_manifest_rows(placement_environment)
+	var active_entries := _placement_manifest_rows(placement_environment)
 	var digests := _layout_digests(environment_data, layout, active_entries, surface_map, str(placement_context.get("slot_map_digest", "")))
 	var grounding_signature: String = digests.grounding_signature
 	var current_slot_map_digest: String = digests.slot_map_digest
@@ -761,15 +761,22 @@ static func ticket_redemption_manifest_errors(environment_data: Dictionary) -> A
 
 
 static func active_object_manifest_rows(environment_data: Dictionary, family: String = "") -> Array:
-	var rows := EnvironmentObjectManifestScript.active_rows(environment_data.get("object_manifest", {}), family)
-	# The manifest persists attachment authority.
-	for row_value in rows:
-		if typeof(row_value) != TYPE_DICTIONARY:
+	return _placement_manifest_rows(environment_data, family).duplicate(true)
+
+
+# Both layout checks only read the rows. Add the binding hint on a private
+# dictionary when the manifest attaches an action to a different host.
+static func _placement_manifest_rows(environment_data: Dictionary, family: String = "") -> Array:
+	var rows := EnvironmentObjectManifestScript.active_rows_view(environment_data.get("object_manifest"), family)
+	for index in rows.size():
+		var row: Dictionary = rows[index]
+		var metadata: Variant = row.get("metadata")
+		if not metadata is Dictionary:
 			continue
-		var row: Dictionary = row_value
-		var binding_source_id := str(JsonCoerceScript._copy_dict(row.get("metadata", {})).get("slot_binding_source_id", "")).strip_edges()
+		var binding_source_id := str(metadata.get("slot_binding_source_id", "")).strip_edges()
 		if not binding_source_id.is_empty():
-			row["slot_binding_source_id"] = binding_source_id
+			rows[index] = row.duplicate(false)
+			rows[index]["slot_binding_source_id"] = binding_source_id
 	return rows
 
 
