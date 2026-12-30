@@ -156,19 +156,22 @@ struct BodyLabels {
 PackedInt64Array pack_presentation_bodies(const std::vector<Body> &source,
                                          const BodyLabels &labels) {
   PackedInt64Array packed;
-  packed.resize(source.size() * 9);
+  if (source.empty() || packed.resize(source.size() * 9) != 0)
+    return packed;
+  // Both snapshots own their array until all nine fields per body are written.
+  int64_t *fields = packed.ptrw();
   for (int64_t i = 0; i < int64_t(source.size()); ++i) {
     const Body &q = source[size_t(i)];
     const int64_t offset = i * 9;
-    packed[offset] = q.id_number;
-    packed[offset + 1] = q.id_hash;
-    packed[offset + 2] = q.x;
-    packed[offset + 3] = q.y;
-    packed[offset + 4] = q.z;
-    packed[offset + 5] = q.r;
-    packed[offset + 6] = q.falling ? 1 : 0;
-    packed[offset + 7] = q.kind == labels.coin ? 0 : q.kind == "rider" ? 1 : q.kind == "puck" ? 2 : q.kind == "fragment" ? 3 : 4;
-    packed[offset + 8] = q.support == labels.platform ? 1 : q.support == labels.deck ? 2 : q.support == labels.body ? 3 : q.support.is_empty() ? 0 : 4;
+    fields[offset] = q.id_number;
+    fields[offset + 1] = q.id_hash;
+    fields[offset + 2] = q.x;
+    fields[offset + 3] = q.y;
+    fields[offset + 4] = q.z;
+    fields[offset + 5] = q.r;
+    fields[offset + 6] = q.falling ? 1 : 0;
+    fields[offset + 7] = q.kind == labels.coin ? 0 : q.kind == "rider" ? 1 : q.kind == "puck" ? 2 : q.kind == "fragment" ? 3 : 4;
+    fields[offset + 8] = q.support == labels.platform ? 1 : q.support == labels.deck ? 2 : q.support == labels.body ? 3 : q.support.is_empty() ? 0 : 4;
   }
   return packed;
 }
