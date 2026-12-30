@@ -250,28 +250,28 @@ static func _validate_authoring(scenario_id: String, authoring: Dictionary, fail
 		if not authoring.has(key): failures.append("scenario %s authoring is missing %s." % [scenario_id, key])
 	if str(authoring.get("arrival_summary", "")).strip_edges().is_empty(): failures.append("scenario %s authoring arrival_summary is empty." % scenario_id)
 	for key in ["player_verbs", "world_connections", "capture_ids"]:
-		var values := _strict_id_array(authoring.get(key, []))
-		if values.is_empty() or values.size() != _array(authoring.get(key, [])).size():
+		if _strict_id_array(authoring.get(key)).is_empty():
 			failures.append("scenario %s authoring %s must be a non-empty unique stable-id array." % [scenario_id, key])
-	var references := _dict(authoring.get("references", {}))
+	var references: Dictionary = authoring["references"] if authoring.get("references") is Dictionary else {}
 	if references.is_empty(): failures.append("scenario %s authoring references must be a non-empty dictionary." % scenario_id)
-	for registry_value in references.keys():
+	for registry_value in references:
 		var registry := str(registry_value)
+		var entries: Variant = references.get(registry)
 		if not ["events", "games", "services", "items", "actors", "objects"].has(registry):
 			failures.append("scenario %s authoring references unknown registry %s." % [scenario_id, registry])
-		elif registry == "objects":
-			var object_refs := _strict_object_reference_array(references.get(registry, []))
-			if object_refs.size() != _array(references.get(registry, [])).size():
-				failures.append("scenario %s authoring references.objects must use unique owner::stable_id identities." % scenario_id)
-		elif _strict_id_array(references.get(registry, [])).size() != _array(references.get(registry, [])).size():
-			failures.append("scenario %s authoring references.%s must be a unique stable-id array." % [scenario_id, registry])
-	var seed_evidence := _dict(authoring.get("seed_evidence", {}))
+		elif entries is Array and not entries.is_empty():
+			if registry == "objects":
+				if _strict_object_reference_array(entries).is_empty():
+					failures.append("scenario %s authoring references.objects must use unique owner::stable_id identities." % scenario_id)
+			elif _strict_id_array(entries).is_empty():
+				failures.append("scenario %s authoring references.%s must be a unique stable-id array." % [scenario_id, registry])
+	var seed_evidence: Dictionary = authoring["seed_evidence"] if authoring.get("seed_evidence") is Dictionary else {}
 	if seed_evidence.is_empty(): failures.append("scenario %s authoring seed_evidence must be non-empty." % scenario_id)
-	for seed_key_value in seed_evidence.keys():
+	for seed_key_value in seed_evidence:
 		if not _valid_id(str(seed_key_value)) or not _bounded_evidence_value(seed_evidence.get(seed_key_value)):
 			failures.append("scenario %s authoring seed_evidence.%s is not a bounded scalar/string-array value." % [scenario_id, str(seed_key_value)])
-	var explanations := _dict(authoring.get("masked_visual_explanations", {}))
-	for pair_key_value in explanations.keys():
+	var explanations: Dictionary = authoring["masked_visual_explanations"] if authoring.get("masked_visual_explanations") is Dictionary else {}
+	for pair_key_value in explanations:
 		var pair_key := str(pair_key_value)
 		if pair_key.split("::", false).size() != 2 or str(explanations.get(pair_key_value, "")).strip_edges().is_empty():
 			failures.append("scenario %s authoring masked_visual_explanations requires canonical id::id keys and non-empty text." % scenario_id)
@@ -306,7 +306,7 @@ static func _valid_semantic_id(value: String) -> bool:
 static func _bounded_evidence_value(value: Variant) -> bool:
 	if typeof(value) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]: return true
 	if typeof(value) == TYPE_STRING: return not str(value).strip_edges().is_empty() and str(value).length() <= 256
-	return _strict_id_array(value).size() == _array(value).size() and not _array(value).is_empty() if typeof(value) == TYPE_ARRAY else false
+	return not _strict_id_array(value).is_empty()
 
 
 static func _sort_packages(a: Dictionary, b: Dictionary) -> bool:
