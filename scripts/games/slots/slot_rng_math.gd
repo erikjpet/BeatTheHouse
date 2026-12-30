@@ -35,7 +35,7 @@ static func spin_reels(reel_strips: Array, reel_count: int, row_count: int, rng:
 		var strip: Array = []
 		var stop := 0
 		if reel_index < reel_strips.size():
-			strip = JsonCoerceScript._string_array(reel_strips[reel_index])
+			strip = _spin_strip(reel_strips[reel_index])
 			if not strip.is_empty():
 				stop = rng.randi_range(0, strip.size() - 1)
 			stops.append(stop)
@@ -48,6 +48,17 @@ static func spin_reels(reel_strips: Array, reel_count: int, row_count: int, rng:
 			column.append(strip[posmod(stop + row_index, strip.size())])
 		grid.append(column)
 	return {"stops": stops, "grid": grid}
+
+
+static func _spin_strip(value: Variant) -> Array:
+	if value is not Array:
+		return []
+	# Definition strips are already clean. Older machines can still need
+	# trimming and empty entries removed before drawing the stop.
+	for symbol in value:
+		if symbol is not String or symbol.is_empty() or symbol.strip_edges() != symbol:
+			return JsonCoerceScript._string_array(value)
+	return value
 
 
 static func clone_grid(grid: Array) -> Array:
