@@ -21,6 +21,7 @@ const SLOT_MODULE_LOAD_ORDER := [
 	# Nudge also prepares the cabinet shared by the tray and reel renderer.
 	"res://scripts/games/slots/slot_nudge_renderer.gd",
 	"res://scripts/games/slots/slot_presentation.gd",
+	"res://scripts/games/slots/slot_wagers.gd",
 	"res://scripts/games/slots/slot_renderer.gd",
 	SLOT_MODULE_PATH,
 ]

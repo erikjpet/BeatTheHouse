@@ -119,6 +119,7 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | Path | Responsibility |
 | --- | --- |
 | `scripts/games/slots/slot_room_game.gd` | Slot room state and previews before the playable cabinet loads. |
+| `scripts/games/slots/slot_wagers.gd` | Wager checks, replay, handpays, active items and autoplay updates. |
 | `scripts/games/slots/slot_token.gd` | Bell timing, input tolerance and bonus placement. |
 | `scripts/games/slots/slot_nudge_renderer.gd` | Bonus coin and final reel travel during a tease. |
 | `scripts/games/slots/slot_plug.gd` | Payday Plug charge, paying bands and breaker. |
