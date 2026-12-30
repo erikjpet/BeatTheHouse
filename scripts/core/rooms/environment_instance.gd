@@ -817,7 +817,7 @@ static func _physical_manifest_layout_entries(environment_data: Dictionary, surf
 			object_id,
 			str(entry.get("visual_prop", entry.get("prop", "")))
 		)
-		if placement_class == "shop_item" and class_override != "shop_item" and _manifest_shop_item_order(environment_data, object_id) < 0:
+		if placement_class == "shop_item" and class_override != "shop_item" and not _is_shop_item(environment_data, object_id):
 			placement_class = "surface_item"
 		entry["placement_class"] = placement_class
 		entry["physical"] = true
@@ -827,25 +827,31 @@ static func _physical_manifest_layout_entries(environment_data: Dictionary, surf
 	return result
 
 
-static func _manifest_shop_item_order(environment_data: Dictionary, object_id: String) -> int:
+static func _item_offers(environment_data: Dictionary) -> Array:
+	var offers: Variant = environment_data.get("item_offers")
+	return offers if offers is Array else []
+
+
+static func _gift_stock(environment_data: Dictionary) -> Array:
+	var shop: Variant = environment_data.get("cage_gift_shop_state")
+	var stock: Variant = shop.get("stock") if shop is Dictionary else null
+	return stock if stock is Array else []
+
+
+static func _is_shop_item(environment_data: Dictionary, object_id: String) -> bool:
 	if str(environment_data.get("kind", "")) == "home":
-		return -1
+		return false
 	if object_id.begins_with("item:"):
 		var item_id := object_id.trim_prefix("item:")
-		var order := 0
-		for offer_value in JsonCoerceScript._copy_array(environment_data.get("item_offers", [])):
-			if typeof(offer_value) != TYPE_DICTIONARY:
-				continue
-			if str((offer_value as Dictionary).get("id", "")) == item_id:
-				return order
-			order += 1
+		for offer in _item_offers(environment_data):
+			if offer is Dictionary and str(offer.get("id", "")) == item_id:
+				return true
 	if object_id.begins_with("cage_gift_item:"):
 		var stock_index := object_id.trim_prefix("cage_gift_item:").to_int()
-		var stock := JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(environment_data.get("cage_gift_shop_state", {})).get("stock", []))
-		if stock_index >= 0 and stock_index < stock.size() and typeof(stock[stock_index]) == TYPE_DICTIONARY \
-				and not bool((stock[stock_index] as Dictionary).get("sold", false)):
-			return stock_index
-	return -1
+		var stock := _gift_stock(environment_data)
+		return stock_index >= 0 and stock_index < stock.size() and stock[stock_index] is Dictionary \
+				and not bool(stock[stock_index].get("sold", false))
+	return false
 
 
 static func _layout_digests(
@@ -1259,7 +1265,7 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	entries.append_array(_environment_layer_layout_entries(environment_data))
 	var prioritize_services := bool(layout.get("prioritize_service_spots", false))
 	if not prioritize_services:
-		_append_item_offer_layout_entries(entries, JsonCoerceScript._copy_array(environment_data.get("item_offers", [])))
+		_append_item_offer_layout_entries(entries, _item_offers(environment_data))
 	entries.append_array(_cage_gift_layout_entries(environment_data))
 	if _shopkeeper_should_exist(environment_data):
 		entries.append({"object_id": "shopkeeper:merchant", "object_type": "shopkeeper", "index": 0, "spot_field": "shopkeeper_spots"})
@@ -1291,7 +1297,7 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 			continue
 		entries.append(runtime_entry)
 	if prioritize_services:
-		_append_item_offer_layout_entries(entries, JsonCoerceScript._copy_array(environment_data.get("item_offers", [])))
+		_append_item_offer_layout_entries(entries, _item_offers(environment_data))
 	_attach_lottery_counter_manifest_actions(entries, environment_data, surface_map)
 	var filtered := _filter_unique_object_layout_entries(entries)
 	var hints: Variant = layout.get("object_placement_hints")
@@ -1368,8 +1374,7 @@ static func _append_item_offer_layout_entries(entries: Array, offers: Array) -> 
 
 static func _cage_gift_layout_entries(environment_data: Dictionary) -> Array:
 	var result: Array = []
-	var shop_state := JsonCoerceScript._copy_dict(environment_data.get("cage_gift_shop_state", {}))
-	var stock := JsonCoerceScript._copy_array(shop_state.get("stock", []))
+	var stock := _gift_stock(environment_data)
 	for stock_index in range(stock.size()):
 		if typeof(stock[stock_index]) != TYPE_DICTIONARY or bool((stock[stock_index] as Dictionary).get("sold", false)):
 			continue
@@ -1581,7 +1586,7 @@ static func _shopkeeper_should_exist(environment_data: Dictionary) -> bool:
 		return true
 	if str(environment_data.get("kind", "")) == "home":
 		return false
-	if not JsonCoerceScript._copy_array(environment_data.get("item_offers", [])).is_empty():
+	if not _item_offers(environment_data).is_empty():
 		return true
 	return str(environment_data.get("kind", "")) == "shop"
 
