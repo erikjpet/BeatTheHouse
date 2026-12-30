@@ -360,6 +360,11 @@ func normalize_instance_for_definition(instance: Dictionary) -> Dictionary:
 	return normalized
 
 
+func definition_item_id(instance: Dictionary) -> String:
+	var definition := _item_definition_view(int(instance.get("itemdef_id", -1)))
+	return str(definition.get("id", ""))
+
+
 func is_players_card_instance(instance: Dictionary) -> bool:
 	var definition := _item_definition_view(int(instance.get("itemdef_id", -1)))
 	return str(definition.get("item_class", "")) == ITEM_CLASS_PLAYERS_CARD

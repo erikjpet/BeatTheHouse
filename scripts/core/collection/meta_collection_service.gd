@@ -1006,8 +1006,7 @@ func carried_count(include_tickets := true) -> int:
 
 
 func _space(instance: Dictionary) -> int:
-	var definition: Dictionary = _collection_resolver().item_definition(int(instance.get("itemdef_id", -1)))
-	return Carry.space(definition)
+	return Carry.space(_collection_resolver().definition_item_id(instance))
 
 
 func stored_count() -> int:
