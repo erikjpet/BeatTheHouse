@@ -175,14 +175,13 @@ func embedded_action_view_patch(run_state: RunState, environment: Dictionary, ui
 		"pit_boss_watch": run_state.pit_boss_watch_status(environment) if run_state != null else {},
 		"crew_actions": run_state.crew_play_actions(get_id(), environment) if run_state != null else [],
 	})
-	var selected := StateScript.selected_bet(machine)
 	var ceiling := run_state.wager_stake_ceiling(maxi(20, run_state.wager_capacity_for_game(get_id(), environment))) if run_state != null else 20
 	patch["surface_action_stake_view"] = {
 		"stake_floor": 2,
 		"stake_ceiling": maxi(2, ceiling),
 		"base_stake_ceiling": maxi(2, ceiling),
 		"economy_stake_ceiling": maxi(2, ceiling),
-		"selected_stake": int(selected.get("total_credits", 2)),
+		"selected_stake": StateScript.selected_credits(machine),
 	}
 	return patch
 
@@ -270,7 +269,7 @@ func _show_plug(surface: Dictionary, machine: Dictionary, run_state: RunState, e
 	surface["slot_plug"] = plug
 	# Keep the key on the cabinet so Pacifist can explain the refusal beside it.
 	surface["slot_plug_ready"] = held and _plug_machine_block(machine).is_empty()
-	surface["slot_plug_pays"] = Plug.pays(int(StateScript.selected_bet(machine).get("total_credits", 2)))
+	surface["slot_plug_pays"] = Plug.pays(StateScript.selected_credits(machine))
 	surface["slot_plug_heat"] = Sleight.quote(self, run_state, environment, Plug.HEAT[0]) if held or not plug.is_empty() else 0
 	var done: Dictionary = _copy_dict(machine.get("slot_item_state", {})).get("plug_done", {})
 	surface["slot_plug_done"] = done
@@ -347,7 +346,7 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		return GameModule.surface_command({
 			"handled": true, "action_id": Plug.ID, "action_kind": "cheat",
 			"direct_resolve": true, "skip_stake_validation": true, "ui_state": ui_state,
-			"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
+			"set_stake": StateScript.selected_credits(machine),
 		})
 	if not Plug.live(machine).is_empty():
 		return GameModule.surface_command({"handled": true, "message": "Trip the plug first."})
@@ -377,7 +376,7 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		else:
 			machine = StateScript.set_selected_bet(machine, surface_action.substr(SELECT_BET_PREFIX.length()))
 		_write_machine(environment, machine)
-		var stake := int(StateScript.selected_bet(machine).get("total_credits", 2))
+		var stake := StateScript.selected_credits(machine)
 		return GameModule.surface_command({
 			"handled": true,
 			"environment_changed": true,
@@ -405,7 +404,7 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"action_kind": "legal",
 				"resolve": true,
 				"selected_index": index,
-				"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
+				"set_stake": StateScript.selected_credits(machine),
 				"message": "Spin.",
 			})
 		"slot_auto_toggle":
@@ -612,7 +611,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			"environment_changed": true,
 			"request_wager_confirmation": wager_cost <= capacity,
 			"wager_confirmation_action_id": "spin",
-			"wager_confirmation_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
+			"wager_confirmation_stake": StateScript.selected_credits(machine),
 			"message": "Autoplay paused for all-in confirmation." if wager_cost <= capacity else "Autoplay paused. Choose a smaller bet to keep playing.",
 		})
 	return GameModule.surface_command({
@@ -624,7 +623,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			"surface_time_msec": int(ui_state.get("surface_time_msec", surface_time)),
 			"drunk_scaled_surface_time_msec": surface_time,
 		},
-		"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
+		"set_stake": StateScript.selected_credits(machine),
 		"message": "Autoplay spin.",
 	})
 

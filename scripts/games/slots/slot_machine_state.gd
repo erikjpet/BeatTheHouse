@@ -155,6 +155,10 @@ static func selected_bet(machine: Dictionary) -> Dictionary:
 	return _selected_option(machine.get("bet_ladder")).duplicate(true)
 
 
+static func selected_credits(machine: Dictionary) -> int:
+	return _selected_option(machine.get("bet_ladder")).total_credits
+
+
 static func ladder_bet_id(ladder: Variant) -> String:
 	return str(ladder.get("selected_id", "bet_2")) if ladder is Dictionary else "bet_2"
 

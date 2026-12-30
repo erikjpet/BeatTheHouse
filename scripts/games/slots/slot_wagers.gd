@@ -194,7 +194,7 @@ func _seat_plug(machine: Dictionary, run_state: RunState, environment: Dictionar
 func _resolve_plug(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> Dictionary:
 	var now := GameModule.deterministic_time_msec(run_state, ui_state)
 	var plug := Plug.live(machine)
-	var bet := int(StateScript.selected_bet(machine).get("total_credits", 2))
+	var bet := StateScript.selected_credits(machine)
 	if plug.is_empty():
 		var block := _plug_block(machine, run_state)
 		if block.is_empty() and not run_state.inventory.has(Plug.ID):
@@ -470,10 +470,9 @@ func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState,
 	if normalized_action.begins_with("slot_bonus_") or normalized_action in [Token.ACTION, Plug.ID, "slot_bet", "slot_auto_toggle", "slot_handpay_acknowledge"]:
 		return 0
 	var machine: Dictionary = _query_machine(run_state, environment, "slot_cost")
-	var selected: Dictionary = StateScript.selected_bet(machine)
 	if normalized_action == "spin" and int(machine.get("free_spins", 0)) > 0:
 		return 0
-	return maxi(0, int(selected.get("total_credits", 2)))
+	return maxi(0, StateScript.selected_credits(machine))
 
 
 func minimum_wager_return_for_context(action_id: String, _stake: int, wager_cost: int, run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> int:

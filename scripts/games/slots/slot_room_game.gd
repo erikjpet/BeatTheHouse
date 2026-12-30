@@ -79,9 +79,7 @@ static func _needs_bonus_authority(machine: Dictionary) -> bool:
 
 
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
-	_ensure_machine_state(run_state, environment, run_state.create_rng("slot_actions") if run_state != null else null)
-	var machine: Dictionary = _read_machine(environment)
-	var selected: Dictionary = StateScript.selected_bet(machine)
+	var machine := _ensure_machine_state(run_state, environment, run_state.create_rng("slot_actions") if run_state != null else null)
 	var ceiling := run_state.wager_stake_ceiling(maxi(20, run_state.wager_capacity_for_game(get_id(), environment))) if run_state != null else 20
 	return {
 		"ok": true,
@@ -95,7 +93,7 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 		"economy_stake_ceiling": maxi(2, ceiling),
 		"economy_state": run_state.economy() if run_state != null else {},
 		"economy_pressure_applied": false,
-		"selected_stake": int(selected.get("total_credits", 2)),
+		"selected_stake": StateScript.selected_credits(machine),
 	}
 
 
@@ -314,7 +312,6 @@ func _slot_environment_preview(machine: Dictionary) -> Dictionary:
 	var reel_count := clampi(int(machine.get("reel_count", 3)), 1, SLOT_ENV_PREVIEW_MAX_REELS)
 	var row_count := clampi(int(machine.get("row_count", 1)), 1, SLOT_ENV_PREVIEW_MAX_ROWS)
 	var active_bonus: Dictionary = _owned_dict(machine.get("active_bonus"))
-	var selected_bet: Dictionary = StateScript.selected_bet(machine)
 	var spin_plan: Dictionary = _owned_dict(machine.get("slot_animation_plan"))
 	var autoplay_delay := _slot_autoplay_delay_msec(machine) if bool(machine.get("slot_autoplay_active", false)) else 0
 	var autoplay_next := maxi(0, int(machine.get("slot_autoplay_next_msec", 0)))
@@ -342,7 +339,7 @@ func _slot_environment_preview(machine: Dictionary) -> Dictionary:
 		"classification": str(machine.get("last_classification", "idle")),
 		"celebration_tier": str(machine.get("slot_celebration_tier", "none")),
 		"spin_count": maxi(0, int(machine.get("spin_count", 0))),
-		"selected_bet": int(selected_bet.get("total_credits", 2)),
+		"selected_bet": StateScript.selected_credits(machine),
 		"autoplay_active": bool(machine.get("slot_autoplay_active", false)),
 		"pending_feature": bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)),
 		"pending_feature_alert": bool(machine.get("slot_pending_feature_alert", false)),

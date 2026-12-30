@@ -38,7 +38,7 @@ static func preview_token_heat(machine: Dictionary, run_state: RunState, definit
 		"skill_outcome": "miss" if missed else "perfect",
 		"lucky_reel_grease_active": int(projected_machine.slot_item_state.get("lucky_reel_grease_spins", 0)) > 0,
 	})
-	var stake := maxi(1, int(StateScript.selected_bet(machine).get("total_credits", 2)))
+	var stake := maxi(1, StateScript.selected_credits(machine))
 	return cheat_heat(Token.ACTION, stake, run_state, definition, environment, projected_effects)
 
 
