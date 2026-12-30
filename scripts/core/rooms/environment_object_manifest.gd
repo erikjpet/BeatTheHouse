@@ -8,6 +8,25 @@ const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environmen
 const SCHEMA_VERSION := 1
 const FAMILIES := ["fixed", "event", "scenario", "exit"]
 const MAX_ROWS := 512
+const ENTRY_SOURCE_FIELDS := {
+	"game": "game_ids",
+	"event": "event_ids",
+	"item": "item_offers",
+	"service": "service_ids",
+	"lender": "lender_hooks",
+	"shopkeeper": "object_fixtures",
+	"travel": "travel_hooks+next_archetypes",
+	"environment_layer": "layer_transitions",
+	"casino_fixture": "local_narrative_flags.casino_fixtures",
+	"game_hook": "game_states.environment_hooks",
+	"home_container": "home_containers",
+	"home_storage": "home_profile",
+	"home_tenure": "home_profile",
+	"home_sleep": "home_profile",
+	"home_console": "home_profile",
+	"numbers": "numbers_state",
+	"numbers_silas": "numbers_state",
+}
 
 const MEMO_MAX_ENTRIES := 48
 const MEMO_MAX_INPUT_BYTES := 64 * 1024
@@ -281,12 +300,15 @@ static func active_rows_view(manifest_value: Variant, family: String = "") -> Ar
 static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: String, surface_map: Dictionary) -> Dictionary:
 	var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
 	var object_type := str(entry.get("object_type", entry.get("visual_type", "object"))).strip_edges()
-	var source := _entry_source(entry, presentation_id)
+	var source_field: String = ENTRY_SOURCE_FIELDS.get(str(entry.get("object_type", "object")), "environment_instance")
+	var source_id := str(entry.get("source_id", "")).strip_edges()
+	if source_id.is_empty():
+		source_id = presentation_id.get_slice(":", 1) if presentation_id.contains(":") else presentation_id
 	var placement_class := str(entry.get("placement_class", "")).strip_edges()
 	var exact_slot_id := ""
 	# Item identity alone cannot authorize exact placement.
 	if placement_class != "shop_item":
-		exact_slot_id = _exact_slot_preference(surface_map, family, presentation_id, presentation_id, str(source.get("source_id", "")))
+		exact_slot_id = _exact_slot_preference(surface_map, family, presentation_id, presentation_id, source_id)
 	var render_key := str(entry.get("render_key", entry.get("visual_type", entry.get("visual_prop", object_type)))).strip_edges()
 	var action_ids := _strings(entry.get("action_ids", [presentation_id]))
 	var metadata := _entry_metadata(entry)
@@ -296,10 +318,10 @@ static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: 
 		"presentation_object_id": presentation_id,
 		"object_id": presentation_id,
 		"family": family,
-		"source_kind": str(source.get("source_kind", "environment_instance")),
-		"source_field": str(source.get("source_field", "")),
-		"source_collection": str(source.get("source_field", "")),
-		"source_id": str(source.get("source_id", presentation_id)),
+		"source_kind": "environment_instance",
+		"source_field": source_field,
+		"source_collection": source_field,
+		"source_id": source_id,
 		"source_index": int(entry.get("index", 0)),
 		"object_type": object_type,
 		"placement_class": placement_class,
@@ -540,37 +562,6 @@ static func _entry_family(entry: Dictionary, presentation_id: String, overrides:
 	if object_type == "event":
 		return "event"
 	return "fixed"
-
-
-static func _entry_source(entry: Dictionary, presentation_id: String) -> Dictionary:
-	var object_type := str(entry.get("object_type", "object"))
-	var source_field: String = str({
-		"game": "game_ids",
-		"event": "event_ids",
-		"item": "item_offers",
-		"service": "service_ids",
-		"lender": "lender_hooks",
-		"shopkeeper": "object_fixtures",
-		"travel": "travel_hooks+next_archetypes",
-		"environment_layer": "layer_transitions",
-		"casino_fixture": "local_narrative_flags.casino_fixtures",
-		"game_hook": "game_states.environment_hooks",
-		"home_container": "home_containers",
-		"home_storage": "home_profile",
-		"home_tenure": "home_profile",
-		"home_sleep": "home_profile",
-		"home_console": "home_profile",
-		"numbers": "numbers_state",
-		"numbers_silas": "numbers_state",
-	}.get(object_type, "environment_instance"))
-	var source_id := str(entry.get("source_id", "")).strip_edges()
-	if source_id.is_empty():
-		source_id = presentation_id.get_slice(":", 1) if presentation_id.contains(":") else presentation_id
-	return {
-		"source_kind": "environment_instance",
-		"source_field": source_field,
-		"source_id": source_id,
-	}
 
 
 static func _entry_metadata(entry: Dictionary) -> Dictionary:
