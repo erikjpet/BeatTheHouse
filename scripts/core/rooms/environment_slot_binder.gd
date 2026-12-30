@@ -1215,7 +1215,7 @@ static func guard_unique_slot_bindings(
 		var identity := str(identity_value).strip_edges()
 		if identity.is_empty() or not live_ids.is_empty() and not live_ids.has(identity):
 			continue
-		var binding := _dict(bindings.get(identity_value, {}))
+		var binding := _dict_view(bindings.get(identity_value, {}))
 		if str(binding.get("presentation_mode", "")) == PRESENTATION_OVERFLOW:
 			_warn_missing_slot(warning_scope, identity, str(binding.get("placement_class", "")), warnings, errors)
 			bindings.erase(identity_value)
@@ -1229,17 +1229,17 @@ static func guard_unique_slot_bindings(
 			continue
 		var claim_ids: Array = []
 		var slot_id := str(binding.get("slot_id", "")).strip_edges()
-		var bound_slot := _dict(available_by_id.get(slot_id, {}))
+		var bound_slot := _dict_view(available_by_id.get(slot_id, {}))
 		if slot_id.is_empty() or bound_slot.is_empty() or _slot_family(bound_slot) != slot_family \
 				or not slot_id.begins_with("%s." % slot_family):
 			errors.append("%s binding %s references a missing or cross-family slot %s." % [warning_scope, identity, slot_id])
 			bindings.erase(identity_value)
 			continue
 		claim_ids.append(slot_id)
-		var route := _dict(binding.get("route", {}))
+		var route := _dict_view(binding.get("route", {}))
 		var route_end_id := str(route.get("end_slot_id", "")).strip_edges()
 		if not route_end_id.is_empty():
-			var route_end_slot := _dict(available_by_id.get(route_end_id, {}))
+			var route_end_slot := _dict_view(available_by_id.get(route_end_id, {}))
 			if route_end_slot.is_empty() or _slot_family(route_end_slot) != slot_family:
 				errors.append("%s routed binding %s crosses slot families." % [warning_scope, identity])
 				bindings.erase(identity_value)
@@ -1269,6 +1269,7 @@ static func guard_unique_slot_bindings(
 				continue
 			var warning := "%s slot %s is already held by %s; reassigned %s to authored slot %s." % [warning_scope, conflict_slot, conflict_holder, identity, str(replacement.get("id", ""))]
 			warnings.append(warning)
+			binding = binding.duplicate(true)
 			binding["kind"] = slot_family
 			binding["slot_family"] = slot_family
 			binding["slot_id"] = str(replacement.get("id", ""))
