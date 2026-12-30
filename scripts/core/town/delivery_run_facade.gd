@@ -579,7 +579,8 @@ func delivery_map_layer() -> Dictionary:
 	var public_sweep = _run.sweep_status()
 	var edge_reads: Array = []
 	var attention_by_node: Dictionary = {}
-	for edge_value in JsonCoerceScript._copy_array(_run.world_map.get("edges", [])):
+	var roads: Variant = _run.world_map.get("edges")
+	for edge_value in roads if roads is Array else []:
 		if typeof(edge_value) != TYPE_DICTIONARY:
 			continue
 		var edge: Dictionary = edge_value

@@ -301,12 +301,14 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 		displayed_lookup[node_id] = true
 		visible_node_ids.append(node_id)
 	var visible_edges: Array = []
-	for edge_value in JsonCoerceScript._copy_array(enriched.get("edges", [])):
+	# The enriched snapshot already owns its roads.
+	var source_edges: Array = enriched.edges if enriched.get("edges") is Array else []
+	for edge_value in source_edges:
 		if typeof(edge_value) != TYPE_DICTIONARY:
 			continue
 		var edge: Dictionary = edge_value
 		if displayed_lookup.has(str(edge.get("a", ""))) and displayed_lookup.has(str(edge.get("b", ""))):
-			visible_edges.append(edge.duplicate(true))
+			visible_edges.append(edge)
 	var visible_path: Array = []
 	for path_node_id_value in JsonCoerceScript._raw_string_array(enriched.get("visited_path", [])):
 		var path_node_id = str(path_node_id_value)

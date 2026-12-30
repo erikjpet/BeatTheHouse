@@ -926,7 +926,7 @@ static func snapshot(map_data: Dictionary, selected_id: String = "") -> Dictiona
 			continue
 		var edge: Dictionary = edge_value
 		if visible_lookup.has(str(edge.get("a", ""))) and visible_lookup.has(str(edge.get("b", ""))):
-			visible_edges.append(edge.duplicate(true))
+			visible_edges.append(edge)
 	var clean_selected_id := selected_id.strip_edges()
 	if not visible_lookup.has(clean_selected_id):
 		clean_selected_id = ""
