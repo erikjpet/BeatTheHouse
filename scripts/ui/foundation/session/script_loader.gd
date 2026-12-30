@@ -8,6 +8,7 @@ const WEB_UI_DEPENDENCIES := {
 	"SfxPlayerScript": [
 		"res://scripts/games/cheats/shuffle.gd",
 		"res://scripts/games/roulette/table_audio.gd",
+		"res://scripts/ui/audio/sfx_samples.gd",
 	],
 	"RoomFocusStage": [
 		"res://scripts/ui/tickets/scratch_vendor_display.gd",
