@@ -350,7 +350,7 @@ func _build() -> void:
 	_detail_scroll.add_child(_detail_box)
 
 
-func _render() -> void:
+func _render(browsing := false) -> void:
 	if _container_surface == null:
 		return
 	_empty_label = null
@@ -367,6 +367,9 @@ func _render() -> void:
 		_summary_label.text = str(_model.get("summary", ""))
 	var all_items := _item_array(_model.get("items", []))
 	_browse_toolbar.visible = mode != "inspect" or all_items.size() > 5 or not _search_query.is_empty() or _filter_mode != "all"
+	# A filter can leave the same item selected. Only reuse its actions
+	# while browsing this model, never after a new quote or inventory change.
+	var previous := _selected_item(_display_model.get("items", [])) if browsing else {}
 	_display_model = _filtered_display_model()
 	var items := _item_array(_display_model.get("items", []))
 	_container_surface.update_model(_display_model)
@@ -375,7 +378,11 @@ func _render() -> void:
 		_render_detail({})
 		return
 	_sync_selection_from_surface()
-	_render_detail(_selected_item(items), merchant_mode)
+	var item := _selected_item(items)
+	if not item.is_empty() and item == previous:
+		call_deferred("_reset_detail_scroll")
+	else:
+		_render_detail(item, merchant_mode)
 	_apply_small_screen_targets(self)
 
 
@@ -515,17 +522,17 @@ func _item_sort_key(item: Dictionary) -> String:
 
 func _on_search_changed(value: String) -> void:
 	_search_query = value
-	_render()
+	_render(true)
 
 
 func _on_filter_selected(index: int) -> void:
 	_filter_mode = str(INVENTORY_FILTER_IDS[clampi(index, 0, INVENTORY_FILTER_IDS.size() - 1)])
-	_render()
+	_render(true)
 
 
 func _on_sort_selected(index: int) -> void:
 	_sort_mode = str(INVENTORY_SORT_IDS[clampi(index, 0, INVENTORY_SORT_IDS.size() - 1)])
-	_render()
+	_render(true)
 
 
 func _sync_selection_from_surface() -> void:
