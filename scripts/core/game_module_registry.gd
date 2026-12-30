@@ -37,10 +37,13 @@ const ROOM_SOURCE_PATHS := {
 	"res://scripts/games/pull_tabs.gd": "res://scripts/games/pull_tab_room_game.gd",
 }
 
-# Compile one large dependency before its room source on a cold staged load.
+# Compile these together in the step before their room source.
 const ROOM_SOURCE_DEPENDENCIES := {
-	"res://scripts/games/bar_dice.gd": "res://scripts/games/bar_dice/salon.gd",
-	SLOT_ROOM_SOURCE_PATH: "res://scripts/games/slots/slot_machine_generator.gd",
+	"res://scripts/games/bar_dice.gd": ["res://scripts/games/bar_dice/salon.gd"],
+	SLOT_ROOM_SOURCE_PATH: [
+		"res://scripts/games/slots/slot_machine_generator.gd",
+		"res://scripts/games/slots/slot_heat.gd",
+	],
 }
 
 static var _script_cache: Dictionary = {}
@@ -111,9 +114,13 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 	if not is_game_script_path(path):
 		return
 	if not ResourceLoader.has_cached(path):
-		var dependency: String = ROOM_SOURCE_DEPENDENCIES.get(path, "")
-		if not dependency.is_empty() and not ResourceLoader.has_cached(dependency):
-			await frame_boundary
+		var started := false
+		for dependency: String in ROOM_SOURCE_DEPENDENCIES.get(path, []):
+			if ResourceLoader.has_cached(dependency):
+				continue
+			if not started:
+				await frame_boundary
+				started = true
 			_load_script(dependency)
 		await frame_boundary
 		_load_script(path)
