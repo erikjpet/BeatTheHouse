@@ -17,6 +17,7 @@ const MODE_SALE := "meta_sale"
 const MODE_TRADE := "meta_trade"
 
 static var _badge_cache: Dictionary = {}
+static var _collection_words: Dictionary = {}
 static var _asset_path_cache: Dictionary = {}
 
 
@@ -205,9 +206,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			actions.append({"id": "repair", "label": "Repair for %d gold" % quote.repair, "payload": {"instance_id": instance_id}})
 		var band: Dictionary = resolver.condition_band(definition, instance)
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
-		var words := ItemText.describe(presentation_definition, {
-			"home": true, "effect": exact_effect, "sale_price": int(quote.get("price", 0)),
-		})
+		var words := _item_words(presentation_definition, exact_effect, int(quote.get("price", 0)))
 		var away: bool = meta_service.item_leases.has(instance_id)
 		var item_disabled_reason := trade_reason
 		if mode == MODE_CONTAINER and not packable:
@@ -264,6 +263,21 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"state_marker": str(trade_position_by_id.get(instance_id, "")),
 		})
 	return result
+
+
+static func _item_words(definition: Dictionary, effect: Dictionary, price: int) -> Dictionary:
+	var context := {"home": true, "effect": effect, "sale_price": price}
+	var kind := str(definition.get("item_class", CollectionItemResolverScript.ITEM_CLASS_COLLECTION))
+	if kind != CollectionItemResolverScript.ITEM_CLASS_COLLECTION or not Thread.is_main_thread():
+		return ItemText.describe(definition, context)
+	# Ordinary definitions are fixed. The resolver owns no references to
+	# this rolled effect, and each card gets independent lines and badges.
+	var key := [definition.itemdef_id, effect, price]
+	if not _collection_words.has(key):
+		if _collection_words.size() >= 64:
+			_collection_words.clear()
+		_collection_words[key] = ItemText.describe(definition, context)
+	return _collection_words[key].duplicate(true)
 
 
 static func _bag_models(meta_service: Variant, resolver: Variant, bags: Array, mode: String) -> Array:
