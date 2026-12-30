@@ -118,6 +118,19 @@ static func _encoding_container(source: Variant, target: Variant, split: bool = 
 	}
 
 
+# Roads, schedules and town records are often just a few scalars. Copy
+# one short record between budget checks, keeping the normal traversal
+# for mutable children, typed dictionaries and exact-number fields.
+static func _plain_record(record: Dictionary) -> bool:
+	if record.size() > 32 or record.is_typed():
+		return false
+	for key in record:
+		var value: Variant = record[key]
+		if typeof(value) > TYPE_STRING or (value is int and _uses_exact_integer_encoding(record, key)):
+			return false
+	return true
+
+
 # Preserve native codec ordering across Web yields.
 static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> Dictionary:
 	var pending: Array = job["pending"]
@@ -160,8 +173,11 @@ static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> D
 			room_frame["room_ref"] = encoded
 			pending.append(room_frame)
 		elif split and value is Dictionary and not _uses_exact_integer_encoding(source, key):
-			encoded = {}
-			pending.append(_encoding_container(value, encoded, true))
+			if _plain_record(value):
+				encoded = value.duplicate(false)
+			else:
+				encoded = {}
+				pending.append(_encoding_container(value, encoded, true))
 		elif split and value is Array and not _uses_exact_integer_encoding(source, key):
 			encoded = []
 			pending.append(_encoding_container(value, encoded, true))
