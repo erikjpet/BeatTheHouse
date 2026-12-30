@@ -852,16 +852,19 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		})
 	if surface_action in ["slot_counterfeit", "counterfeit", "slot_token_drop", "slot_token_cancel"]:
 		return GameModule.surface_command({"handled": true})
-	if surface_action.begins_with(SELECT_BET_PREFIX):
-		var bet_id := surface_action.substr(SELECT_BET_PREFIX.length())
-		machine = StateScript.set_selected_bet(machine, bet_id)
+	if surface_action == "slot_bet" or surface_action.begins_with(SELECT_BET_PREFIX):
+		if surface_action == "slot_bet":
+			machine = StateScript.set_selected_bet_by_index(machine, index)
+		else:
+			machine = StateScript.set_selected_bet(machine, surface_action.substr(SELECT_BET_PREFIX.length()))
 		_write_machine(environment, machine)
+		var stake := int(StateScript.selected_bet(machine).get("total_credits", 2))
 		return GameModule.surface_command({
 			"handled": true,
 			"environment_changed": true,
 			"selected_index": index,
-			"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
-			"message": "Bet set to $%d." % int(StateScript.selected_bet(machine).get("total_credits", 2)),
+			"set_stake": stake,
+			"message": "Bet set to $%d." % stake,
 		})
 	if _is_pinball_direct_bonus_action(surface_action):
 		return _surface_bonus_input_command(surface_action, index, ui_state, machine)
@@ -885,16 +888,6 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"selected_index": index,
 				"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
 				"message": "Spin.",
-			})
-		"slot_bet":
-			machine = StateScript.set_selected_bet_by_index(machine, index)
-			_write_machine(environment, machine)
-			return GameModule.surface_command({
-				"handled": true,
-				"environment_changed": true,
-				"selected_index": index,
-				"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
-				"message": "Bet set to $%d." % int(StateScript.selected_bet(machine).get("total_credits", 2)),
 			})
 		"slot_auto_toggle":
 			if StateScript.buffalo_reels_active(machine):
