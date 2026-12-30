@@ -249,7 +249,6 @@ func _render_detail() -> void:
 		_add_global_actions()
 		return
 	var header := HBoxContainer.new()
-	var card := ItemCardViewModelScript.build(item)
 	header.add_theme_constant_override("separation", 8)
 	_detail_box.add_child(header)
 	var icon := TextureRect.new()
@@ -294,6 +293,7 @@ func _render_detail() -> void:
 	if not use_instructions.is_empty():
 		_add_detail_heading("How to use")
 		_add_detail_copy(use_instructions)
+	var card := ItemCardViewModelScript.build(item)
 	var info := PackedStringArray()
 	var location := str(item.get("storage_source", "")).replace("_", " ")
 	if not location.is_empty(): info.append(location.capitalize())
