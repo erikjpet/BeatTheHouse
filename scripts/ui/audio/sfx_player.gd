@@ -20,20 +20,20 @@ const SAMPLE_RATE := 22050
 const TELEPHONE_SAMPLE_RATE := 4000
 const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
 const CheatSfx := preload("res://scripts/ui/audio/cheat_sfx.gd")
-const PRELOADED_STREAMS := {
-	"slot_token_thud": preload("res://assets/audio/slot_token_thud.wav"),
-	"slot_nudge_windup": preload("res://assets/audio/slot_nudge_windup.wav"),
-	"slot_nudge_bell": preload("res://assets/audio/slot_nudge_bell.wav"),
-	"slot_nudge_catch": preload("res://assets/audio/slot_nudge_catch.wav"),
-	"slot_nudge_miss": preload("res://assets/audio/slot_nudge_miss.wav"),
-	"craps_felt_release": preload("res://assets/audio/craps/release.wav"),
-	"craps_felt_rail": preload("res://assets/audio/craps/rail.wav"),
-	"craps_felt_felt": preload("res://assets/audio/craps/felt.wav"),
-	"craps_felt_rest": preload("res://assets/audio/craps/rest.wav"),
-	"craps_felt_chips": preload("res://assets/audio/craps/chips.wav"),
-	"craps_felt_collect": preload("res://assets/audio/craps/collect.wav"),
-	"craps_felt_payout": preload("res://assets/audio/craps/payout.wav"),
-	"craps_felt_switch": preload("res://assets/audio/craps/switch.wav"),
+const RECORDING_PATHS := {
+	"slot_token_thud": "res://assets/audio/slot_token_thud.wav",
+	"slot_nudge_windup": "res://assets/audio/slot_nudge_windup.wav",
+	"slot_nudge_bell": "res://assets/audio/slot_nudge_bell.wav",
+	"slot_nudge_catch": "res://assets/audio/slot_nudge_catch.wav",
+	"slot_nudge_miss": "res://assets/audio/slot_nudge_miss.wav",
+	"craps_felt_release": "res://assets/audio/craps/release.wav",
+	"craps_felt_rail": "res://assets/audio/craps/rail.wav",
+	"craps_felt_felt": "res://assets/audio/craps/felt.wav",
+	"craps_felt_rest": "res://assets/audio/craps/rest.wav",
+	"craps_felt_chips": "res://assets/audio/craps/chips.wav",
+	"craps_felt_collect": "res://assets/audio/craps/collect.wav",
+	"craps_felt_payout": "res://assets/audio/craps/payout.wav",
+	"craps_felt_switch": "res://assets/audio/craps/switch.wav",
 }
 const PCM_BYTES_PER_FRAME := AudioDeliveryScript.PCM_BYTES_PER_FRAME
 const SLOT_CLASSIC_REEL_STOP_TIMES := [1.05, 1.55, 2.15]
@@ -1904,8 +1904,8 @@ func _process_prewarm_chunk() -> void:
 			var delivery_event_id := str(_prewarm_queue.pop_front())
 			if _stream_cache.has(delivery_event_id):
 				continue
-			if PRELOADED_STREAMS.has(delivery_event_id):
-				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(PRELOADED_STREAMS[delivery_event_id])
+			if RECORDING_PATHS.has(delivery_event_id):
+				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(_recorded_stream(delivery_event_id))
 				return
 			var delivery_stream := _web_delivery_event_stream(delivery_event_id)
 			if delivery_stream != null:
@@ -1922,6 +1922,9 @@ func _process_prewarm_chunk() -> void:
 			var event_id := str(_prewarm_queue.pop_front())
 			if _stream_cache.has(event_id):
 				continue
+			if RECORDING_PATHS.has(event_id):
+				_recorded_stream(event_id)
+				return
 			if _has_native_event_master(event_id):
 				var native_stream := _native_delivery_event_stream(event_id)
 				if native_stream != null:
@@ -2010,9 +2013,15 @@ func _has_native_event_master(event_id: String) -> bool:
 	)
 
 
+func _recorded_stream(event_id: String) -> AudioStreamWAV:
+	if not _stream_cache.has(event_id):
+		_stream_cache[event_id] = load(RECORDING_PATHS[event_id]) as AudioStreamWAV
+	return _stream_cache[event_id]
+
+
 func _event_stream(event_id: String) -> AudioStreamWAV:
-	if PRELOADED_STREAMS.has(event_id):
-		var felt: AudioStreamWAV = PRELOADED_STREAMS[event_id]
+	if RECORDING_PATHS.has(event_id):
+		var felt := _recorded_stream(event_id)
 		if OS.has_feature("web"):
 			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(felt)
 		return felt
@@ -2152,7 +2161,7 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 		return _normalized_family_event(family_event, "buffalo", "buffalo", "payout_digital")
 	if family_event.begins_with("video_buffalo_hold_spin_wheel_"):
 		return _normalized_family_event(family_event, "digital", "buffalo", "payout_digital")
-	if PRELOADED_STREAMS.has(family_event) or CRT_PREWARM_EVENTS.has(family_event) or CheatSfx.SECONDS.has(family_event):
+	if RECORDING_PATHS.has(family_event) or CRT_PREWARM_EVENTS.has(family_event) or CheatSfx.SECONDS.has(family_event):
 		return family_event
 	if family_event == "drink_consumed" or family_event in ["phone_call", "phone_out_of_service"] or family_event == "heat_gain":
 		return family_event
