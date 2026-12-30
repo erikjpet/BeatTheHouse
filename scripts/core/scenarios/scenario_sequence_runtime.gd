@@ -2284,25 +2284,26 @@ static func _json_projection_variant(value: Variant) -> Variant:
 static func _json_projection_variant_inner(value: Variant, depth: int, ancestors: Array) -> Variant:
 	if depth > OperationRegistryScript.MAX_VARIANT_DEPTH:
 		return "<depth-limit>"
-	if typeof(value) == TYPE_INT:
+	if value is int:
 		return float(value)
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-		for ancestor in ancestors:
-			if is_same(ancestor, value):
-				return "<cycle>"
-		ancestors = ancestors.duplicate(false)
-		ancestors.append(value)
-	if typeof(value) == TYPE_DICTIONARY:
+	if not (value is Dictionary or value is Array):
+		return value
+	for ancestor in ancestors:
+		if is_same(ancestor, value):
+			return "<cycle>"
+	# Check only the current path. Siblings can share a source record.
+	ancestors.append(value)
+	if value is Dictionary:
 		var result: Dictionary = {}
-		for key_value in (value as Dictionary).keys():
-			result[str(key_value)] = _json_projection_variant_inner((value as Dictionary).get(key_value), depth + 1, ancestors)
+		for key in value:
+			result[str(key)] = _json_projection_variant_inner(value[key], depth + 1, ancestors)
+		ancestors.pop_back()
 		return result
-	if typeof(value) == TYPE_ARRAY:
-		var result: Array = []
-		for item in value as Array:
-			result.append(_json_projection_variant_inner(item, depth + 1, ancestors))
-		return result
-	return value
+	var items: Array = []
+	for item in value:
+		items.append(_json_projection_variant_inner(item, depth + 1, ancestors))
+	ancestors.pop_back()
+	return items
 
 
 static func _array(value: Variant) -> Array:
