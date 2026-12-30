@@ -1069,16 +1069,18 @@ static func _commit_reused_sequence_layout(environment: Dictionary, candidate: D
 		or not JsonCoerceScript._valid_sha256(str(stored_input_value)) \
 		or str(stored_input_value) != input_digest:
 		return {}
-	var stored_projection := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_projection", {}))
-	var authority := JsonCoerceScript._copy_dict(candidate.get("scenario_layout_authority", {}))
-	var audit := JsonCoerceScript._copy_dict(candidate.get("scenario_layout_audit", {}))
+	var stored_projection := _dict_view(candidate.get("scenario_sequence_projection", {}))
+	var authority := _dict_view(candidate.get("scenario_layout_authority", {}))
+	var audit := _dict_view(candidate.get("scenario_layout_audit", {}))
 	var authority_digest := str(candidate.get("scenario_layout_authority_digest", ""))
 	if stored_projection.is_empty() or not bool(audit.get("active", false)) or not bool(audit.get("valid", false)) \
 		or not JsonCoerceScript._valid_sha256(authority_digest) \
 		or str(audit.get("authority_digest", "")) != authority_digest:
 		return {}
-	var sealed_projection := projection.duplicate(true)
-	sealed_projection["semantic_state"] = JsonCoerceScript._copy_dict(stored_projection.get("semantic_state", {}))
+	# Keep the new stage data and the stored placement in one private copy.
+	var combined := projection.duplicate(false)
+	combined["semantic_state"] = _dict_view(stored_projection.get("semantic_state", {}))
+	var sealed_projection := combined.duplicate(true)
 	var renderer_snapshot := ScenarioLayoutResolverScript.sealed_renderer_snapshot({
 		"ok": true,
 		"projection": sealed_projection,
