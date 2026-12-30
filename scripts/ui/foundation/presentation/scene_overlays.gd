@@ -8,6 +8,7 @@ var app: FoundationMain
 var run_menu_panel: Counter
 var symbol_guide: Control
 var symbol_grid: GridContainer
+var symbol_entries: Array
 var symbol_toggle: Button
 var world_map_panel: PanelContainer
 
@@ -524,6 +525,8 @@ func _add_run_menu_button(grid: Container, title: String, action: Callable) -> B
 
 
 func _toggle_symbols() -> void:
+	if not symbol_entries.is_empty():
+		_populate_symbol_grid()
 	symbol_guide.visible = not symbol_guide.visible
 	symbol_toggle.text = "Hide symbols" if symbol_guide.visible else "Item symbols"
 	symbol_toggle.accessibility_name = symbol_toggle.text
@@ -544,7 +547,16 @@ func _attribute_glyph_legend_panel() -> Control:
 	symbol_grid.add_theme_constant_override("h_separation", 12)
 	symbol_grid.add_theme_constant_override("v_separation", 4)
 	panel.add_child(symbol_grid)
-	for entry: Dictionary in FoundationMain.AttributeBadgesScript.legend_entries():
+	# Keep the same startup palette and texture cache order. Only build
+	# the focusable cells if the player opens the guide.
+	symbol_entries = FoundationMain.AttributeBadgesScript.legend_entries()
+	for entry: Dictionary in symbol_entries:
+		entry["texture"] = FoundationMain.AttributeBadgeRowScript.texture_for_badge(entry.badge, 18, true)
+	return panel
+
+
+func _populate_symbol_grid() -> void:
+	for entry: Dictionary in symbol_entries:
 		var cell := HBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 8)
@@ -556,14 +568,16 @@ func _attribute_glyph_legend_panel() -> Control:
 		cell.focus_exited.connect(cell.queue_redraw)
 		cell.draw.connect(_draw_symbol_focus.bind(cell))
 		var glyph := TextureRect.new()
-		glyph.texture = FoundationMain.AttributeBadgeRowScript.texture_for_badge(entry.badge, 18, true)
+		glyph.texture = entry.texture
 		glyph.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		glyph.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(glyph)
 		cell.add_child(Counter.label(str(entry.label), 13, Counter.CREAM))
 		symbol_grid.add_child(cell)
-	return panel
+	symbol_entries.clear()
+	if app.accessibility_tree_transform_active:
+		app.ui_style.apply_accessibility_to_node(symbol_grid, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
 
 
 func route_topmost_modal_cancel() -> bool:
