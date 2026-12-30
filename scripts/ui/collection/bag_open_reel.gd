@@ -20,6 +20,7 @@ var _model: Dictionary = {}
 var _sequence: Array = []
 var _contents: Array = []
 var _texture_cache: Dictionary = {}
+var _name_sizes: Dictionary = {}
 var _elapsed_sec := 0.0
 var _spin_complete := true
 var _small_screen_mode := false
@@ -41,7 +42,13 @@ func configure(texture_provider: Callable, focus_scope: ModalFocusScope = null) 
 	_focus_scope = focus_scope
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_TRANSLATION_CHANGED:
+		_name_sizes.clear()
+
+
 func open(model: Dictionary) -> void:
+	_name_sizes.clear()
 	_model = model.duplicate(true)
 	_sequence = JsonCoerceScript._dictionary_array(_model.get("sequence", []))
 	_contents = JsonCoerceScript._dictionary_array(_model.get("contents", []))
@@ -67,6 +74,7 @@ func close() -> void:
 		_focus_scope.pop_scope(self)
 	visible = false
 	_model = {}
+	_name_sizes.clear()
 	_sequence = []
 	_contents = []
 	_elapsed_sec = 0.0
@@ -230,9 +238,14 @@ func _draw_item_card(card: Dictionary, rect: Rect2, selected: bool, name_font_si
 	var width := rect.size.x - 8
 	var font := get_theme_default_font()
 	var height := rect.end.y - baseline - 4
-	while name_font_size > 8 and font.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, width, name_font_size).y > height:
-		name_font_size -= 1
-	draw_multiline_string(font, Vector2(rect.position.x + 4, baseline + font.get_ascent(name_font_size) + 2), title, HORIZONTAL_ALIGNMENT_CENTER, width, name_font_size, 2, Counter.CREAM)
+	var key := [font, title, width, height, name_font_size]
+	var fitted: int = _name_sizes.get(key, 0)
+	if fitted == 0:
+		fitted = name_font_size
+		while fitted > 8 and font.get_multiline_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, width, fitted).y > height:
+			fitted -= 1
+		_name_sizes[key] = fitted
+	draw_multiline_string(font, Vector2(rect.position.x + 4, baseline + font.get_ascent(fitted) + 2), title, HORIZONTAL_ALIGNMENT_CENTER, width, fitted, 2, Counter.CREAM)
 
 
 func _update_rects() -> void:
