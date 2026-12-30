@@ -1669,13 +1669,15 @@ func _queued_drop_total(machine: Dictionary) -> int:
 	if typeof(queue_value) != TYPE_ARRAY:
 		return total
 	# Use configured costs for legacy queue rows. Feature coins stay free.
-	var legacy_cost := maxi(1, int(machine.get("drop_cost", _drop_cost())))
+	var legacy_cost := 0
 	for item_value in queue_value as Array:
 		if typeof(item_value) != TYPE_DICTIONARY:
 			continue
 		var item := item_value as Dictionary
 		if bool(item.get("bonus_origin", false)):
 			continue
+		if legacy_cost == 0 and not item.has("unit_cost"):
+			legacy_cost = maxi(1, int(machine["drop_cost"])) if machine.has("drop_cost") else _drop_cost()
 		total += maxi(0, int(item.get("remaining", 0))) * maxi(0, int(item.get("unit_cost", legacy_cost)))
 	return total
 
