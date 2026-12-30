@@ -470,6 +470,16 @@ static func diagnose_declared_targets_structured(inventory: Dictionary, declared
 
 
 static func validate(inventory: Dictionary) -> Array:
+	var expected: Variant = inventory.get("digest")
+	if expected is String and _cache_instance_checks(inventory):
+		var checks := _inventory_checks(inventory)
+		if expected == checks.digest:
+			return checks.errors
+	# Preserve the legacy digest comparison and diagnostics for other inputs.
+	return _validate_inventory(inventory)
+
+
+static func _validate_inventory(inventory: Dictionary, generated_digest: bool = false) -> Array:
 	var errors: Array = []
 	var kind := str(inventory.get("kind", "")) if typeof(inventory.get("kind")) == TYPE_STRING else ""
 	var expected_inventory_keys := INSTANCE_INVENTORY_KEYS if kind == "instance" else INVENTORY_KEYS
@@ -565,7 +575,7 @@ static func validate(inventory: Dictionary) -> Array:
 	if seen_records.size() != expected_records.size(): errors.append("semantic inventory records do not cover every target exactly once.")
 	if provenance.size() != expected_records.size(): errors.append("semantic inventory provenance does not cover every target exactly once.")
 	if kind == "instance": _validate_source_provenance(inventory.get("source_provenance"), errors)
-	if not _inventory_digest_matches(inventory, errors.is_empty()):
+	if not generated_digest and not _inventory_digest_matches(inventory, errors.is_empty()):
 		errors.insert(digest_error_index, "semantic inventory digest does not match immutable content.")
 	return errors
 
@@ -876,15 +886,31 @@ static func _sealed(kind: String, environment_id: String, layer_id: String, guar
 	var result := {"schema_version": SCHEMA_VERSION, "kind": kind, "environment_id": environment_id.strip_edges(), "layer_id": layer_id.strip_edges(), "guaranteed": sorted_guaranteed, "possible": sorted_possible, "records": records, "presentation_ids": presentation_ids.duplicate(true), "provenance": provenance, "errors": errors.duplicate(true), "digest": ""}
 	if kind == "instance":
 		result["source_provenance"] = source_provenance
-	result["digest"] = _digest(result)
+	result["digest"] = _inventory_checks(result).digest
 	return result
 
 
-static func _digest(inventory: Dictionary) -> String:
-	# Sealing and validation hash the same fields. The digest is an output.
+# Room finalization checks the same inventory several times. Keep the
+# field checks with the digest, keyed by everything except the output.
+static func _inventory_checks(inventory: Dictionary) -> Dictionary:
 	var body := inventory.duplicate(false)
 	body.erase("digest")
-	return PureValueMemo.get_value(&"digest", body, _digest_uncached.bind(body))
+	return PureValueMemo.get_value(&"digest", body, _check_body.bind(body))
+
+
+static func _cache_instance_checks(inventory: Dictionary) -> bool:
+	# Workers have no memo, so leave validation to their validate() call.
+	var kind: Variant = inventory.get("kind")
+	return kind is String and kind == "instance" and Thread.is_main_thread()
+
+
+static func _check_body(body: Dictionary) -> Dictionary:
+	var checks := {"digest": _digest_uncached(body)}
+	if _cache_instance_checks(body):
+		var sealed := body.duplicate(false)
+		sealed["digest"] = checks.digest
+		checks["errors"] = _validate_inventory(sealed, true)
+	return checks
 
 
 static func _digest_uncached(body: Dictionary) -> String:
@@ -895,7 +921,7 @@ static func _inventory_digest_matches(inventory: Dictionary, allow_legacy: bool)
 	var expected: Variant = inventory.get("digest")
 	if expected is not String or not JsonCoerceScript._valid_sha256(expected):
 		return false
-	if expected == _digest(inventory):
+	if expected == _inventory_checks(inventory).digest:
 		return true
 	if not allow_legacy:
 		return false
