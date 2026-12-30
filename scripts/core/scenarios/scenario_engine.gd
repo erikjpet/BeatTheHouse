@@ -301,7 +301,7 @@ static func ensure_sequence_state(environment: Dictionary, definition: Dictionar
 		and typeof(environment.get("scenario_semantic_digest")) == TYPE_STRING \
 		and typeof(environment.get("scenario_semantic_action_digest")) == TYPE_STRING:
 		var trusted_state := stored_state_value as Dictionary
-		var trusted_semantic := JsonCoerceScript._copy_dict(trusted_state.get("semantic_state", {}))
+		var trusted_semantic := _dict_view(trusted_state.get("semantic_state"))
 		if int(trusted_state.get("schema_version", 0)) == SequenceRuntimeScript.STATE_SCHEMA_VERSION \
 			and str(trusted_state.get("scenario_id", "")) == str(definition.get("id", definition.get("scenario_id", ""))) \
 			and str(trusted_state.get("node_id", "")) == str(environment.get("world_node_id", environment.get("archetype_id", environment.get("id", "")))) \
@@ -341,15 +341,16 @@ static func ensure_sequence_state(environment: Dictionary, definition: Dictionar
 				state["errors"] = ["scenario progressed sequence state is bound to another world node; explicit migration is required"]
 				if not bool(quarantine_cleanup.get("ok", false)):
 					state["errors"].append_array(JsonCoerceScript._copy_array(quarantine_cleanup.get("errors", [])))
+		var stored_semantic := _dict_view(state.get("semantic_state"))
 		if not node_binding_failed and not JsonCoerceScript._copy_array(host_semantics.get("inventory_errors", [])).is_empty():
 			state["status"] = SequenceRuntimeScript.STATUS_CLEANED
 			state["errors"] = JsonCoerceScript._copy_array(host_semantics.get("inventory_errors", []))
-		elif not node_binding_failed and (int(JsonCoerceScript._copy_dict(state.get("semantic_state", {})).get("inventory_schema_version", 0)) != int(host_semantics.get("inventory_schema_version", 0)) or str(JsonCoerceScript._copy_dict(state.get("semantic_state", {})).get("inventory_digest", "")) != str(host_semantics.get("inventory_digest", ""))):
+		elif not node_binding_failed and (int(stored_semantic.get("inventory_schema_version", 0)) != int(host_semantics.get("inventory_schema_version", 0)) or str(stored_semantic.get("inventory_digest", "")) != str(host_semantics.get("inventory_digest", ""))):
 			state["status"] = SequenceRuntimeScript.STATUS_CLEANED
 			state["errors"] = ["scenario semantic inventory digest changed; explicit migration is required"]
 		elif not node_binding_failed:
 			# Saved authorization arrays are never trusted.
-			var semantic := JsonCoerceScript._copy_dict(state.get("semantic_state", {}))
+			var semantic := stored_semantic.duplicate(true)
 			var target_inventory := JsonCoerceScript._copy_dict(host_semantics.get("target_inventory", {}))
 			target_inventory["event_choices"] = JsonCoerceScript._copy_dict(host_semantics.get("event_choices", {}))
 			semantic["target_inventory"] = target_inventory
@@ -664,8 +665,8 @@ static func _exact_replay_journal_errors(stored: Dictionary, replayed: Dictionar
 	for key in ["command_receipts", "command_receipt_records", "command_results", "command_fingerprints", "fact_receipts", "fact_receipt_records", "fact_flush_batch_records", "fact_fingerprints", "visit_receipts", "visit_receipt_records", "expiry_boundary_records", "branch_resolution_records", "transition_receipts", "transition_receipt_records", "cleanup_receipts", "cleanup_receipt_records", "cleanup_fingerprints", "cleanup_content_fingerprint", "event_correlations"]:
 		if SequenceRuntimeScript.content_fingerprint(stored.get(key)) != SequenceRuntimeScript.content_fingerprint(replayed.get(key)):
 			errors.append("scenario saved %s does not exactly match causal replay" % key)
-	var stored_semantic := JsonCoerceScript._copy_dict(stored.get("semantic_state", {}))
-	var replayed_semantic := JsonCoerceScript._copy_dict(replayed.get("semantic_state", {}))
+	var stored_semantic := _dict_view(stored.get("semantic_state"))
+	var replayed_semantic := _dict_view(replayed.get("semantic_state"))
 	for key in ["operation_receipts", "operation_receipt_records", "operation_fingerprints"]:
 		if SequenceRuntimeScript.content_fingerprint(stored_semantic.get(key)) != SequenceRuntimeScript.content_fingerprint(replayed_semantic.get(key)):
 			errors.append("scenario saved semantic %s does not exactly match causal replay" % key)
