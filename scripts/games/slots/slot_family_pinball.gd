@@ -106,14 +106,9 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
 	var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
 	var row_count := MathScript.first_reel_height(grid)
-	var reel_count := grid.size()
 	var best := 0
 	for line_index in range(MathScript.payline_count(row_count)):
-		var cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
-		var line_symbols: Array = []
-		for cell_value in cells:
-			var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-			line_symbols.append(MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
+		var line_symbols := _payline_symbols(grid, row_count, line_index)
 		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
 			var segment: Array = line_symbols.slice(start_index, line_symbols.size())
 			best = maxi(best, _line_payout(segment, safe_stake, safe_stake_cost, symbols))
@@ -334,14 +329,12 @@ func _sanitize_pinball_grid(grid: Array, definition: Dictionary, protected_cells
 func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> Dictionary:
 	var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
 	var row_count := MathScript.first_reel_height(grid)
-	var reel_count := grid.size()
 	for line_index in range(MathScript.payline_count(row_count)):
-		var line_cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
-		for start_index in range(line_cells.size() - MIN_LINE_MATCH + 1):
+		var line_symbols := _payline_symbols(grid, row_count, line_index)
+		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
 			var first_non_wild := ""
-			for probe_index in range(start_index, line_cells.size()):
-				var probe_cell: Dictionary = line_cells[probe_index] as Dictionary
-				var probe_symbol := MathScript.cell_symbol(grid, int(probe_cell.get("reel", 0)), int(probe_cell.get("row", 0)))
+			for probe_index in range(start_index, line_symbols.size()):
+				var probe_symbol: String = line_symbols[probe_index]
 				if not _pinball_wild(probe_symbol):
 					first_non_wild = probe_symbol
 					break
@@ -352,15 +345,16 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 				var symbol_def: Dictionary = symbol_value as Dictionary if typeof(symbol_value) == TYPE_DICTIONARY else {}
 				if str(symbol_def.get("role", "")) == "bonus_scatter" or _pinball_wild(candidate):
 					continue
-				var cells: Array = []
-				for cell_index in range(start_index, line_cells.size()):
-					var cell: Dictionary = line_cells[cell_index] as Dictionary
-					var symbol := MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0)))
-					if symbol == candidate or _pinball_wild(symbol):
-						cells.append(cell)
-					else:
+				var count := 0
+				for cell_index in range(start_index, line_symbols.size()):
+					var symbol: String = line_symbols[cell_index]
+					if symbol != candidate and not _pinball_wild(symbol):
 						break
-				if cells.size() >= MIN_LINE_MATCH and not MathScript.all_cells_protected(cells, protected_cells):
+					count += 1
+				if count < MIN_LINE_MATCH:
+					continue
+				var cells := MathScript.payline_cells_from(grid.size(), row_count, line_index, start_index, count)
+				if not MathScript.all_cells_protected(cells, protected_cells):
 					return {"cells": cells, "symbol": candidate, "line_index": line_index}
 	return {}
 
@@ -426,6 +420,14 @@ func _grid_seed(grid: Array) -> int:
 			for char_index in range(text.length()):
 				seed = posmod(seed + text.unicode_at(char_index) + reel_index * 17 + row_index * 31, 9973)
 	return seed
+
+
+func _payline_symbols(grid: Array, row_count: int, line_index: int) -> Array:
+	var rows := MathScript.payline_rows(grid.size(), row_count, line_index)
+	var symbols: Array = []
+	for reel in rows.size():
+		symbols.append(MathScript.cell_symbol(grid, reel, int(rows[reel])))
+	return symbols
 
 
 func _line_payout(line_symbols: Array, stake: int, stake_cost: int, symbols: Dictionary) -> int:
