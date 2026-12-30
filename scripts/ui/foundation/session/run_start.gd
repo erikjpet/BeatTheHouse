@@ -492,27 +492,39 @@ func _load_player_start_content() -> ContentLibrary:
 	return prepared
 
 
+func _start_content_worker() -> void:
+	if not OS.has_feature("web") and app.library != null and not app.library.is_fully_loaded() and _player_start_content_thread == null:
+		_player_start_content_thread = Thread.new()
+		if _player_start_content_thread.start(_load_player_start_content) != OK:
+			_player_start_content_thread = null
+
+
+func _player_start_pending() -> bool:
+	return app._pending_player_start.is_valid() or app._player_start_room_thread != null \
+		or app._player_continue_staged or app._player_start_presentation_stage >= 0
+
+
 func queue_title_play() -> void:
-	# The lesson dialog belongs to the title room. Let players decide while
-	# the table screens and the rest of the content load in the background.
-	if OS.has_feature("web") and not app.autosave_loadable_available and app.run_configuration.mandatory_tutorial_seed_locked():
-		if not app._pending_player_start.is_valid() and not app._player_continue_staged:
-			app.main_menu.open_first_lesson_choice()
+	if _player_start_pending():
+		return
+	# Desktop also checks the slot on disk before offering a fresh start.
+	var resume := app.autosave_loadable_available or (not OS.has_feature("web") and app._has_foundation_save())
+	if not resume and not app._crt_practice_active() and app.run_configuration.mandatory_tutorial_seed_locked():
+		# Load the game while the player reads the title's lesson choice.
+		_start_content_worker()
+		app.main_menu.open_first_lesson_choice()
 		return
 	queue_player_start(app.start_or_continue_primary.bind(true))
 
 
 func queue_player_start(action: Callable) -> void:
-	if app._pending_player_start.is_valid() or app._player_start_room_thread != null or app._player_continue_staged or app._player_start_presentation_stage >= 0 or not action.is_valid():
+	if _player_start_pending() or not action.is_valid():
 		return
 	app._pending_player_start = action
 	_player_start_request_frame = Engine.get_process_frames()
 	if app.start_status_label != null:
 		app.start_status_label.text = "Preparing the game..."
-	if not OS.has_feature("web") and app.library != null and not app.library.is_fully_loaded() and _player_start_content_thread == null:
-		_player_start_content_thread = Thread.new()
-		if _player_start_content_thread.start(_load_player_start_content) != OK:
-			_player_start_content_thread = null
+	_start_content_worker()
 	if not app.run_ui_built and not app.run_ui_build_in_progress:
 		app._prewarm_run_ui_after_web_start()
 
