@@ -140,14 +140,16 @@ func set_previews(routes: Array, selected: Array) -> void:
 		previews.mesh = route_mesh
 
 
-func prepare_all_previews(routes: Array) -> void:
+func preview_builders(routes: Array) -> Array[Callable]:
+	var builders: Array[Callable] = []
 	# Removing the selection also removes every edge it shares with another
 	# route. The remaining edges keep their first appearance order.
 	var all_edges := _edges(routes)
 	for index in routes.size():
 		var others := routes.duplicate()
 		others.remove_at(index)
-		prepare_previews(others, routes[index], all_edges)
+		builders.append(prepare_previews.bind(others, routes[index], all_edges))
+	return builders
 
 
 func prepare_previews(routes: Array, selected: Array, all_edges: Dictionary = {}) -> Mesh:

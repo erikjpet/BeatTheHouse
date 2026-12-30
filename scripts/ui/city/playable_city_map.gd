@@ -123,6 +123,7 @@ var _compatibility_warmup: CompatibilityWarmup
 var _compatibility_warmup_done := false
 var _inspection_warmup_pending := false
 var _inspection_warmup_stops: Array[String] = []
+var _inspection_previews: Array[Callable] = []
 var _next_inspection_warmup_stop := 0
 var survey := Survey.new()
 var _district_bounds := _survey_rect(survey.data.bounds)
@@ -549,7 +550,8 @@ func _prepare_inspection_render() -> bool:
 			street.prepare_street_labels(street.prepare_trip(legs))
 	if _inspection_warmup_stops.is_empty():
 		return false
-	street.prepare_all_previews(routes)
+	# Build each alternate route mesh on the frame that first draws it.
+	_inspection_previews = street.preview_builders(routes)
 	# The first inspection begins at the overview pose. Warm there so the
 	# first moving frame does not discover materials outside the tighter fit.
 	var player_snapshot := snapshot
@@ -575,6 +577,7 @@ func _restore_overview_size(overview_size: float) -> void:
 
 func _render_next_inspection() -> void:
 	var stop := _inspection_warmup_stops[_next_inspection_warmup_stop]
+	_inspection_previews[_next_inspection_warmup_stop].call()
 	_next_inspection_warmup_stop += 1
 	# Allocate each reachable stop's label and cutaway resources during city
 	# installation. Draw one preview per frame without publishing a selection.
@@ -595,6 +598,7 @@ func _finish_inspection_render() -> void:
 	if _next_inspection_warmup_stop < _inspection_warmup_stops.size():
 		get_tree().process_frame.connect(_render_next_inspection, CONNECT_ONE_SHOT)
 		return
+	_inspection_previews.clear()
 	_inspection_warmup_pending = false
 	city_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	view_key = ""
