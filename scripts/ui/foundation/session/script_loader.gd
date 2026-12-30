@@ -17,6 +17,7 @@ const WEB_UI_DEPENDENCIES := {
 		"res://scripts/ui/tickets/scratch_master_binder.gd",
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
 	],
+	"RourkeEscortScript": ["res://scripts/ui/rourke/trick_stage.gd"],
 	"WorldMapCanvasScript": [
 		MAP_CANVAS,
 		"res://scripts/ui/city/city_buildings.gd",
