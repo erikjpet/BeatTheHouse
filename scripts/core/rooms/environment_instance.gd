@@ -634,10 +634,9 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 		layout["scenario_instance_action_host_ids"] = action_host_ids
 	placement_environment["layout"] = layout
 	var active_entries := active_object_manifest_rows(placement_environment)
-	var grounding_signature := _grounding_signature(environment_data, layout, active_entries, surface_map)
-	var current_slot_map_digest := str(placement_context.get("slot_map_digest", ""))
-	if current_slot_map_digest.is_empty():
-		current_slot_map_digest = EnvironmentSlotBinderScript.slot_map_digest(surface_map)
+	var digests := _layout_digests(environment_data, layout, active_entries, surface_map, str(placement_context.get("slot_map_digest", "")))
+	var grounding_signature: String = digests.grounding_signature
+	var current_slot_map_digest: String = digests.slot_map_digest
 	var validation_context := {"surface_map": surface_map, "slot_map_digest": current_slot_map_digest}
 	if int(layout.get("generated_object_rect_version", 0)) == GENERATED_LAYOUT_VERSION \
 			and str(layout.get("grounding_signature", "")) == grounding_signature \
@@ -841,12 +840,13 @@ static func _manifest_shop_item_order(environment_data: Dictionary, object_id: S
 	return -1
 
 
-static func _grounding_signature(
+static func _layout_digests(
 	environment_data: Dictionary,
 	layout: Dictionary,
 	active_entries: Array,
-	surface_map: Dictionary
-) -> String:
+	surface_map: Dictionary,
+	supplied_map_digest: String
+) -> Dictionary:
 	var layout_source := layout.duplicate(false)
 	for generated_key in ["object_rects", "slot_bindings", "slot_overflow_ids", "slot_schema_version", "slot_map_digest", "slot_binding_digest", "placement_classes", "placement_surfaces", "placement_errors", "placement_warnings", "placement_fallback_ids", "scenario_instance_action_host_ids", "grounding_signature", "generated_object_rect_version"]:
 		layout_source.erase(generated_key)
@@ -859,11 +859,17 @@ static func _grounding_signature(
 		"active_entries": active_entries,
 		"layout_source": layout_source,
 	}
-	return PureValueMemo.get_value(&"grounding_signature", signature_source, _hash_grounding_inputs.bind(signature_source))
+	# The grounding inputs already contain the entire surface map. Reuse
+	# both results on a hit without serializing the map a second time.
+	return PureValueMemo.get_value(&"layout_digests", [signature_source, supplied_map_digest],
+		_compute_layout_digests.bind(signature_source, supplied_map_digest))
 
 
-static func _hash_grounding_inputs(value: Dictionary) -> String:
-	return JSON.stringify(value).sha256_text()
+static func _compute_layout_digests(source: Dictionary, supplied_map_digest: String) -> Dictionary:
+	return {
+		"grounding_signature": JSON.stringify(source).sha256_text(),
+		"slot_map_digest": supplied_map_digest if not supplied_map_digest.is_empty() else EnvironmentSlotBinderScript.slot_map_digest(source.surface_map),
+	}
 
 
 static func _build_name(archetype: Dictionary, rng: RngStream) -> String:
