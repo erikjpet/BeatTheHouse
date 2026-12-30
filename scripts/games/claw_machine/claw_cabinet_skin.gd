@@ -144,11 +144,16 @@ static func roulette_wall(c, t: Transform2D, phase: float) -> void:
 	var outer := WHEEL_RADIUS*0.90
 	var inner := WHEEL_RADIUS*0.67
 	c.surface_still("wheel_rim", _wheel_rim.bind(c,t,outer), t)
+	var sector := PackedVector2Array()
+	sector.resize(8)
 	for i in 36:
 		var a := phase+TAU*i/36
 		var b := a+TAU/36
-		var sector := wheel_arc(t,outer,2,a,b,3)
-		sector.append_array(wheel_arc(t,inner,-3,b,a,3))
+		# Four points along the rim, then four back along the inner edge.
+		for j in 4:
+			var fraction := float(j)/3
+			sector[j] = t*wheel_point(Vector2.from_angle(lerpf(a,b,fraction))*outer,2)
+			sector[j+4] = t*wheel_point(Vector2.from_angle(lerpf(b,a,fraction))*inner,-3)
 		c.draw_colored_polygon(sector,Color("#ad4846") if i%2==0 else Color("#252930"))
 		c.draw_line(sector[0],sector[-1],Color("#bb9c68"),maxf(0.6,line))
 	c.surface_still("wheel_center", _wheel_center.bind(c,t,inner), t)
