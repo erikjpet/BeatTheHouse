@@ -75,6 +75,7 @@ const WEB_CABINET_LOAD_ORDER := {
 		"res://scripts/games/scratch_tickets/scratch_ticket_mask.gd",
 		GameModuleRegistryScript.ROOM_SOURCE_PATHS[SCRATCH_TICKETS_MODULE_PATH],
 		SCRATCH_COUNTER_PATH,
+		"res://scripts/games/scratch_tickets/scratch_ticket_sales.gd",
 		"res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd",
 		"res://scripts/games/playing_card_renderer.gd",
 		"res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd",

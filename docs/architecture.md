@@ -142,7 +142,8 @@ stand in it. `EnvironmentInteractionViewModel.room_signature()` decides that.
 
 Follow a feature across folders. The [ticket market](../scripts/core/tickets/)
 sets prices. The [counter](../scripts/games/scratch_tickets/scratch_ticket_counter.gd)
-handles the queue, purchases and redemption. The [game](../scripts/games/scratch_tickets.gd)
+handles the queue and redemption. The [sales script](../scripts/games/scratch_tickets/scratch_ticket_sales.gd)
+covers purchases, gifts and filing. The [game](../scripts/games/scratch_tickets.gd)
 adds input and drawing. Web loads these scripts in separate frames.
 [Ticket views](../scripts/ui/tickets/) display packs and quotes.
 The [game catalog](../data/games/games.json) points to the entry scripts in

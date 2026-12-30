@@ -1,5 +1,5 @@
 class_name ScratchTicketsGame
-extends "res://scripts/games/scratch_tickets/scratch_ticket_counter.gd"
+extends "res://scripts/games/scratch_tickets/scratch_ticket_sales.gd"
 
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
