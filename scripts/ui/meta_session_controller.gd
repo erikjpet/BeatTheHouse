@@ -29,20 +29,12 @@ const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 
 var library: ContentLibrary
 var meta_collection_service: MetaCollectionService
-var interactable_object_view_cache: Array = []
-var interactable_object_view_cache_key := ""
 var _shared_collection_resolver: CollectionItemResolver
 
 
 func configure(source_library: ContentLibrary, source_meta_collection_service: MetaCollectionService) -> void:
 	library = source_library
 	meta_collection_service = source_meta_collection_service
-	invalidate_cache()
-
-
-func invalidate_cache() -> void:
-	interactable_object_view_cache = []
-	interactable_object_view_cache_key = ""
 
 
 func pawn_location_id() -> String:
@@ -84,9 +76,6 @@ func home_summary_view() -> Dictionary:
 
 
 func interactable_object_view_list(location_id: String, run_state: RunState, hover_target_id: String, focus_target_id: String, selected_object_id: String) -> Array:
-	var cache_key := _interactable_object_view_cache_key(location_id)
-	if cache_key == interactable_object_view_cache_key and not interactable_object_view_cache.is_empty():
-		return JsonCoerceScript._copy_array(interactable_object_view_cache)
 	var objects := _pawn_interactable_objects(run_state, hover_target_id, focus_target_id, selected_object_id) if location_id == pawn_location_id() else _home_interactable_objects(run_state, hover_target_id, focus_target_id, selected_object_id)
 	if run_state != null and location_id == pawn_location_id():
 		var environment := JsonCoerceScript._copy_dict(run_state.current_environment)
@@ -95,8 +84,6 @@ func interactable_object_view_list(location_id: String, run_state: RunState, hov
 		var room_slot_occupancy: Dictionary = {}
 		var binding := EnvironmentSlotBinderScript.bind_base_records(environment, objects, JsonCoerceScript._copy_dict(layout.get("slot_bindings", {})), room_slot_occupancy)
 		objects = JsonCoerceScript._copy_array(binding.get("records", [])) if bool(binding.get("ok", false)) else []
-	interactable_object_view_cache_key = cache_key
-	interactable_object_view_cache = JsonCoerceScript._copy_array(objects)
 	return objects
 
 
@@ -383,14 +370,6 @@ func _container_label(item_id: String) -> String:
 		if not item.is_empty():
 			return str(item.get("display_name", clean_id.replace("_", " ").capitalize()))
 	return clean_id.replace("_", " ").capitalize()
-
-
-func _interactable_object_view_cache_key(location_id: String) -> String:
-	var parts: Array[String] = [location_id]
-	if location_id == pawn_location_id(): parts.append(str(SalPrints.today()))
-	if meta_collection_service != null:
-		parts.append(str(meta_collection_service.state_revision()))
-	return "|".join(parts)
 
 
 func _home_interactable_objects(run_state: RunState, hover_target_id: String, focus_target_id: String, selected_object_id: String) -> Array:
