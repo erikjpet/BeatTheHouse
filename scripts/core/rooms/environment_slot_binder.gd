@@ -1296,10 +1296,14 @@ static func _warn_missing_family_slot(scope: String, identity: String, slot_fami
 
 
 static func binding_digest(bindings: Dictionary) -> String:
-	return PureValueMemo.get_value(&"binding_digest", bindings, layout_records_digest.bind(bindings))
+	return PureValueMemo.get_value(&"binding_digest", bindings, _layout_records_digest_uncached.bind(bindings))
 
 
 static func layout_records_digest(records: Dictionary) -> String:
+	return PureValueMemo.get_value(&"layout_records_digest", records, _layout_records_digest_uncached.bind(records))
+
+
+static func _layout_records_digest_uncached(records: Dictionary) -> String:
 	var canonical: Array = []
 	var identities := records.keys()
 	identities.sort()
