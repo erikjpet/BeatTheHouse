@@ -620,10 +620,10 @@ func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunStat
 
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
-	var deals := _deal_array(machine.get("deals", []))
 	var light := _penlight(run_state, environment)
 	if surface_action == "pull_tab_light_move" and not light.is_empty():
 		if index != Penlight.lit(light):
+			var deals := _deal_array(machine.get("deals", []))
 			if index < 0 or index >= deals.size() or int(deals[index].remaining) <= 0:
 				return {"handled": true, "message": "That stack is empty."}
 			var moved := _pull_tab_item_state(machine)
@@ -636,6 +636,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 		return {"handled": true, "message": "Read the light first."}
 	match surface_action:
 		"pull_tab_buy":
+			var deals := _deal_array(machine.get("deals", []))
 			if index < 0 or index >= deals.size():
 				return {"handled": true, "message": "That deal row is empty."}
 			var deal: Dictionary = deals[index]
@@ -656,6 +657,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"message": "%s takes payment and slides over a %s pull tab." % [_counter_staff_label(environment), str(deal.get("display_name", "pull-tab"))],
 			}
 		"pull_tab_buy_all":
+			var deals := _deal_array(machine.get("deals", []))
 			var offer := _ticket_set_offer(deals, run_state.wager_capacity_for_game(get_id(), environment))
 			var available_indices: Array = offer.indices
 			var total_price := int(offer.cost)
@@ -676,6 +678,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"message": "The machine drops %d ticket%s into the tray." % [available_indices.size(), "" if available_indices.size() == 1 else "s"],
 			}
 		"pull_tab_detector_scan":
+			var deals := _deal_array(machine.get("deals", []))
 			var detector_owned := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
 			if not detector_owned and not deals.any(func(deal): return deal.remaining > 0):
 				return GameModule.surface_command({"message": "Sold out. No tickets to peek at."})
