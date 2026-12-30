@@ -2438,21 +2438,27 @@ func _prewarm_run_ui_after_web_start() -> void:
 	if run_ui_built or run_ui_build_in_progress or not run_ui_build_failure_reason.is_empty() or screen_stack_root == null:
 		return
 	run_ui_build_in_progress = true
+	# A pending frame must not resume a coroutine on a freed title scene.
 	if OS.has_feature("web"):
-		await drawn_frame()
-	await get_tree().process_frame
-	while not run_ui_built:
-		if not script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
-			await get_tree().process_frame
-			continue
+		drawn_frame().connect(_queue_run_ui_prewarm_frame, CONNECT_ONE_SHOT)
+	else:
+		_queue_run_ui_prewarm_frame()
+
+
+func _queue_run_ui_prewarm_frame() -> void:
+	if is_inside_tree() and not run_ui_built:
+		get_tree().process_frame.connect(_advance_run_ui_prewarm, CONNECT_ONE_SHOT)
+
+
+func _advance_run_ui_prewarm() -> void:
+	if not is_inside_tree():
+		return
+	for _step in 2:
+		if run_ui_built or not script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
+			break
 		if not FoundationScreenBuilderScript.build_next_run_ui_stage(self):
 			return
-		if not run_ui_built and script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
-			if not FoundationScreenBuilderScript.build_next_run_ui_stage(self):
-				return
-		if not run_ui_built:
-			await get_tree().process_frame
-	run_ui_build_in_progress = false
+	_queue_run_ui_prewarm_frame()
 
 
 func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
