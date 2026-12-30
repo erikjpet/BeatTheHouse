@@ -91,6 +91,7 @@ func configure(texture_provider: Callable, catalog: Dictionary = {}) -> void:
 func update_model(model: Dictionary) -> void:
 	var previous_hint := _selection_reconciliation_hint()
 	var previous_key := _selected_key
+	var previous_slots := _slot_models if _grouped_card_mode() else []
 	_model = model.duplicate(true)
 	# The surface owns the snapshot. Filter it once so selection and paging
 	# can read the same slots without copying every item's details.
@@ -107,7 +108,7 @@ func update_model(model: Dictionary) -> void:
 	if _active_container_index < 0:
 		_active_container_index = 0
 	_reconcile_selection(previous_hint)
-	_render_active_container()
+	_render_active_container(previous_slots)
 
 
 func _rows(value: Variant) -> Array:
@@ -449,13 +450,10 @@ func _render_grouped_card_container(previous_slots: Array) -> void:
 	_ensure_slot_pool(_slot_models.size())
 	for index in range(_slot_buttons.size()):
 		var visible := index < _slot_models.size()
-		# Only a resize passes previous slots. Keep each card still bound
-		# to the same entry. Layout and focus cues update below.
-		if visible and index < previous_slots.size():
-			var prior: Dictionary = previous_slots[index]
-			var current: Dictionary = _slot_models[index]
-			if prior.container_index == current.container_index and prior.presentation_slot_index == current.presentation_slot_index:
-				continue
+		# Keep an unchanged card and its badges through resizes and model
+		# updates. Layout, selection and focus cues still refresh below.
+		if visible and index < previous_slots.size() and previous_slots[index] == _slot_models[index]:
+			continue
 		if _at_counter and visible:
 			visible = bool(_slot_models[index].get("occupied", false))
 		var button := _slot_buttons[index] as Button
