@@ -41,6 +41,7 @@ var _focus_return_target: Control
 var modal_focus_scope: RefCounted
 var _search_query := ""
 var _search_matches: Array = []
+var _search_terms := PackedStringArray()
 
 
 func _init() -> void:
@@ -76,6 +77,7 @@ func open(model: Dictionary) -> void:
 
 func update_model(model: Dictionary) -> void:
 	_search_matches.clear()
+	_search_terms.clear()
 	_model = model.duplicate(true)
 	_title_label.text = str(_model.get("title", "Inventory"))
 	_summary_label.text = str(_model.get("summary", ""))
@@ -110,6 +112,7 @@ func close() -> void:
 	storage.data = {}
 	_search_query = ""
 	_search_matches.clear()
+	_search_terms.clear()
 	if _search_input != null:
 		_search_input.set_block_signals(true)
 		_search_input.text = ""
@@ -323,8 +326,12 @@ func _apply_search(query_changed := false) -> void:
 	var visible_items: Array = []
 	var visible_keys := {}
 	var query := _search_query.strip_edges().to_lower()
-	for item: Dictionary in all_items:
-		if query.is_empty() or _item_search_text(item).contains(query):
+	if not query.is_empty() and _search_terms.is_empty():
+		for item: Dictionary in all_items:
+			_search_terms.append(_item_search_text(item))
+	for index in all_items.size():
+		var item: Dictionary = all_items[index]
+		if query.is_empty() or _search_terms[index].contains(query):
 			visible_items.append(item)
 			visible_keys[str(item.get("selection_key", ""))] = true
 	if _search_status_label != null:
