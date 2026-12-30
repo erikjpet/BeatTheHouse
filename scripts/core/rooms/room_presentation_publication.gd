@@ -1,6 +1,7 @@
 extends RefCounted
 
 const EnvironmentInstanceScript := preload("res://scripts/core/rooms/environment_instance.gd")
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/rooms/environment_object_manifest.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 const EnvironmentSlotBinderScript := preload("res://scripts/core/rooms/environment_slot_binder.gd")
@@ -86,7 +87,12 @@ func capture_live_reuse_proof(environment: Dictionary) -> void:
 		_authority_game_inputs = game_inputs.duplicate(true)
 	if not environment.is_empty() and _proof_reuse_safe:
 		var surface := EnvironmentPlacementScript.surface_map(environment)
-		_proof_reuse_safe = not _has_opaque_reference(surface)
+		# Only frozen placement maps have a revision key. Check other maps directly.
+		var key: Variant = EnvironmentPlacementScript.surface_memo_key(surface, {})
+		if key is Array:
+			_proof_reuse_safe = not PureValueMemo.get_value(&"room_surface_opaque", key, _has_opaque_reference.bind(surface))
+		else:
+			_proof_reuse_safe = not _has_opaque_reference(surface)
 		_surface_input = surface
 
 
