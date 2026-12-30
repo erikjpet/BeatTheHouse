@@ -397,7 +397,7 @@ func front_door() -> void:
 	var service := app.meta_collection_service
 	var counts := {}
 	for item in service.normal_run_start_modifiers().meta_collection_loadout:
-		var name := str(ItemText.describe(item).name)
+		var name := ItemText.display_name(item)
 		counts[name] = int(counts.get(name, 0)) + 1
 	var names := []
 	for name in counts: names.append(name if counts[name] == 1 else "%d × %s" % [counts[name], name])
