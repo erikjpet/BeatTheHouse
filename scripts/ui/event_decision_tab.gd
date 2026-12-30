@@ -23,6 +23,15 @@ var confirm := 0.0
 # full native button caption for assistive technology and input readers.
 var detail_size := 0
 
+var _measured_text := ""
+var _measured_width := -1.0
+var _measured_points := 0
+var _measured_detail := 0
+var _natural_width := 0.0
+var _caption_height := 0.0
+var _note_offset := 0.0
+var _icon_width := 0
+
 
 func _init(caption: String, index: int) -> void:
 	text = caption
@@ -80,6 +89,24 @@ func _outline(r: Rect2) -> PackedVector2Array:
 		Vector2(p.x + cut, e.y), Vector2(p.x, e.y - cut), p + Vector2(0, cut), p + Vector2(cut, 0)])
 
 
+# Line breaks stay fixed while the tab moves during a deal or confirmation.
+func _measure_caption(points: int) -> void:
+	if text == _measured_text and size.x == _measured_width and points == _measured_points and detail_size == _measured_detail:
+		return
+	_measured_text = text
+	_measured_width = size.x
+	_measured_points = points
+	_measured_detail = detail_size
+	_icon_width = _symbol_width()
+	if _icon_width > 0:
+		_natural_width = unwrapped_width()
+		if size.x < _natural_width: _icon_width = 0
+	var width := size.x - 2 * INSET - _icon_width
+	_caption_height = caption_size(width).y
+	if detail_size > 0:
+		_note_offset = DISPLAY.get_multiline_string_size(text.get_slice("\n", 0), HORIZONTAL_ALIGNMENT_CENTER, width, points).y + 3
+
+
 func _draw() -> void:
 	if size.x < 2 * INSET or size.y < 18: return
 	var down := get_draw_mode() in [DRAW_PRESSED, DRAW_HOVER_PRESSED]
@@ -104,17 +131,16 @@ func _draw() -> void:
 		for x: float in [r.position.x + 6, r.end.x - 6]:
 			Marquee.lozenge(self, Vector2(x, r.get_center().y), 3, edge)
 	var points := get_theme_font_size("font_size")
-	var symbol := _symbol_width()
-	if size.x < unwrapped_width(): symbol = 0
-	var width := size.x - 2 * INSET - symbol
-	var top := roundf(r.get_center().y - caption_size(width).y * 0.5)
+	_measure_caption(points)
+	var width := size.x - 2 * INSET - _icon_width
+	var top := roundf(r.get_center().y - _caption_height * 0.5)
 	var heading := text.get_slice("\n", 0) if detail_size > 0 else text
-	if symbol > 0:
-		var at := Vector2((size.x - unwrapped_width()) * 0.5 + INSET, r.get_center().y - 8).round()
+	if _icon_width > 0:
+		var at := Vector2((size.x - _natural_width) * 0.5 + INSET, r.get_center().y - 8).round()
 		draw_texture(Marquee.icon(SYMBOLS[text]), at, accent)
-	draw_multiline_string(DISPLAY, Vector2(INSET + symbol, roundf(top + DISPLAY.get_ascent(points))), heading, HORIZONTAL_ALIGNMENT_CENTER, width, points, -1, ink)
+	draw_multiline_string(DISPLAY, Vector2(INSET + _icon_width, roundf(top + DISPLAY.get_ascent(points))), heading, HORIZONTAL_ALIGNMENT_CENTER, width, points, -1, ink)
 	if detail_size > 0:
 		var note := text.substr(heading.length() + 1)
 		var font := ThemeDB.fallback_font
-		top += DISPLAY.get_multiline_string_size(heading, HORIZONTAL_ALIGNMENT_CENTER, width, points).y + 3
+		top += _note_offset
 		draw_multiline_string(font, Vector2(INSET, roundf(top + font.get_ascent(detail_size))), note, HORIZONTAL_ALIGNMENT_CENTER, width, detail_size, -1, ink)
