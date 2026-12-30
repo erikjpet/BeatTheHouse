@@ -641,17 +641,13 @@ func _res_labels() -> Array:
 
 func _apply_accessibility_settings() -> void:
 	var active_settings: UserSettings = draft if draft != null else settings
-	var font_scale := 1.0
-	var control_scale := 1.0
-	var high_contrast_enabled := false
-	if active_settings != null:
-		font_scale = clampf(float(active_settings.text_scale()) * float(active_settings.ui_scale), 0.86, 1.35)
-		control_scale = clampf(float(active_settings.ui_scale), 0.90, 1.18)
-		if active_settings.play_on_small_screen:
-			font_scale = minf(1.5, font_scale * SmallScreenPolicyScript.FONT_SCALE)
-			control_scale = maxf(control_scale, SmallScreenPolicyScript.CONTROL_SCALE)
-		high_contrast_enabled = bool(active_settings.high_contrast)
-	_apply_accessibility_to_node(self, font_scale, control_scale, high_contrast_enabled, active_settings != null and active_settings.play_on_small_screen)
+	_apply_accessibility_to_node(
+		self,
+		SmallScreenPolicyScript.font_scale(active_settings),
+		SmallScreenPolicyScript.control_scale(active_settings),
+		active_settings != null and active_settings.high_contrast,
+		active_settings != null and active_settings.play_on_small_screen
+	)
 	if is_inside_tree():
 		apply_viewport_layout(get_viewport_rect().size)
 

@@ -15,6 +15,24 @@ const CONTROL_SCALE := 1.30
 const SETTINGS_SIDE_MARGIN := 72
 
 
+static func font_scale(settings: UserSettings) -> float:
+	if settings == null:
+		return 1.0
+	var scale := clampf(settings.text_scale() * settings.ui_scale, 0.86, 1.35)
+	if settings.play_on_small_screen:
+		scale = minf(1.5, scale * FONT_SCALE)
+	return scale
+
+
+static func control_scale(settings: UserSettings) -> float:
+	if settings == null:
+		return 1.0
+	var scale := clampf(settings.ui_scale, 0.90, 1.18)
+	if settings.play_on_small_screen:
+		scale = maxf(scale, CONTROL_SCALE)
+	return scale
+
+
 static func control_height(base_height: float, enabled: bool) -> float:
 	return maxf(base_height, CONTROL_TOUCH_TARGET_HEIGHT) if enabled else base_height
 

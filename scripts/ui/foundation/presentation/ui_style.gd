@@ -19,21 +19,11 @@ func accessible_font_size(base_size: int) -> int:
 
 
 func accessibility_font_scale() -> float:
-	if app.user_settings == null:
-		return 1.0
-	var scale := clampf(app.user_settings.text_scale() * app.user_settings.ui_scale, 0.86, 1.35)
-	if app.user_settings.play_on_small_screen:
-		scale = minf(1.5, scale * FoundationMain.SmallScreenPolicyScript.FONT_SCALE)
-	return scale
+	return SmallScreenPolicy.font_scale(app.user_settings)
 
 
 func accessibility_control_scale() -> float:
-	if app.user_settings == null:
-		return 1.0
-	var scale := clampf(app.user_settings.ui_scale, 0.90, 1.18)
-	if app.user_settings.play_on_small_screen:
-		scale = maxf(scale, FoundationMain.SmallScreenPolicyScript.CONTROL_SCALE)
-	return scale
+	return SmallScreenPolicy.control_scale(app.user_settings)
 
 
 func is_small_screen() -> bool:
