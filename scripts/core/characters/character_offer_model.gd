@@ -6,12 +6,10 @@ const EnvironmentHoursScript := preload("res://scripts/core/rooms/environment_ho
 const RngStreamScript := preload("res://scripts/core/rng_stream.gd")
 const STATE_KEY := "character_offer_cycles"
 const DATA_PATH := "res://data/environments/character_offers.json"
-const ARCHETYPES_PATH := "res://data/environments/archetypes.json"
 
 static var _definitions: Array = []
 static var _by_venue: Dictionary = {}
 static var _characters: Dictionary = {}
-static var _archetypes: Dictionary = {}
 
 
 # Share the sealed room catalog across offer views.
@@ -125,20 +123,10 @@ static func _venue_offers(environment: Dictionary) -> Array:
 	return _by_venue.get(str(environment.get("archetype_id", "")), [])
 
 
-static func _archetype(id: String) -> Dictionary:
-	if _archetypes.is_empty():
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ARCHETYPES_PATH))
-		if typeof(parsed) == TYPE_ARRAY:
-			for value in parsed:
-				if typeof(value) == TYPE_DICTIONARY:
-					_archetypes[str(value.get("id", ""))] = value
-	return _dict(_archetypes.get(id, {}))
-
-
 static func _cycle_archetype(offer: Dictionary) -> Dictionary:
 	if offer.has("cycle_hours"):
 		return {"open_hours": _dict(offer.get("cycle_hours"))}
-	return _archetype(str(offer.get("cycle_archetype_id", "")))
+	return EnvironmentHoursScript.authored_schedule(str(offer.get("cycle_archetype_id", "")))
 
 
 static func _visit_id(run_state: RunState) -> String:
@@ -185,7 +173,7 @@ static func synchronize(run_state: RunState) -> void:
 	var previous := _dict(run_state.narrative_flags.get(STATE_KEY, {}))
 	var cycles := previous
 	var now := run_state.game_clock_minutes
-	var venue := _archetype(str(run_state.current_environment.get("archetype_id", "")))
+	var venue := EnvironmentHoursScript.authored_schedule(str(run_state.current_environment.get("archetype_id", "")))
 	var present := {}
 	if EnvironmentHoursScript.environment_open_at(venue, now % 1440):
 		for alternative in _venue_offers(run_state.current_environment):
@@ -319,7 +307,8 @@ static func _eligible(run_state: RunState, offer: Dictionary) -> bool:
 	if not _present(offer, run_state.current_environment):
 		return false
 	var minute := run_state.game_minute_of_day()
-	var hours := EnvironmentHoursScript.status_at(_archetype(str(run_state.current_environment.get("archetype_id", ""))), minute)
+	var venue := EnvironmentHoursScript.authored_schedule(str(run_state.current_environment.get("archetype_id", "")))
+	var hours := EnvironmentHoursScript.status_at(venue, minute)
 	if not bool(hours.get("open", false)) \
 			or int(hours.get("minutes_until_close", 0)) < int(offer.get("minimum_minutes_before_close", 0)) \
 			or run_state.bankroll < int(offer.get("cash_cost", 0)) \

@@ -6,7 +6,6 @@ const EnvironmentHoursScript := preload("res://scripts/core/rooms/environment_ho
 const WALK_MINUTES_PER_BLOCK := 10
 const WINDOW_MINUTES := 30
 const FIRST_LEAD_MINUTES := 150
-static var _archetypes: Dictionary = {}
 
 
 static func is_package_kind(kind: String) -> bool:
@@ -26,11 +25,6 @@ static func is_crew_route(state: Dictionary) -> bool:
 
 
 static func windows_for(run: Object, targets: Array, offered_clock: int) -> Array:
-	if _archetypes.is_empty():
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/environments/archetypes.json"))
-		if typeof(parsed) == TYPE_ARRAY:
-			for row in parsed:
-				if typeof(row) == TYPE_DICTIONARY: _archetypes[str(row.get("id", ""))] = row
 	var result: Array = []
 	var origin: String = run.current_world_node_id()
 	var cursor := offered_clock
@@ -44,7 +38,7 @@ static func windows_for(run: Object, targets: Array, offered_clock: int) -> Arra
 		var lead := maxi(FIRST_LEAD_MINUTES, travel + WINDOW_MINUTES) if result.is_empty() else travel + WINDOW_MINUTES
 		var opens := ceili(float(cursor + lead) / 30.0) * 30
 		var node := WorldMap.node_metadata_by_id(run.world_map, node_id)
-		var archetype: Dictionary = _archetypes.get(str(node.get("archetype_id", "")), {})
+		var archetype := EnvironmentHoursScript.authored_schedule(str(node.get("archetype_id", "")))
 		var available := false
 		for _slot in range(49):
 			if run.is_tutorial_run() or (EnvironmentHoursScript.environment_open_at(archetype, opens) and EnvironmentHoursScript.environment_open_at(archetype, opens + WINDOW_MINUTES - 1)):

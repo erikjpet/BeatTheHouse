@@ -6,6 +6,26 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 const MINUTES_PER_DAY := 1440
 const CLOSING_SOON_MINUTES := 60
+const ARCHETYPES_PATH := "res://data/environments/archetypes.json"
+
+static var _schedules: Dictionary = {}
+
+
+# Character offers and courier appointments need only the authored opening hours.
+static func authored_schedule(archetype_id: String) -> Dictionary:
+	if _schedules.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ARCHETYPES_PATH))
+		if parsed is Array:
+			var schedules := {}
+			for row in parsed:
+				if row is Dictionary:
+					var hours := _hours_dict(row.get("open_hours"))
+					hours.make_read_only()
+					var schedule := {"open_hours": hours}
+					schedule.make_read_only()
+					schedules[str(row.get("id", ""))] = schedule
+			_schedules = schedules
+	return _schedules.get(archetype_id, {})
 
 
 static func environment_open_at(archetype: Dictionary, minute_of_day: int) -> bool:
