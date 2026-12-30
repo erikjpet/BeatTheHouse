@@ -1,6 +1,7 @@
 class_name BagOpenReelViewModel
 extends RefCounted
 
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
@@ -135,7 +136,7 @@ static func _item_card(definition: Dictionary, item: Dictionary) -> Dictionary:
 		"instance_id": int(item.get("instance_id", 0)),
 		"display_name": str(definition.get("display_name", "Collection Item")),
 		"tier": tier,
-		"asset_path": _asset_path_for_icon(str(definition.get("icon_key", ""))),
+		"asset_path": ItemIconArt.asset_path_for_icon(str(definition.get("icon_key", ""))),
 		"outline_color": VisualStyle.rarity_outline_color(tier),
 		"landing": false,
 	}
@@ -161,14 +162,6 @@ static func _tier_visual_weight(tier: String) -> int:
 		"gold":
 			return 2
 	return 20
-
-
-static func _asset_path_for_icon(icon_key: String) -> String:
-	var clean_key := icon_key.strip_edges()
-	if clean_key.is_empty():
-		return ""
-	var path := "res://assets/art/items/%s.png" % clean_key
-	return path if ResourceLoader.exists(path) else ""
 
 
 static func _text_seed(text: String) -> int:
