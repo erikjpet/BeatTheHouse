@@ -151,6 +151,7 @@ func close() -> void:
 	visible = false
 	if _container_surface != null and (was_visible or not _display_model.is_empty()):
 		_container_surface.update_model({})
+		FoundationWidgets.clear(_detail_box)
 	if _panel != null:
 		_panel.position = Vector2.ZERO
 		_panel.custom_minimum_size = RUN_INVENTORY_POPUP_SIZE
@@ -353,8 +354,6 @@ func _render() -> void:
 	if _container_surface == null:
 		return
 	_empty_label = null
-	if _detail_box != null:
-		FoundationWidgets.clear(_detail_box)
 	var mode := _mode()
 	scratch_button.visible = mode in ["inspect","merchant_sale"]
 	scratch_button.text = "Sell untouched tickets" if mode == "merchant_sale" else "Scratch mat"
@@ -383,7 +382,6 @@ func _render() -> void:
 func _render_selected_detail() -> void:
 	if _detail_box == null:
 		return
-	FoundationWidgets.clear(_detail_box)
 	var items := _item_array(_display_model.get("items", _model.get("items", [])))
 	var merchant_mode := _mode() == "merchant_sale" or _mode() == "pawn_counter"
 	_render_detail(_selected_item(items), merchant_mode)
