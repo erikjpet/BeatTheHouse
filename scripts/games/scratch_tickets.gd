@@ -300,7 +300,9 @@ func _ticket_render_layers(ticket: Dictionary) -> Array:
 
 
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, false)
+	# These commands only read the machine. Settlement happens in resolve_with_context.
+	var read_only := surface_action in ["scratch_buy", "scratch_compact_machine", "scratch_compact_ticket", FILE_TICKET_ACTION, DISCARD_TICKET_ACTION]
+	var machine := _room_machine_summary(run_state, environment) if read_only else _ensure_machine_state(run_state, environment, false)
 	if _vince_first(machine) and surface_action not in ["scratch_wait", "scratch_compact_machine", "scratch_compact_ticket"]:
 		return GameModule.surface_command({"message": "Vince has the machine. Wait behind him or leave."})
 	match surface_action:
@@ -898,7 +900,7 @@ func _small_screen_enabled(ui_state: Dictionary) -> bool:
 
 
 func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _room_machine_summary(run_state, environment)
 	return {"scratch_settled_dispense_id": str(machine.get("last_dispense_id", "")),
 		"scratch_settled_restock": int(machine.get("restock_cursor_absolute_minute", -1))}
 

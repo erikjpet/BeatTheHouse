@@ -17,7 +17,7 @@ const DEFAULT_SWEEP_THRESHOLD := 0.80
 func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
 	if action_id != BUY_ACTION:
 		return 0
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _room_machine_summary(run_state, environment)
 	var stock := _dictionary_array(machine.get("stock", []))
 	var index := int(ui_state.get("scratch_stock_index", 0))
 	var quantity := maxi(1, int(ui_state.get("scratch_buy_quantity", 1)))
