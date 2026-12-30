@@ -417,10 +417,10 @@ func _update_inventory_header(items: Array, total_count: int = -1) -> void:
 
 
 func _filtered_display_model() -> Dictionary:
-	var result := _model.duplicate(true)
+	var result := _model.duplicate()
 	var filtered_items: Array = []
 	var filtered_containers: Array = []
-	# Work in the detached model while sorting and renumbering the slots.
+	# The screen owns the items. Copy only the containers and slots we edit.
 	var containers := _item_array(result.get("containers", []))
 	if containers.is_empty():
 		for item_value in _item_array(result.get("items", [])):
@@ -433,14 +433,14 @@ func _filtered_display_model() -> Dictionary:
 		result["items"] = filtered_items
 		return result
 	for container_value in containers:
-		var container: Dictionary = container_value
+		var container := (container_value as Dictionary).duplicate()
 		var slots: Array = []
 		for slot_value in _item_array(container.get("slots", [])):
 			var slot: Dictionary = slot_value
 			var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
 			if item.is_empty() or not _item_matches_browser(item):
 				continue
-			slots.append(slot)
+			slots.append(slot.duplicate())
 		slots.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 			var left_item: Dictionary = (left_value as Dictionary).get("item", {}) if typeof((left_value as Dictionary).get("item", {})) == TYPE_DICTIONARY else {}
 			var right_item: Dictionary = (right_value as Dictionary).get("item", {}) if typeof((right_value as Dictionary).get("item", {})) == TYPE_DICTIONARY else {}
@@ -448,7 +448,7 @@ func _filtered_display_model() -> Dictionary:
 		)
 		for slot_index in range(slots.size()):
 			(slots[slot_index] as Dictionary)["slot_index"] = slot_index
-			filtered_items.append(((slots[slot_index] as Dictionary).get("item", {}) as Dictionary).duplicate(true))
+			filtered_items.append(slots[slot_index].item)
 		container["slots"] = slots
 		filtered_containers.append(container)
 	result["containers"] = filtered_containers
