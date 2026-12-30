@@ -504,11 +504,11 @@ func _reset_to_authored_map_view() -> void:
 	reset_button_layout()
 
 
-func select_run_node(node_id: String, current_node_id: String, visible_node_ids: Array, choice: Dictionary) -> Dictionary:
+func select_run_node(node_id: String, current_node_id: String, visible: bool, choice: Dictionary) -> Dictionary:
 	var clean_id := node_id.strip_edges()
 	if clean_id.is_empty():
 		return _result(false, "", true)
-	if not visible_node_ids.has(clean_id):
+	if not visible:
 		return _result(false, "That stop is not on your map from here.", true)
 	selected_node_id = clean_id
 	if clean_id == current_node_id:

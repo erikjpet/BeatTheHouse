@@ -222,10 +222,12 @@ func select_world_map_node(node_id: String) -> bool:
 		return false
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, clean_id)
 	var current_node_id := app.run_state.current_world_node_id() if app.run_state != null else ""
-	var visible_node_ids := _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app, true))
-	if not choice.is_empty() and not visible_node_ids.has(clean_id):
-		visible_node_ids.append(clean_id)
-	var result: Dictionary = app.world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible_node_ids, choice)
+	# A quoted route already qualifies for selection, even when disabled.
+	# Only unquoted stops need a membership check against the displayed map.
+	var visible := not choice.is_empty()
+	if not visible:
+		visible = _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app, true)).has(clean_id)
+	var result: Dictionary = app.world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible, choice)
 	app.scene_overlays.sync_world_map_overlay_controller_to_host()
 	var message := str(result.get("message", ""))
 	if not message.is_empty():
