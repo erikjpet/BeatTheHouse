@@ -94,19 +94,19 @@ static func _reconcile(
 		var row := _row_from_entry(environment, entry, family, surface_map)
 		if not declaration.is_empty():
 			row = _merge_declaration(row, declaration, surface_map)
-		_upsert_row(rows_by_id, instance_by_presentation, row)
+		_upsert_row(rows_by_id, instance_by_presentation, _finish_row(row))
 
 	for declaration_index in range(declarations.size()):
 		if used_declarations.has(declaration_index):
 			continue
 		var row := _row_from_declaration(_dict(declarations[declaration_index]), surface_map)
-		_upsert_row(rows_by_id, instance_by_presentation, row)
+		_upsert_row(rows_by_id, instance_by_presentation, _finish_row(row))
 
 	var scenario_rows := _scenario_rows(environment) if snapshot_present else _retained_scenario_rows(environment, retention_manifest)
 	for scenario_row_value in scenario_rows:
-		_upsert_row(rows_by_id, instance_by_presentation, _dict(scenario_row_value))
+		_upsert_row(rows_by_id, instance_by_presentation, _normalize_row(_dict(scenario_row_value)))
 
-	# _upsert_row stores only normalized rows.
+	# Each object has its final normalized row.
 	var rows := rows_by_id.values()
 	rows.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 		var left := _dict(left_value)
@@ -311,6 +311,7 @@ static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: 
 		exact_slot_id = _exact_slot_preference(surface_map, family, presentation_id, presentation_id, source_id)
 	var render_key := str(entry.get("render_key", entry.get("visual_type", entry.get("visual_prop", object_type)))).strip_edges()
 	var action_ids := _strings(entry.get("action_ids", [presentation_id]))
+	var index := maxi(0, int(entry.get("index", 0)))
 	var metadata := _entry_metadata(entry)
 	metadata["environment_id"] = str(environment.get("id", ""))
 	return {
@@ -321,8 +322,8 @@ static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: 
 		"source_kind": "environment_instance",
 		"source_field": source_field,
 		"source_collection": source_field,
-		"source_id": source_id,
-		"source_index": int(entry.get("index", 0)),
+		"source_id": source_id.strip_edges(),
+		"source_index": index,
 		"object_type": object_type,
 		"placement_class": placement_class,
 		"required": bool(entry.get("required", true)),
@@ -331,8 +332,8 @@ static func _row_from_entry(environment: Dictionary, entry: Dictionary, family: 
 		"render_key": render_key,
 		"exact_slot_id": exact_slot_id,
 		"action_ids": action_ids,
-		"index": int(entry.get("index", 0)),
-		"spot_field": str(entry.get("spot_field", "")),
+		"index": index,
+		"spot_field": str(entry.get("spot_field", "")).strip_edges(),
 		"metadata": metadata,
 	}
 
@@ -369,7 +370,7 @@ static func _row_from_declaration(declaration: Dictionary, surface_map: Dictiona
 		"exact_slot_id": exact_slot_id,
 		"action_ids": _strings(declaration.get("action_ids", [])),
 		"index": maxi(0, int(declaration.get("index", declaration.get("source_index", 0)))),
-		"spot_field": str(declaration.get("spot_field", "fixed_objects")),
+		"spot_field": str(declaration.get("spot_field", "fixed_objects")).strip_edges(),
 		"metadata": metadata,
 	}
 
@@ -612,7 +613,6 @@ static func _normalize_row(source: Dictionary) -> Dictionary:
 	if instance_id.is_empty() or presentation_id.is_empty() or not FAMILIES.has(family):
 		return {}
 	var action_ids := _strings(source.get("action_ids", []))
-	action_ids.sort()
 	var result := {
 		"instance_object_id": instance_id,
 		"presentation_object_id": presentation_id,
@@ -635,13 +635,20 @@ static func _normalize_row(source: Dictionary) -> Dictionary:
 		"spot_field": str(source.get("spot_field", "")).strip_edges(),
 		"metadata": _dict(source.get("metadata", {})),
 	}
+	return _finish_row(result)
+
+
+# Only builders with a private action list can finish a row in place.
+static func _finish_row(result: Dictionary) -> Dictionary:
+	if result["instance_object_id"].is_empty() or result["presentation_object_id"].is_empty() or not FAMILIES.has(result["family"]):
+		return {}
 	if result["source_kind"].is_empty() or result["source_field"].is_empty() or result["source_id"].is_empty() or result["object_type"].is_empty():
 		return {}
+	result["action_ids"].sort()
 	return result
 
 
-static func _upsert_row(rows_by_id: Dictionary, instance_by_presentation: Dictionary, row: Dictionary) -> void:
-	var normalized := _normalize_row(row)
+static func _upsert_row(rows_by_id: Dictionary, instance_by_presentation: Dictionary, normalized: Dictionary) -> void:
 	if normalized.is_empty():
 		return
 	var instance_id := str(normalized.get("instance_object_id", ""))
