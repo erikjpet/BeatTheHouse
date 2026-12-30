@@ -2466,7 +2466,13 @@ func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
 
 
 func _prepare_main_menu_bottle_game() -> void:
-	await get_tree().process_frame
+	if is_inside_tree():
+		get_tree().process_frame.connect(_configure_main_menu_bottle_game, CONNECT_ONE_SHOT)
+
+
+func _configure_main_menu_bottle_game() -> void:
+	if not is_inside_tree() or not is_instance_valid(main_menu_background):
+		return
 	store_saves.ensure_meta_collection()
 	main_menu_background.configure_bottle_game(meta_collection_service)
 
