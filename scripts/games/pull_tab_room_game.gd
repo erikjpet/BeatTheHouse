@@ -753,37 +753,31 @@ func _ticket_payout_total(tickets: Array) -> int:
 	return total
 
 
-func _suspicious_ticket_count(tickets: Array) -> int:
-	var count := 0
-	for ticket_value in tickets:
-		if typeof(ticket_value) != TYPE_DICTIONARY:
-			continue
-		var ticket: Dictionary = ticket_value as Dictionary
-		if bool(ticket.get("tainted", false)) or bool(ticket.get("fake", false)):
-			count += 1
-	return count
-
-
-func _fake_ticket_count(tickets: Array) -> int:
-	var count := 0
-	for ticket_value in tickets:
-		if typeof(ticket_value) == TYPE_DICTIONARY and bool((ticket_value as Dictionary).get("fake", false)):
-			count += 1
-	return count
-
-
 func _redemption_context(machine: Dictionary, tickets: Array, run_state: RunState, environment: Dictionary = {}, stake: int = 1) -> Dictionary:
-	var winners := _ticket_array(tickets)
-	var losers := _ticket_array(machine.get("loser_pile", []))
-	var redeemed_history := _ticket_array(machine.get("redeemed_pile", []))
-	var payout := _ticket_payout_total(winners)
-	var suspicious_count := _suspicious_ticket_count(winners)
-	var fake_count := _fake_ticket_count(winners)
-	var current_high_value_count := _high_value_ticket_count(winners)
-	var recent_history := _recent_ticket_history(redeemed_history, CASHOUT_HISTORY_LOOKBACK)
-	var recent_high_value_count := _high_value_ticket_count(recent_history)
-	var loser_count := losers.size() + maxi(0, int(machine.get("loser_archive_count", 0)))
-	var winner_count := winners.size()
+	# Only scalar totals leave this preview. Leave the rows and artwork in the piles.
+	var winner_count := 0
+	var suspicious_count := 0
+	var fake_count := 0
+	var current_high_value_count := 0
+	var payout := 0
+	for ticket in tickets:
+		if not ticket is Dictionary:
+			continue
+		winner_count += 1
+		var amount := maxi(0, int(ticket.get("payout", 0)))
+		payout += amount
+		if amount >= CASHOUT_HIGH_VALUE_TICKET_THRESHOLD:
+			current_high_value_count += 1
+		var fake := bool(ticket.get("fake", false))
+		if fake:
+			fake_count += 1
+		if fake or bool(ticket.get("tainted", false)):
+			suspicious_count += 1
+	var loser_count := maxi(0, int(machine.get("loser_archive_count", 0)))
+	for ticket in _array_view(machine.get("loser_pile")):
+		if ticket is Dictionary:
+			loser_count += 1
+	var recent_high_value_count := _recent_high_value_ticket_count(_array_view(machine.get("redeemed_pile")))
 	var expected_loser_trail := _expected_cashout_loser_trail(winner_count)
 	var low_loser_trail := winner_count > 0 and loser_count < expected_loser_trail
 	var risk_reasons: Array = []
@@ -868,8 +862,8 @@ func _pull_tab_cheat_heat(base_heat: int, stake: int, run_state: RunState, envir
 
 
 func _redemption_risk_summary(machine: Dictionary, run_state: RunState) -> String:
-	var winners := _ticket_array(machine.get("winner_pile", []))
-	if winners.is_empty():
+	var winners := _array_view(machine.get("winner_pile"))
+	if not winners.any(func(ticket): return ticket is Dictionary):
 		return "No redemption risk yet."
 	var redemption_context := _redemption_context(machine, winners, run_state)
 	var suspicious_count := int(redemption_context.get("suspicious_ticket_count", 0))
@@ -900,23 +894,17 @@ func _expected_cashout_loser_trail(winner_count: int) -> int:
 	return maxi(CASHOUT_MIN_LOSER_TRAIL, winner_count * CASHOUT_LOSER_TRAIL_PER_WINNER)
 
 
-func _recent_ticket_history(tickets: Array, limit: int) -> Array:
-	var result: Array = []
-	for ticket in _ticket_array(tickets):
-		if result.size() >= limit:
-			break
-		result.append(ticket)
-	return result
-
-
-func _high_value_ticket_count(tickets: Array) -> int:
+func _recent_high_value_ticket_count(tickets: Array) -> int:
 	var count := 0
-	for ticket_value in tickets:
-		if typeof(ticket_value) != TYPE_DICTIONARY:
+	var reviewed := 0
+	for ticket in tickets:
+		if not ticket is Dictionary:
 			continue
-		var ticket: Dictionary = ticket_value as Dictionary
 		if int(ticket.get("payout", 0)) >= CASHOUT_HIGH_VALUE_TICKET_THRESHOLD:
 			count += 1
+		reviewed += 1
+		if reviewed >= CASHOUT_HISTORY_LOOKBACK:
+			break
 	return count
 
 
