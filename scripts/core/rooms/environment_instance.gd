@@ -491,8 +491,10 @@ static func _persisted_sequence_state_requires_migration(raw_value: Variant, dur
 
 static func _durable_layer_states(value: Variant) -> Dictionary:
 	var result: Dictionary = {}
-	for layer_id_value in JsonCoerceScript._copy_dict(value).keys():
-		var body := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(value).get(layer_id_value, {})).duplicate(true)
+	if value is not Dictionary:
+		return result
+	for layer_id_value in value:
+		var body := JsonCoerceScript._copy_dict(value[layer_id_value])
 		# Base/live producer context belongs to the ephemeral proof.
 		for key in ["scenario_semantic_ready", "scenario_semantic_inventory", "scenario_semantic_action_digest", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_event_choices", "scenario_sequence_projection", "scenario_sequence_lifecycle_errors", "scenario_live_producer_projection"]: body.erase(key)
 		if body.has(CrewWorldSequenceAdapterScript.CONTAINER_KEY):
