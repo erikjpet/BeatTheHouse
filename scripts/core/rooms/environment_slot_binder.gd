@@ -357,7 +357,10 @@ static func _validate_base_layout_authority_uncached(
 			var minimum_required := true
 			if current_records_by_id.has(identity):
 				minimum_required = bool(_dict_view(current_records_by_id.get(identity, {})).get("interactive", true))
-			if slot_id.is_empty() or authored_slot.is_empty() or JSON.stringify(binding_slot) != JSON.stringify(authored_slot):
+			# Equal slot dictionaries already match. Keep the JSON comparison
+			# for saved values that differ in memory but serialize identically.
+			if slot_id.is_empty() or authored_slot.is_empty() \
+					or (binding_slot != authored_slot and JSON.stringify(binding_slot) != JSON.stringify(authored_slot)):
 				errors.append("Persisted base room binding %s does not match its exact authored slot." % identity)
 			elif _slot_family(authored_slot) != slot_family or not slot_id.begins_with("%s." % slot_family):
 				errors.append("Persisted base room binding %s crosses slot families." % identity)
