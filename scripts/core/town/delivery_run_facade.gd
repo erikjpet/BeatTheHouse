@@ -571,11 +571,11 @@ func delivery_map_layer() -> Dictionary:
 	if not delivery_has_active_run():
 		return {}
 	var delivery_view := delivery_snapshot()
-	var timed_targets := JsonCoerceScript._copy_array(delivery_view.get("targets", []))
+	var timed_targets: Array = delivery_view.get("targets", [])
 	for target in timed_targets:
 		var window := CrewDeliveryScheduleScript.window_for(active_delivery_run, str(target.get("node_id", "")))
 		if not window.is_empty(): target["timing_text"] = CrewDeliveryScheduleScript.window_text(window)
-	var physical := JsonCoerceScript._copy_dict(delivery_view.get("physical", {}))
+	var physical: Dictionary = delivery_view.get("physical", {})
 	var public_sweep = _run.sweep_status()
 	var edge_reads: Array = []
 	var endpoints: Dictionary = {}

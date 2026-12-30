@@ -276,7 +276,7 @@ static func snapshot(state_value: Variant) -> Dictionary:
 		"deadline_kind": str(state.get("deadline_kind", DEADLINE_ACTIONS)),
 		"started_game_clock_minutes": int(state.get("started_game_clock_minutes", 0)),
 		"deadline_game_clock_minutes": int(state.get("deadline_game_clock_minutes", 0)),
-		"targets": JsonCoerceScript._copy_array(state.get("targets", [])),
+		"targets": state.targets,
 		"target_count": (state.get("targets", []) as Array).size(),
 		"delivered_count": delivered,
 		"cargo_id": str(state.get("cargo_id", "")),
@@ -288,10 +288,10 @@ static func snapshot(state_value: Variant) -> Dictionary:
 		"hold_progress": int(state.get("hold_progress", 0)),
 		"pursuit_pressure": int(state.get("pursuit_pressure", 0)),
 		"pursuit_limit": int(state.get("pursuit_limit", 0)),
-		"assists_available": JsonCoerceScript._copy_array(state.get("assists_available", [])),
-		"assists_used": JsonCoerceScript._copy_array(state.get("assists_used", [])),
-		"resolution": JsonCoerceScript._copy_dict(state.get("resolution", {})),
-		"receipt": JsonCoerceScript._copy_dict(state.get("receipt", {})),
+		"assists_available": state.assists_available,
+		"assists_used": state.assists_used,
+		"resolution": state.resolution,
+		"receipt": state.receipt,
 	}
 
 
