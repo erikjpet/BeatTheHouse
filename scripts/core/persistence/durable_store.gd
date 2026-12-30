@@ -113,7 +113,7 @@ static func write_json_text(path: String, text: String, validator: Callable = Ca
 	var installed_reused := not installed_digest.is_empty() and installed_digest == validated_digest
 	var installed: Dictionary
 	if installed_reused:
-		installed = {"exists": true, "loadable": true, "data": temporary.get("data", {}), "error": OK, "validated_sha256": validated_digest}
+		installed = temporary
 	else:
 		installed = _read_generation(clean_path, validator, reuse_validated_image)
 	if not bool(installed.get("loadable", false)):
@@ -129,7 +129,8 @@ static func write_json_text(path: String, text: String, validator: Callable = Ca
 	for rollback_path in [backup_rollback_absolute, invalid_primary_rollback_absolute]:
 		if _remove_if_exists(rollback_path) != OK:
 			_remove_if_exists(rollback_path)
-	var saved_result := _result(true, OK, "", OUTCOME_SAVED, installed.get("data", {}))
+	# Only reads return the payload. Write callers need the status and digest.
+	var saved_result := _result(true, OK, "", OUTCOME_SAVED)
 	if reuse_validated_image:
 		saved_result["validated_sha256"] = str(installed.get("validated_sha256", ""))
 	return saved_result
