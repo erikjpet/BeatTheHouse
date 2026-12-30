@@ -2615,8 +2615,9 @@ func _housing_order() -> Array:
 func _eligible_loadout_ids(owned_instances: Array) -> Dictionary:
 	var owned_lookup := {}
 	var resolver: Variant = _collection_resolver()
-	for instance_value in owned_instances:
-		var instance := JsonCoerceScript._copy_dict(instance_value)
+	for instance in owned_instances:
+		if instance is not Dictionary:
+			continue
 		var instance_id := int(instance.get("instance_id", 0))
 		if instance_id > 0 and resolver.is_loadout_eligible(instance):
 			owned_lookup[instance_id] = true
@@ -2624,10 +2625,11 @@ func _eligible_loadout_ids(owned_instances: Array) -> Dictionary:
 
 
 func _filtered_packed_ids(store: Dictionary, starter_card_id := 0) -> Array:
-	var values := JsonCoerceScript._copy_array(store.get("loadout", []))
+	var values: Array = store.loadout if store.get("loadout") is Array else []
 	if values.is_empty() and starter_card_id <= 0:
 		return []
-	var remaining := _eligible_loadout_ids(JsonCoerceScript._copy_array(store.get("owned_instances", [])))
+	var owned: Array = store.owned_instances if store.get("owned_instances") is Array else []
+	var remaining := _eligible_loadout_ids(owned)
 	var result: Array = []
 	for value in values:
 		var id := int(value)
@@ -2642,7 +2644,7 @@ func _filtered_packed_ids(store: Dictionary, starter_card_id := 0) -> Array:
 	if result.size() + store.ticket_shelf.packed.size() + store.ticket_shelf.container_packed.size() <= capacity:
 		return result
 	var lookup := {}
-	for instance in store.owned_instances: lookup[int(instance.instance_id)] = instance
+	for instance in owned: lookup[int(instance.instance_id)] = instance
 	var free := maxi(0, capacity - store.ticket_shelf.packed.size() - store.ticket_shelf.container_packed.size())
 	var kept: Array = []
 	for id in result:
