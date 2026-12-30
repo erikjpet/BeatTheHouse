@@ -481,7 +481,6 @@ static func validate(inventory: Dictionary) -> Array:
 	var layer_id := str(inventory.get("layer_id", "")) if typeof(inventory.get("layer_id")) == TYPE_STRING else ""
 	if typeof(inventory.get("layer_id")) != TYPE_STRING or layer_id != layer_id.strip_edges(): errors.append("semantic inventory layer_id is invalid.")
 	var digest_error_index := errors.size()
-	var current_digest_matches := _valid_inventory_digest_literal(inventory.get("digest")) and str(inventory.get("digest", "")) == _digest(inventory)
 	if typeof(inventory.get("errors")) != TYPE_ARRAY:
 		errors.append("semantic inventory errors must be an array of strings.")
 	else:
@@ -566,7 +565,7 @@ static func validate(inventory: Dictionary) -> Array:
 	if seen_records.size() != expected_records.size(): errors.append("semantic inventory records do not cover every target exactly once.")
 	if provenance.size() != expected_records.size(): errors.append("semantic inventory provenance does not cover every target exactly once.")
 	if kind == "instance": _validate_source_provenance(inventory.get("source_provenance"), errors)
-	if not current_digest_matches and (not errors.is_empty() or not _legacy_layout_digest_matches(inventory)):
+	if not _inventory_digest_matches(inventory, errors.is_empty()):
 		errors.insert(digest_error_index, "semantic inventory digest does not match immutable content.")
 	return errors
 
@@ -892,17 +891,15 @@ static func _digest_uncached(body: Dictionary) -> String:
 	return JSON.stringify(body if JsonCoerceScript.can_encode_directly(body, true) else _canonical(body)).sha256_text()
 
 
-# Schema-2 native/Web builds used different 15-significant-digit tie rounding.
-static func _valid_inventory_digest_literal(value: Variant) -> bool:
-	if typeof(value) != TYPE_STRING or (value as String).length() != 64: return false
-	for character in value as String:
-		if character not in "0123456789abcdef": return false
-	return true
-
-
-static func _legacy_layout_digest_matches(inventory: Dictionary) -> bool:
-	if not _valid_inventory_digest_literal(inventory.get("digest")): return false
-	var expected := str(inventory.get("digest"))
+static func _inventory_digest_matches(inventory: Dictionary, allow_legacy: bool) -> bool:
+	var expected: Variant = inventory.get("digest")
+	if expected is not String or not JsonCoerceScript._valid_sha256(expected):
+		return false
+	if expected == _digest(inventory):
+		return true
+	if not allow_legacy:
+		return false
+	# Schema-2 native/Web builds used different 15-significant-digit tie rounding.
 	for half_up in [true, false]:
 		var candidate := _legacy_layout_digest(inventory, half_up)
 		if not candidate.is_empty() and candidate == expected: return true

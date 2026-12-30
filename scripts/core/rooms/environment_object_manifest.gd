@@ -181,7 +181,7 @@ static func validate(manifest_value: Variant) -> Array:
 	for field in ["environment_id", "archetype_id", "layer_id", "source_digest", "digest"]:
 		if typeof(manifest.get(field)) != TYPE_STRING:
 			errors.append("Environment object manifest %s must be a string." % field)
-	if not _valid_digest(str(manifest.get("source_digest", ""))):
+	if not JsonCoerceScript._valid_sha256(str(manifest.get("source_digest", ""))):
 		errors.append("Environment object manifest source digest is malformed.")
 	if typeof(manifest.get("rows")) != TYPE_ARRAY:
 		errors.append("Environment object manifest rows must be an array.")
@@ -210,7 +210,7 @@ static func validate(manifest_value: Variant) -> Array:
 			errors.append("Environment object manifest repeats presentation identity %s." % presentation_id)
 		else:
 			presentation_ids[presentation_id] = true
-	if not _valid_digest(str(manifest.get("digest", ""))) or str(manifest.get("digest", "")) != digest(manifest):
+	if not JsonCoerceScript._valid_sha256(str(manifest.get("digest", ""))) or str(manifest.get("digest", "")) != digest(manifest):
 		errors.append("Environment object manifest digest is missing or stale.")
 	if errors.is_empty() and not key.is_empty():
 		_remember(_verified_manifests, key, manifest, null)
@@ -830,16 +830,6 @@ static func _manifest_matches(existing: Dictionary, environment: Dictionary, row
 static func _same_metadata_order(saved: Array, rows: Array) -> bool:
 	for index in rows.size():
 		if saved[index].metadata.keys() != rows[index].metadata.keys():
-			return false
-	return true
-
-
-static func _valid_digest(value: String) -> bool:
-	if value.length() != 64:
-		return false
-	for index in range(value.length()):
-		var code := value.unicode_at(index)
-		if not (code >= 48 and code <= 57) and not (code >= 97 and code <= 102):
 			return false
 	return true
 
