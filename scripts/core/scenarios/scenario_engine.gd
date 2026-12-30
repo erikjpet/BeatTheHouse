@@ -1050,13 +1050,13 @@ static func commit_sequence_candidate_in_steps(environment: Dictionary, candidat
 
 
 static func _sequence_layout_input_digest(candidate: Dictionary, projection: Dictionary) -> String:
-	# This receipt binds every input consumed by ScenarioLayoutResolver.resolve().
+	# Object placement is independent of stage delivery and expiry.
+	# Reuse still builds a renderer snapshot with the current stages.
 	return SequenceRuntimeScript.content_fingerprint({
 		"scenario_id": str(projection.get("scenario_id", "")),
 		"phase_id": str(projection.get("phase_id", "")),
 		"status": str(projection.get("status", "")),
 		"semantic_state": projection.get("semantic_state", {}),
-		"active_stages": projection.get("active_stages", []),
 		"base_records": candidate.get("scenario_layout_base_records", []),
 		"resolved_event_ids": candidate.get("resolved_event_ids", []),
 		"layout_context": candidate.get("scenario_layout_context", {}),
