@@ -190,7 +190,13 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 		construction_render_snapshot = JsonCoerceScript._copy_dict(scenario_environment.get("scenario_render_snapshot", {}))
 		if not frame_boundary.is_null():
 			await frame_boundary
-		environment = from_dict(scenario_environment)
+		# The final pass below replaces this manifest. Only shop items can
+		# reserve slots in a fresh room before the final catalog is known.
+		if scenario_environment["item_offers"].is_empty() and construction_render_snapshot.is_empty() \
+				and not archetype.has("current_layer_id") and not environment.layout.has("slot_bindings"):
+			environment = _read_environment(scenario_environment, scenario_environment["layout"])
+		else:
+			environment = from_dict(scenario_environment)
 	var finalized_environment_data := environment.to_dict()
 	if not selected_state.is_empty():
 		finalized_environment_data.erase("object_manifest")
@@ -260,6 +266,10 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 
 
 static func from_dict(data: Dictionary) -> EnvironmentInstance:
+	return _read_environment(data, ensure_generated_layout(data))
+
+
+static func _read_environment(data: Dictionary, room_layout: Dictionary) -> EnvironmentInstance:
 	var environment := EnvironmentInstance.new()
 	environment.id = str(data.get("id", ""))
 	environment.archetype_id = str(data.get("archetype_id", ""))
@@ -275,7 +285,7 @@ static func from_dict(data: Dictionary) -> EnvironmentInstance:
 	environment.depth = int(data.get("depth", 0))
 	environment.art_key = str(data.get("art_key", JsonCoerceScript._copy_dict(data.get("visual_context", {})).get("art_key", "")))
 	environment.visual_context = _strip_presentation_paths(JsonCoerceScript._copy_dict(data.get("visual_context", {})), environment.art_key)
-	environment.layout = ensure_generated_layout(data)
+	environment.layout = room_layout
 	environment.runtime_object_manifest_entries = JsonCoerceScript._copy_array(data.get("runtime_object_manifest_entries", []))
 	environment.security_profile = JsonCoerceScript._copy_dict(data.get("security_profile", {}))
 	environment.music_profile = JsonCoerceScript._copy_dict(data.get("music_profile", {}))
