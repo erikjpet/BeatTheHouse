@@ -80,6 +80,15 @@ func queue_heat_glow(reduce_motion: bool) -> float:
 	return rise * (1.0 - smoothstep(0.65, QUEUE_HEAT_PULSE_SEC, elapsed))
 
 
+func _surface_rows(value: Variant) -> Array:
+	# surface_spec owns the deep copy. Keep the same filter for older saves.
+	var rows: Array = []
+	for row in _array_ref(value):
+		if row is Dictionary:
+			rows.append(row)
+	return rows
+
+
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
@@ -88,9 +97,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		# Commit purchase outcomes before allocating the render mask.
 		_ensure_ticket_regions(active_ticket)
 	var stock := _stock_view(machine)
-	var tray := _dictionary_array(machine.get("tray_stack", []))
-	var queue := _dictionary_array(machine.get("pending_queue", []))
-	var crumbs := _dictionary_array(ui_state.get("scratch_crumbs", []))
+	var tray := _surface_rows(machine.get("tray_stack", []))
+	var queue := _surface_rows(machine.get("pending_queue", []))
+	var crumbs := _surface_rows(ui_state.get("scratch_crumbs", []))
 	var discovered := _active_discovered_ticket_types(_string_array(run_state.narrative_flags.get("scratch_ticket_types_discovered", [])) if run_state != null else [])
 	var collection_complete := discovered.size() >= COLLECTION_TOTAL
 	var last_dispense_id := str(machine.get("last_dispense_id", ""))
@@ -200,7 +209,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_collection_complete": collection_complete,
 		"scratch_collection_status": "FULL SET FOUND" if collection_complete else "%d/%d PRINTS FOUND" % [discovered.size(), COLLECTION_TOTAL],
 		"scratch_held_ticket_type": "",
-		"scratch_xray_peeks": _dictionary_array(active_ticket.get("xray_peeks", [])) if not result_ready and run_state != null and not run_state.challenge_cheat_actions_disabled() else [],
+		"scratch_xray_peeks": _surface_rows(active_ticket.get("xray_peeks", [])) if not result_ready and run_state != null and not run_state.challenge_cheat_actions_disabled() else [],
 		"scratch_fortune": str(active_ticket.get("fortune_tier", "")) if result_ready else "",
 		"scratch_penalty_shields": int(machine.get("penalty_shields_remaining", 0)),
 		"scratch_rules": "%s Winners wait for the sales counter." % _ticket_play_label(str(active_ticket.get("type_id", ""))) if not active_ticket.is_empty() else _machine_empty_rules(machine, stock),
