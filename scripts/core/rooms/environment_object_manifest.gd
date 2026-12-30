@@ -34,9 +34,16 @@ static func _reconcile(
 ) -> Dictionary:
 	var declarations := _fixed_declarations(surface_map)
 	var attached_action_owners: Dictionary = {}
-	for declaration_value in declarations:
-		var declaration := _dict(declaration_value)
+	var declaration_by_id := {}
+	for index in declarations.size():
+		var declaration: Dictionary = declarations[index]
 		var declaration_id := _declaration_instance_id(declaration)
+		# Each alias belongs to the first declaration that mentions it.
+		declaration_by_id.get_or_add(declaration_id, index)
+		for field in ["presentation_object_id", "presentation_id", "object_id"]:
+			var alias := str(declaration.get(field, "")).strip_edges()
+			if not alias.is_empty():
+				declaration_by_id.get_or_add(alias, index)
 		for action_id in _strings(declaration.get("action_ids", [])):
 			if not action_id.is_empty() and action_id != declaration_id:
 				attached_action_owners[action_id] = declaration_id
@@ -54,7 +61,7 @@ static func _reconcile(
 		var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
 		if presentation_id.is_empty() or attached_action_owners.has(presentation_id):
 			continue
-		var declaration_index := _matching_declaration_index(declarations, presentation_id)
+		var declaration_index: int = declaration_by_id.get(presentation_id, -1)
 		var declaration := _dict(declarations[declaration_index]) if declaration_index >= 0 else {}
 		if declaration_index >= 0:
 			used_declarations[declaration_index] = true
@@ -585,19 +592,6 @@ static func _fixed_declarations(surface_map: Dictionary) -> Array:
 				row["instance_object_id"] = str(key_value)
 			result.append(row)
 	return result
-
-
-static func _matching_declaration_index(declarations: Array, presentation_id: String) -> int:
-	for index in range(declarations.size()):
-		var declaration := _dict(declarations[index])
-		if presentation_id in [
-			_declaration_instance_id(declaration),
-			str(declaration.get("presentation_object_id", "")).strip_edges(),
-			str(declaration.get("presentation_id", "")).strip_edges(),
-			str(declaration.get("object_id", "")).strip_edges(),
-		]:
-			return index
-	return -1
 
 
 static func _declaration_instance_id(declaration: Dictionary) -> String:
