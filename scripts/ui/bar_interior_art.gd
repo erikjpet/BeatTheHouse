@@ -1263,15 +1263,19 @@ func entrance_atm() -> void:
 func ceiling_fan() -> void:
 	var hub := Vector2(430,82)
 	line(Vector2(430,0),hub,"6b4b42",6)
-	for i in range(4):
-		var angle := clock*2.6+float(i)*PI*0.5
-		var blade: Array = []
-		for p in [Vector2(9,-4),Vector2(83,-10),Vector2(99,-3),Vector2(92,9),Vector2(12,6)]:
-			var q: Vector2 = p.rotated(angle)
-			blade.append(hub+Vector2(q.x,q.y*0.28))
-		poly(blade,"654039")
+	# Turn the blades together in their own plane before foreshortening.
+	var plane := Transform2D(0.0, Vector2(1,0.28), 0.0, art_offset+hub)
+	paint.draw_set_transform_matrix(paint_transform * plane * Transform2D(clock*2.6,Vector2.ZERO))
+	paint.still("fan blades", null, _paint_fan_blades)
+	_art_transform(art_offset)
 	paint.draw_circle(hub,12,Color("493139"))
 	paint.draw_circle(hub+Vector2(0,5),8,Color("a47a50"))
+
+
+func _paint_fan_blades() -> void:
+	var blade := PackedVector2Array([Vector2(9,-4),Vector2(83,-10),Vector2(99,-3),Vector2(92,9),Vector2(12,6)])
+	for i in range(4):
+		paint.draw_colored_polygon(Transform2D(float(i)*PI*0.5,Vector2.ZERO) * blade,Color("654039"))
 
 
 func broken_beer_bottle() -> void:
