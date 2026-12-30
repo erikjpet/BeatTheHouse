@@ -157,8 +157,14 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 	var payout_text := PlayerTextScript.format_currency_amount(wager_currency, pending_payout)
 	var remaining := 0
 	var lowest_price := 0
-	for deal: Dictionary in _deal_array(machine.get("deals", [])):
-		var stock := int(deal.get("remaining", 0))
+	for value in _array_view(machine.get("deals")):
+		if value is not Dictionary:
+			continue
+		var deal: Dictionary = value
+		var stock := _array_size(deal.get("ticket_sleeve"))
+		if stock == 0 and int(deal.get("remaining", DEFAULT_DEAL_COUNT)) > 0:
+			# Legacy saves can have a count without a sleeve.
+			stock = _deal_array([deal])[0].remaining
 		remaining += stock
 		if stock > 0:
 			var price := maxi(1, int(deal.get("price", 1)))
