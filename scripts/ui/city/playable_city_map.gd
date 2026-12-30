@@ -159,7 +159,6 @@ var _city_ready := false
 var _first_city_draw_frame := -1
 var _pending_city_meshes: Array[Node] = []
 var _next_city_mesh := 0
-var _next_facade_array := 0
 var center := Vector3(600,15,400)
 var span := 460.0
 var tilt := DEFAULT_TILT
@@ -459,12 +458,15 @@ func _advance_city_installation() -> void:
 		return
 	if city.has_meta("city_facade_images"):
 		var banks: Array = city.get_meta("city_facade_images")
-		if _next_facade_array < banks.size():
+		if not banks.is_empty():
 			var material: ShaderMaterial = city.get_meta("city_facade_material")
 			var layers := Texture2DArray.new()
-			if layers.create_from_images(banks[_next_facade_array]) == OK:
-				material.set_shader_parameter("facade_layers_%d" % _next_facade_array, layers)
-			_next_facade_array += 1
+			# The largest bank is last. Upload it first, keeping the shader index.
+			var index := banks.size() - 1
+			if layers.create_from_images(banks[index]) == OK:
+				material.set_shader_parameter("facade_layers_%d" % index, layers)
+			# Release each source bank without editing the packed scene's array.
+			city.set_meta("city_facade_images", banks.slice(0, index))
 			return
 		city.remove_meta("city_facade_images")
 		city.remove_meta("city_facade_material")
