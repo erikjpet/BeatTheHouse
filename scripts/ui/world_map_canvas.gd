@@ -34,6 +34,8 @@ var ink := PaintLayers.new()
 var icon_texture_cache: Dictionary = {}
 var background_texture_cache: Dictionary = {}
 var nodes_by_id_cache: Dictionary = {}
+var _destination_labels: Dictionary = {}
+var _destination_font: Font
 var node_screen_position_cache: Dictionary = {}
 var map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
 var target_map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
@@ -294,7 +296,7 @@ func local_visual_rect_for_node(node_id: String) -> Rect2:
 	else:
 		var node: Dictionary = nodes_by_id_cache.get(node_id, {})
 		if bool(node.get("travel_target", false)) or node_id == str(snapshot.get("selected_node_id", "")):
-			visual_rect = visual_rect.merge(_destination_node_label_rect(center, node))
+			visual_rect = visual_rect.merge(_destination_node_label_rect(center, _destination_node_label(node).extent))
 	return visual_rect
 
 
@@ -306,6 +308,8 @@ func node_is_in_view(node_id: String) -> bool:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_destination_labels.clear()
 	if what == NOTIFICATION_RESIZED:
 		_rebuild_layout_cache()
 		if size.x > 0.0 and size.y > 0.0:
@@ -589,11 +593,12 @@ func _draw_current_node_ring(pos: Vector2, radius: float) -> void:
 
 
 func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) -> void:
-	var label := _destination_node_label(node)
+	var metrics := _destination_node_label(node)
+	var label: String = metrics.text
 	if label.is_empty():
 		return
 	var font := ThemeDB.fallback_font
-	var rect := _destination_node_label_rect(pos, node)
+	var rect := _destination_node_label_rect(pos, metrics.extent)
 	ink.draw_rect(rect, Color("#05060a", 0.84))
 	ink.draw_rect(rect, Color(color.r, color.g, color.b, 0.76), false, 1.0)
 	var baseline := rect.position + Vector2(
@@ -603,16 +608,38 @@ func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) 
 	ink.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - DESTINATION_LABEL_PADDING.x * 2.0, DESTINATION_LABEL_FONT_SIZE, Color("#ffffff", 0.92))
 
 
-func _destination_node_label_rect(pos: Vector2, node: Dictionary) -> Rect2:
-	var label := _destination_node_label(node)
-	if label.is_empty():
-		return Rect2()
+# Cache the natural size per stop. Clamp and position it for the current view.
+func _destination_node_label(node: Dictionary) -> Dictionary:
 	var font := ThemeDB.fallback_font
-	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, DESTINATION_LABEL_FONT_SIZE)
-	var label_size := Vector2(
-		ceilf(text_size.x + DESTINATION_LABEL_PADDING.x * 2.0),
-		ceilf(maxf(text_size.y, font.get_height(DESTINATION_LABEL_FONT_SIZE)) + DESTINATION_LABEL_PADDING.y * 2.0)
-	)
+	if _destination_font != font:
+		if _destination_font:
+			_destination_font.changed.disconnect(_clear_destination_labels)
+		_destination_font = font
+		_destination_font.changed.connect(_clear_destination_labels)
+		_destination_labels.clear()
+	var id := str(node.get("id", ""))
+	if _destination_labels.has(id):
+		return _destination_labels[id]
+	var label := str(node.get("label", node.get("display_name", id.replace("_", " ").capitalize()))).strip_edges()
+	var extent := Vector2.ZERO
+	if not label.is_empty():
+		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, DESTINATION_LABEL_FONT_SIZE)
+		extent = Vector2(
+			ceilf(text_size.x + DESTINATION_LABEL_PADDING.x * 2.0),
+			ceilf(maxf(text_size.y, font.get_height(DESTINATION_LABEL_FONT_SIZE)) + DESTINATION_LABEL_PADDING.y * 2.0)
+		)
+	var metrics := {"text": label, "extent": extent}
+	_destination_labels[id] = metrics
+	return metrics
+
+
+func _clear_destination_labels() -> void:
+	_destination_labels.clear()
+
+
+func _destination_node_label_rect(pos: Vector2, label_size: Vector2) -> Rect2:
+	if label_size == Vector2.ZERO:
+		return Rect2()
 	label_size.x = minf(label_size.x, maxf(1.0, size.x - DESTINATION_LABEL_EDGE_MARGIN * 2.0))
 	var label_pos := pos + Vector2(-label_size.x * 0.5, MARKER_RADIUS + 7.0)
 	if label_pos.y + label_size.y > size.y - DESTINATION_LABEL_EDGE_MARGIN:
@@ -623,10 +650,6 @@ func _destination_node_label_rect(pos: Vector2, node: Dictionary) -> Rect2:
 		maxf(DESTINATION_LABEL_EDGE_MARGIN, size.x - label_size.x - DESTINATION_LABEL_EDGE_MARGIN)
 	)
 	return Rect2(Vector2(roundf(label_pos.x), roundf(label_pos.y)), label_size)
-
-
-func _destination_node_label(node: Dictionary) -> String:
-	return str(node.get("label", node.get("display_name", str(node.get("id", "")).replace("_", " ").capitalize()))).strip_edges()
 
 
 func _draw_current_node_pin(pos: Vector2) -> void:
@@ -670,6 +693,7 @@ func _current_marker_pulse_active() -> bool:
 
 
 func _rebuild_snapshot_cache() -> void:
+	_destination_labels.clear()
 	nodes_by_id_cache = {}
 	courier_edge_reads_by_id = {}
 	var courier_layer := JsonCoerceScript._copy_dict(snapshot.get("courier_layer", {}))
