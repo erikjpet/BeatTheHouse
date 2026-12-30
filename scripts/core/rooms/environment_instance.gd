@@ -144,17 +144,7 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	if not selected_state.is_empty() and ScenarioEngineScript.SequenceSchemaScript.is_sequence(selected_scenario):
 		environment.scenario_event_choices = EnvironmentSemanticInventoryScript.event_choice_index(environment.event_ids, library)
 	environment.item_offers = _build_offers(archetype, rng, library, challenge_config)
-	for scenario_offer_value in JsonCoerceScript._copy_array(archetype.get("scenario_item_offers", [])):
-		if typeof(scenario_offer_value) != TYPE_DICTIONARY:
-			continue
-		var scenario_offer := (scenario_offer_value as Dictionary).duplicate(true)
-		var scenario_item_id := str(scenario_offer.get("id", "")).strip_edges()
-		if scenario_item_id.is_empty():
-			continue
-		for offer_index in range(environment.item_offers.size() - 1, -1, -1):
-			if typeof(environment.item_offers[offer_index]) == TYPE_DICTIONARY and str((environment.item_offers[offer_index] as Dictionary).get("id", "")) == scenario_item_id:
-				environment.item_offers.remove_at(offer_index)
-		environment.item_offers.append(scenario_offer)
+	ScenarioEngineScript.apply_item_offer_additions(environment.item_offers, archetype.get("scenario_item_offers", []))
 	environment.home_profile = JsonCoerceScript._copy_dict(archetype.get("home_profile", {}))
 	environment.home_containers = []
 	environment.parent_archetype = str(archetype.get("parent_archetype", ""))
@@ -252,17 +242,7 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 	if not exclusive_game_id.is_empty() and not game_ids.has(exclusive_game_id):
 		game_ids.append(exclusive_game_id)
 	var item_offers := _build_offers(archetype, rng, library, challenge_config)
-	for scenario_offer_value in JsonCoerceScript._copy_array(archetype.get("scenario_item_offers", [])):
-		if typeof(scenario_offer_value) != TYPE_DICTIONARY:
-			continue
-		var scenario_offer := (scenario_offer_value as Dictionary).duplicate(true)
-		var scenario_item_id := str(scenario_offer.get("id", "")).strip_edges()
-		if scenario_item_id.is_empty():
-			continue
-		for offer_index in range(item_offers.size() - 1, -1, -1):
-			if typeof(item_offers[offer_index]) == TYPE_DICTIONARY and str((item_offers[offer_index] as Dictionary).get("id", "")) == scenario_item_id:
-				item_offers.remove_at(offer_index)
-		item_offers.append(scenario_offer)
+	ScenarioEngineScript.apply_item_offer_additions(item_offers, archetype.get("scenario_item_offers", []))
 	return {
 		"tier": environment.tier,
 		"kind": environment.kind,

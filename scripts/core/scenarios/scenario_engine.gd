@@ -1603,10 +1603,16 @@ static func _apply_item_offer_delta(target: Dictionary, key: String, additions_v
 	for index in range(offers.size() - 1, -1, -1):
 		if typeof(offers[index]) == TYPE_DICTIONARY and remove_ids.has(str((offers[index] as Dictionary).get("id", ""))):
 			offers.remove_at(index)
+	apply_item_offer_additions(offers, additions_value)
+	target[key] = offers
+
+
+# Scenario stock replaces earlier prices and keeps its authored order at the end.
+static func apply_item_offer_additions(offers: Array, additions_value: Variant) -> void:
 	for offer_value in JsonCoerceScript._copy_array(additions_value):
 		if typeof(offer_value) != TYPE_DICTIONARY:
 			continue
-		var offer := (offer_value as Dictionary).duplicate(true)
+		var offer: Dictionary = offer_value
 		var item_id := str(offer.get("id", "")).strip_edges()
 		if item_id.is_empty():
 			continue
@@ -1614,4 +1620,3 @@ static func _apply_item_offer_delta(target: Dictionary, key: String, additions_v
 			if typeof(offers[index]) == TYPE_DICTIONARY and str((offers[index] as Dictionary).get("id", "")) == item_id:
 				offers.remove_at(index)
 		offers.append(offer)
-	target[key] = offers
