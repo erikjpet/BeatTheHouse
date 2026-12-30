@@ -1524,20 +1524,18 @@ func _align_world_map_scenario_layout_baseline(environment_data: Dictionary) -> 
 
 
 func _fallback_world_neighbor(run_state: RunState, map_data: Dictionary, source_id: String) -> String:
-	var travel_targets := _available_world_travel_target_ids(run_state, map_data, source_id)
+	var travel_targets := _world_travel_target_ids(run_state, map_data, source_id, false)
 	if not travel_targets.is_empty():
 		return str(travel_targets[0])
 	return ""
 
 
-func _world_travel_target_ids(run_state: RunState, map_data: Dictionary, source_id: String) -> Array:
+func _world_travel_target_ids(run_state: RunState, map_data: Dictionary, source_id: String, include_locked: bool = true) -> Array:
 	var option_bonus := run_state.travel_option_bonus()
-	return WorldMap.travel_target_ids(map_data, source_id, WorldMap.TRAVEL_NEW_TARGET_LIMIT + option_bonus, WorldMap.TRAVEL_TOTAL_TARGET_LIMIT + option_bonus, _enabled_world_route_ids(run_state, map_data, source_id))
-
-
-func _available_world_travel_target_ids(run_state: RunState, map_data: Dictionary, source_id: String) -> Array:
-	var option_bonus := run_state.travel_option_bonus()
-	return WorldMap.travel_target_ids(map_data, source_id, WorldMap.TRAVEL_NEW_TARGET_LIMIT + option_bonus, WorldMap.TRAVEL_TOTAL_TARGET_LIMIT + option_bonus, _available_world_route_ids(run_state, map_data, source_id))
+	var query := WorldMap.prepare_path_query(map_data, source_id)
+	var enabled := _world_route_ids(run_state, map_data, source_id, include_locked, query)
+	return WorldMap.travel_target_ids(map_data, source_id, WorldMap.TRAVEL_NEW_TARGET_LIMIT + option_bonus,
+		WorldMap.TRAVEL_TOTAL_TARGET_LIMIT + option_bonus, enabled, query)
 
 
 func _world_target_is_available(run_state: RunState, map_data: Dictionary, source_id: String, target_id: String) -> bool:
@@ -1555,20 +1553,11 @@ func _world_target_is_available(run_state: RunState, map_data: Dictionary, sourc
 	return TutorialFlowScript.environment_open_at(run_state, archetype, arrival_minute)
 
 
-func _enabled_world_route_ids(run_state: RunState, map_data: Dictionary, source_id: String) -> Array:
-	return _world_route_ids(run_state, map_data, source_id, true)
-
-
-func _available_world_route_ids(run_state: RunState, map_data: Dictionary, source_id: String) -> Array:
-	return _world_route_ids(run_state, map_data, source_id, false)
-
-
-func _world_route_ids(run_state: RunState, map_data: Dictionary, source_id: String, include_locked: bool) -> Array:
+func _world_route_ids(run_state: RunState, map_data: Dictionary, source_id: String, include_locked: bool, query: Dictionary) -> Array:
 	var result: Array = []
 	if run_state == null:
 		return result
 	var map := WorldMap.new(library)
-	var query := WorldMap.prepare_path_query(map_data, source_id)
 	for target_id_value in WorldMap.visible_node_ids(map_data):
 		var target_id := str(target_id_value)
 		if not WorldMap.prepared_has_path(query, target_id):

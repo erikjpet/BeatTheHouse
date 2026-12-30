@@ -560,15 +560,16 @@ static func _append_travel_targets(result: Array, candidates: Array, limit: int)
 			result.append(target_id)
 
 
-static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_new: int = TRAVEL_NEW_TARGET_LIMIT, max_total: int = TRAVEL_TOTAL_TARGET_LIMIT, enabled_target_ids: Array = []) -> Array:
+static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_new: int = TRAVEL_NEW_TARGET_LIMIT, max_total: int = TRAVEL_TOTAL_TARGET_LIMIT, enabled_target_ids: Array = [], path_query: Dictionary = {}) -> Array:
 	if FirstNightDemo.enabled():
 		return FirstNightDemo.targets(map_data)
-	var normalized := normalize_topology(map_data)
 	var source_id := node_id.strip_edges()
 	if source_id.is_empty():
-		source_id = current_node_id(normalized)
-	# Apply physical dock rules to source nodes too.
-	normalized = _enforce_beach_gateway_access(normalized, source_id)
+		source_id = current_node_id(map_data)
+	# Room generation already checked fares and hours on this visible route tree.
+	if path_query.is_empty() or path_query.source_node_id != source_id or not path_query.visible_only:
+		path_query = prepare_path_query(map_data, source_id)
+	var normalized: Dictionary = path_query.normalized
 	var result: Array = []
 	var visible_data := _visible_ids_and_lookup(normalized)
 	var visible_ids: Array = visible_data.get("ids", [])
@@ -579,9 +580,9 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	var new_limit := mini(maxi(0, max_new), total_limit)
 	var enabled_lookup := _enabled_target_lookup(enabled_target_ids)
 	var node_lookup := _index_by_id(normalized.get("nodes", []))
-	var edge_lookup := _index_by_id(normalized.get("edges", []))
+	var edge_lookup: Dictionary = path_query.edges_by_id
 	var visited_path := JsonCoerceScript._string_array(normalized.get("visited_path", []))
-	var previous := _route_predecessors(normalized, source_id, true, visible_lookup)
+	var previous: Dictionary = path_query.previous_by_node_id
 	var new_candidates := _travel_candidate_entries_prepared(normalized, source_id, false, enabled_lookup, visible_ids, previous, node_lookup, edge_lookup, visited_path)
 	var old_candidates := _travel_candidate_entries_prepared(normalized, source_id, true, enabled_lookup, visible_ids, previous, node_lookup, edge_lookup, visited_path)
 	var enabled_new_candidates := _filter_candidates_by_enabled(new_candidates, true)
