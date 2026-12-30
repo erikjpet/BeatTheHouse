@@ -619,7 +619,9 @@ func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunStat
 
 
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, false)
+	# Only collecting or moving the light writes the preview back to the room.
+	var writes_preview := surface_action in [PULL_TAB_COLLECT_TRAY_ACTION, "pull_tab_light_move"]
+	var machine := _ensure_machine_state(run_state, environment, false, not writes_preview)
 	var light := _penlight(run_state, environment)
 	if surface_action == "pull_tab_light_move" and not light.is_empty():
 		if index != Penlight.lit(light):
@@ -1715,14 +1717,14 @@ func _next_unopened_command(machine: Dictionary, ui_state: Dictionary) -> Dictio
 	return {"handled": true, "message": "Every ticket in the stack has been opened."}
 
 
-func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool) -> Dictionary:
+func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, borrow_piles: bool = false) -> Dictionary:
 	var states_value: Variant = environment.get("game_states", {})
 	var game_states: Dictionary = states_value as Dictionary if typeof(states_value) == TYPE_DICTIONARY else {}
 	var existing_value: Variant = game_states.get(get_id(), {})
 	var existing: Dictionary = existing_value if existing_value is Dictionary else {}
 	var normalize := _machine_state_needs_normalization(existing)
 	if not persist:
-		var preview := _machine_preview(run_state, environment, existing, normalize)
+		var preview := _machine_preview(run_state, environment, existing, normalize, borrow_piles)
 		_restore_purchase_order(preview)
 		return preview
 	if not existing.is_empty():
