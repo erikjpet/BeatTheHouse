@@ -290,14 +290,19 @@ func _print_ink(img: Image, word: String, ink: Color) -> void:
 func _neon(img: Image, trim: Color) -> void:
 	# Keep the original luminance for neighbours as we paint in place.
 	# In RGBA8, -1 is always beyond the edge threshold for an opaque pixel.
+	var bounds := img.get_used_rect()
 	var light := PackedFloat64Array()
 	light.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
+	light.fill(-1.0)
+	for y in range(bounds.position.y, bounds.end.y):
+		for x in range(bounds.position.x, bounds.end.x):
 			var c := img.get_pixel(x,y)
-			light[y * SIZE + x] = c.get_luminance() if c.a >= 0.5 else -1.0
-	for y in range(1, SIZE - 1):
-		for x in range(1, SIZE - 1):
+			if c.a >= 0.5:
+				light[y * SIZE + x] = c.get_luminance()
+	# Keep the unpainted outer row and column as neighbours only.
+	var interior := bounds.intersection(Rect2i(1, 1, SIZE - 2, SIZE - 2))
+	for y in range(interior.position.y, interior.end.y):
+		for x in range(interior.position.x, interior.end.x):
 			var index := y * SIZE + x
 			var center := light[index]
 			if center < 0.0:
