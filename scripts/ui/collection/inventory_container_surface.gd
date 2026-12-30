@@ -133,6 +133,7 @@ func focus_selection(selection_key: String, emit_intent: bool = true) -> void:
 	var next_container_index := int(location.get("container_index", _active_container_index))
 	var changed_container := next_container_index != _active_container_index
 	_active_container_index = next_container_index
+	var previous_key := _selected_key
 	_selected_key = clean_key
 	_model["selected_key"] = _selected_key
 	var button := _button_for_key(clean_key)
@@ -140,7 +141,7 @@ func focus_selection(selection_key: String, emit_intent: bool = true) -> void:
 		_render_active_container()
 		button = _button_for_key(clean_key)
 	else:
-		_apply_slot_styles()
+		_apply_slot_styles([previous_key, _selected_key])
 	if button != null and button.is_inside_tree() and button.is_visible_in_tree():
 		button.grab_focus()
 	if emit_intent:
@@ -893,15 +894,17 @@ func _art_rect() -> Rect2:
 	return Rect2(Vector2(floorf((_stage.size.x - side) * 0.5), floorf((_stage.size.y - side) * 0.5)), Vector2(side, side))
 
 
-func _apply_slot_styles() -> void:
+func _apply_slot_styles(changed_keys: Array = []) -> void:
 	var grouped := _grouped_card_mode()
 	for index in range(mini(_slot_models.size(), _slot_buttons.size())):
 		var slot: Dictionary = _slot_models[index]
+		var key := str(slot.get("selection_key", ""))
+		if not changed_keys.is_empty() and (key.is_empty() or key not in changed_keys):
+			continue
 		var button := _slot_buttons[index] as Button
 		var icon := _slot_icons[index] as TextureRect
 		var marker := _slot_markers[index] as Label
 		var underline := _slot_underlines[index] as ColorRect
-		var key := str(slot.get("selection_key", ""))
 		var selected := not key.is_empty() and key == _selected_key
 		var focused := not key.is_empty() and key == _focused_key
 		var hovered := not key.is_empty() and key == _hovered_key
@@ -982,23 +985,26 @@ func _on_slot_pressed(index: int) -> void:
 func _on_slot_hovered(index: int) -> void:
 	if index < 0 or index >= _slot_models.size():
 		return
+	var previous_key := _hovered_key
 	_hovered_key = str((_slot_models[index] as Dictionary).get("selection_key", ""))
-	_apply_slot_styles()
+	_apply_slot_styles([previous_key, _hovered_key])
 	if not _hovered_key.is_empty():
 		slot_hovered.emit(_hovered_key)
 
 
 func _on_slot_unhovered(index: int) -> void:
 	if index >= 0 and index < _slot_models.size() and _hovered_key == str((_slot_models[index] as Dictionary).get("selection_key", "")):
+		var previous_key := _hovered_key
 		_hovered_key = ""
-		_apply_slot_styles()
+		_apply_slot_styles([previous_key])
 
 
 func _on_slot_focused(index: int) -> void:
 	if index < 0 or index >= _slot_models.size():
 		return
+	var previous_key := _focused_key
 	_focused_key = str((_slot_models[index] as Dictionary).get("selection_key", ""))
-	_apply_slot_styles()
+	_apply_slot_styles([previous_key, _focused_key])
 
 
 func _on_slot_gui_input(event: InputEvent, index: int) -> void:
