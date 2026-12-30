@@ -1104,7 +1104,9 @@ func _commit_money_transaction(price: int, transaction_kind: String, source_id: 
 	candidate.remove_item_offer(source_id)
 	if candidate_service._definition_is_active_item(item_definition):
 		candidate_service._auto_select_active_item_after_gain(source_id)
-	var membership := candidate.prepare_current_environment_object_membership_for_publication()
+	# Removing the offer already reconciles the room. Reuse that publication
+	# only if it still matches the candidate after selecting the item.
+	var membership: Dictionary = candidate.prepare_current_environment_membership_in_steps.call(true)
 	if not bool(membership.get("ok", false)):
 		return _service_error(_membership_reconciliation_error(membership, "The transaction could not update the room safely."))
 	if not run_state.publish_host_action_candidate(candidate):
