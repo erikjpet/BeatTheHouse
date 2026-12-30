@@ -483,14 +483,18 @@ func stop_procedural_music() -> void:
 
 
 func sync_surface_feature_music_state(surface_state: Dictionary) -> void:
-	var feature_scene: Dictionary = FoundationMain.JsonCoerceScript._copy_dict(surface_state.get("slot_feature_scene", {}))
-	var music: Dictionary = FoundationMain.JsonCoerceScript._copy_dict(feature_scene.get("feature_music", {}))
+	# The music player needs the scene ID and mix settings on every tick.
+	# Leave the bonus history, coin records and sound cues on the surface.
+	var scene_value: Variant = surface_state.get("slot_feature_scene")
+	var feature_scene: Dictionary = scene_value if scene_value is Dictionary else {}
+	var music_value: Variant = feature_scene.get("feature_music")
+	var music: Dictionary = music_value if music_value is Dictionary else {}
 	var feature_music_active := bool(feature_scene.get("active", false)) and not music.is_empty() and bool(music.get("loop", false))
 	var should_duck := feature_music_active and bool(music.get("duck_background_music", false))
 	if app.procedural_music_player != null:
 		app.procedural_music_player.update_feature_music_state({
 			"active": feature_music_active,
-			"feature_scene": feature_scene,
+			"scene_id": feature_scene.get("scene_id", feature_scene.get("mode", "")),
 			"feature_music": music,
 			"duck_background_music": should_duck,
 		})
