@@ -7,6 +7,8 @@ const ETCH := Color(1, 0.89, 0.56, 0.34)
 const WAGER := Sight.WAGER
 const BANK := Vector2(350, 143)
 static var gaze_falloff: GradientTexture2D
+# Two hole-card positions, each with an open and a closed lid.
+static var _lid_paths := {}
 
 
 static func room(s) -> void:
@@ -141,14 +143,10 @@ static func hole_card(s, state: Dictionary, focus: Dictionary, data: Dictionary)
 		card(s, data, hole.position, scale)
 
 
-static func hole_sight(s, state: Dictionary, focus: Dictionary) -> void:
-	var watched := not bool(focus.peek_window_open)
-	var ink := GLASS if watched else MINT
-	var hole := Sight.hole(focus.spotlight)
-	var held := Peek.held(state, int(s.surface_simulation_time_msec()))
-	# Keep the pupil moving with the dealer. The closed lid and caption
-	# remain legible without distinguishing the two accent colours.
-	var eye := Vector2(hole.end.x + 36, hole.get_center().y - 6)
+static func _lid_path(eye: Vector2, watched: bool) -> PackedVector2Array:
+	var key := [eye, watched]
+	if _lid_paths.has(key):
+		return _lid_paths[key]
 	var lid := PackedVector2Array()
 	for i in range(13):
 		var f := i / 12.0
@@ -157,6 +155,20 @@ static func hole_sight(s, state: Dictionary, focus: Dictionary) -> void:
 		for i in range(11, -1, -1):
 			var f := i / 12.0
 			lid.append(eye + Vector2(26 * f - 13, -7 * sin(PI * f)))
+	_lid_paths[key] = lid
+	return lid
+
+
+static func hole_sight(s, state: Dictionary, focus: Dictionary) -> void:
+	var watched := not bool(focus.peek_window_open)
+	var ink := GLASS if watched else MINT
+	var hole := Sight.hole(focus.spotlight)
+	var held := Peek.held(state, int(s.surface_simulation_time_msec()))
+	# Keep the pupil moving with the dealer. The closed lid and caption
+	# remain legible without distinguishing the two accent colours.
+	var eye := Vector2(hole.end.x + 36, hole.get_center().y - 6)
+	var lid := _lid_path(eye, watched)
+	if watched:
 		s.draw_polygon(lid, [INK])
 		var pupil := eye + Vector2(2.6 * float(focus.eye_offset), 0)
 		s.draw_circle(pupil, 3.6, ink)
