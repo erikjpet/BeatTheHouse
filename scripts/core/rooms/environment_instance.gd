@@ -679,7 +679,7 @@ static func scenario_action_host_ids(environment_data: Dictionary) -> Dictionary
 
 
 # Projection consumes no RNG.
-static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Dictionary:
+static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> void:
 	var working := environment_data.duplicate(false)
 	var source: Variant = environment_data.get("layout")
 	var layout: Dictionary = source if source is Dictionary else {}
@@ -699,10 +699,10 @@ static func reconcile_object_manifest(environment_data: Dictionary, library: Con
 		surface_map,
 		environment_data.get("object_manifest", {})
 	)
-	environment_data["object_manifest"] = manifest.duplicate(true)
+	# Reconciliation detaches persisted rows and constructs owned rows for new objects.
+	environment_data["object_manifest"] = manifest
 	environment_data["object_manifest_digest"] = str(manifest.get("digest", ""))
 	environment_data["object_manifest_revision"] = maxi(0, int(manifest.get("revision", 0)))
-	return manifest
 
 
 static func object_manifest_errors(environment_data: Dictionary, placement_context: Dictionary = {}) -> Array:

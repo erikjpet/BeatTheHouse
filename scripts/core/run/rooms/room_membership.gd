@@ -387,7 +387,8 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 				profile_timing["total"] = Time.get_ticks_usec() - profile_started_usec
 				compiled_result["debug_membership_usec"] = profile_timing
 			return compiled_result
-	var manifest := EnvironmentInstance.reconcile_object_manifest(run.current_environment)
+	EnvironmentInstance.reconcile_object_manifest(run.current_environment)
+	var manifest: Dictionary = run.current_environment.object_manifest
 	if profile_stages:
 		profile_timing["manifest_reconcile"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()

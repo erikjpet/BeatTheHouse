@@ -585,7 +585,7 @@ static func _fixed_declarations(surface_map: Dictionary) -> Array:
 		var keys := (value as Dictionary).keys()
 		keys.sort_custom(func(left: Variant, right: Variant) -> bool: return str(left) < str(right))
 		for key_value in keys:
-			var row := _dict((value as Dictionary).get(key_value, {}))
+			var row := _dict((value as Dictionary).get(key_value, {})).duplicate(true)
 			if row.is_empty():
 				continue
 			if not row.has("instance_object_id") and not row.has("object_id") and not row.has("id"):
