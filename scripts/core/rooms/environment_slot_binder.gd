@@ -1465,16 +1465,16 @@ static func authored_entry_slot_family(
 ) -> String:
 	# The active catalog layout owns mapped objects.
 	if bool(surface_map.get("scenario_layout_scoped", false)):
-		var instance_objects := _dict_view(surface_map.get("scenario_instance_object_slot_ids", {}))
-		for key_value in [
-			object_id,
-			str(entry.get("source_id", "")),
-			str(entry.get("presentation_object_id", "")),
-			str(entry.get("stable_object_id", "")),
-		]:
-			var instance_key := str(key_value).strip_edges()
+		var instance_objects: Variant = surface_map.get("scenario_instance_object_slot_ids")
+		if instance_objects is Dictionary and not instance_objects.is_empty():
+			var instance_key := object_id.strip_edges()
 			if not instance_key.is_empty() and instance_objects.has(instance_key):
 				return "scenario"
+			for field in ["source_id", "presentation_object_id", "stable_object_id"]:
+				if entry.has(field):
+					instance_key = str(entry[field]).strip_edges()
+					if not instance_key.is_empty() and instance_objects.has(instance_key):
+						return "scenario"
 	var explicit := _entry_slot_family(entry)
 	if not explicit.is_empty():
 		return explicit
