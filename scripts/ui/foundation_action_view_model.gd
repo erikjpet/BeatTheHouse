@@ -831,8 +831,21 @@ static func event_choice_list_summary(_host: Variant, choices: Array) -> String:
 	return "Choices: %s" % "; ".join(parts)
 
 
+static func _has_entries(value: Variant) -> bool:
+	return value is Array and not value.is_empty()
+
+
+static func _has_ids(value: Variant) -> bool:
+	if value is Array:
+		for entry in value:
+			if not str(entry).is_empty():
+				return true
+	return false
+
+
 static func event_choice_consequence_summary(host: Variant, choice_data: Dictionary) -> String:
-	var consequences: Dictionary = choice_data.get("consequences", {}) if typeof(choice_data.get("consequences", {})) == TYPE_DICTIONARY else {}
+	var effects: Variant = choice_data.get("consequences")
+	var consequences: Dictionary = effects if effects is Dictionary else {}
 	var parts: Array = []
 	var bankroll_delta = int(consequences.get("bankroll_delta", 0))
 	if bankroll_delta != 0:
@@ -840,21 +853,21 @@ static func event_choice_consequence_summary(host: Variant, choice_data: Diction
 	var suspicion_delta = int(consequences.get("suspicion_delta", 0))
 	if suspicion_delta != 0:
 		parts.append("Heat %s" % signed_int_text(host, suspicion_delta))
-	if consequences.has("debt") or not JsonCoerceScript._copy_array(consequences.get("debt_changes", [])).is_empty():
+	if consequences.has("debt") or _has_entries(consequences.get("debt_changes")):
 		parts.append("Debt changes")
-	var flags_value: Variant = consequences.get("flags", consequences.get("flags_set", {}))
+	var flags_value: Variant = consequences.get("flags", consequences.get("flags_set"))
 	if typeof(flags_value) == TYPE_DICTIONARY and not (flags_value as Dictionary).is_empty():
 		parts.append("Story flag")
-	if not str(consequences.get("set_story_flag", "")).strip_edges().is_empty() or not JsonCoerceScript._raw_string_array(consequences.get("set_story_flags", [])).is_empty():
+	if not str(consequences.get("set_story_flag", "")).strip_edges().is_empty() or _has_ids(consequences.get("set_story_flags")):
 		parts.append("Story flag")
-	if not JsonCoerceScript._raw_string_array(consequences.get("set_next_archetypes", [])).is_empty() or not JsonCoerceScript._raw_string_array(consequences.get("add_next_archetypes", [])).is_empty() or not JsonCoerceScript._copy_array(consequences.get("travel_hooks_add", [])).is_empty():
+	if _has_ids(consequences.get("set_next_archetypes")) or _has_ids(consequences.get("add_next_archetypes")) or _has_entries(consequences.get("travel_hooks_add")):
 		parts.append("Routes change")
-	if not str(consequences.get("unlock_travel_route", "")).strip_edges().is_empty() or not JsonCoerceScript._raw_string_array(consequences.get("unlock_travel_routes", [])).is_empty():
+	if not str(consequences.get("unlock_travel_route", "")).strip_edges().is_empty() or _has_ids(consequences.get("unlock_travel_routes")):
 		parts.append("Routes change")
-	var travel_changes: Variant = consequences.get("travel_changes", {})
+	var travel_changes: Variant = consequences.get("travel_changes")
 	if typeof(travel_changes) == TYPE_DICTIONARY and not (travel_changes as Dictionary).is_empty():
 		parts.append("Routes change")
-	if not JsonCoerceScript._copy_array(consequences.get("inventory_add", [])).is_empty() or not JsonCoerceScript._copy_array(consequences.get("inventory_remove", [])).is_empty():
+	if _has_entries(consequences.get("inventory_add")) or _has_entries(consequences.get("inventory_remove")):
 		parts.append("Inventory changes")
 	if parts.is_empty():
 		parts.append("Event closes" if bool(consequences.get("resolve_event", false)) else "No immediate cost")
@@ -864,10 +877,11 @@ static func event_choice_consequence_summary(host: Variant, choice_data: Diction
 static func event_choice_requires_confirmation(host: Variant, choice_data: Dictionary) -> bool:
 	if bool(choice_data.get("requires_confirm", false)):
 		return true
-	var consequences: Dictionary = choice_data.get("consequences", {}) if typeof(choice_data.get("consequences", {})) == TYPE_DICTIONARY else {}
+	var effects: Variant = choice_data.get("consequences")
+	var consequences: Dictionary = effects if effects is Dictionary else {}
 	if int(consequences.get("bankroll_delta", 0)) < 0 or int(consequences.get("suspicion_delta", 0)) > 0:
 		return true
-	if consequences.has("debt") or not JsonCoerceScript._copy_array(consequences.get("debt_changes", [])).is_empty():
+	if consequences.has("debt") or _has_entries(consequences.get("debt_changes")):
 		return true
 	if bool(consequences.get("ended", false)):
 		return true
