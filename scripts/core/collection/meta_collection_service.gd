@@ -2767,6 +2767,7 @@ func _item_sale_quote(instance_id: int) -> Dictionary:
 		}
 	var breakdown: Dictionary
 	var restored: int
+	var worn := float(instance.usage) < 1.0
 	if definition.get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
 		var policy: Dictionary = Carry.config().souvenir_price
 		var shop := (float(definition.get("price_min", 0)) + float(definition.get("price_max", 0))) * 0.5
@@ -2776,9 +2777,10 @@ func _item_sale_quote(instance_id: int) -> Dictionary:
 	else:
 		breakdown = ordinary_collection_price_breakdown(instance, LISTING_MODE_PAWN)
 		if not breakdown.get("ok", false): return {"ok": false, "message": "Keep your Players Card."}
-		restored = int(ordinary_collection_price_breakdown(instance.merged({"usage": 1.0}, true)).price)
+		if worn:
+			restored = int(ordinary_collection_price_breakdown(instance.merged({"usage": 1.0}, true)).price)
 		breakdown.reason = "%s tier, like new." % str(definition.tier).capitalize()
-	if float(instance.usage) < 1.0:
+	if worn:
 		breakdown.repair = maxi(1, ceili(float(Carry.config().repair_multiplier) * (restored - int(breakdown.price))))
 		breakdown.reason = "Worn. Would be %d gold repaired." % restored
 	breakdown["kind"] = SALE_KIND_ITEM
