@@ -206,16 +206,19 @@ func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 # both adjoining segments. Keep each preview chain's indices separate.
 func _add_strip(strip: SurfaceTool, points: PackedVector3Array, vertex: int = 0) -> int:
 	var length := 0.0
+	var bearing := 0.0
 	for i in points.size():
 		var point := points[i]
-		var before := points[maxi(0, i-1)]
-		var after := points[mini(i+1, points.size()-1)]
-		var incoming := point-before if i>0 else after-point
-		var outgoing := after-point if i+1<points.size() else incoming
-		var bearings := Vector2(atan2(incoming.z, incoming.x), atan2(outgoing.z, outgoing.x))
+		# The previous segment's exit is this waypoint's entry.
+		var incoming := bearing
+		if i + 1 < points.size():
+			var segment := points[i + 1] - point
+			bearing = atan2(segment.z, segment.x)
 		if i > 0:
-			length += point.distance_to(before)
-		strip.set_uv2(bearings)
+			length += point.distance_to(points[i - 1])
+		else:
+			incoming = bearing
+		strip.set_uv2(Vector2(incoming, bearing))
 		strip.set_uv(Vector2(-1.0, length))
 		strip.add_vertex(point)
 		strip.set_uv(Vector2(1.0, length))
