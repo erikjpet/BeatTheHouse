@@ -1720,7 +1720,7 @@ static func _surface_map_errors(surface_map: Dictionary) -> Array:
 	var action_hosts_value: Variant = surface_map.get("scenario_instance_action_host_ids", {})
 	if typeof(action_hosts_value) != TYPE_DICTIONARY:
 		errors.append("Environment placement map %s scenario_instance_action_host_ids must be an object." % map_id)
-	else:
+	elif not (action_hosts_value as Dictionary).is_empty():
 		var exact_object_positions := _dict_view(surface_map.get("scenario_instance_object_slot_ids", {}))
 		var exact_host_ids: Dictionary = {}
 		for authored_slot_value in authored_slots.values():
