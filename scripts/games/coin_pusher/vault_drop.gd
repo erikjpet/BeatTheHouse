@@ -156,10 +156,6 @@ static func peek_cell(state: Dictionary, cell_index: int) -> Dictionary:
 
 
 static func views(state: Dictionary) -> Dictionary:
-	var fragment_views: Array = []
-	for value in state.get("fragments", []):
-		if typeof(value) == TYPE_DICTIONARY:
-			fragment_views.append((value as Dictionary).duplicate(true))
 	var cell_views: Array = []
 	var peeked := int(state.get("peeked_cell", -1))
 	var cells: Array = state.get("vault_cells", []) if typeof(state.get("vault_cells", [])) == TYPE_ARRAY else []
@@ -171,7 +167,7 @@ static func views(state: Dictionary) -> Dictionary:
 			"kind": str(cell.get("kind", "")) if visible else "hidden",
 			"label": _cell_label(cell, int(state.get("meter_value", 0))) if visible else "?",
 		})
-	return {"fragments": fragment_views, "cells": cell_views}
+	return {"cells": cell_views}
 
 
 static func _seed_cells(config: Dictionary, rng: RngStream) -> Array:
