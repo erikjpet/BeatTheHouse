@@ -5,6 +5,30 @@ const TownStateScript := preload("res://scripts/core/town/town_state.gd")
 
 
 static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
+	var status := route_availability(run, route_data)
+	if run.town_state != null:
+		status["weather"] = run.town_state.weather_now()
+	var risk_preview := route_risk_preview(run, route_data)
+	if not risk_preview.is_empty():
+		status["risk_event"] = risk_preview
+	var risk_text := str(route_data.get("risk_text", "")).strip_edges()
+	if not risk_text.is_empty():
+		status["risk_text"] = risk_text
+	var unlock_conditions := _travel_unlock_conditions(run, route_data, status)
+	status["unlock_conditions"] = unlock_conditions
+	var disabled_reason := str(status.get("disabled_reason", "")).strip_edges()
+	if not disabled_reason.is_empty():
+		status["unlock_summary"] = disabled_reason
+	elif not unlock_conditions.is_empty():
+		status["unlock_summary"] = "; ".join(unlock_conditions)
+	else:
+		status["unlock_summary"] = ""
+	return status
+
+
+# Ranking destinations and checking for an affordable exit need the same
+# rules as a displayed quote, without the weather, risk preview or hints.
+static func route_availability(run: RunState, route_data: Dictionary) -> Dictionary:
 	var cost := _route_cost(run, route_data)
 	var status := {
 		"available": true,
@@ -30,7 +54,7 @@ static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
 	if not RunState.GRAND_CASINO_ARCHETYPE_IDS.has(route_target_id) and run.grand_casino_outward_travel_locked():
 		status["available"] = false
 		status["disabled_reason"] = RunState.GRAND_CASINO_ROURKE_TRAVEL_LOCK_MESSAGE
-		return _finalize_travel_route_status(run, status, route_data)
+		return status
 	if _route_locked_hint_enabled(route_data):
 		status["locked"] = false
 	var lock_remaining := run.current_travel_lock_remaining()
@@ -38,7 +62,7 @@ static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
 		status["available"] = false
 		status["disabled_reason"] = _travel_lock_disabled_reason(run, lock_remaining)
 		status["travel_lock_remaining"] = lock_remaining
-		return _finalize_travel_route_status(run, status, route_data)
+		return status
 	var required_travel_count := int(status.get("requires_travel_count_min", 0))
 	if required_travel_count > run.environment_travel_count():
 		status["available"] = false
@@ -46,7 +70,7 @@ static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
 		status["disabled_reason"] = str(route_data.get("travel_count_condition_text", route_data.get("condition_text", "Travel farther before this route appears.")))
 		if bool(status.get("hidden", false)) and _route_locked_hint_enabled(route_data):
 			_apply_locked_route_hint(status)
-		return _finalize_travel_route_status(run, status, route_data)
+		return status
 	var route_window := _route_availability_status(run, route_data)
 	var active_count_getaway_route: bool = run._crew_run_facade.crew_heist_getaway_route_open(run.current_world_node_id(), route_target_id)
 	status["venue_hours_override"] = active_count_getaway_route
@@ -55,7 +79,7 @@ static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
 		status["disabled_reason"] = str(route_window.get("disabled_reason", "This route is closed right now."))
 		status["availability_window"] = JsonCoerceScript._copy_dict(route_window.get("availability_window", {}))
 		status["availability_turn"] = int(route_window.get("availability_turn", 0))
-		return _finalize_travel_route_status(run, status, route_data)
+		return status
 	var required_flags := JsonCoerceScript._copy_dict(route_data.get("requires_flags", {}))
 	for key in required_flags.keys():
 		if run.narrative_flags.get(str(key), null) != required_flags[key]:
@@ -64,16 +88,16 @@ static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
 			status["disabled_reason"] = str(route_data.get("condition_text", "A route condition is not met."))
 			if _route_locked_hint_enabled(route_data):
 				_apply_locked_route_hint(status)
-			return _finalize_travel_route_status(run, status, route_data)
+			return status
 	for flag_id in JsonCoerceScript._copy_array(route_data.get("blocked_by_flags", [])):
 		if bool(run.narrative_flags.get(str(flag_id), false)):
 			status["available"] = false
 			status["disabled_reason"] = "This route is closed for now."
-			return _finalize_travel_route_status(run, status, route_data)
+			return status
 	if cost > run.bankroll:
 		status["available"] = false
 		status["disabled_reason"] = "Not enough bankroll for this route."
-	return _finalize_travel_route_status(run, status, route_data)
+	return status
 
 
 static func _route_cost(run: RunState, route_data: Dictionary) -> int:
@@ -308,28 +332,6 @@ static func _route_availability_status(run: RunState, route_data: Dictionary) ->
 		"availability_window": window,
 		"availability_turn": current_turn,
 	}
-
-
-static func _finalize_travel_route_status(run: RunState, status: Dictionary, route_data: Dictionary) -> Dictionary:
-	var finalized := status.duplicate(true)
-	if run.town_state != null:
-		finalized["weather"] = run.town_state.weather_now()
-	var risk_preview := route_risk_preview(run, route_data)
-	if not risk_preview.is_empty():
-		finalized["risk_event"] = risk_preview
-	var risk_text := str(route_data.get("risk_text", "")).strip_edges()
-	if not risk_text.is_empty():
-		finalized["risk_text"] = risk_text
-	var unlock_conditions := _travel_unlock_conditions(run, route_data, finalized)
-	finalized["unlock_conditions"] = unlock_conditions
-	var disabled_reason := str(finalized.get("disabled_reason", "")).strip_edges()
-	if not disabled_reason.is_empty():
-		finalized["unlock_summary"] = disabled_reason
-	elif not unlock_conditions.is_empty():
-		finalized["unlock_summary"] = "; ".join(unlock_conditions)
-	else:
-		finalized["unlock_summary"] = ""
-	return finalized
 
 
 static func _town_adjusted_travel_risk_band(run: RunState, base_band: String) -> String:

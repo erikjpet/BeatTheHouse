@@ -169,7 +169,7 @@ static func _has_deferred_bankroll_zero_failure(run_state: RunState, library: Co
 static func _has_available_travel(run_state: RunState, library: ContentLibrary) -> bool:
 	for target_id in _travel_target_ids(run_state):
 		var route := library.route(target_id)
-		var status := run_state.travel_route_status(route)
+		var status := RunState.TravelRoutes.route_availability(run_state, route)
 		var cost := int(status.get("cost", route.get("cost", 0)))
 		if bool(status.get("available", false)) and _route_is_affordable(run_state.bankroll, cost):
 			return true

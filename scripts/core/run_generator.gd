@@ -1545,7 +1545,7 @@ func _world_target_is_available(run_state: RunState, map_data: Dictionary, sourc
 	var route := map.route_for_target(map_data, source_id, target_id)
 	if route.is_empty():
 		return false
-	var status := run_state.travel_route_status(route)
+	var status := RunState.TravelRoutes.route_availability(run_state, route)
 	if not bool(status.get("available", false)) or bool(status.get("hidden", false)) or bool(status.get("locked", false)):
 		return false
 	var archetype := _archetype_by_id(target_id)
@@ -1569,7 +1569,7 @@ func _world_route_ids(run_state: RunState, map_data: Dictionary, source_id: Stri
 		var arrival_minute := (run_state.game_minute_of_day() + maxi(1, int(route.get("distance_blocks", 1))) * 6) % EnvironmentHours.MINUTES_PER_DAY
 		if not TutorialFlowScript.environment_open_at(run_state, archetype, arrival_minute):
 			continue
-		var status := run_state.travel_route_status(route)
+		var status := RunState.TravelRoutes.route_availability(run_state, route)
 		if not bool(status.get("hidden", false)) and (bool(status.get("available", true)) or (include_locked and bool(status.get("locked", false)))):
 			result.append(target_id)
 	return result
