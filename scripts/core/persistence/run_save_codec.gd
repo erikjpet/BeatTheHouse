@@ -78,6 +78,8 @@ const PATCH_DICTIONARY_KEY := "d"
 const PATCH_ERASE_KEY := "e"
 const ENVIRONMENT_BASE_REF_KEY := "__bth_environment_base_ref"
 
+static var _z85_pairs := PackedInt32Array()
+static var _z85_pairs_mutex := Mutex.new()
 static var _scenario_definition_cache_mutex := Mutex.new()
 static var _scenario_definition_cache: Dictionary = {}
 static var debug_storage_byte_limit_override: int = 0
@@ -698,10 +700,25 @@ static func _z85_encode(source: PackedByteArray) -> String:
 	return _z85_encode_gdscript(source)
 
 
+static func _z85_digit_pairs() -> PackedInt32Array:
+	# The Web bridge normally never needs this table. The first native
+	# save can come from either the game thread or an autosave worker.
+	_z85_pairs_mutex.lock()
+	if _z85_pairs.is_empty():
+		var alphabet := Z85_ALPHABET.to_ascii_buffer()
+		for first in alphabet:
+			for second in alphabet:
+				_z85_pairs.append(first | (second << 8))
+	_z85_pairs_mutex.unlock()
+	return _z85_pairs
+
+
 static func _z85_encode_gdscript(source: PackedByteArray) -> String:
 	if source.is_empty():
 		return ""
 	var alphabet := Z85_ALPHABET.to_ascii_buffer()
+	var pairs := _z85_digit_pairs()
+	const PAIR_BASE := 85 * 85
 	var group_count := int(ceil(float(source.size()) / 4.0))
 	var encoded := PackedByteArray()
 	encoded.resize(group_count * 5)
@@ -714,14 +731,11 @@ static func _z85_encode_gdscript(source: PackedByteArray) -> String:
 		block.bswap32()
 		for offset in range(0, block.size(), 4):
 			var value := block.decode_u32(offset)
-			encoded[out + 4] = alphabet[value % 85]
-			value /= 85
-			encoded[out + 3] = alphabet[value % 85]
-			value /= 85
-			encoded[out + 2] = alphabet[value % 85]
-			value /= 85
-			encoded[out + 1] = alphabet[value % 85]
-			encoded[out] = alphabet[value / 85]
+			# Pack the last four characters as one little-endian word.
+			var tail := pairs[value % PAIR_BASE]
+			value /= PAIR_BASE
+			encoded[out] = alphabet[value / PAIR_BASE]
+			encoded.encode_u32(out + 1, pairs[value % PAIR_BASE] | (tail << 16))
 			out += 5
 	return encoded.get_string_from_ascii()
 
