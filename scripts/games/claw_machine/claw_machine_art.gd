@@ -330,11 +330,15 @@ static func window(s, m: Dictionary, wheel_phase: float) -> void:
 	s.draw_line(back_left,back_right,INK,2)
 	s.draw_line(left,back_left,CHROME.darkened(0.35),2)
 	s.draw_line(right,back_right,BLUE,2)
-	if kind == Variants.ORBIT: wheel_bed(s,m)
-	elif kind == Variants.COUNT: count_felt(s)
 	var home := Variants.home(m)
-	draw_chute(s,HOME,home == HOME,m.get("variant","") == Variants.COUNT)
-	if m.get("variant","") == Variants.COUNT: draw_chute(s,Variants.RIGHT,home == Variants.RIGHT,true)
+	if kind == Variants.COUNT:
+		s.surface_still("count_chutes",func() -> void:
+			count_felt(s)
+			draw_chute(s,HOME,home == HOME,true)
+			draw_chute(s,Variants.RIGHT,home == Variants.RIGHT,true),home)
+	else:
+		if kind == Variants.ORBIT: wheel_bed(s,m)
+		draw_chute(s,HOME,home == HOME,false)
 	for x in [Cabinet.GLASS_LEFT+5, Cabinet.GLASS_RIGHT-5]:
 		var front := Cabinet.rail_point(x,0)
 		var back := Cabinet.rail_point(x,1)
