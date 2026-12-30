@@ -113,6 +113,10 @@ func poll_script_prewarm_worker() -> void:
 	if app.script_prewarm_stopping:
 		return
 	if OS.has_feature("web") and OS.has_feature("nothreads"):
+		# Let the title finish its content packs before compiling the run UI.
+		# The scenario catalog alone can occupy a full frame.
+		if app.current_screen == FoundationMain.SCREEN_START and not app.library.is_fully_loaded():
+			return
 		# ResourceLoader compiles the entire dependency tree synchronously
 		# here. Background games can wait until we are back on the floor.
 		if app.run_ui_built and app.current_screen in [FoundationMain.SCREEN_TRAVEL, FoundationMain.SCREEN_GAME] and app._pending_player_map_travel.is_empty():
