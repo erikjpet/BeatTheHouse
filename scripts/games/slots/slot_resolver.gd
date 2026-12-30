@@ -362,7 +362,9 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 		rejected["ok"] = false
 		rejected["host_apply_result"] = false
 		return {"machine": machine, "result": rejected}
-	machine = StateScript.normalize_owned(machine)
+	# The room bound immutable strips for this step. The runtime write drops
+	# both arrays, so neither normalization needs to rebuild them.
+	machine = StateScript.normalize_owned(machine, true)
 	var normalized_action := _normalize_bonus_action(action_id)
 	var active_before: Dictionary = JsonCoerceScript._copy_dict(machine.get("active_bonus", {}))
 	if active_before.is_empty() or not bool(active_before.get("active", false)):
@@ -513,7 +515,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	result["slot_bonus_watchdog"] = normalized_action == BONUS_WATCHDOG_ACTION
 	if complete:
 		result.merge(_result_win_fields(machine), true)
-	return {"machine": StateScript.normalize_owned(machine), "result": result}
+	return {"machine": StateScript.normalize_owned(machine, true), "result": result}
 
 
 func _bonus_completion_award_from_step(step: Dictionary) -> int:

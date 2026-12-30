@@ -87,7 +87,7 @@ static func normalize(machine_value: Variant) -> Dictionary:
 	return normalize_owned(machine)
 
 
-static func normalize_owned(machine: Dictionary) -> Dictionary:
+static func normalize_owned(machine: Dictionary, keep_definition_strips := false) -> Dictionary:
 	machine["schema_version"] = SCHEMA_VERSION
 	machine["format_id"] = str(machine.get("format_id", "classic_3_reel"))
 	machine["type_id"] = str(machine.get("type_id", "pinball"))
@@ -105,8 +105,9 @@ static func normalize_owned(machine: Dictionary) -> Dictionary:
 	machine["row_count"] = maxi(1, int(machine.get("row_count", 1)))
 	machine["pay_model"] = str(machine.get("pay_model", "single_line"))
 	machine["reel_heights"] = JsonCoerceScript._int_array(machine.get("reel_heights", []))
-	machine["reel_strips"] = _grid_array(machine.get("reel_strips", []))
-	machine["bonus_reel_strips"] = _grid_array(machine.get("bonus_reel_strips", machine.get("reel_strips", [])))
+	if not keep_definition_strips:
+		machine["reel_strips"] = _grid_array(machine.get("reel_strips", []))
+		machine["bonus_reel_strips"] = _grid_array(machine.get("bonus_reel_strips", machine.get("reel_strips", [])))
 	machine["reel_stops"] = JsonCoerceScript._int_array(machine.get("reel_stops", []))
 	machine["last_grid"] = _grid_array(machine.get("last_grid", blank_grid(int(machine["reel_count"]), int(machine["row_count"]))))
 	machine["last_previous_grid"] = _grid_array(machine.get("last_previous_grid", []))
