@@ -487,12 +487,6 @@ func _advance_city_installation() -> void:
 
 func _finish_city_installation() -> void:
 	buildings.place(survey)
-	for anim: AnimationPlayer in _city_nodes(&"city_animation_players", "AnimationPlayer"):
-		for animation in anim.get_animation_list():
-			if animation != "RESET":
-				anim.get_animation(animation).loop_mode = Animation.LOOP_LINEAR
-				anim.play(animation)
-				break
 	# Train cars derive their heading from the next position.
 	railway.up_vector_enabled = false
 	for p: Array in survey.data.rail:
@@ -514,7 +508,23 @@ func _finish_city_installation() -> void:
 		train_cars.append(car)
 	_move_train(0)
 	_city_ready = true
+	if OS.has_feature("web"):
+		# Keep the first panorama and its routes off the placement frame.
+		_inspection_warmup_pending = true
+		get_tree().process_frame.connect(_show_installed_city, CONNECT_ONE_SHOT)
+		return
+	_show_installed_city()
+
+
+func _show_installed_city() -> void:
+	_inspection_warmup_pending = false
 	loading = false
+	for anim: AnimationPlayer in _city_nodes(&"city_animation_players", "AnimationPlayer"):
+		for animation in anim.get_animation_list():
+			if animation != "RESET":
+				anim.get_animation(animation).loop_mode = Animation.LOOP_LINEAR
+				anim.play(animation)
+				break
 	city.show()
 	if OS.has_feature("web") and _prepare_inspection_render():
 		return
