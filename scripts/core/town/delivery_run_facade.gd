@@ -578,7 +578,7 @@ func delivery_map_layer() -> Dictionary:
 	var physical := JsonCoerceScript._copy_dict(delivery_view.get("physical", {}))
 	var public_sweep = _run.sweep_status()
 	var edge_reads: Array = []
-	var attention_by_node: Dictionary = {}
+	var endpoints: Dictionary = {}
 	var roads: Variant = _run.world_map.get("edges")
 	for edge_value in roads if roads is Array else []:
 		if typeof(edge_value) != TYPE_DICTIONARY:
@@ -586,7 +586,11 @@ func delivery_map_layer() -> Dictionary:
 		var edge: Dictionary = edge_value
 		var a := str(edge.get("a", "")).strip_edges()
 		var b := str(edge.get("b", "")).strip_edges()
-		if not WorldMap.is_node_visible(_run.world_map, a) or not WorldMap.is_node_visible(_run.world_map, b):
+		var first := _delivery_map_endpoint(a, endpoints)
+		if first.is_empty():
+			continue
+		var second := _delivery_map_endpoint(b, endpoints)
+		if second.is_empty():
 			continue
 		var score := 0
 		var reasons: Array = []
@@ -594,16 +598,12 @@ func delivery_map_layer() -> Dictionary:
 		if weather in ["rain", "storm", "fog"]:
 			score += 1
 			reasons.append("weather cover" if weather == "fog" else "bad weather")
-		var attention := 0.0
-		if _run.town_state != null:
-			for node_id: String in [a, b]:
-				if not attention_by_node.has(node_id):
-					attention_by_node[node_id] = float(_run.town_state.local_reputation(node_id).get("attention", 0.0))
-			attention = maxf(attention_by_node[a], attention_by_node[b])
-		if attention >= 0.5:
+		if maxf(first.attention, second.attention) >= 0.5:
 			score += 1
 			reasons.append("local attention")
-		var law_pressure := _delivery_scenario_law_pressure([a, b])
+		var law_pressure: int = first.pressure
+		if a != b:
+			law_pressure += second.pressure
 		if law_pressure > 0:
 			score += law_pressure
 			reasons.append("venue pressure")
@@ -763,23 +763,29 @@ func _delivery_remove_inventory_cargo() -> void:
 		_run.remove_item("crew_package")
 
 
-func _delivery_scenario_law_pressure(node_ids: Array) -> int:
-	var total := 0
-	var seen := {}
-	for node_id_value in node_ids:
-		var node_id := str(node_id_value).strip_edges()
-		if node_id.is_empty() or seen.has(node_id):
-			continue
-		seen[node_id] = true
-		var definition = _run._seeded_scenario_definition_for_node_readonly(node_id)
-		var mutations: Dictionary = definition.get("mutations", {}) if typeof(definition.get("mutations", {})) == TYPE_DICTIONARY else {}
-		var security: Dictionary = mutations.get("security_overrides", {}) if typeof(mutations.get("security_overrides", {})) == TYPE_DICTIONARY else {}
-		match str(security.get("strictness_band", "")).to_lower():
-			"high", "strict", "maximum":
-				total += 2
-			"medium", "uneven":
-				total += 1
-	return clampi(total, 0, 4)
+# Visibility, reputation and venue conditions are stable within one map read.
+func _delivery_map_endpoint(node_id: String, endpoints: Dictionary) -> Dictionary:
+	if not endpoints.has(node_id):
+		var point := {}
+		if WorldMap.is_node_visible(_run.world_map, node_id):
+			point["pressure"] = _delivery_scenario_law_pressure(node_id)
+			point["attention"] = float(_run.town_state.local_reputation(node_id).get("attention", 0.0)) if _run.town_state != null else 0.0
+		endpoints[node_id] = point
+	return endpoints[node_id]
+
+
+func _delivery_scenario_law_pressure(node_id: String) -> int:
+	if node_id.is_empty():
+		return 0
+	var definition = _run._seeded_scenario_definition_for_node_readonly(node_id)
+	var mutations: Dictionary = definition.get("mutations", {}) if typeof(definition.get("mutations", {})) == TYPE_DICTIONARY else {}
+	var security: Dictionary = mutations.get("security_overrides", {}) if typeof(mutations.get("security_overrides", {})) == TYPE_DICTIONARY else {}
+	match str(security.get("strictness_band", "")).to_lower():
+		"high", "strict", "maximum":
+			return 2
+		"medium", "uneven":
+			return 1
+	return 0
 
 
 func _delivery_arrival_security_heat() -> int:
@@ -792,5 +798,5 @@ func _delivery_arrival_security_heat() -> int:
 			heat += 1
 		"high", "strict", "maximum":
 			heat += 2
-	heat += _delivery_scenario_law_pressure([_run.current_world_node_id()])
+	heat += _delivery_scenario_law_pressure(_run.current_world_node_id().strip_edges())
 	return heat
