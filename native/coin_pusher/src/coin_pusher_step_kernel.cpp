@@ -1479,6 +1479,27 @@ struct Kernel {
     }
     state["bodies"] = a;
   }
+  Array presentation_views() const {
+    Array views;
+    views.resize(b.size());
+    for (size_t i = 0; i < b.size(); ++i) {
+      const Body &q = b[i];
+      Dictionary view;
+      view[keys.id] = q.id;
+      view[keys.kind] = q.kind;
+      view[keys.x] = q.x;
+      view[keys.y] = q.y;
+      view[keys.z] = q.z;
+      view[keys.rest_state] = q.rest;
+      view[keys.support_kind] = q.support;
+      view[keys.support_root] = q.support == labels.platform || (q.support == labels.body && q.carried)
+                                 ? labels.platform
+                             : !q.support.is_empty() ? labels.deck
+                                                     : String();
+      views[i] = view;
+    }
+    return views;
+  }
   Dictionary run(int64_t ticks, bool reload = true) {
     auto start = std::chrono::steady_clock::now();
     if (ticks < 0)
@@ -1496,7 +1517,7 @@ struct Kernel {
     Array trace = call_input_trace;
     int64_t cursor = 0;
     Grid &grid = grid_scratch;
-    std::vector<Body> presentation_previous;
+    Array presentation_previous;
     std::vector<PresentationMotionBody> presentation_previous_motion;
     PackedInt64Array presentation_previous_packed;
     int64_t presentation_previous_face_y = state.get("face_y", face_y(g, 0));
@@ -1510,7 +1531,7 @@ struct Kernel {
         for (const Body &q : b)
           presentation_previous_motion.push_back({q.id, q.support, q.y});
         if (capture_previous_views)
-          presentation_previous = b;
+          presentation_previous = presentation_views();
         if (capture_previous_packed)
           presentation_previous_packed = pack_presentation_bodies(b, labels);
         presentation_previous_face_y = state.get("face_y", face_y(g, 0));
@@ -1623,46 +1644,9 @@ struct Kernel {
     out["events"] = events;
     out["metrics"] = m;
     out["invariants"] = inv;
-    auto presentation_capture = [this](const std::vector<Body> &source, bool include_views, bool include_packed) {
-      Array views;
-      if (include_views)
-        views.resize(source.size());
-      PackedInt64Array packed;
-      if (include_packed)
-        packed = pack_presentation_bodies(source, labels);
-      int64_t feature_count = 0;
-      for (int64_t i = 0; i < int64_t(source.size()); ++i) {
-        const Body &q = source[size_t(i)];
-        feature_count += q.kind != labels.coin;
-        if (include_views) {
-          Dictionary view;
-          view[keys.id] = q.id;
-          view[keys.kind] = q.kind;
-          view[keys.x] = q.x;
-          view[keys.y] = q.y;
-          view[keys.z] = q.z;
-          view[keys.rest_state] = q.rest;
-          view[keys.support_kind] = q.support;
-          view[keys.support_root] = q.support == labels.platform || (q.support == labels.body && q.carried)
-                                     ? labels.platform
-                                 : !q.support.is_empty() ? labels.deck
-                                                         : String();
-          views[i] = view;
-        }
-      }
-      Dictionary capture;
-      if (include_views)
-        capture["views"] = views;
-      if (include_packed)
-        capture["packed"] = packed;
-      capture["feature_count"] = feature_count;
-      return capture;
-    };
     if (capture_previous) {
-      if (capture_previous_views) {
-        Dictionary capture = presentation_capture(presentation_previous, true, false);
-        out["presentation_previous_bodies"] = capture["views"];
-      }
+      if (capture_previous_views)
+        out["presentation_previous_bodies"] = presentation_previous;
       if (capture_previous_packed)
         out["presentation_previous_packed"] = presentation_previous_packed;
       out["presentation_previous_face_y"] = presentation_previous_face_y;
@@ -1697,12 +1681,12 @@ struct Kernel {
     const bool capture_current_views = call_capture_current_views;
     const bool capture_current_packed = call_capture_current_packed;
     if (capture_current_views || capture_current_packed) {
-      Dictionary capture = presentation_capture(b, capture_current_views, capture_current_packed);
       if (capture_current_views)
-        out["presentation_current_bodies"] = capture["views"];
+        out["presentation_current_bodies"] = presentation_views();
       if (capture_current_packed)
-        out["presentation_current_packed"] = capture["packed"];
-      out["presentation_feature_count"] = capture["feature_count"];
+        out["presentation_current_packed"] = pack_presentation_bodies(b, labels);
+      out["presentation_feature_count"] = int64_t(std::count_if(
+          b.begin(), b.end(), [this](const Body &q) { return q.kind != labels.coin; }));
       out["presentation_current_face_y"] = int64_t(state.get("face_y", face_y(g, 0)));
     }
     return out;
