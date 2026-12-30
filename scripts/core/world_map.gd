@@ -952,7 +952,8 @@ func _archetypes_by_id() -> Dictionary:
 		var id := str(archetype.get("id", "")).strip_edges()
 		if id.is_empty() or bool(archetype.get("disabled", false)):
 			continue
-		result[id] = archetype.duplicate(true)
+		# build() reads these definitions synchronously and publishes its own nodes.
+		result[id] = archetype
 	return result
 
 
