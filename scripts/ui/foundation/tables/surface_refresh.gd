@@ -163,7 +163,7 @@ func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, ac
 	if action_boundary_preflight_complete:
 		if app.status_label != null:
 			app.status_label.text = app.status_hud.hud_status_text()
-		app._refresh_deferred_embedded_hud_after_frame.call_deferred(HudRefresh.new(app, generation))
+		app.queue_embedded_refresh.call_deferred(generation, HudRefresh.new(app, generation))
 	else:
 		refresh_embedded_action_talk_music_coach(false)
 	if debug_enabled:
@@ -235,7 +235,7 @@ func apply_hud_stage(refresh: HudRefresh) -> void:
 		timing[timing_key] = Time.get_ticks_usec() - started_usec
 	if refresh.stage < HudRefresh.Stage.TALK:
 		refresh.stage += 1
-		app._refresh_deferred_embedded_hud_after_frame.call_deferred(refresh)
+		app.queue_embedded_refresh.call_deferred(refresh.generation, refresh)
 
 
 func _embedded_world_header_context_key() -> String:
@@ -249,7 +249,7 @@ func _embedded_world_header_context_key() -> String:
 func schedule_deferred_embedded_action_refresh() -> void:
 	generation += 1
 	_pending = HudRefresh.new(app, generation)
-	app.call_deferred("_refresh_after_deferred_embedded_action_frame", generation, true)
+	app.queue_embedded_refresh.call_deferred(generation)
 
 
 func has_pending() -> bool:

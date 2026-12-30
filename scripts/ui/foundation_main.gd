@@ -2843,21 +2843,6 @@ func _refresh_after_game_selection() -> void:
 	coach_guidance.schedule_game_coach_refresh_after_draw()
 
 
-func _await_deferred_embedded_quiet_frame(max_wait_frames: int = 3) -> void:
-	var tree := get_tree()
-	if tree == null:
-		return
-	for _frame_index in range(maxi(1, max_wait_frames)):
-		await tree.process_frame
-		if last_game_surface_realtime_work_frame != Engine.get_process_frames():
-			return
-
-
-func _refresh_deferred_embedded_hud_after_frame(refresh: SurfaceRefresh.HudRefresh) -> void:
-	await _await_deferred_embedded_quiet_frame()
-	surface_refresh.apply_hud_stage(refresh)
-
-
 func _render_start_screen() -> void:
 	game_audio.play_main_menu_music()
 	if start_screen != null:
@@ -3139,21 +3124,38 @@ func _refresh_after_embedded_autoplay_action(embeds_result_feedback: bool = fals
 		_refresh()
 
 
-func _refresh_after_deferred_embedded_action_frame(generation: int, embeds_result_feedback: bool) -> void:
-	var tree := get_tree()
-	if tree == null:
-		if generation == surface_refresh.generation:
-			surface_refresh.clear_deferred_embedded_action_refresh()
+# A pending HUD stage holds the run and game. A one-shot method connection
+# releases it when this scene is freed, even in the middle of a refresh.
+func queue_embedded_refresh(generation: int, hud: SurfaceRefresh.HudRefresh = null, frames_left: int = 3) -> void:
+	if generation != surface_refresh.generation:
 		return
-	await _await_deferred_embedded_quiet_frame()
-	if generation != surface_refresh.generation or not deferred_embedded_refresh_pending:
+	if not is_inside_tree():
+		surface_refresh.clear_deferred_embedded_action_refresh()
+		return
+	var frame := get_tree().process_frame
+	# A new action supersedes any remaining stages of the previous HUD.
+	if frame.is_connected(_advance_embedded_refresh):
+		frame.disconnect(_advance_embedded_refresh)
+	frame.connect(_advance_embedded_refresh.bind(generation, hud, frames_left), CONNECT_ONE_SHOT)
+
+
+func _advance_embedded_refresh(generation: int, hud: SurfaceRefresh.HudRefresh, frames_left: int) -> void:
+	if generation != surface_refresh.generation:
+		return
+	if frames_left > 1 and last_game_surface_realtime_work_frame == Engine.get_process_frames():
+		queue_embedded_refresh(generation, hud, frames_left - 1)
+		return
+	if hud != null:
+		surface_refresh.apply_hud_stage(hud)
+		return
+	if not deferred_embedded_refresh_pending:
 		return
 	if not surface_refresh.deferred_embedded_action_refresh_identity_is_current():
 		surface_refresh.clear_deferred_embedded_action_refresh()
 		return
 	var deferred_refresh_started_usec := Time.get_ticks_usec()
 	surface_refresh.clear_deferred_embedded_action_refresh()
-	surface_refresh.refresh_after_embedded_game_action(embeds_result_feedback, true)
+	surface_refresh.refresh_after_embedded_game_action(true, true)
 	var debug_timing_value: Variant = last_game_result.get("coin_pusher_debug_host_timing_usec", {})
 	if typeof(debug_timing_value) == TYPE_DICTIONARY and not (debug_timing_value as Dictionary).is_empty():
 		(debug_timing_value as Dictionary)["host_deferred_embedded_refresh"] = Time.get_ticks_usec() - deferred_refresh_started_usec
