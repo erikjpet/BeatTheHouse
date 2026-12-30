@@ -50,6 +50,20 @@ func advance_ticket_line(machine: Dictionary, delta: float) -> bool:
 	return true
 
 
+func _stored_ticket_counter() -> GameModule:
+	var script := app.script_prewarm_terminal_results.get(FoundationMain.SCRATCH_COUNTER_PATH) as Script
+	if script == null or app.game_module_script_cache.has(FoundationMain.SCRATCH_TICKETS_MODULE_PATH) or app.game_module_cache.has("scratch_tickets"):
+		return app._game_module_for_id("scratch_tickets")
+	var source := app.room_game_source_cache.get("scratch_tickets") as GameModule
+	if source == null or source.get_script() != script:
+		var definition := app.library.game("scratch_tickets") if app.library != null else {}
+		if definition.get("module_path") != FoundationMain.SCRATCH_TICKETS_MODULE_PATH:
+			return app._game_module_for_id("scratch_tickets")
+		source = GameModuleRegistry.create_from_script(script, definition, app.library)
+		app.room_game_source_cache["scratch_tickets"] = source
+	return source
+
+
 func advance_stored_ticket_lines(active: Dictionary, seconds: float) -> void:
 	var game: GameModule
 	for node: Dictionary in app.run_state.world_map.get("nodes", []):
@@ -62,7 +76,7 @@ func advance_stored_ticket_lines(active: Dictionary, seconds: float) -> void:
 		elif stored.get("id", "") == active.get("id", ""):
 			continue
 		if game == null:
-			game = app._game_module_for_id("scratch_tickets")
+			game = _stored_ticket_counter()
 			if game == null:
 				return
 		if has_machine:

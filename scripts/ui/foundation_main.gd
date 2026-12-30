@@ -67,6 +67,7 @@ const ACTION_CATEGORY_GAMES := "games"
 const ACTION_CATEGORY_ITEMS := "items"
 const ACTION_CATEGORY_TRAVEL := "travel"
 const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
+const SCRATCH_COUNTER_PATH := "res://scripts/games/scratch_tickets/scratch_ticket_counter.gd"
 const WEB_CABINET_LOAD_ORDER := {
 	"slot": GameModuleRegistryScript.SLOT_MODULE_LOAD_ORDER,
 	"scratch_tickets": [
@@ -75,11 +76,11 @@ const WEB_CABINET_LOAD_ORDER := {
 		"res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd",
 		"res://scripts/games/playing_card_renderer.gd",
 		"res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd",
-		"res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd",
 		"res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd",
-		"res://scripts/games/scratch_tickets/scratch_mat_renderer.gd",
 		GameModuleRegistryScript.ROOM_SOURCE_PATHS[SCRATCH_TICKETS_MODULE_PATH],
-		"res://scripts/games/scratch_tickets/scratch_ticket_counter.gd",
+		SCRATCH_COUNTER_PATH,
+		"res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_mat_renderer.gd",
 		SCRATCH_TICKETS_MODULE_PATH,
 	],
 	"pull_tabs": [
