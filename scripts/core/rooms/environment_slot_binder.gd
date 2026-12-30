@@ -642,19 +642,18 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			current_records_by_id[current_id] = current_record
 	var bindings: Dictionary = {}
 	var object_rects: Dictionary = {}
-	var has_persisted_authority := has_any_base_layout_authority(layout)
-	if has_persisted_authority or not existing_bindings.is_empty():
-		# Discard only proven dormant geometry.
-		layout = _without_dormant_orphan_object_rects(layout, current_record_ids)
-		var authenticated_environment := environment.duplicate(false)
-		authenticated_environment["layout"] = layout.duplicate(true)
+	var candidate_environment := environment.duplicate(false)
+	candidate_environment["layout"] = layout
+	if has_any_base_layout_authority(layout) or not existing_bindings.is_empty():
+		_discard_dormant_orphan_object_rects(layout, current_record_ids)
 		# These two checks include the entire slot index and different record sets.
 		# Validate directly instead of serializing both as one-use cache keys.
-		var prior_authority := _validate_base_layout_authority_uncached(authenticated_environment, records, true, validation_context)
+		var prior_authority := _validate_base_layout_authority_uncached(candidate_environment, records, true, validation_context)
 		if not bool(prior_authority.get("ok", false)):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": _array(prior_authority.get("errors", []))}
-		bindings = _dict(prior_authority.get("slot_bindings", {}))
-		object_rects = _dict(prior_authority.get("object_rects", {}))
+		# Validation returns its own copies, separate from the candidate layout.
+		bindings = prior_authority.slot_bindings
+		object_rects = prior_authority.object_rects
 		if not existing_bindings.is_empty() and JSON.stringify(existing_bindings) != JSON.stringify(bindings):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": ["Caller base bindings do not match the authenticated persisted authority."]}
 	# An alias replaces its original physical record.
@@ -855,15 +854,12 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		else:
 			object_rects.erase(object_id)
 	var binding_digest_value := binding_digest(bindings)
-	var candidate_layout := layout.duplicate(true)
-	candidate_layout["slot_schema_version"] = SLOT_SCHEMA_VERSION
-	candidate_layout["slot_map_digest"] = slot_map_digest_value
-	candidate_layout["slot_binding_digest"] = binding_digest_value
-	candidate_layout["slot_bindings"] = bindings.duplicate(true)
-	candidate_layout["slot_overflow_ids"] = overflow_ids.duplicate(true)
-	candidate_layout["object_rects"] = object_rects.duplicate(true)
-	var candidate_environment := environment.duplicate(false)
-	candidate_environment["layout"] = candidate_layout
+	layout["slot_schema_version"] = SLOT_SCHEMA_VERSION
+	layout["slot_map_digest"] = slot_map_digest_value
+	layout["slot_binding_digest"] = binding_digest_value
+	layout["slot_bindings"] = bindings.duplicate(true)
+	layout["slot_overflow_ids"] = overflow_ids.duplicate(true)
+	layout["object_rects"] = object_rects.duplicate(true)
 	if not errors.is_empty():
 		return {"ok": false, "records": records.duplicate(true), "slot_bindings": bindings, "overflow_ids": [], "object_rects": object_rects, "warnings": warnings, "errors": errors}
 	var candidate_authority := _validate_base_layout_authority_uncached(candidate_environment, result_records, false, validation_context)
@@ -879,8 +875,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		"slot_schema_version": SLOT_SCHEMA_VERSION,
 		"slot_map_digest": slot_map_digest_value,
 		"binding_digest": binding_digest_value,
-		"authenticated_prior_layout": layout.duplicate(true),
-		"validated_candidate_layout": candidate_layout.duplicate(true),
+		"validated_candidate_layout": layout,
 		"validated_candidate_commit_proof": candidate_commit_proof,
 		"occupied_slots": occupied,
 		"warnings": warnings,
@@ -2193,10 +2188,9 @@ static func _clamp_inside_board(rect: Rect2) -> Rect2:
 	)
 
 
-static func _without_dormant_orphan_object_rects(layout_value: Dictionary, current_record_ids: Dictionary) -> Dictionary:
-	var layout := layout_value.duplicate(true)
-	var bindings := _dict(layout.get("slot_bindings", {}))
-	var object_rects := _dict(layout.get("object_rects", {}))
+static func _discard_dormant_orphan_object_rects(layout: Dictionary, current_record_ids: Dictionary) -> void:
+	var bindings := _dict_view(layout.get("slot_bindings", {}))
+	var object_rects := _dict_view(layout.get("object_rects", {}))
 	for object_id_value in object_rects.keys():
 		# Malformed keys remain intact so the strict validator reports them.
 		if typeof(object_id_value) != TYPE_STRING:
@@ -2204,11 +2198,10 @@ static func _without_dormant_orphan_object_rects(layout_value: Dictionary, curre
 		var object_id := str(object_id_value)
 		if object_id.is_empty() or object_id != object_id.strip_edges() or current_record_ids.has(object_id):
 			continue
-		var binding := _dict(bindings.get(object_id, {}))
+		var binding := _dict_view(bindings.get(object_id, {}))
 		if str(binding.get("presentation_mode", "")) != PRESENTATION_ROOM:
 			object_rects.erase(object_id_value)
 	layout["object_rects"] = object_rects
-	return layout
 
 
 static func has_any_base_layout_authority(layout: Dictionary) -> bool:
