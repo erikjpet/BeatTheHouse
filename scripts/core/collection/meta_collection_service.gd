@@ -70,6 +70,7 @@ const FIXTURE_PROVENANCE_TOKENS := [
 
 var _store: Dictionary = {}
 var _shared_collection_resolver: CollectionItemResolver
+var _home_config: Dictionary = {}
 var _owned_instance_index: Dictionary = {}
 var _owned_instance_index_source_count := -1
 var _unopened_bag_index: Dictionary = {}
@@ -2575,9 +2576,10 @@ func _meta_rng() -> RngStream:
 
 
 func _meta_home_config() -> Dictionary:
-	var resolver: Variant = _collection_resolver()
-	var config: Dictionary = resolver.meta_home_config()
-	if config.is_empty():
+	# Readers here share one private copy of the fixed Home rules.
+	if _home_config.is_empty():
+		_home_config = _collection_resolver().meta_home_config()
+	if _home_config.is_empty():
 		return {
 			"housing_order": [HOUSING_BACK_ALLEY, HOUSING_MOTEL_ROOM, HOUSING_APARTMENT, HOUSING_HOUSE],
 			"starter_container_id": "bag",
@@ -2592,7 +2594,7 @@ func _meta_home_config() -> Dictionary:
 				"items": {"blue": 10, "purple": 22, "pink": 48, "red": 100, "gold": 220},
 			},
 		}
-	return config
+	return _home_config
 
 
 func _housing_order() -> Array:
