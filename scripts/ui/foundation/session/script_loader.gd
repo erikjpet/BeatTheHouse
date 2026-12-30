@@ -214,14 +214,11 @@ func _run_ui_script_path(field_name: String) -> String:
 
 
 func _installed_run_ui_script_for_path(script_path: String) -> Script:
-	for field_name_value in FoundationMain.RUN_UI_SCRIPT_PATHS.keys():
-		var field_name := str(field_name_value)
-		if _run_ui_script_path(field_name) != script_path:
-			continue
-		var installed_script := app.get(field_name) as Script
-		if installed_script != null:
-			return installed_script
-	return null
+	# The base canvas can be a dependency of the 3D map or its replacement.
+	var field: Variant = "WorldMapCanvasScript" if script_path == MAP_CANVAS else FoundationMain.RUN_UI_SCRIPT_PATHS.find_key(script_path)
+	if field == null or _run_ui_script_path(field) != script_path:
+		return null
+	return app.get(field) as Script
 
 
 func settle_script_prewarm_before_runtime() -> void:
