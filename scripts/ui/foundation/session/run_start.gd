@@ -6,6 +6,7 @@ var app: FoundationMain
 var _player_start_content_thread: Thread
 var _web_start_content: ContentLibrary
 var _web_start_content_frame := 0
+var _web_lesson_prefetch_frame := -1
 var _player_start_finished := Callable()
 var _restoring_room := false
 var _player_start_room_completed := Callable()
@@ -435,7 +436,14 @@ func _rebuild_run_generator() -> void:
 
 
 func advance_web_content_warmup() -> void:
-	if app.library.is_fully_loaded() or Engine.get_process_frames() <= _web_start_content_frame:
+	if app.library.is_fully_loaded():
+		# Give the lesson a frame to appear before reading one file per frame.
+		# An immediate choice leaves the remaining work to advance_player_start().
+		if _web_lesson_prefetch_frame >= 0 and app.run_ui_built and Engine.get_process_frames() > _web_lesson_prefetch_frame:
+			if not app.first_lesson_choice.visible or not EnvironmentPlacement.prefetch_surface_sources(true):
+				_web_lesson_prefetch_frame = -1
+		return
+	if Engine.get_process_frames() <= _web_start_content_frame:
 		return
 	if _web_start_content == null:
 		_web_start_content = ContentLibrary.new()
@@ -514,7 +522,8 @@ func queue_title_play() -> void:
 	if not resume and not app._crt_practice_active() and app.run_configuration.mandatory_tutorial_seed_locked():
 		# Load the game while the player reads the title's lesson choice.
 		_start_content_worker()
-		app.main_menu.open_first_lesson_choice()
+		if app.main_menu.open_first_lesson_choice() and OS.has_feature("web"):
+			_web_lesson_prefetch_frame = Engine.get_process_frames() + 1
 		return
 	queue_player_start(app.start_or_continue_primary.bind(true))
 
