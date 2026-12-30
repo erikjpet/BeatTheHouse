@@ -1408,7 +1408,8 @@ func route_overlaps_card(card: Rect2, origin_rect: Rect2) -> bool:
 	if not padded.intersects(route_screen_bounds, true):
 		return false
 	var slab := AABB(Vector3(padded.position.x, padded.position.y, -1), Vector3(padded.size.x, padded.size.y, 2))
-	for i in range(1, route_screen_points.size()):
+	# Fare cards start beside the destination, at the end of the route.
+	for i in range(route_screen_points.size() - 1, 0, -1):
 		if slab.intersects_segment(route_screen_points[i-1], route_screen_points[i]) != null:
 			return true
 	return false
