@@ -2118,15 +2118,17 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 	var cd := c > 0 and c == d
 	var de := d > 0 and d == e
 	var repeats := int(ab) + int(bc) + int(cd) + int(de)
+	# A triple needs at least two adjacent matches in the sorted ranks.
 	var top := 1 if wilds < HAND_SIZE else 0
-	if a > 0 and a == e:
-		top = 5
-	elif (a > 0 and a == d) or (b > 0 and b == e):
-		top = 4
-	elif (a > 0 and a == c) or (b > 0 and b == d) or (c > 0 and c == e):
-		top = 3
-	elif repeats > 0:
+	if repeats > 0:
 		top = 2
+	if repeats >= 2:
+		if a > 0 and a == e:
+			top = 5
+		elif (a > 0 and a == d) or (b > 0 and b == e):
+			top = 4
+		elif (a > 0 and a == c) or (b > 0 and b == d) or (c > 0 and c == e):
+			top = 3
 	var low := a if a > 0 else b if b > 0 else c if c > 0 else d if d > 0 else e
 	var straight := repeats == 0 and (e - low <= 4 or (e == 14 and maxi(1, d) <= 5))
 	var category := -1
