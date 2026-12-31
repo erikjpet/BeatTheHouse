@@ -50,6 +50,7 @@ var _container_fallbacks: Array = []
 var _container_labels: Array = []
 var _container_art_rects: Dictionary = {}
 var _slot_buttons: Array = []
+var _slot_faces: Array[Array] = []
 var _slot_icons: Array = []
 var _slot_markers: Array = []
 var _slot_underlines: Array = []
@@ -748,6 +749,7 @@ func _ensure_slot_pool(count: int) -> void:
 		button.add_child(badge_host)
 		_slot_badge_hosts.append(badge_host)
 		_slot_buttons.append(button)
+		_slot_faces.append([])
 
 
 func _render_compact_badges(host: HBoxContainer, badges: Array) -> void:
@@ -932,47 +934,59 @@ func _apply_slot_styles(changed_keys: Array = []) -> void:
 		var hovered := not key.is_empty() and key == _hovered_key
 		var cue := "selected" if selected else "focused" if focused else "hovered" if hovered else ""
 		var accent := Color.TRANSPARENT
-		var style: StyleBox
 		if grouped:
 			var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
 			accent = VisualStyle.rarity_outline_color(str(item.get("tier", "")))
-			var fill := Color(VisualStyle.role("surface_raised"), 0.96)
-			if selected:
-				fill = Color(accent, 0.24)
-			elif focused or hovered:
-				fill = Color(accent, 0.16)
 			if _at_counter:
-				var edge := Marquee.MINT if selected else Counter.GOLD if focused or hovered else Marquee.LINE
-				fill = Counter.Ticket.BLUE if selected else Marquee.FACE if hovered or focused else Marquee.DECK
-				var face := Counter.plate(fill, edge, 0)
-				face.set_border_width_all(2 if selected or focused else 1)
-				style = face
 				accent = accent.lerp(Counter.CREAM, 0.45)
-			else:
-				style = VisualStyle.pixel_box(fill, accent, VisualStyle.BORDER_FOCUS if selected else VisualStyle.BORDER_STANDARD)
 		else:
-			style = StyleBoxEmpty.new()
 			match cue:
 				"selected": accent = VisualStyle.YELLOW
 				"focused": accent = VisualStyle.CYAN
 				"hovered": accent = VisualStyle.TEAL
-		button.begin_bulk_theme_override()
-		for state in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
-			button.add_theme_stylebox_override(state, style)
-		button.end_bulk_theme_override()
+		_style_slot_button(index, grouped, cue, accent)
 		underline.visible = not cue.is_empty()
 		underline.color = accent
 		var state_marker := str(slot.get("state_marker", "")).strip_edges()
 		_set_slot_marker(marker, cue, state_marker, accent if grouped or not cue.is_empty() else Color(VisualStyle.SOFT, 0.68))
-		if grouped:
-			FoundationWidgets.set_control_font_color(_slot_group_labels[index] as Label, accent)
-			FoundationWidgets.set_control_font_color(_slot_count_labels[index] as Label, accent)
-			FoundationWidgets.set_control_font_color(_slot_name_labels[index] as Label, Counter.CREAM if _at_counter else VisualStyle.role("text_primary"))
 		var disabled_reason := str(slot.get("disabled_reason", "")).strip_edges()
 		icon.modulate = Color(VisualStyle.WHITE, 0.55) if not disabled_reason.is_empty() and not selected else Color.WHITE
 		icon.scale = Vector2.ONE
 		button.modulate = Color.WHITE
 		button.scale = Vector2.ONE
+
+
+func _style_slot_button(index: int, grouped: bool, cue: String, accent: Color) -> void:
+	# Filtering can bind a different item to the same button without
+	# changing the face. Keep the current overrides on that button.
+	var key := [grouped, _at_counter, VisualStyle.high_contrast_enabled, cue, accent]
+	if _slot_faces[index] == key:
+		return
+	_slot_faces[index] = key
+	var style: StyleBox
+	var selected := cue == "selected"
+	if not grouped:
+		style = StyleBoxEmpty.new()
+	elif _at_counter:
+		var edge := Marquee.MINT if selected else Marquee.LINE if cue.is_empty() else Counter.GOLD
+		var fill := Counter.Ticket.BLUE if selected else Marquee.DECK if cue.is_empty() else Marquee.FACE
+		var face := Counter.plate(fill, edge, 0)
+		face.set_border_width_all(2 if selected or cue == "focused" else 1)
+		style = face
+	else:
+		var fill := Color(VisualStyle.role("surface_raised"), 0.96)
+		if not cue.is_empty():
+			fill = Color(accent, 0.24 if selected else 0.16)
+		style = VisualStyle.pixel_box(fill, accent, VisualStyle.BORDER_FOCUS if selected else VisualStyle.BORDER_STANDARD)
+	var button := _slot_buttons[index] as Button
+	button.begin_bulk_theme_override()
+	for state in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, style)
+	button.end_bulk_theme_override()
+	if grouped:
+		FoundationWidgets.set_control_font_color(_slot_group_labels[index] as Label, accent)
+		FoundationWidgets.set_control_font_color(_slot_count_labels[index] as Label, accent)
+		FoundationWidgets.set_control_font_color(_slot_name_labels[index] as Label, Counter.CREAM if _at_counter else VisualStyle.role("text_primary"))
 
 
 func _set_slot_marker(marker: Label, cue_id: String, state_marker: String, accent: Color) -> void:
