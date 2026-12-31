@@ -650,7 +650,13 @@ static func _install_surface_maps() -> void:
 	_effective_surface_maps.clear()
 	_scenario_layouts.clear()
 	_maps_with_catalog_scenarios.clear()
+	# A direct visit to Home can reach both files before title prefetch.
+	# Keep the source cache read-only until both parsers have finished.
+	var reader := Thread.new()
+	if not OS.has_feature("web") and _surface_sources.is_empty():
+		reader.start(_read_source.bind(SCENARIO_LAYOUT_PATH))
 	var root := _read_source(SURFACE_MAP_PATH)
+	var layout_root: Dictionary = reader.wait_to_finish() if reader.is_started() else _read_source(SCENARIO_LAYOUT_PATH)
 	if int(root.get("schema_version", 0)) != 3 or int(root.get("slot_schema_version", 0)) != SLOT_SCHEMA_VERSION:
 		return
 	for map_value in _array(root.get("maps", [])):
@@ -658,7 +664,6 @@ static func _install_surface_maps() -> void:
 		var map_id := str(map_data.get("id", ""))
 		if not map_id.is_empty() and _surface_map_v2_valid(map_data):
 			_surface_maps[map_id] = map_data
-	var layout_root := _read_source(SCENARIO_LAYOUT_PATH)
 	if int(layout_root.get("schema_version", 0)) != 1 \
 			or int(layout_root.get("slot_schema_version", 0)) != SLOT_SCHEMA_VERSION:
 		return
