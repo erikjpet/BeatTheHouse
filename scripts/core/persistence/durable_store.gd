@@ -136,10 +136,12 @@ static func write_json_text(path: String, text: String, validator: Callable = Ca
 	return saved_result
 
 
-static func read_json(path: String, validator: Callable = Callable()) -> Dictionary:
-	var primary := _read_generation(path, validator)
+static func read_json(path: String, validator: Callable = Callable(), capture_primary_sha256 := false) -> Dictionary:
+	var primary := _read_generation(path, validator, capture_primary_sha256)
 	if bool(primary.get("loadable", false)):
 		var result := _result(true, OK, "", OUTCOME_PRIMARY, primary.get("data", {}))
+		if capture_primary_sha256:
+			result["validated_sha256"] = primary["validated_sha256"]
 		_merge_status(result, primary, _read_generation(backup_path(path), validator))
 		return result
 	var backup := _read_generation(backup_path(path), validator)

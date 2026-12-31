@@ -124,7 +124,9 @@ func _replace_store(store: Dictionary) -> void:
 
 func load() -> void:
 	var path := store_path()
-	last_load_outcome = DurableStoreScript.read_json(path, Callable(self, "_meta_payload_valid"))
+	last_load_outcome = DurableStoreScript.read_json(path, Callable(self, "_meta_payload_valid"), true)
+	_validated_primary_sha256 = str(last_load_outcome.get("validated_sha256", ""))
+	last_load_outcome.erase("validated_sha256")
 	var data: Dictionary = last_load_outcome.get("data", {})
 	# Keep recovery status for the menu without retaining the entire disk image.
 	last_load_outcome.erase("data")
