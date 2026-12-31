@@ -820,6 +820,8 @@ func update_bottles(delta: float) -> void:
 	var movement := mouse - previous_mouse
 	if mouse.x < -900.0 or previous_mouse.x < -900.0:
 		movement = Vector2.ZERO
+	var distance := movement.length()
+	var brushing := distance > 1.0 and distance < 350.0
 	var dropped := 0
 	var numbered_drops: Array[int] = []
 	for i in range(26):
@@ -860,14 +862,15 @@ func update_bottles(delta: float) -> void:
 					bottle_spawn_age[i] = 0.0
 			continue
 		var row: int = i / 13
-		var center := bottle_center(i)
-		var nearest := Geometry2D.get_closest_point_to_segment(center,previous_mouse,mouse) if movement.length_squared()>0.01 else mouse
-		if movement.length()>1.0 and movement.length()<350.0 and nearest.distance_to(center)<28.0 and bottle_wait[i]<=0.0:
-			var direction := signf(movement.x) if absf(movement.x)>0.5 else (1.0 if i%2==0 else -1.0)
-			var brush_strength := 1.0 if bottle_label_count >= 0 else motion_strength
-			bottle_speeds[i] += direction*clampf(movement.length()*0.065,0.25,3.8)*brush_strength
-			bottle_lean[i] = 0.0
-			bottle_wait[i] = 0.18
+		if brushing and bottle_wait[i] <= 0.0:
+			var center := bottle_center(i)
+			var nearest := Geometry2D.get_closest_point_to_segment(center, previous_mouse, mouse)
+			if nearest.distance_to(center) < 28.0:
+				var direction := signf(movement.x) if absf(movement.x)>0.5 else (1.0 if i%2==0 else -1.0)
+				var brush_strength := 1.0 if bottle_label_count >= 0 else motion_strength
+				bottle_speeds[i] += direction*clampf(distance*0.065,0.25,3.8)*brush_strength
+				bottle_lean[i] = 0.0
+				bottle_wait[i] = 0.18
 		var old := bottle_angles[i]
 		bottle_wait[i] = maxf(0.0,bottle_wait[i]-delta)
 		bottle_speeds[i] += ((bottle_lean[i]-old)*(6.5+float(i%5)*1.2)-bottle_speeds[i]*(2.2+float(i%3)*0.35))*delta
