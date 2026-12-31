@@ -1804,14 +1804,14 @@ func _active_actor_ids(state: Dictionary) -> Array:
 	var result: Array = []
 	if bool(state.get("player_active", true)):
 		result.append(PLAYER_ID)
-	for seat in _dict_array(state.get("seats", [])):
-		if bool(seat.get("active", false)):
+	for seat in _owned_array(state.get("seats")):
+		if seat is Dictionary and bool(seat.get("active", false)):
 			result.append(str(seat.get("member_id", "")))
 	return result
 
 
 func _actor_active(state: Dictionary, actor: String) -> bool:
-	return bool(state.get("player_active", true)) if actor == PLAYER_ID else _seat_active(_dict_array(state.get("seats", [])), actor)
+	return bool(state.get("player_active", true)) if actor == PLAYER_ID else _seat_active(_owned_array(state.get("seats")), actor)
 
 
 func _actor_round_contribution(state: Dictionary, actor: String) -> int:
