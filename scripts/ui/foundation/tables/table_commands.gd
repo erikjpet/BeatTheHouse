@@ -224,7 +224,7 @@ func on_game_surface_pointer_action(action: String, index: int, phase: String, b
 	var provider_contract: Dictionary = app.action_authority_contract if app._current_game_uses_action_authority() else {}
 	var command: Dictionary
 	if bool(provider_contract.get("host_pointer_intent", false)):
-		command = app._sealed_action_host_pointer_intent(action, index, phase, board_position, ui_state)
+		command = app._sealed_action_host._sealed_action_host_pointer_intent(action, index, phase, board_position, ui_state)
 	else:
 		command = app.current_game.surface_pointer_command(action, index, phase, board_position, ui_state, app.run_state, app.run_state.current_environment)
 	var surface_intent_key := str(provider_contract.get("surface_intent_key", ""))
@@ -444,7 +444,7 @@ func advance_rourke_resolution(schedule_next: bool = true, generation: int = -1)
 			var delivery: Dictionary = command.get("_sealed_action_host_delivery", {})
 			var context: Dictionary = app._sealed_action_host._sealed_action_host_trusted_context(app.run_state, int(delivery.get("stake", 0)), str(command.get("action_id", "")))
 			if FoundationMain.GameRitualRuntimeScript.canonical_fingerprint(context) != str(delivery.get("trusted_context_fingerprint", "")):
-				transaction["result"] = app._sealed_action_host_rejection("stale_boundary", "Rourke state changed while the hand was pending.")
+				transaction["result"] = app._sealed_action_host._sealed_action_host_rejection("stale_boundary", "Rourke state changed while the hand was pending.")
 			else:
 				transaction["result"] = app._sealed_action_host_resolve_intent(str(command.get("action_id", "")), int(delivery.get("stake", 0)), delivery, command.get("_sealed_action_host_prepared", {}))
 			transaction["step"] = 5
@@ -689,9 +689,9 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 		if not bool(settlement.result.get("ok", false)):
 			_recover_rejected_delivery(settlement.result)
 		if settlement.result.has(authority.HOST_REPLAY_KEY):
-			if app._sealed_action_host_present_cached_replay(settlement.result):
+			if app._sealed_action_host._sealed_action_host_present_cached_replay(settlement.result):
 				return
-			settlement.result = app._sealed_action_host_rejection(
+			settlement.result = app._sealed_action_host._sealed_action_host_rejection(
 				"invalid_cache", "Sealed action replay did not match the canonical committed response.",
 				str(settlement.result.get(authority.HOST_REQUEST_KEY, "")))
 
@@ -741,10 +741,10 @@ func _delivery_handled(authority: Script, action_id: String, delivery: Dictionar
 		return true
 	if not prepared.is_empty():
 		return false
-	var replay := app._sealed_action_host_cached_replay(delivery)
+	var replay: Dictionary = app._sealed_action_host._sealed_action_host_cached_replay(delivery)
 	if replay.is_empty():
 		return false
-	if replay.has(authority.HOST_REPLAY_KEY) and app._sealed_action_host_present_cached_replay(replay):
+	if replay.has(authority.HOST_REPLAY_KEY) and app._sealed_action_host._sealed_action_host_present_cached_replay(replay):
 		return true
 	app._sealed_action_host_rollback_pending_delivery()
 	app._show_message(str(replay.get("message", FoundationMain.PlayerTextScript.resolve("sealed_action.failed_closed"))))

@@ -87,7 +87,7 @@ func pending_wager_cancel_command() -> Dictionary:
 		return automatic_recovery
 	var cancel_actions: Array = app.action_authority_contract.get("cancel_surface_actions", []) if typeof(app.action_authority_contract.get("cancel_surface_actions", [])) == TYPE_ARRAY else []
 	if cancel_actions.is_empty() or str(cancel_actions[0]).is_empty():
-		return app._sealed_action_host_rejection("invalid_intent", "The sealed provider has no cancellation action.", str(delivery.get("request_key", "")))
+		return app._sealed_action_host._sealed_action_host_rejection("invalid_intent", "The sealed provider has no cancellation action.", str(delivery.get("request_key", "")))
 	return app._sealed_action_host_surface_intent(str(cancel_actions[0]), 0, false, app._current_game_surface_input_time_msec())
 
 
@@ -133,7 +133,7 @@ func wager_cost_for_action(action_id: String, stake: int, surface_ui_state: Dict
 	if app.current_game == null or app.run_state == null:
 		return 0
 	if app._current_game_uses_action_authority():
-		return app._sealed_action_host_preview_wager_cost(action_id, stake)
+		return app._sealed_action_host._sealed_action_host_preview_wager_cost(action_id, stake)
 	var resolved_ui_state := surface_ui_state if not surface_ui_state.is_empty() else app._current_game_surface_ui_state()
 	return maxi(0, app.current_game.wager_cost_for_context(action_id, stake, app.run_state, app.run_state.current_environment, resolved_ui_state))
 

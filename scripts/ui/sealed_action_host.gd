@@ -1398,7 +1398,7 @@ func _sealed_action_host_commit_resolution(context: Dictionary, proposal_state: 
 			turn_result = await proposed_candidate.advance_owned_turn_in_steps(1, step)
 			await step
 		else:
-			turn_result = _foundation.call("_sealed_action_host_advance_environment_turn", proposed_candidate) as Dictionary
+			turn_result = _sealed_action_host_advance_environment_turn(proposed_candidate)
 		if not bool(turn_result.get("ok", false)):
 			return _sealed_action_host_rejection(str(turn_result.get("error_code", "environment_turn_failed")), "Blackjack transaction could not cross the environment boundary.", request_key)
 	var suspicion_after := proposed_candidate.suspicion_level_for_environment_id(environment_id)
