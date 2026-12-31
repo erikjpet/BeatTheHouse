@@ -37,11 +37,16 @@ const ROOM_SOURCE_PATHS := {
 	"res://scripts/games/pull_tabs.gd": "res://scripts/games/pull_tab_room_game.gd",
 }
 
+const COIN_PUSHER_PROP_PATH := "res://scripts/ui/game_props/coin_pusher_room_prop.gd"
+const BAR_DICE_PROP_PATH := "res://scripts/ui/game_props/bar_dice_room_prop.gd"
+
 # Compile these together in the step before their room source.
 const ROOM_SOURCE_DEPENDENCIES := {
 	# The live session also compiles the solver used by the opening pile.
-	"res://scripts/games/coin_pusher.gd": ["res://scripts/games/coin_pusher/coin_pusher_live_session.gd"],
-	"res://scripts/games/bar_dice.gd": ["res://scripts/games/bar_dice/salon.gd"],
+	"res://scripts/games/coin_pusher.gd": [
+		"res://scripts/games/coin_pusher/coin_pusher_live_session.gd", COIN_PUSHER_PROP_PATH,
+	],
+	"res://scripts/games/bar_dice.gd": ["res://scripts/games/bar_dice/salon.gd", BAR_DICE_PROP_PATH],
 	SLOT_ROOM_SOURCE_PATH: [
 		"res://scripts/games/slots/slot_machine_generator.gd",
 		"res://scripts/games/slots/slot_heat.gd",

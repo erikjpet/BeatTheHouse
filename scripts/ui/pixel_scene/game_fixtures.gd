@@ -3,16 +3,16 @@ extends RefCounted
 
 const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const ScratchTicketRoomPropScript := preload("res://scripts/ui/game_props/scratch_ticket_room_prop.gd")
-const CoinPusherRoomPropScript := preload("res://scripts/ui/game_props/coin_pusher_room_prop.gd")
 const CrapsRoomPropScript := preload("res://scripts/ui/game_props/craps_room_prop.gd")
 const StreetCrapsCirclePropScript := preload("res://scripts/ui/game_props/street_craps_circle_prop.gd")
-const BarDiceRoomPropScript := preload("res://scripts/ui/game_props/bar_dice_room_prop.gd")
 const SLOT_PROP_STATIC_LAYER_CACHE_LIMIT := 64
 const SLOT_PROP_PREVIEW_LAYER_CACHE_LIMIT := 64
 
 var canvas: PixelSceneCanvas
 var ink: PaintLayers
 var _claw_cabinet: Script
+var _coin_pusher: Script
+var _bar_dice: Script
 var _slot_prop_static_layer_cache: Dictionary = {}
 var _slot_prop_preview_layer_cache: Dictionary = {}
 var slot_prop_preview_layer_rebuild_count := 0
@@ -54,7 +54,9 @@ func draw(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
 			_claw_cabinet = load("res://scripts/ui/game_props/claw_room_prop.gd")
 		_claw_cabinet.draw(ink, rect, object_data, selected, disabled, canvas.room_clock)
 	elif prop == "coin_pusher_room":
-		CoinPusherRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
+		if _coin_pusher == null:
+			_coin_pusher = load(GameModuleRegistry.COIN_PUSHER_PROP_PATH)
+		_coin_pusher.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "scratch_ticket_room":
 		ScratchTicketRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "street_craps_circle":
@@ -62,12 +64,14 @@ func draw(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
 	elif prop == "craps_room":
 		CrapsRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "bar_dice_room":
+		if _bar_dice == null:
+			_bar_dice = load(GameModuleRegistry.BAR_DICE_PROP_PATH)
 		if canvas.bar_interior != null and canvas.bar_interior.visible:
-			BarDiceRoomPropScript.draw_tabletop(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
+			_bar_dice.draw_tabletop(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 			# Keep an active round's badge above the five dice.
 			_draw_game_runtime_badge(Rect2(rect.position, Vector2(rect.size.x, 14)), object_data, accent)
 			return
-		BarDiceRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
+		_bar_dice.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "video_poker_machine":
 		_draw_video_poker_machine_prop(rect, object_data, accent, selected, disabled)
 	elif prop == "baccarat_table":
