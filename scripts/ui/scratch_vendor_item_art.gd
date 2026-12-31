@@ -17,6 +17,31 @@ static var STOCK: Styles.Profile.PackagingArt:
 const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
 
 
+# Adjacent latex spots share one draw. Keep all 32 points per ellipse in
+# ticket coordinates so a moving print only transforms them once per frame.
+class Ellipses:
+	var points := PackedVector2Array()
+	var indices := PackedInt32Array()
+
+	func add(area: Rect2) -> void:
+		var start := points.size()
+		for i in 32:
+			points.append(area.get_center() + area.size * 0.5 * Vector2.from_angle(TAU * i / 32.0))
+			if i >= 2:
+				indices.append(start)
+				indices.append(start + i - 1)
+				indices.append(start + i)
+
+	func draw(surface, transform: Transform2D) -> void:
+		var ink := Finish._painter(surface)
+		var vertices := transform * points
+		var colors := PackedColorArray([Color("#a1a4a2")])
+		if ink != null:
+			ink.draw_triangles(vertices, colors, indices)
+		else:
+			RenderingServer.canvas_item_add_triangle_array(surface.get_canvas_item(), indices, vertices, colors)
+
+
 static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
 	var plates := STOCK.print_for(item)
 	return plates.inner_pack if style.seam=="pack" and STOCK.is_inner_pack(item) else style.face_for(plates)
@@ -90,17 +115,16 @@ static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still
 			for region: Dictionary in Regions.layout_template(type_id):
 				var bounds_uv := Regions.rect_for(region, Rect2(0, 0, 1, 1))
 				if region.mask_shape == "ellipse":
-					var ring := PackedVector2Array()
-					for i in 32:
-						ring.append(bounds_uv.get_center() + bounds_uv.size * 0.5 * Vector2.from_angle(TAU * i / 32.0))
-					spots.append(ring)
+					if spots.is_empty() or not spots.back() is Ellipses:
+						spots.append(Ellipses.new())
+					spots.back().add(bounds_uv)
 				else:
 					spots.append(bounds_uv)
 			sealed_regions[type_id] = spots
 		var to_frame := Transform2D(0.0, fitted.size, 0.0, fitted.position)
 		for spot: Variant in sealed_regions[type_id]:
-			if spot is PackedVector2Array:
-				surface.draw_colored_polygon(to_frame * (spot as PackedVector2Array), Color("#a1a4a2"))
+			if spot is Ellipses:
+				spot.draw(surface, to_frame)
 				continue
 			var coating: Rect2 = to_frame * (spot as Rect2)
 			surface.draw_rect(coating,Color("#a1a4a2"))

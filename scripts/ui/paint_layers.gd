@@ -637,6 +637,13 @@ func draw_dashed_line(from: Vector2, to: Vector2, color: Color, width: float = N
 	draw_multiline(points, color, width, antialiased)
 
 
+func draw_triangles(points: PackedVector2Array, colors: PackedColorArray, indices: PackedInt32Array) -> void:
+	if _recording:
+		_record_shape(points, colors, indices)
+	else:
+		RenderingServer.canvas_item_add_triangle_array(pen if pen.is_valid() else _leaf(), indices, points, colors)
+
+
 func draw_colored_polygon(points: PackedVector2Array, color: Color, uvs: PackedVector2Array = PackedVector2Array(), texture: Texture2D = null) -> void:
 	draw_polygon(points, PackedColorArray([color]), uvs, texture)
 
