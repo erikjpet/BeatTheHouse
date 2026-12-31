@@ -157,12 +157,22 @@ static func register_copy(run: RunState, ticket: Dictionary, opened: bool = fals
 
 
 static func print_price(run: RunState, ticket: Dictionary, reference: int, minute: int) -> int:
-	var start := Exchange.start(run)
+	var demand := _print_demand(run, ticket, _print_period(Exchange.start(run), minute))
+	return _print_mark(run, ticket, reference, minute, demand)
+
+
+static func _print_period(start: int, minute: int) -> int:
 	var premium_minute := maxi(0, start - 1) if start >= 0 and minute >= start else minute
-	var period := premium_minute / SET_MINUTES
+	return premium_minute / SET_MINUTES
+
+
+static func _print_demand(run: RunState, ticket: Dictionary, period: int) -> float:
 	var edition_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, Edition.saved_name(Edition.of(ticket)), period]) % 19 - 9
 	var serial_demand := RunState.text_to_seed("%s/%s/%d" % [run.seed_text, ticket.get("copy_id", ticket.get("id", "")), period]) % 13 - 6
-	var multiplier := (100 + edition_demand + serial_demand) * 0.01
+	return (100 + edition_demand + serial_demand) * 0.01
+
+
+static func _print_mark(run: RunState, ticket: Dictionary, reference: int, minute: int, multiplier: float) -> int:
 	multiplier *= Factors.level(run, Factors.ink_key(ticket), minute) * Factors.level(run, Factors.copy_key(ticket), minute)
 	if ticket.get("foil",false): multiplier *= 1.0 + (FOIL_MULTIPLIER-1.0)*Factors.level(run,"foil",minute)
 	if ticket.get("misprint",false): multiplier *= 1.0 + 1.4*Factors.level(run,"misprint",minute)
@@ -291,7 +301,11 @@ static func print_history(run: RunState, ticket: Dictionary, title_row: Dictiona
 	var cursor := 0
 	while cursor + 1 < reference.size() and reference[cursor + 1].x <= first:
 		cursor += 1
-	var samples := PackedVector2Array([Vector2(first, print_price(run, ticket, int(reference[cursor].y), first))])
+	# The edition and serial demand stay fixed once the exchange opens.
+	var start := Exchange.start(run)
+	var period := _print_period(start, first)
+	var demand := _print_demand(run, ticket, period)
+	var samples := PackedVector2Array([Vector2(first, _print_mark(run, ticket, int(reference[cursor].y), first, demand))])
 	var ticks := {}
 	for i in range(cursor + 1, reference.size()):
 		if reference[i].x > end: break
@@ -301,7 +315,11 @@ static func print_history(run: RunState, ticket: Dictionary, title_row: Dictiona
 	timeline.sort()
 	for minute: int in timeline:
 		while cursor+1 < reference.size() and reference[cursor+1].x <= minute: cursor += 1
-		var price := print_price(run, ticket, int(reference[cursor].y), minute)
+		var next_period := _print_period(start, minute)
+		if next_period != period:
+			period = next_period
+			demand = _print_demand(run, ticket, period)
+		var price := _print_mark(run, ticket, int(reference[cursor].y), minute, demand)
 		if samples[-1].y != price:
 			samples.append(Vector2(minute, price))
 	var tape := traded_prices(run, ticket.type_id, ticket.copy_id)
