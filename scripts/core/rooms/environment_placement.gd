@@ -249,8 +249,19 @@ static func surface_memo_key(surface: Dictionary, fallback: Dictionary) -> Varia
 	return fallback
 
 
+# Moving cabinets edits slot occupants and three lookup tables. The rest
+# of the venue, including its scenario slots, stays shared.
+static func _cabinet_surface(surface: Dictionary) -> Dictionary:
+	var result := surface.duplicate(false)
+	for field in ["fixed_slots", "fixed_object_slot_ids", "object_family_ids", "class_overrides"]:
+		var value: Variant = surface.get(field)
+		if value is Array or value is Dictionary:
+			result[field] = value.duplicate(true)
+	return result
+
+
 static func _with_cabinet_mounts(surface: Dictionary, mounts: Dictionary) -> Dictionary:
-	var result := surface.duplicate(true)
+	var result := _cabinet_surface(surface)
 	for slot: Dictionary in result.fixed_slots:
 		for object_id: String in mounts:
 			if slot.id == mounts[object_id]:
@@ -264,7 +275,7 @@ static func _with_cabinet_mounts(surface: Dictionary, mounts: Dictionary) -> Dic
 
 
 static func _with_claw_cabinet_slot(surface: Dictionary) -> Dictionary:
-	var result := surface.duplicate(true)
+	var result := _cabinet_surface(surface)
 	var slot_id: String = result.fixed_object_slot_ids["game:coin_pusher"]
 	result.fixed_object_slot_ids["game:claw_machine"] = slot_id
 	result.object_family_ids["game:claw_machine"] = "fixed"
