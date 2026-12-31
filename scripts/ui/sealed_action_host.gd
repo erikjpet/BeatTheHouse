@@ -140,11 +140,9 @@ func _sealed_action_host_evidence_fingerprint(evidence: Dictionary, candidate: R
 	var predicate := StringName(_foundation.action_authority_contract.get("compact_authority_native_json_predicate_method", &""))
 	var native_json: bool = not predicate.is_empty() and _foundation.current_game.has_method(predicate) \
 		and bool(_foundation.current_game.call(predicate, candidate))
-	if native_json:
-		return GameRitualRuntimeScript.canonical_json_native(evidence).sha256_text()
-	# Each Slot spin changes the machine, account and room. Keep the
-	# fingerprint in the delivery without caching the entire input.
-	if evidence.get("game_id") == "slot":
+	# Each hand or spin changes the table and account. Keep the delivery
+	# fingerprint without retaining the full record and its encoded text.
+	if native_json or evidence.get("game_id") == "slot":
 		return GameRitualRuntimeScript.canonical_fingerprint_uncached(evidence)
 	return GameRitualRuntimeScript.canonical_fingerprint(evidence)
 

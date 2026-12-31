@@ -9,10 +9,6 @@ static func canonical_json(value: Variant) -> String:
 
 
 # Preserve saved encoding for non-JSON values.
-static func canonical_json_native(value: Variant) -> String:
-	return PureValueMemo.get_value(&"canonical_json_native", value, canonical_json_native_uncached.bind(value))
-
-
 static func canonical_json_native_uncached(value: Variant) -> String:
 	# On single-threaded Web the interpreter crossing for each scalar costs
 	# more than sorting and encoding the entire JSON-shaped record in C++.
