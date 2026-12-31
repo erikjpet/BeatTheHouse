@@ -101,6 +101,8 @@ func snapshot() -> Dictionary:
 	# needs the fallback scenario ID and the manifest checks the renderer.
 	var source := _environment.duplicate(false)
 	if _proof.get("ok", false):
+		# Doors use layer_transitions. The other floors' saved rooms stay private.
+		source.erase("layer_states")
 		source.erase("scenario_semantic_inventory")
 		if source.get("scenario_sequence_state") is Dictionary:
 			var state: Dictionary = source.scenario_sequence_state
