@@ -77,10 +77,31 @@ func open(model: Dictionary) -> void:
 	call_deferred("_position_popup")
 
 
+# Collection cards list the same item in search order and in its slot.
+# Keep one detached item for both readers. Other inventory models can
+# supply independent lists or several containers.
+static func _panel_snapshot(model: Dictionary) -> Dictionary:
+	var items: Variant = model.get("items")
+	var containers: Variant = model.get("containers")
+	if not items is Array or items.is_empty() or not containers is Array or containers.size() != 1 or not containers[0] is Dictionary:
+		return model.duplicate(true)
+	var slots: Variant = containers[0].get("slots")
+	if not slots is Array or slots.size() != items.size():
+		return model.duplicate(true)
+	for i in items.size():
+		if not items[i] is Dictionary or not slots[i] is Dictionary or not is_same(slots[i].get("item"), items[i]):
+			return model.duplicate(true)
+	var snapshot := model.duplicate(false)
+	snapshot.erase("items")
+	snapshot = snapshot.duplicate(true)
+	snapshot["items"] = snapshot.containers[0].slots.map(func(slot): return slot.item)
+	return snapshot
+
+
 func update_model(model: Dictionary) -> void:
 	_search_matches.clear()
 	_search_terms.clear()
-	_model = model.duplicate(true)
+	_model = _panel_snapshot(model)
 	_title_label.text = str(_model.get("title", "Inventory"))
 	_summary_label.text = str(_model.get("summary", ""))
 	storage.visible = _model.get("storage", false)
