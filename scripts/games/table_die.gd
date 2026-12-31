@@ -28,11 +28,20 @@ const PIPS := [
 
 
 static func draw(surface, ground: Vector2, face: int, size: float, rotation: Vector3, lift: float, armed: bool) -> void:
-	face = clampi(face, 1, 6)
-	var basis := Basis.from_euler(rotation)
+	var center := draw_shadow(surface, ground, size, lift)
+	draw_body(surface, center, face, size, rotation, armed)
+
+
+# The shadow changes with height even when the die keeps the same pose.
+static func draw_shadow(surface, ground: Vector2, size: float, lift: float) -> Vector2:
 	var shadow := Color(0.009, 0.026, 0.020, lerpf(0.45, 0.11, clampf(lift / 46.0, 0.0, 1.0)))
 	surface.draw_circle(ground + Vector2(2 + lift * 0.21, 3), size * 1.18 + lift * 0.10, shadow, true, -1.0, true)
-	var center := ground - Vector2(0, lift + size * 0.52)
+	return ground - Vector2(0, lift + size * 0.52)
+
+
+static func draw_body(surface, center: Vector2, face: int, size: float, rotation: Vector3, armed: bool) -> void:
+	face = clampi(face, 1, 6)
+	var basis := Basis.from_euler(rotation)
 	var across: Array[int] = []
 	for value in range(1, 7):
 		if value != face and value != 7 - face:

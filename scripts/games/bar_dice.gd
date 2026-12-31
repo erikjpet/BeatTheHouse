@@ -333,7 +333,7 @@ func surface_realtime_state_patch(_run: RunState, _environment: Dictionary, ui: 
 func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	if state.get("surface_renderer") != "dice_table":
 		return false
-	surface.surface_begin_design_space(Vector2(900, 430))
+	surface.surface_begin_design_space(Salon.DESIGN)
 	Salon.draw(surface, state)
 	surface.surface_end_design_space()
 	return true

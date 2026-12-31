@@ -5,6 +5,7 @@ const Die := preload("res://scripts/games/table_die.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
 const Sight := preload("res://scripts/games/cheats/sight.gd")
 const Tricks := preload("res://scripts/games/bar_dice/tricks.gd")
+const DESIGN := Vector2(900, 430)
 const RIVAL_REVEAL := 0.64
 const REVEAL := 0.75
 const SCORE_POP := 0.19
@@ -463,15 +464,20 @@ static func _light(s, state: Dictionary) -> void:
 static func _palming(s, state: Dictionary) -> void:
 	var now: int = s.surface_simulation_time_msec()
 	var beat := 0.5 + 0.5 * sin(now * 0.008)
+	var board: Dictionary = s.debug_design_space_transform(DESIGN)
+	var face := int(state.palm.face)
 	for i in 5:
-		if int(state.player[i]) == int(state.palm.face):
+		if int(state.player[i]) == face:
 			continue
 		var base := Vector2(278.0 + i * 91.0, 254.0)
 		var seen := Sight.watching(state.eyes, now, Tricks.die_rect(i))
 		var paint: Color = Sight.PAINT[Sight.CAUGHT if seen else Sight.CLEAN]
 		s.draw_arc(base, 37.0 + 2.0 * beat, 0, TAU, 40, Color(paint, 0.9), 2.4, true)
 		if not seen:
-			Die.draw(s, base + Vector2(25, 22), int(state.palm.face), 7.0, Vector3(REST_TILT, 0, 0.2), 2.0 + 2.0 * beat, false)
+			var center := Die.draw_shadow(s, base + Vector2(25, 22), 7.0, 2.0 + 2.0 * beat)
+			s.draw_set_transform(board.position + center * board.scale, 0.0, board.scale)
+			s.surface_still("palm_%d" % i, Die.draw_body.bind(s, Vector2.ZERO, face, 7.0, Vector3(REST_TILT, 0, 0.2), false), face)
+			s.draw_set_transform(board.position, 0.0, board.scale)
 
 
 # The palmed die slides in low and knocks the old one off its spot.
