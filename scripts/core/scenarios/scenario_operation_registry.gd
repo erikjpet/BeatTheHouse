@@ -404,8 +404,14 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 	if not input_errors.is_empty(): return {"ok": false, "records": [], "errors": input_errors}
 	for source_value in base_records:
 		_ingest_interaction_record(records, tainted, errors, source_value, false)
+	var has_overrides := false
 	for source_value in overlay_records:
 		_ingest_interaction_record(records, tainted, errors, source_value, true)
+		if source_value is Dictionary and str(source_value.get("mode", "add")) != "add":
+			has_overrides = true
+	# New objects need no priority ordering or target claims.
+	if not has_overrides:
+		return _interaction_result(records, tainted, errors, [])
 	# Preserve base-owned public identity during mutation.
 	var effective_winners: Dictionary = {}
 	for record_key_value in records.keys():
@@ -518,6 +524,10 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 			"source_key": source_key,
 		}
 		accepted_overlay_source_identities.append(source_key)
+	return _interaction_result(records, tainted, errors, accepted_overlay_source_identities)
+
+
+static func _interaction_result(records: Dictionary, tainted: Dictionary, errors: Array, accepted_overlay_source_identities: Array) -> Dictionary:
 	var result: Array = []
 	var keys := records.keys()
 	keys.sort()
