@@ -59,6 +59,7 @@ var _slot_group_labels: Array = []
 var _slot_description_labels: Array = []
 var _slot_badge_hosts: Array = []
 var _slot_models: Array = []
+var _cards: Dictionary = {}
 var _slot_rects: Dictionary = {}
 
 
@@ -88,7 +89,11 @@ func configure(texture_provider: Callable, catalog: Dictionary = {}) -> void:
 	_render_active_container()
 
 
-func update_model(model: Dictionary) -> void:
+func update_model(model: Dictionary, browsing := false) -> void:
+	# Filters and sorting only move the same read-only items. Drop their
+	# cards on every new inventory, price quote or dismissal.
+	if not browsing:
+		_cards.clear()
 	var previous_hint := _selection_reconciliation_hint()
 	var previous_key := _selected_key
 	var previous_slots := _slot_models if _grouped_card_mode() else []
@@ -477,7 +482,10 @@ func _render_grouped_card_container(previous_slots: Array) -> void:
 		var slot: Dictionary = _slot_models[index]
 		var occupied := bool(slot.get("occupied", false))
 		var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
-		var card := ItemCardViewModelScript.build(item)
+		var card: Dictionary = _cards.get(item, {})
+		if card.is_empty():
+			card = ItemCardViewModelScript.build(item)
+			_cards[item] = card
 		button.disabled = not occupied
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
 		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null

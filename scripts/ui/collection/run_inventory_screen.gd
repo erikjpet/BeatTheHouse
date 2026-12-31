@@ -374,7 +374,7 @@ func _render(browsing := false) -> void:
 	_display_model = _filtered_display_model()
 	var items := _item_array(_display_model.get("items", []))
 	if not browsing or items != previous_items or _container_surface.selected_key() != _selected_item_selection_key:
-		_container_surface.update_model(_display_model)
+		_container_surface.update_model(_display_model, browsing)
 	_update_inventory_header(items, all_items.size())
 	if items.is_empty():
 		_render_detail({})
