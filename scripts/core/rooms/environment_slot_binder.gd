@@ -1460,20 +1460,19 @@ static func authored_entry_slot_family(
 	var object_family := str(_dict_view(family_value).get("family", "")) if typeof(family_value) == TYPE_DICTIONARY else str(family_value)
 	if object_family in SLOT_FAMILIES:
 		return object_family
-	var preference_keys: Array = [object_id]
 	var source_id := str(entry.get("source_id", "")).strip_edges()
-	if not source_id.is_empty() and not preference_keys.has(source_id):
-		preference_keys.append(source_id)
-	var object_candidates: Dictionary = {}
-	for family in SLOT_FAMILIES:
-		var object_preferences := _dict_view(surface_map.get("%s_object_slot_ids" % family, {}))
-		for preference_key_value in preference_keys:
-			if object_preferences.has(str(preference_key_value)):
-				object_candidates[family] = true
-	if object_candidates.size() == 1:
-		return str(object_candidates.keys()[0])
-	if object_candidates.size() > 1:
-		return ""
+	var match_family := ""
+	for family: String in SLOT_FAMILIES:
+		var preferences: Variant = surface_map.get(family + "_object_slot_ids")
+		if not preferences is Dictionary:
+			continue
+		if preferences.has(object_id) or (not source_id.is_empty() and preferences.has(source_id)):
+			# Two aliases in one family agree. A second family is ambiguous.
+			if not match_family.is_empty():
+				return ""
+			match_family = family
+	if not match_family.is_empty():
+		return match_family
 	if not allow_category:
 		return default_family if default_family in SLOT_FAMILIES else ""
 	var category_keys: Array = []
