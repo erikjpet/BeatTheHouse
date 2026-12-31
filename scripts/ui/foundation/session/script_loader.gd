@@ -69,7 +69,6 @@ var app: FoundationMain
 var _web_script_prewarm_frame := -1
 var _queued_web_ui_stage := -1
 var run_ui_script_prewarm_requests: Dictionary = {}
-var _ui_results: Dictionary = {}
 
 
 func _init(scene: FoundationMain) -> void:
@@ -84,7 +83,6 @@ func discard_script_prewarm_requests() -> void:
 	_queued_web_ui_stage = -1
 	run_ui_script_prewarm_requests.clear()
 	app.game_module_script_prewarm_requests.clear()
-	_ui_results.clear()
 	app.script_prewarm_terminal_results.clear()
 
 
@@ -192,15 +190,13 @@ func join_active_script_prewarm_worker() -> void:
 	app.script_prewarm_thread = null
 	for path: String in loaded:
 		_publish_script_prewarm_result(path, loaded[path] as Script,
-			run_ui_script_prewarm_requests.has(path), app.game_module_script_prewarm_requests.has(path))
+			app.game_module_script_prewarm_requests.has(path))
 
 
-func _publish_script_prewarm_result(script_path: String, loaded_script: Script, publish_run_ui: bool, publish_game_module: bool) -> void:
+func _publish_script_prewarm_result(script_path: String, loaded_script: Script, publish_game_module: bool) -> void:
 	app.script_prewarm_terminal_results[script_path] = loaded_script
 	run_ui_script_prewarm_requests.erase(script_path)
 	app.game_module_script_prewarm_requests.erase(script_path)
-	if publish_run_ui:
-		_ui_results[script_path] = loaded_script
 	if publish_game_module and loaded_script != null:
 		cache_game_module_script(script_path, loaded_script)
 
@@ -210,14 +206,14 @@ func load_and_publish_script_prewarm_path(
 	require_run_ui_result: bool = false,
 	require_game_module_result: bool = false
 ) -> Script:
-	var publish_run_ui := require_run_ui_result or run_ui_script_prewarm_requests.has(script_path)
 	var publish_game_module := require_game_module_result or app.game_module_script_prewarm_requests.has(script_path)
+	# Completed UI loads can be reused without joining an unrelated worker.
+	if require_run_ui_result and not publish_game_module and app.script_prewarm_terminal_results.has(script_path):
+		return app.script_prewarm_terminal_results[script_path]
 	# Join the worker before synchronous loading.
 	if app.script_prewarm_thread != null:
 		join_active_script_prewarm_worker()
-	var loaded_script: Script = _ui_results.get(script_path) as Script
-	if loaded_script == null:
-		loaded_script = app.game_module_script_cache.get(script_path) as Script
+	var loaded_script := app.game_module_script_cache.get(script_path) as Script
 	if loaded_script == null:
 		loaded_script = app.script_prewarm_terminal_results.get(script_path) as Script
 	if loaded_script == null:
@@ -228,7 +224,7 @@ func load_and_publish_script_prewarm_path(
 		return null
 	if loaded_script == null:
 		loaded_script = ResourceLoader.load(script_path) as Script
-	_publish_script_prewarm_result(script_path, loaded_script, publish_run_ui, publish_game_module)
+	_publish_script_prewarm_result(script_path, loaded_script, publish_game_module)
 	return loaded_script
 
 
@@ -258,11 +254,7 @@ func publish_cached_game_module_scripts() -> void:
 
 
 func consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
-	if not _ui_results.has(script_path):
-		load_and_publish_script_prewarm_path(script_path, true)
-	var loaded_resource: Variant = _ui_results.get(script_path)
-	_ui_results.erase(script_path)
-	return loaded_resource
+	return load_and_publish_script_prewarm_path(script_path, true)
 
 
 func _should_prewarm_first_night() -> bool:
@@ -284,7 +276,6 @@ func request_run_ui_script_prewarm() -> void:
 		var script_path := _run_ui_script_path(field_name)
 		if script_path.is_empty() \
 				or app.get(field_name) is Script \
-				or _ui_results.has(script_path) \
 				or app.script_prewarm_terminal_results.has(script_path) \
 				or run_ui_script_prewarm_requests.has(script_path):
 			continue
@@ -347,8 +338,6 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 			continue
 		var resolved_ui_script := app.script_prewarm_terminal_results.get(module_path) as Script
 		if resolved_ui_script == null:
-			resolved_ui_script = _ui_results.get(module_path) as Script
-		if resolved_ui_script == null:
 			resolved_ui_script = _installed_run_ui_script_for_path(module_path)
 		if resolved_ui_script != null:
 			cache_game_module_script(module_path, resolved_ui_script)
@@ -394,9 +383,7 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 		if app.get(field_name) is Script:
 			continue
 		var script_path := _run_ui_script_path(field_name)
-		if not run_ui_script_prewarm_requests.has(script_path):
-			continue
-		if not _ui_results.has(script_path):
+		if run_ui_script_prewarm_requests.has(script_path):
 			return false
 	return true
 
