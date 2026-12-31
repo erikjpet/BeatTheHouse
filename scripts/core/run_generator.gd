@@ -296,7 +296,7 @@ func prepare_staged_player_world_travel(run_state: RunState, target_id: String, 
 	if bool(result.get("ok", false)):
 		for node_id: String in [source_id, target_id]:
 			await frame_boundary
-			run_state.prime_world_room_storage_projections([node_id])
+			await RunState.RoomStorage.prime_projections_in_steps(run_state, [node_id], frame_boundary)
 	return result
 
 

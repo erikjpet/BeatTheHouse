@@ -231,9 +231,10 @@ static func prime_projections_in_steps(run: RunState, node_ids: Array[String], f
 			continue
 		var environment_value: Variant = node_value.get("environment", {})
 		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			# Only staged Continue supplies a boundary. The new run is private until it finishes.
+			# Both Continue and travel build on a private run across frames.
 			await _inactive_storage_projection_in_steps(run, node_id, environment_value, {}, frame_boundary)
-			if not frame_boundary.is_null():
+			# Continue scans the map. Staged travel already waits before each requested stop.
+			if not frame_boundary.is_null() and node_ids.is_empty():
 				await frame_boundary
 
 
