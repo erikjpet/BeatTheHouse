@@ -901,9 +901,17 @@ func _record_rect(rect: Rect2, color: Color) -> void:
 	_record_shape(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]), PackedColorArray([color]), _QUAD, rect)
 
 
+func _shape_batch(points: PackedVector2Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> Batch:
+	# When all commands so far are shapes, bounds cannot affect their order.
+	# Empty cells and cells covered by batch zero both search from zero.
+	if _batches.size() == 1 and is_same(_batches[0].kind, SHAPES):
+		return _batches[0]
+	return _batch_for(SHAPES, _around(points, 0.0) if bounds.size.x < 0.0 else bounds)
+
+
 ## Takes one colour for the whole shape, or one for each point.
 func _record_shape(points: PackedVector2Array, colors: PackedColorArray, triangles: PackedInt32Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> void:
-	var batch := _batch_for(SHAPES, _around(points, 0.0) if bounds.size.x < 0.0 else bounds)
+	var batch := _shape_batch(points, bounds)
 	var first := batch.points.size()
 	if bounds.size.x < 0.0:
 		batch.only_rects = false
@@ -955,7 +963,7 @@ func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void
 func _record_strip(points: PackedVector2Array, colors: PackedColorArray) -> void:
 	# A strip already has a color for each vertex. Build its consecutive
 	# triangles directly in the batch, starting at the first new point.
-	var batch := _batch_for(SHAPES, _around(points, 0.0))
+	var batch := _shape_batch(points)
 	var first := batch.points.size()
 	batch.only_rects = false
 	batch.points.append_array(points)
