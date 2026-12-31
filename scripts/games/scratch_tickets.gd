@@ -110,7 +110,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		# Commit purchase outcomes before allocating the render mask.
 		_ensure_ticket_regions(active_ticket)
 	var stock := _stock_view(machine)
-	var tray := _surface_rows(machine.get("tray_stack", []))
+	# The tray paints the same sealed prints as the lift. Keep the play
+	# data in the machine until collection.
+	var tray := _surface_rows(machine.get("tray_stack", [])).map(_scratch_ticket_animation_payload)
 	var queue := _surface_rows(machine.get("pending_queue", []))
 	var crumbs := _surface_rows(ui_state.get("scratch_crumbs", []))
 	var discovered := _active_discovered_ticket_types(_string_array(run_state.narrative_flags.get("scratch_ticket_types_discovered", [])) if run_state != null else [])
