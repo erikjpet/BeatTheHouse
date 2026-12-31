@@ -340,10 +340,7 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 		app.ui_recovery.restore(caller_rollback)
 		return {"ok": false, "errors": ["Select a map stop first."]}
 	if app._is_meta_session():
-		var meta_result := _confirm_meta_world_map_travel()
-		if not bool(meta_result.get("ok", false)):
-			app.ui_recovery.restore(caller_rollback)
-		return meta_result
+		return _confirm_meta_world_map_travel(caller_rollback)
 	var coach_travel_action := "travel:%s" % confirmed_target_id
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, confirmed_target_id)
 	if FirstNightDemo.enabled() and confirmed_target_id == FirstNightDemo.DOOR and choice.get("enabled", false):
@@ -351,13 +348,7 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	var result: Dictionary = app.world_map_overlay_controller.confirm_run_selection(choice)
 	app.scene_overlays.sync_world_map_overlay_controller_to_host()
 	if str(result.get("action", "")) != "travel":
-		var message := str(result.get("message", ""))
-		if not message.is_empty():
-			app._show_message(message)
-		if bool(result.get("refresh", false)):
-			refresh_world_map_overlay()
-		app.ui_recovery.restore(caller_rollback)
-		return {"ok": false, "errors": [message if not message.is_empty() else "Map travel is not available."]}
+		return _reject_map_travel(result, caller_rollback, "Map travel is not available.")
 	_pop_and_hide_world_map()
 	app.coach_guidance.sync_coach_focus_visibility()
 	app.ui_recovery.protect_coach_attention(caller_rollback)
@@ -427,19 +418,22 @@ func _select_meta_world_map_node(node_id: String) -> bool:
 	return bool(result.get("ok", false))
 
 
-func _confirm_meta_world_map_travel() -> Dictionary:
-	var caller_rollback := app.ui_recovery.capture()
+func _reject_map_travel(result: Dictionary, caller_rollback: Dictionary, fallback: String) -> Dictionary:
+	var message := str(result.get("message", ""))
+	if not message.is_empty():
+		app._show_message(message)
+	if bool(result.get("refresh", false)):
+		refresh_world_map_overlay()
+	app.ui_recovery.restore(caller_rollback)
+	return {"ok": false, "errors": [message if not message.is_empty() else fallback]}
+
+
+func _confirm_meta_world_map_travel(caller_rollback: Dictionary) -> Dictionary:
 	var choice := app._meta_travel_choice(app.selected_world_map_node_id)
 	var result: Dictionary = app.world_map_overlay_controller.confirm_meta_selection(app.meta_session_location_id, choice)
 	app.scene_overlays.sync_world_map_overlay_controller_to_host()
 	if str(result.get("action", "")) != "meta_travel":
-		var message := str(result.get("message", ""))
-		if not message.is_empty():
-			app._show_message(message)
-		if bool(result.get("refresh", false)):
-			refresh_world_map_overlay()
-		app.ui_recovery.restore(caller_rollback)
-		return {"ok": false, "errors": [message if not message.is_empty() else "Meta travel is not available."]}
+		return _reject_map_travel(result, caller_rollback, "Meta travel is not available.")
 	_pop_and_hide_world_map()
 	var target_id := str(result.get("target_id", FoundationMain.META_LOCATION_HOME))
 	if target_id == FoundationMain.META_LOCATION_START_RUN:
