@@ -624,17 +624,29 @@ static func _scratch_scalper_retagged_manifest(environment: Dictionary, entries:
 	return canonical
 
 
+static func _has_legacy_scalper_row(manifest: Dictionary, trim_id: bool) -> bool:
+	var rows: Variant = manifest.get("rows")
+	if rows is Array:
+		for value in rows:
+			var row := _dict_view(value)
+			var id := str(row.get("presentation_object_id", row.get("object_id", "")))
+			if trim_id:
+				id = id.strip_edges()
+			if id == "dialogue:scratch_ticket_scalper" and str(row.get("spot_field", "")) != "runtime_object_manifest_entries":
+				return true
+	return false
+
+
 static func migrate_legacy_scratch_scalper_manifest(environment: Dictionary) -> Dictionary:
 	if not scratch_scalper_environment(environment):
 		return {"ok": true, "applied": false, "errors": []}
-	var manifest := EnvironmentObjectManifestScript.normalize_persisted(environment.get("object_manifest", {}))
-	var legacy_row_present := false
-	for row_value in JsonCoerceScript._copy_array(manifest.get("rows", [])):
-		var row := JsonCoerceScript._copy_dict(row_value)
-		if str(row.get("presentation_object_id", row.get("object_id", ""))) == "dialogue:scratch_ticket_scalper" \
-				and str(row.get("spot_field", "")) != "runtime_object_manifest_entries":
-			legacy_row_present = true
-	if not legacy_row_present:
+	# Rule out modern saves before rebuilding every row. Normalization trims
+	# valid rows but preserves malformed ones, so recheck any candidate exactly.
+	var source := _dict_view(environment.get("object_manifest"))
+	if not _has_legacy_scalper_row(source, true):
+		return {"ok": true, "applied": false, "errors": []}
+	var manifest := EnvironmentObjectManifestScript.normalize_persisted(source)
+	if not _has_legacy_scalper_row(manifest, false):
 		return {"ok": true, "applied": false, "errors": []}
 	var surface_map := EnvironmentPlacementScript.surface_map(environment)
 	var legacy_entries := _scratch_scalper_legacy_physical_entries(environment, surface_map)
