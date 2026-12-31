@@ -369,6 +369,7 @@ func _render_active_container(previous_slots: Array = []) -> void:
 		(_container_fallbacks[index] as Panel).visible = false
 		(_container_labels[index] as Label).visible = false
 	var paged_active_container := _small_screen_mode
+	var current_page_count := 1
 	for container_index_value in _visible_container_indices():
 		var container_index := int(container_index_value)
 		var container: Dictionary = _containers[container_index]
@@ -383,27 +384,8 @@ func _render_active_container(previous_slots: Array = []) -> void:
 		foreground.visible = foreground.texture != null
 		fallback.visible = background.texture == null
 		(_container_labels[container_index] as Label).visible = true
-		var all_slots := _normalized_slots(container)
-		var page_size := _page_size(all_slots.size()) if paged_active_container else maxi(1, all_slots.size())
-		var page_count := maxi(1, int(ceil(float(all_slots.size()) / float(page_size))))
-		if paged_active_container and not _selected_key.is_empty():
-			for slot_index in range(all_slots.size()):
-				if str((all_slots[slot_index] as Dictionary).get("selection_key", "")) == _selected_key:
-					_active_page_index = slot_index / page_size
-					break
-		var page_index := clampi(_active_page_index, 0, page_count - 1) if paged_active_container else 0
-		if paged_active_container:
-			_active_page_index = page_index
-		var visible_slots := all_slots.slice(page_index * page_size, mini(all_slots.size(), (page_index + 1) * page_size))
-		for slot_index in range(visible_slots.size()):
-			var slot: Dictionary = visible_slots[slot_index]
-			slot["container_index"] = container_index
-			slot["container_key"] = str(container.get("key", ""))
-			slot["presentation_slot_index"] = page_index * page_size + slot_index
-			_slot_models.append(slot)
-		for slot_value in all_slots:
-			if bool((slot_value as Dictionary).get("occupied", false)):
-				aggregate_used_count += 1
+		current_page_count = _append_page_slots(container, container_index, paged_active_container)
+		aggregate_used_count += _occupied_slot_count(container)
 	_ensure_slot_pool(_slot_models.size())
 	for index in range(_slot_buttons.size()):
 		var button := _slot_buttons[index] as Button
@@ -426,7 +408,6 @@ func _render_active_container(previous_slots: Array = []) -> void:
 		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
 		(_slot_markers[index] as Label).text = str(slot.get("state_marker", "")) if occupied else ""
 		button.tooltip_text = _slot_tooltip(slot)
-	var current_page_count := _page_count(_active_container()) if paged_active_container else 1
 	_container_label.text = _surface_summary_label(current_page_count)
 	_previous_button.visible = _containers.size() > 1 or current_page_count > 1
 	_next_button.visible = _containers.size() > 1 or current_page_count > 1
@@ -443,22 +424,7 @@ func _render_grouped_card_container(previous_slots: Array) -> void:
 		(_container_labels[index] as Label).visible = false
 	var container_index := clampi(_active_container_index, 0, maxi(0, _containers.size() - 1))
 	var container := _active_container()
-	var all_slots := _normalized_slots(container)
-	var page_size := _grouped_card_page_size()
-	var page_count := maxi(1, int(ceil(float(all_slots.size()) / float(page_size))))
-	if not _selected_key.is_empty():
-		for slot_index in range(all_slots.size()):
-			if str((all_slots[slot_index] as Dictionary).get("selection_key", "")) == _selected_key:
-				_active_page_index = slot_index / page_size
-				break
-	_active_page_index = clampi(_active_page_index, 0, page_count - 1)
-	var visible_slots := all_slots.slice(_active_page_index * page_size, mini(all_slots.size(), (_active_page_index + 1) * page_size))
-	for slot_index in range(visible_slots.size()):
-		var slot: Dictionary = visible_slots[slot_index]
-		slot["container_index"] = container_index
-		slot["container_key"] = str(container.get("key", ""))
-		slot["presentation_slot_index"] = _active_page_index * page_size + slot_index
-		_slot_models.append(slot)
+	var page_count := _append_page_slots(container, container_index, true)
 	_ensure_slot_pool(_slot_models.size())
 	for index in range(_slot_buttons.size()):
 		var visible := index < _slot_models.size()
@@ -512,6 +478,27 @@ func _render_grouped_card_container(previous_slots: Array) -> void:
 	_empty_label.visible = _occupied_slot_count(container) == 0
 	_layout_slots()
 	_apply_slot_styles()
+
+
+func _append_page_slots(container: Dictionary, container_index: int, paged: bool) -> int:
+	var slots := _normalized_slots(container)
+	var page_size := _page_size(slots.size())
+	var page_count := maxi(1, int(ceil(float(slots.size()) / float(page_size))))
+	if paged:
+		if not _selected_key.is_empty():
+			for i in slots.size():
+				if str((slots[i] as Dictionary).get("selection_key", "")) == _selected_key:
+					_active_page_index = i / page_size
+					break
+		_active_page_index = clampi(_active_page_index, 0, page_count - 1)
+	var first := _active_page_index * page_size if paged else 0
+	for i in range(first, mini(slots.size(), first + page_size)):
+		var slot: Dictionary = slots[i]
+		slot["container_index"] = container_index
+		slot["container_key"] = str(container.get("key", ""))
+		slot["presentation_slot_index"] = i
+		_slot_models.append(slot)
+	return page_count
 
 
 func _visible_container_indices() -> Array:
