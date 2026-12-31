@@ -459,8 +459,8 @@ static func choice_method_kind(choice: Dictionary) -> String:
 	return WorldMap.travel_method_kind(choice, str(choice.get("distance", "near")))
 
 
-static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = []) -> Dictionary:
-	var choice: Dictionary = _build_travel_choice(host, target_id, known_target_ids)
+static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = [], include_preview := true) -> Dictionary:
+	var choice: Dictionary = _build_travel_choice(host, target_id, known_target_ids, include_preview)
 	if choice.is_empty():
 		return choice
 	var method_kind := choice_method_kind(choice)
@@ -477,7 +477,7 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 	return choice
 
 
-static func _build_travel_choice(host: Variant, target_id: String, known_target_ids: Array) -> Dictionary:
+static func _build_travel_choice(host: Variant, target_id: String, known_target_ids: Array, include_preview: bool) -> Dictionary:
 	if host._is_meta_session():
 		return host._meta_travel_choice(target_id)
 	var target_ids = known_target_ids if not known_target_ids.is_empty() else host._travel_target_ids()
@@ -568,10 +568,12 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		choice["availability_turn"] = int(status.get("availability_turn", 0))
 	if status.has("travel_lock_remaining"):
 		choice["travel_lock_remaining"] = int(status.get("travel_lock_remaining", 0))
-	var preview := route_preview_for_choice(host, target_id, route, archetype, host._travel_full_preview_enabled_for(target_id))
-	choice["preview"] = preview
-	choice["preview_level"] = str(preview.get("level", "partial"))
-	choice["preview_lines"] = JsonCoerceScript._copy_array(preview.get("lines", []))
+	# Departure validates the current fare and hours without simulating the destination again.
+	if include_preview:
+		var preview := route_preview_for_choice(host, target_id, route, archetype, host._travel_full_preview_enabled_for(target_id))
+		choice["preview"] = preview
+		choice["preview_level"] = str(preview.get("level", "partial"))
+		choice["preview_lines"] = JsonCoerceScript._copy_array(preview.get("lines", []))
 	var enabled = bool(status.get("available", true))
 	var disabled_reason = str(status.get("disabled_reason", ""))
 	if not bool(open_status.get("open", true)) and not bool(status.get("venue_hours_override", false)):
@@ -588,6 +590,8 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		disabled_reason = "This route is locked for now."
 	choice["enabled"] = enabled
 	choice["disabled_reason"] = disabled_reason
+	if not include_preview:
+		return choice
 	if enabled and archetype.get("id", target_id) == "small_underground_casino" and int(choice.cost) > 0:
 		var hint := "Trading at the Punchline? Earn $%d above what you paid to cover this fare." % int(choice.cost)
 		choice["scratch_fare_hint"] = hint

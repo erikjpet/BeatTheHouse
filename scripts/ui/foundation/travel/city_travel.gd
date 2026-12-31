@@ -53,7 +53,7 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 	if app.selected_travel_target_id.is_empty():
 		app._show_message("Select a travel destination first.")
 		return {"ok": false}
-	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_travel_target_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_travel_target_id, [], false)
 	if app.travel_transition_active or app.travel_presentation_active:
 		app._show_message("Travel is already in progress.")
 		return {"ok": false}
@@ -248,7 +248,7 @@ func select_world_map_node(node_id: String) -> bool:
 func queue_player_map_travel() -> void:
 	if not app._pending_player_map_travel.is_empty() or app.scene_overlays.guard_blocking_decision_or_transition():
 		return
-	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_world_map_node_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_world_map_node_id, [], false)
 	if app._is_meta_session() or not bool(choice.get("enabled", false)):
 		app.confirm_world_map_travel()
 		return
@@ -342,7 +342,7 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	if app._is_meta_session():
 		return _confirm_meta_world_map_travel(caller_rollback)
 	var coach_travel_action := "travel:%s" % confirmed_target_id
-	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, confirmed_target_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, confirmed_target_id, [], false)
 	if FirstNightDemo.enabled() and confirmed_target_id == FirstNightDemo.DOOR and choice.get("enabled", false):
 		return finish_demo()
 	var result: Dictionary = app.world_map_overlay_controller.confirm_run_selection(choice)
