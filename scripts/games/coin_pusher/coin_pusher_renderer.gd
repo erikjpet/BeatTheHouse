@@ -1,6 +1,8 @@
 class_name CoinPusherRenderer
 extends RefCounted
 
+enum SelectorPass { DRAW, REGISTER_HITS }
+
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
@@ -1239,7 +1241,7 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 
 func _draw_feature_hardware(surface, state: Dictionary, bindings: Dictionary, colors: Dictionary) -> void:
 	var descriptor: Dictionary = state.get("coin_pusher_feature_hardware", {}) if typeof(state.get("coin_pusher_feature_hardware", {})) == TYPE_DICTIONARY else {}
-	_draw_selector_groups(surface, descriptor, bindings, colors)
+	_selector_groups(surface, descriptor, bindings, SelectorPass.DRAW)
 	_draw_feature_panels(surface, descriptor, bindings, colors)
 
 
@@ -1279,6 +1281,21 @@ func _register_hardware_hits(surface, state: Dictionary) -> void:
 
 func _register_feature_hardware_hits(surface, state: Dictionary, bindings: Dictionary) -> void:
 	var descriptor: Dictionary = state.get("coin_pusher_feature_hardware", {}) if typeof(state.get("coin_pusher_feature_hardware", {})) == TYPE_DICTIONARY else {}
+	_selector_groups(surface, descriptor, bindings, SelectorPass.REGISTER_HITS)
+	var panels: Array = descriptor.get("panels", []) if typeof(descriptor.get("panels", [])) == TYPE_ARRAY else []
+	for panel_value in panels:
+		if typeof(panel_value) != TYPE_DICTIONARY:
+			continue
+		for control_value in (panel_value as Dictionary).get("controls", []):
+			if typeof(control_value) != TYPE_DICTIONARY:
+				continue
+			var control: Dictionary = control_value
+			var action := str(control.get("action", ""))
+			if not action.is_empty() and _binding_enabled(bindings, action):
+				surface.surface_add_exact_hit(control.get("rect", Rect2()), action, int(control.get("index", 0)))
+
+
+func _selector_groups(surface, descriptor: Dictionary, bindings: Dictionary, pass_type: SelectorPass) -> void:
 	var groups: Array = descriptor.get("selector_groups", []) if typeof(descriptor.get("selector_groups", [])) == TYPE_ARRAY else []
 	for group_value in groups:
 		if typeof(group_value) != TYPE_DICTIONARY:
@@ -1294,39 +1311,13 @@ func _register_feature_hardware_hits(surface, state: Dictionary, bindings: Dicti
 				continue
 			var option: Dictionary = options[option_index]
 			var action := str(option.get("action", ""))
-			if _binding_enabled(bindings, action) and not action.is_empty():
-				var rect := Rect2(group_rect.position + Vector2(width * option_index, 0.0), Vector2(width - 2.0, group_rect.size.y))
-				surface.surface_add_exact_hit(rect, action, int(option.get("index", option_index)))
-	var panels: Array = descriptor.get("panels", []) if typeof(descriptor.get("panels", [])) == TYPE_ARRAY else []
-	for panel_value in panels:
-		if typeof(panel_value) != TYPE_DICTIONARY:
-			continue
-		for control_value in (panel_value as Dictionary).get("controls", []):
-			if typeof(control_value) != TYPE_DICTIONARY:
-				continue
-			var control: Dictionary = control_value
-			var action := str(control.get("action", ""))
-			if not action.is_empty() and _binding_enabled(bindings, action):
-				surface.surface_add_exact_hit(control.get("rect", Rect2()), action, int(control.get("index", 0)))
-
-
-func _draw_selector_groups(surface, descriptor: Dictionary, bindings: Dictionary, _colors: Dictionary) -> void:
-	var groups: Array = descriptor.get("selector_groups", []) if typeof(descriptor.get("selector_groups", [])) == TYPE_ARRAY else []
-	for group_value in groups:
-		var group: Dictionary = group_value
-		var options: Array = group.get("options", []) if typeof(group.get("options", [])) == TYPE_ARRAY else []
-		if options.is_empty():
-			continue
-		var group_rect: Rect2 = group.get("rect", Rect2())
-		var width := group_rect.size.x / float(options.size())
-		for option_index in range(options.size()):
-			if typeof(options[option_index]) != TYPE_DICTIONARY:
-				continue
-			var option: Dictionary = options[option_index]
-			var action := str(option.get("action", ""))
-			var option_id := str(option.get("id", ""))
 			var rect := Rect2(group_rect.position + Vector2(width * option_index, 0.0), Vector2(width - 2.0, group_rect.size.y))
 			var enabled := _binding_enabled(bindings, action)
+			if pass_type == SelectorPass.REGISTER_HITS:
+				if enabled and not action.is_empty():
+					surface.surface_add_exact_hit(rect, action, int(option.get("index", option_index)))
+				continue
+			var option_id := str(option.get("id", ""))
 			var selected := option_id == str(group["selected"])
 			skin.rocker(surface, rect, str(option.get("label", option_id)).to_upper(), selected, enabled)
 
