@@ -193,7 +193,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
-	# Each view already owns a detached copy of its tickets.
+	# Both views detach their display data from the wallet.
 	spec["pull_tab_stack"] = _ticket_stack_view(machine, ui_state, true)
 	spec["pull_tab_tray_stack"] = _tray_ticket_view_list(machine)
 	return spec
@@ -458,17 +458,13 @@ func _tray_ticket_view_list(machine: Dictionary) -> Array:
 		var column_tickets: Array = visible_by_column[deal_index]
 		if column_tickets.size() >= TRAY_COLUMN_VIEW_LIMIT:
 			continue
-		var ticket := _ticket_dict(source_ticket)
-		if ticket.is_empty():
-			continue
-		var deal := _deal_for_ticket(machine, ticket)
-		var previous_rows: Array = [] if column_tickets.is_empty() else column_tickets.back().prize_rows
-		var ticket_view := _ticket_display_payload(ticket, deal, previous_rows)
-		ticket_view["deal_index"] = deal_index
-		ticket_view["tray_index"] = index
-		ticket_view["revealed_count"] = 0
-		ticket_view["fully_revealed"] = false
-		column_tickets.append(ticket_view)
+		# Landed tickets show the same stub as the falling ones, plus any
+		# mark from a reading. Full faces stay in the wallet until collection.
+		var stub := _ticket_animation_payload(source_ticket)
+		stub["deal_index"] = deal_index
+		if source_ticket.has("read_mark"):
+			stub["read_mark"] = str(source_ticket.read_mark)
+		column_tickets.append(stub)
 	var result: Array = []
 	for deal_index in range(PULL_TAB_MACHINE_COLUMN_COUNT):
 		var column_tickets: Array = visible_by_column[deal_index]

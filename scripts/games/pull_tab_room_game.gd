@@ -997,13 +997,9 @@ func _ticket_max_match_count(ticket: Dictionary) -> int:
 	return best
 
 
-# Hand and tray views own the normalized ticket from _ticket_dict.
-func _ticket_display_payload(view: Dictionary, deal: Dictionary, previous_rows: Array = []) -> Dictionary:
-	# Tickets in a tray column usually carry the same printed prize chart.
-	# The copied rows already belong to this ticket if they match the
-	# normalized chart. Rebuild missing or different charts as usual.
-	if previous_rows.is_empty() or previous_rows != view.get("prize_rows"):
-		view["prize_rows"] = _ticket_prize_rows_for_view(view, deal)
+# Both the hand and the purchase result pass their own ticket copy.
+func _ticket_display_payload(view: Dictionary, deal: Dictionary) -> Dictionary:
+	view["prize_rows"] = _ticket_prize_rows_for_view(view, deal)
 	if bool(view.get("tarot_converted", false)):
 		view["tarot_reading"] = _normalize_tarot_reading(view.get("tarot_reading", []), TAROT_READING_COUNT)
 	return view
