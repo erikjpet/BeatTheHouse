@@ -152,8 +152,7 @@ func refresh_environment_result_feedback() -> void:
 		return
 	var bankroll_delta := int(view.get("bankroll_delta", 0))
 	var suspicion_delta := int(view.get("suspicion_delta", 0))
-	var result: Dictionary = view.get("result", {})
-	var accent := _environment_result_feedback_accent(result, bankroll_delta, suspicion_delta)
+	var accent := _environment_result_feedback_accent(bankroll_delta, suspicion_delta)
 	if accent == VisualStyle.CYAN_2: accent = Marquee.MINT
 	app.environment_result_panel.add_theme_stylebox_override("panel", Marquee.notice(accent))
 	app.environment_result_panel.tooltip_text = str(view.get("text", ""))
@@ -246,9 +245,8 @@ func _feedback_is_integer(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) == float(int(value))
 
 
-func _environment_result_feedback_accent(result: Dictionary, bankroll_delta: int, suspicion_delta: int) -> Color:
-	var tone := _outcome_card_tone(result, bankroll_delta, suspicion_delta)
-	match tone:
+func _environment_result_feedback_accent(bankroll_delta: int, suspicion_delta: int) -> Color:
+	match app.TerminalConsequenceViewModelScript.outcome_card_tone(bankroll_delta, suspicion_delta):
 		"risk":
 			return VisualStyle.PINK_2
 		"cost":
@@ -257,16 +255,6 @@ func _environment_result_feedback_accent(result: Dictionary, bankroll_delta: int
 			return VisualStyle.TEAL
 		_:
 			return VisualStyle.CYAN_2
-
-
-func _outcome_card_tone(_result: Dictionary, bankroll_delta: int, suspicion_delta: int) -> String:
-	if suspicion_delta > 0:
-		return "risk"
-	if bankroll_delta < 0:
-		return "cost"
-	if bankroll_delta > 0:
-		return "positive"
-	return "neutral"
 
 
 func item_id_list_label(items: Array) -> String:

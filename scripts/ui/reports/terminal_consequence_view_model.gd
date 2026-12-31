@@ -80,7 +80,7 @@ static func consequence_cards(run_state: RunState, context: Dictionary) -> Array
 	var suspicion_delta := int(context.get("recent_suspicion_delta", 0))
 	var cards: Array = [{
 		"title": outcome_card_title(recent_result),
-		"tone": outcome_card_tone(recent_result, bankroll_delta, suspicion_delta),
+		"tone": outcome_card_tone(bankroll_delta, suspicion_delta),
 		"lines": [message if not message.is_empty() else "No result yet.", "Bankroll now %d." % int(context.get("presented_bankroll", run_state.bankroll))],
 	}]
 	if not recent_result.is_empty() or bankroll_delta != 0:
@@ -157,7 +157,7 @@ static func outcome_card_title(result: Dictionary) -> String:
 	return "Outcome"
 
 
-static func outcome_card_tone(_result: Dictionary, bankroll_delta: int, suspicion_delta: int) -> String:
+static func outcome_card_tone(bankroll_delta: int, suspicion_delta: int) -> String:
 	if suspicion_delta > 0: return "risk"
 	if bankroll_delta < 0: return "cost"
 	if bankroll_delta > 0: return "positive"
