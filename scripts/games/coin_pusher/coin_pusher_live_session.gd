@@ -562,7 +562,6 @@ static func _step_traced_ticks(machine: Dictionary, tick_count: int, capture_pre
 			session["presentation_previous_packed"] = previous_packed
 			session["presentation_current_packed"] = final_result.get("presentation_current_packed", PackedInt64Array()) if typeof(final_result.get("presentation_current_packed", PackedInt64Array())) == TYPE_PACKED_INT64_ARRAY else PackedInt64Array()
 			session["presentation_feature_count"] = int(final_result.get("presentation_feature_count", session.get("presentation_feature_count", 0)))
-			session["presentation_motion"] = final_result.get("presentation_motion", {}) if typeof(final_result.get("presentation_motion", {})) == TYPE_DICTIONARY else {}
 		elif capture_presentation:
 			var current_views: Array = final_result.get("presentation_current_bodies", []) if native_batch and typeof(final_result.get("presentation_current_bodies", [])) == TYPE_ARRAY else _presentation_body_views(simulation)
 			session["presentation_previous_bodies"] = previous_views
@@ -584,6 +583,10 @@ static func _step_traced_ticks(machine: Dictionary, tick_count: int, capture_pre
 					session["native_cache_reset"] = true
 				break
 		if capture_presentation:
+			# Both native view formats report contact counts when they capture the previous tick.
+			# Clear them on other steps so the audio fallback sees the current body pair.
+			var motion: Variant = final_result.get("presentation_motion")
+			session["presentation_motion"] = motion if motion is Dictionary else {}
 			session["presentation_previous_face_y"] = previous_face_y
 			session["presentation_current_face_y"] = int(final_result.get("presentation_current_face_y", simulation.get("face_y", 0))) if native_batch else int(simulation.get("face_y", 0))
 			session["presentation_view_serial"] = int(session.get("presentation_view_serial", 0)) + safe_tick_count
