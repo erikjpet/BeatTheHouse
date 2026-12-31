@@ -732,7 +732,7 @@ func _step_wheel(machine: Dictionary, active: Dictionary, action_id: String, rng
 	var trophy_choices: Array = JsonCoerceScript._dictionary_array(active.get("trophy_choices", []))
 	var reveal: Dictionary = _trophy_reveal_for_choice(choice, choice_index, trophy_choices, active, rng)
 	var wheel_stop := int(active.get("wheel_angle", 0)) + rng.randi_range(80, 220)
-	history.append({"id": "trophy_pick_reveal", "choice_id": str(choice.get("id", "free_games")), "route": str(choice.get("route", "free_games")), "choice_index": choice_index, "wheel_stop": wheel_stop, "reveal": reveal})
+	history.append({"id": "trophy_pick_reveal", "choice_id": str(choice.get("id", "free_games")), "route": str(choice.get("route", "free_games")), "choice_index": choice_index, "wheel_stop": wheel_stop, "reveal": reveal.duplicate(true)})
 	active["history"] = history
 	active["selected_path"] = str(choice.get("id", "free_games"))
 	active["trophy_pick_active"] = false
@@ -1510,7 +1510,8 @@ func _bonus_step_result(complete: bool, award: int, message: String, active: Dic
 		"complete": complete,
 		"award": maxi(0, award),
 		"message": message,
-		"active_bonus": active.duplicate(true),
+		# The resolver detaches the machine from this step when it normalizes the result.
+		"active_bonus": active,
 	}
 
 
