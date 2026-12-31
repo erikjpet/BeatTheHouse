@@ -47,6 +47,9 @@ func _ready() -> void:
 	clip_contents = true
 	mouse_filter = MOUSE_FILTER_STOP
 	accessibility_name = "End-of-run recap"
+	route_readout.draw.connect(_draw_route_readout)
+	theme_changed.connect(route_readout.queue_redraw)
+	add_child(route_readout)
 	stage.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(stage)
 	records_stage.mouse_filter = MOUSE_FILTER_IGNORE
@@ -290,6 +293,7 @@ func clear_report() -> void:
 	if sound: sound.silence()
 	for key in ["venue","backdrop","reward","outcome","keepsake"]: pictures.erase(key)
 	for area in hints.values()+note_labels.values(): _describe_area(area,"")
+	route_readout.queue_redraw()
 	queue_redraw()
 
 
@@ -337,6 +341,8 @@ func _step_stop(direction: int) -> void:
 
 
 func _settle_intro() -> void:
+	if issue < 1.0:
+		queue_redraw()
 	issue = 1.0
 	timeline_canvas.reveal = 1.0
 
@@ -380,7 +386,7 @@ func _seek(value: float, show_peak := false) -> void:
 	if frames.is_empty(): place_line = "No route recorded"
 	buttons.earlier.disabled = frames.is_empty() or replay_progress<=float(frames.front().get("progress",0))+0.000001
 	buttons.later.disabled = frames.is_empty() or replay_progress>=float(frames.back().get("progress",1))-0.000001
-	queue_redraw()
+	route_readout.queue_redraw()
 
 
 func set_small_screen_mode(enabled: bool) -> void:
@@ -499,6 +505,7 @@ func _layout() -> void:
 	for i in NOTE_NAMES.size():
 		_place(note_labels[NOTE_NAMES[i]],Rect2(band.position+Vector2(8+i*cw,4),Vector2(cw,band.size.y-8)))
 	_controls()
+	route_readout.queue_redraw()
 	queue_redraw()
 
 

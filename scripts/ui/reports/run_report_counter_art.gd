@@ -19,6 +19,7 @@ var note_details: Array = []
 var issue := 1.0
 var peak_heat := 0
 var legs := 0
+var route_readout := Node2D.new()
 var current_clock := ""
 var place_line := ""
 var stop_count := 0
@@ -40,11 +41,11 @@ func _right(label: String, at: Vector2, width: float, points: int, ink: Color, f
 	draw_string(font,at,label,HORIZONTAL_ALIGNMENT_RIGHT,width,points,ink)
 
 
-func _fit_line(text: String, at: Vector2, width: float, points: int, ink: Color) -> void:
+func _fit_line(text: String, at: Vector2, width: float, points: int, ink: Color, canvas: CanvasItem = self) -> void:
 	var font := ThemeDB.fallback_font
 	while points>9 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x>width:
 		points-=1
-	_ink(text,at,width,points,ink)
+	canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, width, points, ink)
 
 
 func _panel(key: String, title: String, ink: Color) -> Vector2:
@@ -141,14 +142,25 @@ func _route_record() -> void:
 	var stops := "%d stop%s   /   %d leg%s" % [stop_count,"" if stop_count==1 else "s",legs,"" if legs==1 else "s"]
 	_right(stops,Vector2(route.size.x-339,23),161,13,mint,ThemeDB.fallback_font)
 	draw_rect(Rect2(8,route.size.y-36,route.size.x-16,32),Color("#1e3035"))
-	_fit_line(place_line,Vector2(15,route.size.y-22),route.size.x-178,16,CREAM)
-	_ink(current_clock,Vector2(15,route.size.y-8),route.size.x-178,11,mint)
 	draw_set_transform_matrix(board.translated_local(graph.position))
 	draw_line(Vector2(8,1),Vector2(graph.size.x-8,1),Color("#607572"),1)
 	_ink("Heat history",Vector2(14,26),174,20,CREAM,false,true)
 	_ink("Capture at 100",Vector2(159,24),148,12,Color("#ef9ab2"))
+
+
+# During replay only the stop, clock and Heat change on the counter.
+func _draw_route_readout() -> void:
+	if report_model.is_empty() or areas.is_empty(): return
+	var route: Rect2 = areas.route
+	var graph: Rect2 = areas.heat
+	var font := ThemeDB.fallback_font
+	var mint := Color("#86e6ce")
+	route_readout.draw_set_transform_matrix(board.translated_local(route.position))
+	_fit_line(place_line, Vector2(15, route.size.y-22), route.size.x-178, 16, CREAM, route_readout)
+	route_readout.draw_string(font, Vector2(15, route.size.y-8), current_clock, HORIZONTAL_ALIGNMENT_LEFT, route.size.x-178, 11, mint)
+	route_readout.draw_set_transform_matrix(board.translated_local(graph.position))
 	var reading := "Heat  %d / 100" % heat if heat >= 0 else "Heat unrecorded"
-	_right(reading,Vector2(graph.size.x-288,24),173,14,mint,ThemeDB.fallback_font)
+	route_readout.draw_string(font, Vector2(graph.size.x-288, 24), reading, HORIZONTAL_ALIGNMENT_RIGHT, 173, 14, mint)
 
 
 func _settlement() -> void:
