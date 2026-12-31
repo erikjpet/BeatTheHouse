@@ -36,17 +36,25 @@ static func authored_schedule(archetype_id: String) -> Dictionary:
 
 
 static func environment_open_at(archetype: Dictionary, minute_of_day: int) -> bool:
-	var hours := _hours_dict(archetype.get("open_hours", null))
+	return open_minutes_remaining(archetype, minute_of_day) > 0
+
+
+# Zero means closed. All-day venues never enter the closing-soon window.
+static func open_minutes_remaining(archetype: Dictionary, minute_of_day: int) -> int:
+	var hours := _hours_dict(archetype.get("open_hours"))
 	if hours.is_empty():
-		return true
-	var open_minute := _normalize_minute(int(hours.get("open_minute", 0)))
-	var close_minute := _normalize_minute(int(hours.get("close_minute", open_minute)))
-	if open_minute == close_minute:
-		return true
-	var minute := _normalize_minute(minute_of_day)
-	if close_minute > open_minute:
-		return minute >= open_minute and minute < close_minute
-	return minute >= open_minute or minute < close_minute
+		return MINUTES_PER_DAY
+	return _open_minutes(_normalize_minute(minute_of_day), _normalize_minute(int(hours.open_minute)), _normalize_minute(int(hours.close_minute)))
+
+
+static func _open_minutes(minute: int, opening: int, closing: int) -> int:
+	if opening == closing:
+		return MINUTES_PER_DAY
+	if closing > opening:
+		return closing - minute if minute >= opening and minute < closing else 0
+	if minute >= opening:
+		return MINUTES_PER_DAY - minute + closing
+	return closing - minute if minute < closing else 0
 
 
 static func status_at(archetype: Dictionary, minute_of_day: int) -> Dictionary:
@@ -68,9 +76,8 @@ static func status_at(archetype: Dictionary, minute_of_day: int) -> Dictionary:
 	var close_minute := _normalize_minute(int(hours.get("close_minute", open_minute)))
 	if open_minute == close_minute:
 		return status_at({}, minute)
-	var is_open := environment_open_at(archetype, minute)
-	if is_open:
-		var until_close := _minutes_forward(minute, close_minute)
+	var until_close := _open_minutes(minute, open_minute, close_minute)
+	if until_close > 0:
 		var soon := until_close <= CLOSING_SOON_MINUTES
 		return {
 			"open": true,

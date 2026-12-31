@@ -870,12 +870,13 @@ static func _travel_availability(host: Variant, topology_key: String) -> Diction
 			continue
 		var status := run.travel_route_status(route)
 		var archetype: Dictionary = environment_archetype(host, id)
-		var hours: Dictionary = host._environment_open_status_at(archetype, arrival_minute_for_route(host, route, false))
-		rows[id] = [status, hours.get("open", true), hours.get("closing_soon", false), EnvironmentHours.operating_cycle_id(archetype, run.game_clock_minutes)]
+		var remaining: int = host.TutorialFlowScript.open_minutes_remaining(run, archetype, arrival_minute_for_route(host, route, false))
+		var open := remaining > 0
+		rows[id] = [status, open, open and remaining <= EnvironmentHours.CLOSING_SOON_MINUTES, EnvironmentHours.operating_cycle_id(archetype, run.game_clock_minutes)]
 		if bool(status.get("hidden", false)):
 			continue
 		visible.append(id)
-		if hours.get("open", true) and (status.get("available", true) or status.get("locked", false)):
+		if open and (status.get("available", true) or status.get("locked", false)):
 			enabled.append(id)
 	var revision := int(previous.get("revision", 0)) + int(rows != previous.get("rows", {}))
 	var target_revision := int(previous.get("target_revision", 0)) + int(enabled != previous.get("enabled", []) or visible != previous.get("visible", []))

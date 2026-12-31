@@ -38,7 +38,13 @@ static func environment_open_status(run_state: RunState, archetype: Dictionary, 
 
 
 static func environment_open_at(run_state: RunState, archetype: Dictionary, minute_of_day: int) -> bool:
-	return bool(environment_open_status(run_state, archetype, minute_of_day).get("open", true))
+	return open_minutes_remaining(run_state, archetype, minute_of_day) > 0
+
+
+static func open_minutes_remaining(run_state: RunState, archetype: Dictionary, minute_of_day: int) -> int:
+	if run_state != null and run_state.is_tutorial_run():
+		return EnvironmentHours.MINUTES_PER_DAY
+	return EnvironmentHours.open_minutes_remaining(archetype, minute_of_day)
 
 
 # Keep the direct tutorial migration for schema-less 0.5.1 saves.
