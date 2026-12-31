@@ -991,12 +991,21 @@ func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void
 	_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, center) * edge, PackedColorArray([color]), _disc_indices())
 	var ring := PackedVector2Array()
 	var shades := PackedColorArray()
-	for index in edge.size() + 1:
-		var spoke := edge[index % edge.size()]
-		ring.append(center + spoke * radius)
-		ring.append(center + spoke * (radius + feather))
-		shades.append(color)
-		shades.append(Color(color, 0.0))
+	var count := (edge.size() + 1) * 2
+	ring.resize(count)
+	shades.resize(count)
+	var clear := Color(color, 0.0)
+	var index := 0
+	for spoke in edge:
+		ring[index] = center + spoke * radius
+		ring[index + 1] = center + spoke * (radius + feather)
+		shades[index] = color
+		shades[index + 1] = clear
+		index += 2
+	ring[index] = ring[0]
+	ring[index + 1] = ring[1]
+	shades[index] = color
+	shades[index + 1] = clear
 	_record_strip(ring, shades)
 
 
