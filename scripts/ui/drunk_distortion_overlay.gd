@@ -75,6 +75,7 @@ var _shader_material: ShaderMaterial
 var _drunk_level: int = 0
 var _intensity: float = 0.0
 var _ui_protected_rects: Array = []
+var _combined_sources: Array = []
 var protected_rect_limit := MAX_UI_PROTECTED_RECTS
 var _reduce_motion := false
 var _composited_by_stage := false
@@ -143,6 +144,22 @@ func set_composited_by_stage(enabled: bool) -> void:
 			_apply_ui_protected_rects()
 
 
+func combine_protected_rects(cabinet: DrunkDistortionOverlay, room: DrunkDistortionOverlay) -> void:
+	var from_global := get_global_transform().affine_inverse()
+	var cabinet_space := from_global * cabinet.get_global_transform()
+	var room_space := from_global * room.get_global_transform()
+	# Each overlay replaces its rectangle list on change. The transforms
+	# also change as the table moves into focus.
+	var sources := [cabinet_space, cabinet._ui_protected_rects, room_space, room._ui_protected_rects, protected_rect_limit]
+	if sources == _combined_sources:
+		return
+	var protected: Array = []
+	cabinet.append_protected_rects_in_space(protected, cabinet_space)
+	room.append_protected_rects_in_space(protected, room_space)
+	set_ui_protected_rects(protected)
+	_combined_sources = sources
+
+
 func append_protected_rects_in_space(target: Array, from_local: Transform2D) -> void:
 	for rect: Rect2 in _ui_protected_rects:
 		target.append(from_local * rect)
@@ -161,6 +178,7 @@ func set_ui_protected_rects(rects: Array) -> void:
 			break
 	if next_rects == _ui_protected_rects:
 		return
+	_combined_sources.clear()
 	_ui_protected_rects = next_rects
 	_apply_ui_protected_rects()
 

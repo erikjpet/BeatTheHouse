@@ -130,11 +130,7 @@ func _update_focused_distortion() -> void:
 	if not use_combined:
 		return
 	_focused_distortion.set_drunk_level(cabinet_overlay.requested_drunk_level())
-	var protected: Array = []
-	var stage_inverse := _focused_distortion.get_global_transform().affine_inverse()
-	cabinet_overlay.append_protected_rects_in_space(protected, stage_inverse * cabinet_overlay.get_global_transform())
-	room_overlay.append_protected_rects_in_space(protected, stage_inverse * room_overlay.get_global_transform())
-	_focused_distortion.set_ui_protected_rects(protected)
+	_focused_distortion.combine_protected_rects(cabinet_overlay, room_overlay)
 
 
 # The two screen reads (focus and Drunk) cover most of a 720p window.
