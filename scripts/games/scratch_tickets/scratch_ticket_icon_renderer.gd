@@ -4,15 +4,13 @@ extends RefCounted
 
 const RegionModelScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
-const SYMBOLS := {
+const TIC_MARKS := ["tic_circle", "tic_star", "tic_diamond", "tic_miss"]
+static var _next_tic_mark := 0
+static var _symbols := {
 	"twofer": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_twofer.png"),
 	"clover": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_clover.png"),
 	"bell": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_bell.png"),
 	"star": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_star.png"),
-	"tic_circle": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_tic_circle.png"),
-	"tic_star": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_tic_star.png"),
-	"tic_diamond": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_tic_diamond.png"),
-	"tic_miss": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_tic_miss.png"),
 	"lucky_seven": preload("res://assets/art/scratch_tickets/reveal_symbols/lucky_seven.png"),
 	"number_coin": preload("res://assets/art/scratch_tickets/reveal_symbols/number_coin.png"),
 	"bingo_ball": preload("res://assets/art/scratch_tickets/reveal_symbols/bingo_ball.png"),
@@ -173,11 +171,23 @@ static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, _ink: Co
 		surface.surface_label_centered_plain("$%d" % int(spot.prize),amount,10,Color("#fff3ba"))
 
 
+# Prepare one large mark per draw during delivery or inspection. The order
+# depends only on the print, never on the hidden result.
+static func prepare_next_mark(type_id: String) -> void:
+	if type_id != "tic_tac_gold" or _next_tic_mark >= TIC_MARKS.size():
+		return
+	var id: String = TIC_MARKS[_next_tic_mark]
+	_symbols[id] = load("res://assets/art/scratch_tickets/reveal_symbols/pro_" + id + ".png")
+	_next_tic_mark += 1
+
+
 static func _paint_tic_mark(surface, spot: Dictionary, rect: Rect2, ink: Color) -> void:
+	# A saved ticket can reach the mat without passing through the dispenser.
+	while _next_tic_mark < TIC_MARKS.size():
+		prepare_next_mark("tic_tac_gold")
 	var mark := str(spot.get("mark", "MISS"))
 	if mark == "WIN":
-		var texture_ids := ["tic_circle", "tic_star", "tic_diamond"]
-		_paint_symbol_texture(surface, str(texture_ids[posmod(int(spot.get("variant", 0)), 3)]), rect)
+		_paint_symbol_texture(surface, TIC_MARKS[posmod(int(spot.get("variant", 0)), 3)], rect)
 		surface.surface_label_centered("WIN", rect, clampi(int(rect.size.y * 0.24), 6, 11), Color("#fff8d6"))
 	elif mark == "GOLD":
 		_paint_symbol_texture(surface, "tic_star", rect)
@@ -238,7 +248,7 @@ static func _paint_vault_icon(surface, spot: Dictionary, rect: Rect2, ink: Color
 
 
 static func _paint_symbol_texture(surface, texture_id: String, rect: Rect2) -> void:
-	var texture: Texture2D = SYMBOLS.get(texture_id)
+	var texture: Texture2D = _symbols.get(texture_id)
 	if texture == null:
 		return
 	var source := texture.get_size()

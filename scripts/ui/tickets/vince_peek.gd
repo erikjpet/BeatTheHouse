@@ -223,6 +223,7 @@ func _notification(what: int) -> void:
 func _draw() -> void:
 	if not running() or spot < 0:
 		return
+	Icons.prepare_next_mark(str(ticket.type_id))
 	var spots := patch(spot)
 	var box := _bounds(spots)
 	if lift > 0.0:

@@ -463,6 +463,7 @@ static func _draw_delivery_mechanism(surface, state: Dictionary, machine_rect: R
 	surface.draw_rect(shelf, Color("#edf5f7"), false, 1)
 	surface.draw_circle(Vector2(rail_x + 2, shelf_y + 1), 5, Color("#f1bd48"))
 	if local_msec >= arrive and (local_msec < land or filed or tray_count == 0):
+		ScratchTicketIconRenderer.prepare_next_mark(str(print_data.get("type_id", "")))
 		_paint_print(surface, print_data, carry_area)
 
 
