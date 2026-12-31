@@ -403,6 +403,7 @@ func _drum(s, state: Dictionary, sig: Dictionary, col: int, motion: Dictionary, 
 	var peek := bool(sig.get("peek",false))
 	var token := "GOLD_TOKEN" if cab.buffalo else "PINBALL"
 	var nudge_face := Rect2()
+	var ink: PaintLayers = s.ink
 	for row in range(rows+1):
 		var src := row+first
 		var r := Rect2(x,start+(row-(offset-first))*(h+gap),w,h)
@@ -429,10 +430,10 @@ func _drum(s, state: Dictionary, sig: Dictionary, col: int, motion: Dictionary, 
 		# exactly its full height, with no adjacent row peeking in.
 		var blur := float(motion.get("blur",0.0))
 		if coin:
-			cab.art.draw_tile(s,"",clip,1.0,col*0.8)
+			cab.art.draw_tile(ink,"",clip,1.0,col*0.8)
 			Nudge.draw_coin(s,cab,r,clip,symbol,sig.cue)
 		else:
-			cab.art.draw_tile(s,symbol,clip,blur,col*0.8,r)
+			cab.art.draw_tile(ink,symbol,clip,blur,col*0.8,r)
 		if hit:
 			s.draw_rect(clip.grow(-1),GOLD,false,3)
 			s.live(func() -> void: s.draw_rect(clip.grow(-4),Color(WHITE,0.5+0.48*sin(cab.clock*6)),false,1))

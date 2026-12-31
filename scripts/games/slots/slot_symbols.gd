@@ -60,7 +60,7 @@ func stamp_rect(cell: Rect2) -> Rect2:
 	return cell.grow(-1 - int(INSETS[model]))
 
 
-func draw_tile(s, id: String, cell: Rect2, velocity: float, phase := 0.0, full_cell := Rect2()) -> void:
+func draw_tile(s: PaintLayers, id: String, cell: Rect2, velocity: float, phase := 0.0, full_cell := Rect2()) -> void:
 	if full_cell.has_area() and not is_equal_approx(cell.size.y, full_cell.size.y):
 		# Crop the moving face against the drum instead of scaling the sprite
 		# down into the visible sliver and back up on every revolution.
