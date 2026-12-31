@@ -58,6 +58,7 @@ class RuntimeSession:
 	var last_surface_msec := 0
 	var surface_tick_accumulator_msec := 0.0
 	var cached_view_tick := -1
+	var cached_event_count := -1
 	var cached_view: Dictionary = {}
 
 
@@ -852,10 +853,17 @@ static func _cached_live_view(runtime: RuntimeSession, active: Dictionary, sim) 
 	if runtime != null and runtime.cached_view_tick == int(sim.tick) and not runtime.cached_view.is_empty():
 		return runtime.cached_view
 	var balls: Array = sim.active_position_log()
-	var events: Array = sim.event_log_since(maxi(0,sim.event_total_count-16))
+	# Balls move every tick, but the last 16 hits change only on an event.
+	# Drawing and sound read this list. Never append to an earlier view.
+	var events: Array
+	if runtime != null and runtime.cached_event_count == sim.event_total_count:
+		events = runtime.cached_view.events
+	else:
+		events = sim.event_log_since(maxi(0,sim.event_total_count-16))
 	var view: Dictionary = _view_for_static(active, sim, events, balls, balls, runtime.layout_view if runtime != null else {})
 	if runtime != null:
 		runtime.cached_view_tick = int(sim.tick)
+		runtime.cached_event_count = sim.event_total_count
 		runtime.cached_view = view
 	return view
 
