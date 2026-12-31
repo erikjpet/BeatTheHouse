@@ -708,12 +708,17 @@ func talk_to_sal() -> bool:
 func start_sal_routine_dialogue(kind: String) -> bool:
 	if app.meta_collection_service == null:
 		return false
-	var snapshot := app.meta_collection_service.snapshot()
+	var snapshot := app.meta_collection_service.presentation_snapshot()
 	var pool: Array[String] = ["sal_purchase_1", "sal_purchase_2"]
-	var count := FoundationMain.JsonCoerceScript._copy_array(FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("sal_resale", {})).get("purchase_history", [])).size()
+	var history: Variant
 	if kind == "sale":
 		pool = ["sal_sale_1", "sal_sale_2"]
-		count = FoundationMain.JsonCoerceScript._copy_array(snapshot.get("sale_history", [])).size()
+		history = snapshot.get("sale_history")
+	else:
+		var resale: Variant = snapshot.get("sal_resale")
+		if resale is Dictionary:
+			history = resale.get("purchase_history")
+	var count: int = history.size() if history is Array else 0
 	var index := posmod(maxi(0, count - 1), pool.size())
 	return start_dialogue(pool[index], {
 		"source": "sal_%s" % kind,
