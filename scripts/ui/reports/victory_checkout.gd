@@ -98,8 +98,8 @@ func _layout() -> void:
 
 
 func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, carried: Array, reduce_motion: bool, ready_to_claim: bool, ending_only := false) -> void:
-	if props.is_empty():
-		prepare_plates()
+	if props.is_empty() or route != ending or prize_only != ending_only:
+		prepare_plates(ending, ending_only)
 	if sound == null:
 		sound = Foley.new()
 		add_child(sound)
@@ -566,7 +566,7 @@ func _bank_prize(t: float) -> void:
 	var end := pocket.position+pocket.size*Vector2(0.48,0.33)
 	var is_card := route==RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID
 	var is_duel := route==RunState.GRAND_CASINO_SHOWDOWN_ROUTE
-	var texture: Texture2D = props.players_card if is_card else (props.chip_rack if is_duel else props.bullion)
+	var texture: Texture2D = props.prize
 	for i in (1 if is_card else 3):
 		var fly := clampf((t-i*0.047)/0.29,0,1)
 		if fly<=0 or fly>=1: continue
@@ -605,9 +605,7 @@ func _draw_receipt(amount: float) -> void:
 	_ink("HOUSE CASHIER",Vector2(18,h*0.095),w-36,13,WINE,true)
 	_ink("Paid in full",Vector2(18,h*0.215),w-36,36,INK,true,true)
 	_rule(h*0.275,18,w-18,WINE)
-	var reward_art: Texture2D = props.bullion
-	if route==RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID: reward_art = props.players_card
-	elif route==RunState.GRAND_CASINO_SHOWDOWN_ROUTE: reward_art = props.chip_rack
+	var reward_art: Texture2D = props.prize
 	var entries := [[0.315,"ENDING PRIZE",prize,reward_art],[0.55,"STORED KEEPSAKE",selected.get("title",""),selected.get("texture")]]
 	for entry: Array in entries:
 		var y := h*float(entry[0])

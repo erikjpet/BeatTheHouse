@@ -23,9 +23,29 @@ func _notification(what: int) -> void:
 		_wrapped_sizes.clear()
 
 
-func prepare_plates() -> void:
-	for id in ["bullion", "players_card", "chip_rack", "hatch", "card_case", "stamp", "envelope_body", "envelope_flap"]:
-		props[id] = load("res://assets/art/victory/" + id + ".webp")
+func prepare_plates(ending: String, ending_only: bool) -> void:
+	const ART := "res://assets/art/victory/"
+	props.clear()
+	# The reveal, transfer and receipt all use the same prize art.
+	match ending:
+		RunState.CREW_HEIST_ROUTE:
+			props.prize = load(ART + "bullion.webp")
+			props.hatch = load(ART + "hatch.webp")
+		RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID:
+			props.prize = load(ART + "players_card.webp")
+			props.card_case = load(ART + "card_case.webp")
+		RunState.GRAND_CASINO_SHOWDOWN_ROUTE:
+			props.prize = load(ART + "chip_rack.webp")
+		_:
+			# Other endings show a stamp and bank bullion at checkout.
+			if ending_only:
+				props.stamp = load(ART + "stamp.webp")
+			else:
+				props.prize = load(ART + "bullion.webp")
+	if not ending_only:
+		props.stamp = load(ART + "stamp.webp")
+		props.envelope_body = load(ART + "envelope_body.webp")
+		props.envelope_flap = load(ART + "envelope_flap.webp")
 
 
 func _space(rect: Rect2, plate: Vector2, angle := 0.0) -> void:
@@ -148,7 +168,7 @@ func _prize_plate(rect: Rect2, route: String, prize: String, detail: String, unf
 			for i in 3:
 				var t := smoothstep(0.23+i*0.12,0.68+i*0.12,unfold)
 				var at := medallion+Vector2((i-1)*22,13-17*(i%2)-40*(1-t)-sin(PI*t)*10)
-				_image(props.bullion,Rect2(at-Vector2(36,36),Vector2(72,72)),Color(1,1,1,t))
+				_image(props.prize,Rect2(at-Vector2(36,36),Vector2(72,72)),Color(1,1,1,t))
 			var open := smoothstep(0.17,0.76,unfold)
 			var pivot := medallion + Vector2(-72*open,0)
 			draw_set_transform_matrix(board * Transform2D(-0.016,rect.size/Vector2(450,214),0.0,rect.get_center()).translated_local(-Vector2(225,107))
@@ -171,7 +191,7 @@ func _prize_plate(rect: Rect2, route: String, prize: String, detail: String, unf
 				Rect2(0,source.y*0.79,source.x,source.y*0.21))
 			var flip := maxf(0.035,absf(cos(PI*lift)))
 			var w := 161*flip
-			_image(props.players_card,Rect2(110-w/2,lerpf(82,49,lift)-sin(PI*lift)*21,w,104),Color(1,1,1,lift))
+			_image(props.prize,Rect2(110-w/2,lerpf(82,49,lift)-sin(PI*lift)*21,w,104),Color(1,1,1,lift))
 			var sign := smoothstep(0.65,1.0,unfold)
 			var signature := PackedVector2Array()
 			for i in 1+floori(sign*30):
@@ -182,7 +202,7 @@ func _prize_plate(rect: Rect2, route: String, prize: String, detail: String, unf
 				var t := smoothstep(i*0.15,0.58+i*0.15,unfold)
 				var x := 62 + 32*i + (1-t)*(74 if i%2==0 else -64)
 				var y := 91+17*(i%2)-44*(1-t)-sin(PI*t)*15
-				_image(props.chip_rack,Rect2(x-27,y-21,73,71),Color(1,1,1,t))
+				_image(props.prize,Rect2(x-27,y-21,73,71),Color(1,1,1,t))
 		_:
 			_image(props.stamp,Rect2(58,40,100,130))
 	_space(rect,Vector2(450,214),-0.016)
