@@ -81,6 +81,7 @@ var captured_pointer_move_position := Vector2.ZERO
 var surface_animation_channels: Dictionary = {}
 var surface_sfx_player: Node
 var drunk_distortion_overlay: DrunkDistortionOverlay
+var _last_distortion_projection: Array = []
 var drunk_effect_mode: String = "distortion"
 var surface_game_module: GameModule
 var continuous_redraw_was_active := false
@@ -246,6 +247,7 @@ func clear_runtime_state() -> void:
 	surface_animation_channels = {}
 	continuous_redraw_was_active = false
 	last_audio_profile_id = ""
+	_last_distortion_projection.clear()
 	surface_label_fit_cache.clear()
 	scratch_stock_label_cache.clear()
 	hit_region_group_cache.clear()
@@ -1934,12 +1936,19 @@ func _board_rect_to_screen_rect(rect: Rect2, scale: float, offset: Vector2) -> R
 func _update_drunk_distortion_protected_rects() -> void:
 	if drunk_distortion_overlay == null or not drunk_distortion_overlay.should_collect_protected_rects():
 		return
+	# The board list is fresh and contains only Rect2 values. Keep it in
+	# board space so unchanged controls need no new projection.
 	var protected_rects := _surface_ui_protected_board_rects()
+	var projection := [size, _active_board_size(), drunk_distortion_overlay.protected_rect_limit, protected_rects]
+	if projection == _last_distortion_projection:
+		return
+	_last_distortion_projection = projection
 	var scale := _board_scale()
 	var offset := _board_offset(scale)
-	for i in protected_rects.size():
-		protected_rects[i] = _board_rect_to_screen_rect(protected_rects[i].grow(5.0), scale, offset)
-	drunk_distortion_overlay.set_ui_protected_rects(protected_rects)
+	var screen_rects: Array = []
+	for rect: Rect2 in protected_rects:
+		screen_rects.append(_board_rect_to_screen_rect(rect.grow(5.0), scale, offset))
+	drunk_distortion_overlay.set_ui_protected_rects(screen_rects)
 
 
 func _surface_ui_protected_board_rects() -> Array:
