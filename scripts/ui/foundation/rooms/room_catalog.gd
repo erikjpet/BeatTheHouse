@@ -638,27 +638,10 @@ func environment_view_snapshot() -> Dictionary:
 	snapshot["scenario_layout_audit"] = FoundationMain.JsonCoerceScript._copy_dict(app.run_state.current_environment.get("scenario_layout_audit", {}))
 	snapshot["scenario_layout_authority_digest"] = str(app.run_state.current_environment.get("scenario_layout_authority_digest", ""))
 	if app.user_settings != null and bool(app.user_settings.developer_slot_placement_mode):
-		snapshot["developer_placement_progress"] = _developer_placement_progress_snapshot(
+		snapshot["developer_placement_progress"] = app.room_workshop.developer_placement_progress_snapshot(
 			app.run_state.current_environment
 		)
 	return snapshot
-
-
-func _developer_placement_progress_snapshot(environment: Dictionary) -> Dictionary:
-	var coverage := FoundationMain.DeveloperPlacementStoreScript.coverage_snapshot()
-	var missing := FoundationMain.JsonCoerceScript._copy_array(coverage.get("missing_layout_ids", []))
-	return {
-		"layout_id": FoundationMain.DeveloperPlacementStoreScript.layout_id(environment),
-		"saved": FoundationMain.DeveloperPlacementStoreScript.layout_saved(environment),
-		"saved_layout_count": int(coverage.get("saved_layout_count", 0)),
-		"expected_layout_count": int(coverage.get("expected_layout_count", 0)),
-		"missing_layout_count": missing.size(),
-		"next_missing_layout_id": str(
-			coverage.get("next_missing_layout_id", missing[0] if not missing.is_empty() else "")
-		),
-		"complete": bool(coverage.get("complete", false)),
-		"practice_session": app._is_environment_test_session(),
-	}
 
 
 func build_interactable_object_view_list() -> Array:

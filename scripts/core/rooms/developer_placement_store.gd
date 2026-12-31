@@ -89,112 +89,6 @@ static func slot_scale_overrides(environment: Dictionary) -> Dictionary:
 	return result
 
 
-static func layout_saved(environment: Dictionary, scenario_id: String = "") -> bool:
-	_ensure_loaded()
-	var clean_scenario_id := scenario_id.strip_edges()
-	if clean_scenario_id.is_empty():
-		clean_scenario_id = active_scenario_id(environment)
-	var key := room_key(environment)
-	var user_room := _dict(_user_rooms.get(key, {}))
-	var project_room := _dict(_project_rooms.get(key, {}))
-	if clean_scenario_id.is_empty():
-		if user_room.has("base_saved"):
-			return bool(user_room.get("base_saved", false))
-		return bool(project_room.get("base_saved", false))
-	var user_layout := _dict(_dict(user_room.get("scenario_layouts", {})).get(clean_scenario_id, {}))
-	if user_layout.has("saved"):
-		return bool(user_layout.get("saved", false))
-	var project_layout := _dict(_dict(project_room.get("scenario_layouts", {})).get(clean_scenario_id, {}))
-	return bool(project_layout.get("saved", false))
-
-
-static func coverage_snapshot() -> Dictionary:
-	_ensure_loaded()
-	_ensure_catalog()
-	var saved_base: Dictionary = {}
-	var saved_scenarios: Dictionary = {}
-	var room_keys: Dictionary = {}
-	for room_value in _project_rooms.keys():
-		room_keys[str(room_value)] = true
-	for room_value in _user_rooms.keys():
-		room_keys[str(room_value)] = true
-	for room_value in room_keys.keys():
-		var key := str(room_value).strip_edges()
-		var project_room := _dict(_project_rooms.get(key, {}))
-		var user_room := _dict(_user_rooms.get(key, {}))
-		var base_saved := bool(user_room.get("base_saved", false)) \
-				if user_room.has("base_saved") else bool(project_room.get("base_saved", false))
-		if base_saved:
-			saved_base["%s::%s" % [key, BASE_LAYOUT_ID]] = true
-		var project_layouts := _dict(project_room.get("scenario_layouts", {}))
-		var user_layouts := _dict(user_room.get("scenario_layouts", {}))
-		var scenario_ids: Dictionary = {}
-		for scenario_value in project_layouts.keys():
-			scenario_ids[str(scenario_value)] = true
-		for scenario_value in user_layouts.keys():
-			scenario_ids[str(scenario_value)] = true
-		for scenario_value in scenario_ids.keys():
-			var scenario_id := str(scenario_value).strip_edges()
-			var project_layout := _dict(project_layouts.get(scenario_id, {}))
-			var user_layout := _dict(user_layouts.get(scenario_id, {}))
-			var scenario_saved := bool(user_layout.get("saved", false)) \
-					if user_layout.has("saved") else bool(project_layout.get("saved", false))
-			if not scenario_id.is_empty() and scenario_saved:
-				saved_scenarios["%s::%s" % [key, scenario_id]] = true
-	var expected_base := _array_to_set(_expected_base_layout_ids)
-	var expected_scenarios := _array_to_set(_expected_scenario_layout_ids)
-	var missing_base := _missing_ids(_expected_base_layout_ids, saved_base)
-	var missing_scenarios := _missing_ids(_expected_scenario_layout_ids, saved_scenarios)
-	var unexpected: Array = []
-	for saved_id_value in saved_base.keys():
-		if not expected_base.has(saved_id_value):
-			unexpected.append(str(saved_id_value))
-	for saved_id_value in saved_scenarios.keys():
-		if not expected_scenarios.has(saved_id_value):
-			unexpected.append(str(saved_id_value))
-	unexpected.sort()
-	var missing := missing_base.duplicate()
-	missing.append_array(missing_scenarios)
-	missing.sort()
-	var missing_set := _array_to_set(missing)
-	var next_missing_layout_id := ""
-	for layout_id_value in _manual_pass_layout_order():
-		var ordered_layout_id := str(layout_id_value)
-		if missing_set.has(ordered_layout_id):
-			next_missing_layout_id = ordered_layout_id
-			break
-	var saved_base_count := _expected_saved_count(_expected_base_layout_ids, saved_base)
-	var saved_scenario_count := _expected_saved_count(_expected_scenario_layout_ids, saved_scenarios)
-	return {
-		"expected_base_layout_count": _expected_base_layout_ids.size(),
-		"expected_scenario_layout_count": _expected_scenario_layout_ids.size(),
-		"expected_layout_count": _expected_base_layout_ids.size() + _expected_scenario_layout_ids.size(),
-		"saved_base_layout_count": saved_base_count,
-		"saved_scenario_layout_count": saved_scenario_count,
-		"saved_layout_count": saved_base_count + saved_scenario_count,
-		"missing_base_layout_ids": missing_base,
-		"missing_scenario_layout_ids": missing_scenarios,
-		"missing_layout_ids": missing,
-		"next_missing_layout_id": next_missing_layout_id,
-		"unexpected_layout_ids": unexpected,
-		"complete": missing.is_empty(),
-	}
-
-
-static func _manual_pass_layout_order() -> Array:
-	var result: Array = []
-	for base_layout_value in _expected_base_layout_ids:
-		var base_layout_id := str(base_layout_value)
-		result.append(base_layout_id)
-		var separator := base_layout_id.rfind("::")
-		var room_prefix := base_layout_id.left(separator + 2) if separator >= 0 else ""
-		for scenario_layout_value in _expected_scenario_layout_ids:
-			var scenario_layout_id := str(scenario_layout_value)
-			if not room_prefix.is_empty() and scenario_layout_id.begins_with(room_prefix):
-				result.append(scenario_layout_id)
-	return result
-
-
 static func reload() -> void:
 	_loaded = false
 	_project_rooms = {}
@@ -477,10 +371,6 @@ static func _catalog_slot_scope(slot_id: String, shared: Dictionary, scenario_id
 	return "scenario" if scenario.has(slot_id) else "unsupported"
 
 
-static func _supported_slot_id(slot_id: String) -> bool:
-	return slot_id.get_slice(".", 0) in ["fixed", "event", "scenario", "exit"]
-
-
 static func _ensure_catalog() -> void:
 	if not _catalog_loaded:
 		# The workshop can request coverage before the first room opens.
@@ -569,22 +459,6 @@ static func _array_to_set(values: Array) -> Dictionary:
 	var result: Dictionary = {}
 	for value in values:
 		result[str(value)] = true
-	return result
-
-
-static func _missing_ids(expected: Array, saved: Dictionary) -> Array:
-	var result: Array = []
-	for value in expected:
-		if not saved.has(str(value)):
-			result.append(str(value))
-	return result
-
-
-static func _expected_saved_count(expected: Array, saved: Dictionary) -> int:
-	var result := 0
-	for value in expected:
-		if saved.has(str(value)):
-			result += 1
 	return result
 
 

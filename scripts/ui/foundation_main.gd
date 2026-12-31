@@ -168,7 +168,6 @@ const SEALED_ACTION_HOST_SKIP_ENVIRONMENT_TURN_ALLOWLIST := {
 	"slot": ["slot_handpay_acknowledge"],
 }
 const UserSettingsScript := preload("res://scripts/core/user_settings.gd")
-const DeveloperPlacementStoreScript := preload("res://scripts/core/rooms/developer_placement_store.gd")
 const TutorialFlowScript := preload("res://scripts/core/tutorial_flow.gd")
 const MetaCollectionServiceScript := preload("res://scripts/core/collection/meta_collection_service.gd")
 const CollectionDropServiceScript := preload("res://scripts/core/collection/collection_drop_service.gd")

@@ -21,6 +21,23 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func developer_placement_progress_snapshot(environment: Dictionary) -> Dictionary:
+	var coverage := PlacementWriter.coverage_snapshot()
+	var missing := FoundationMain.JsonCoerceScript._copy_array(coverage.get("missing_layout_ids", []))
+	return {
+		"layout_id": PlacementWriter.layout_id(environment),
+		"saved": PlacementWriter.layout_saved(environment),
+		"saved_layout_count": int(coverage.get("saved_layout_count", 0)),
+		"expected_layout_count": int(coverage.get("expected_layout_count", 0)),
+		"missing_layout_count": missing.size(),
+		"next_missing_layout_id": str(
+			coverage.get("next_missing_layout_id", missing[0] if not missing.is_empty() else "")
+		),
+		"complete": bool(coverage.get("complete", false)),
+		"practice_session": app._is_environment_test_session(),
+	}
+
+
 func prepare_station() -> void:
 	_station_scene = load("res://scenes/night_bus_station.tscn")
 
@@ -264,7 +281,7 @@ func _environment_test_layout_environment(
 	if not clean_layer_id.is_empty():
 		environment["current_layer_id"] = clean_layer_id
 	var clean_scenario_id := scenario_id.strip_edges()
-	if clean_scenario_id not in ["", "__default", "__none", FoundationMain.DeveloperPlacementStoreScript.BASE_LAYOUT_ID]:
+	if clean_scenario_id not in ["", "__default", "__none", PlacementWriter.BASE_LAYOUT_ID]:
 		environment["scenario_id"] = clean_scenario_id
 		environment["scenario_state"] = {
 			"id": clean_scenario_id,
@@ -321,12 +338,12 @@ func _environment_test_friendly_layout_name(layout_id: String) -> String:
 		environment_name = archetype_id.replace("_", " ").capitalize()
 	if not layer_id.is_empty():
 		environment_name += " - %s" % _environment_test_layer_name(archetype_id, layer_id)
-	var context_name := "Base / No Scenario" if scenario_id == FoundationMain.DeveloperPlacementStoreScript.BASE_LAYOUT_ID else _environment_test_scenario_name(scenario_id)
+	var context_name := "Base / No Scenario" if scenario_id == PlacementWriter.BASE_LAYOUT_ID else _environment_test_scenario_name(scenario_id)
 	return "%s / %s" % [environment_name, context_name]
 
 
 func _environment_test_next_missing_layout_id(coverage: Dictionary = {}) -> String:
-	var snapshot := coverage if not coverage.is_empty() else FoundationMain.DeveloperPlacementStoreScript.coverage_snapshot()
+	var snapshot := coverage if not coverage.is_empty() else PlacementWriter.coverage_snapshot()
 	var next_missing := str(snapshot.get("next_missing_layout_id", "")).strip_edges()
 	if not next_missing.is_empty():
 		return next_missing
@@ -368,7 +385,7 @@ func _refresh_environment_test_completion_presentation() -> void:
 			app.environment_test_scenario_option.set_item_text(
 				index,
 				"%sBase / No Scenario" % _environment_test_status_prefix(
-					FoundationMain.DeveloperPlacementStoreScript.layout_saved(base_environment)
+					PlacementWriter.layout_saved(base_environment)
 				)
 			)
 		elif scenario_id != "__default":
@@ -379,7 +396,7 @@ func _refresh_environment_test_completion_presentation() -> void:
 			app.environment_test_scenario_option.set_item_text(
 				index,
 				"%s%s" % [
-					_environment_test_status_prefix(FoundationMain.DeveloperPlacementStoreScript.layout_saved(scenario_environment)),
+					_environment_test_status_prefix(PlacementWriter.layout_saved(scenario_environment)),
 					_environment_test_scenario_name(scenario_id),
 				]
 			)
@@ -389,12 +406,12 @@ func _refresh_environment_test_completion_presentation() -> void:
 		app.environment_test_layer_option.set_item_text(
 			index,
 			"%s%s" % [
-				_environment_test_status_prefix(FoundationMain.DeveloperPlacementStoreScript.layout_saved(layer_environment)),
+				_environment_test_status_prefix(PlacementWriter.layout_saved(layer_environment)),
 				_environment_test_layer_name(archetype_id, layer_id),
 			]
 		)
 
-	var coverage := FoundationMain.DeveloperPlacementStoreScript.coverage_snapshot()
+	var coverage := PlacementWriter.coverage_snapshot()
 	var next_missing := _environment_test_next_missing_layout_id(coverage)
 	if environment_test_next_missing_button != null:
 		environment_test_next_missing_button.disabled = next_missing.is_empty()
@@ -406,8 +423,8 @@ func _refresh_environment_test_completion_presentation() -> void:
 		)
 	if environment_test_status_label != null:
 		var current_environment := _environment_test_current_layout_environment()
-		var current_layout_id := FoundationMain.DeveloperPlacementStoreScript.layout_id(current_environment)
-		var current_state := "SAVED" if FoundationMain.DeveloperPlacementStoreScript.layout_saved(current_environment) else "TODO"
+		var current_layout_id := PlacementWriter.layout_id(current_environment)
+		var current_state := "SAVED" if PlacementWriter.layout_saved(current_environment) else "TODO"
 		var next_label := "complete" if next_missing.is_empty() else _environment_test_friendly_layout_name(next_missing)
 		environment_test_status_label.text = "Placement pass: %d/%d saved. Current: %s · %s. Next: %s." % [
 			int(coverage.get("saved_layout_count", 0)),
@@ -446,17 +463,17 @@ func select_environment_test_layout(layout_id: String) -> bool:
 	if not environment_test_select_id(app.environment_test_archetype_option, archetype_id):
 		return false
 	_refresh_environment_test_identity_options()
-	var selector_scenario_id := "__none" if scenario_id == FoundationMain.DeveloperPlacementStoreScript.BASE_LAYOUT_ID else scenario_id
+	var selector_scenario_id := "__none" if scenario_id == PlacementWriter.BASE_LAYOUT_ID else scenario_id
 	if not environment_test_select_id(app.environment_test_scenario_option, selector_scenario_id):
 		return false
 	if selector_scenario_id == "__none" and not environment_test_select_id(app.environment_test_layer_option, layer_id):
 		return false
 	_sync_environment_test_layer_to_scenario()
-	return FoundationMain.DeveloperPlacementStoreScript.layout_id(_environment_test_current_layout_environment()) == layout_id
+	return PlacementWriter.layout_id(_environment_test_current_layout_environment()) == layout_id
 
 
 func _load_next_missing_environment_layout() -> Dictionary:
-	var coverage := FoundationMain.DeveloperPlacementStoreScript.coverage_snapshot()
+	var coverage := PlacementWriter.coverage_snapshot()
 	var next_missing := _environment_test_next_missing_layout_id(coverage)
 	if next_missing.is_empty():
 		_refresh_environment_test_completion_presentation()
@@ -824,7 +841,7 @@ func on_developer_placement_lock_requested(request: Dictionary) -> void:
 	if not bool(refresh_result.get("ok", false)):
 		app._show_message(str(refresh_result.get("error", "The placement was saved, but this room could not refresh it yet.")))
 		return
-	app._show_message("Placement locked for %s in %s." % [str(request.get("slot_id", "object")), FoundationMain.DeveloperPlacementStoreScript.room_key(environment)])
+	app._show_message("Placement locked for %s in %s." % [str(request.get("slot_id", "object")), PlacementWriter.room_key(environment)])
 
 
 func on_developer_placement_reset_requested(request: Dictionary) -> void:
@@ -959,7 +976,7 @@ func on_developer_layout_save_requested(request: Dictionary) -> void:
 	var environment := FoundationMain.JsonCoerceScript._copy_dict(request.get("environment", {}))
 	var undo_record := _developer_placement_undo_record(
 		environment,
-		"Save %s" % FoundationMain.DeveloperPlacementStoreScript.layout_id(environment)
+		"Save %s" % PlacementWriter.layout_id(environment)
 	)
 	var positions := FoundationMain.JsonCoerceScript._copy_dict(request.get("full_positions", {}))
 	var result := PlacementWriter.save_layout(
@@ -973,7 +990,7 @@ func on_developer_layout_save_requested(request: Dictionary) -> void:
 	request["_developer_layout_save_persisted"] = true
 	if not undo_record.is_empty():
 		request["_placement_undo_record"] = undo_record
-	var coverage := FoundationMain.DeveloperPlacementStoreScript.coverage_snapshot()
+	var coverage := PlacementWriter.coverage_snapshot()
 	var missing_value: Variant = coverage.get("missing_layout_ids", [])
 	var missing_count := (missing_value as Array).size() if typeof(missing_value) == TYPE_ARRAY else 0
 	var message := "Saved %s (%d slots). Coverage: %d/%d layouts saved; %d missing." % [
