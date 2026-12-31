@@ -77,7 +77,8 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		module_surface_state = host.current_game.surface_state(host.run_state, host.run_state.current_environment, surface_ui_state)
 		if typeof(module_surface_state) != TYPE_DICTIONARY:
 			module_surface_state = {}
-		elif game_id != "slot" and game_id != "coin_pusher":
+		# Scratch returns a detached surface_spec. Slots and Coin Pusher lend read-only views.
+		elif game_id not in ["slot", "coin_pusher", "scratch_tickets"]:
 			module_surface_state = module_surface_state.duplicate(true)
 		host.game_audio.sync_surface_feature_music_state(module_surface_state)
 		if module_surface_state.has("surface_renderer"):
