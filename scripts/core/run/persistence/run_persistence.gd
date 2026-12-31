@@ -300,9 +300,7 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var saved_world_map: Variant = data.get("world_map", {})
-	var take_room := Callable()
-	if owns_payload:
-		take_room = func(_id: String, room: Dictionary) -> Dictionary: return room
+	var take_room := WorldMap.take_owned_room if owns_payload else Callable()
 	var normalized_map := WorldMap.normalize(saved_world_map as Dictionary if saved_world_map is Dictionary else {}, take_room)
 	run.world_map = await RoomStorage.normalize_world_map_environment_snapshots(normalized_map, frame_boundary)
 	run.configure_town_world(run.world_map, false)

@@ -236,6 +236,12 @@ static func _apply_directional_route_overrides(route: Dictionary, source_id: Str
 	return result
 
 
+# For callers replacing an owned map. Normalization rebuilds node metadata
+# and leaves the room payload untouched.
+static func take_owned_room(_node_id: String, room: Dictionary) -> Dictionary:
+	return room
+
+
 static func normalize(map_data: Dictionary, snapshot_room: Callable = Callable()) -> Dictionary:
 	if map_data.is_empty():
 		return {}
@@ -817,10 +823,10 @@ static func unlock_runtime_nodes(
 	return _bump_revision(result)
 
 
-static func enable_node_spawns(map_data: Dictionary, node_ids: Array) -> Dictionary:
+static func enable_node_spawns(map_data: Dictionary, node_ids: Array, snapshot_room: Callable = Callable()) -> Dictionary:
+	var normalized := normalize(map_data, snapshot_room)
 	if node_ids.is_empty():
-		return normalize(map_data)
-	var normalized := normalize(map_data)
+		return normalized
 	var spawn_ids := JsonCoerceScript._string_array(node_ids)
 	var nodes: Array = normalized.get("nodes", [])
 	var changed := false
@@ -840,8 +846,8 @@ static func enable_node_spawns(map_data: Dictionary, node_ids: Array) -> Diction
 
 
 # Replay discovery without changing player state.
-static func discover_spawn_open_neighbors(map_data: Dictionary, source_node_ids: Array, target_node_ids: Array) -> Dictionary:
-	var normalized := normalize(map_data)
+static func discover_spawn_open_neighbors(map_data: Dictionary, source_node_ids: Array, target_node_ids: Array, snapshot_room: Callable = Callable()) -> Dictionary:
+	var normalized := normalize(map_data, snapshot_room)
 	var source_ids := JsonCoerceScript._string_array(source_node_ids)
 	var target_ids := JsonCoerceScript._string_array(target_node_ids)
 	if source_ids.is_empty() or target_ids.is_empty():

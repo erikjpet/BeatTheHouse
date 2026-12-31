@@ -382,11 +382,11 @@ static func reconcile_tier_two_casino_spawn_eligibility(run: RunState) -> void:
 	if not threshold_met:
 		return
 	if not every_tier_two_casino_spawn_enabled:
-		run.world_map = WorldMap.enable_node_spawns(run.world_map, tier_two_casino_ids)
+		run.world_map = WorldMap.enable_node_spawns(run.world_map, tier_two_casino_ids, WorldMap.take_owned_room)
 	var qualifying_visited_ids := visited_tier_one_casino_ids.duplicate()
 	if underground_visited and not qualifying_visited_ids.has(RunState.TIER_TWO_UNDERGROUND_SOURCE_ID):
 		qualifying_visited_ids.append(RunState.TIER_TWO_UNDERGROUND_SOURCE_ID)
-	run.world_map = WorldMap.discover_spawn_open_neighbors(run.world_map, qualifying_visited_ids, tier_two_casino_ids)
+	run.world_map = WorldMap.discover_spawn_open_neighbors(run.world_map, qualifying_visited_ids, tier_two_casino_ids, WorldMap.take_owned_room)
 	run.narrative_flags[RunState.TIER_TWO_LOCATION_SPAWN_FLAG] = true
 	run.narrative_flags[RunState.TIER_TWO_LOCATION_SPAWN_REASON_FLAG] = "underground_visit" if underground_visited else "two_tier_one_casinos"
 	run.narrative_flags[RunState.TIER_TWO_LOCATION_SPAWN_VISITS_FLAG] = visited_tier_one_casino_ids.duplicate()
