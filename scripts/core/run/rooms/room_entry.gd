@@ -71,14 +71,14 @@ static func install_in_steps(run: RunState, environment_data: Dictionary, debug_
 	if not bool(departure_check.get("ok", false)):
 		return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(departure_check.get("errors", []))}
 	if not run.current_environment.is_empty():
-		if run.is_layered_environment():
-			run.store_current_environment_layer_state()
-		if run._is_grand_casino_environment(run.current_environment):
-			run.store_grand_casino_room_environment(run.current_environment)
-		if frame_boundary.is_null():
-			run.store_current_world_node_environment()
-		else:
-			await run.prepare_current_environment_membership_in_steps(false, frame_boundary)
+		# World publication also records the current layer and Grand room.
+		var stored := await run.prepare_current_environment_membership_in_steps(false, frame_boundary)
+		if not stored.get("ok", false):
+			# Preserve local snapshots even when the world copy cannot be published.
+			if run.is_layered_environment():
+				run.store_current_environment_layer_state()
+			if previous_was_grand_casino:
+				run.store_grand_casino_room_environment(run.current_environment)
 		var entered_minutes := maxi(0, int(run.current_environment.get("entered_game_clock_minutes", run.game_clock_minutes)))
 		var stamped_departure := int(run.current_environment.get("departed_game_clock_minutes", -1))
 		var departed_minutes := run.game_clock_minutes
