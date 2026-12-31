@@ -15,6 +15,7 @@ var _authority_game_inputs: Dictionary = {}
 var _proof_reuse_safe := false
 var _surface_input: Variant
 var _compilation_input_bytes := PackedByteArray()
+var _slot_room_bytes := PackedByteArray()
 var _empty_flush_definition_bytes := PackedByteArray()
 var _empty_flush_input_bytes := PackedByteArray()
 var _empty_flush_boundary := -1
@@ -190,6 +191,15 @@ func proof_for_live_environment(environment: Dictionary) -> Dictionary:
 	return _proof.duplicate(true)
 
 
+# Both counters have already been checked as integers. Keep their keys
+# in place so the comparison still covers the order and type of every field.
+static func _slot_room_inputs(room: Dictionary) -> PackedByteArray:
+	var stable := room.duplicate(false)
+	stable["turns"] = 0
+	stable["environment_runtime_revision"] = 0
+	return var_to_bytes(stable)
+
+
 func advanced_turn_counter(environment: Dictionary, previous: int, next: int) -> RefCounted:
 	# Match every unrelated field against the accepted publication.
 	if previous < 0 or next <= previous \
@@ -215,16 +225,24 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 	var game_inputs := _game_authority_input_view(environment)
 	if not _proof_reuse_safe or shell != expected or game_inputs != _authority_game_inputs:
 		return null
-	if slot_write and (not bool(_proof.get("ok", false)) or var_to_bytes(shell) != var_to_bytes(expected) \
-			or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
-			or not _matches_surface(EnvironmentPlacementScript.surface_map(environment))):
-		return null
+	var slot_bytes := PackedByteArray()
+	if slot_write:
+		if not bool(_proof.get("ok", false)):
+			return null
+		slot_bytes = _slot_room_bytes if not _slot_room_bytes.is_empty() else _slot_room_inputs(expected)
+		if _slot_room_inputs(shell) != slot_bytes \
+				or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
+				or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)):
+			return null
 	# Private roots can share immutable child graphs. Every public snapshot and proof is detached.
 	var publication: RefCounted = get_script().new({}, {})
 	publication._environment = expected
 	publication._proof = _proof
 	publication._authority_game_inputs = _authority_game_inputs
 	publication._proof_reuse_safe = _proof_reuse_safe
+	# Retain at most one encoded room across consecutive spins.
+	if slot_write and slot_bytes.size() <= 256 * 1024:
+		publication._slot_room_bytes = slot_bytes
 	publication._surface_input = _surface_input
 	return publication
 
