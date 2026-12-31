@@ -313,7 +313,10 @@ static func _validate_base_layout_authority_uncached(
 		if not record_id.is_empty() and not current_records_by_id.has(record_id):
 			current_records_by_id[record_id] = record
 	var stored_digest := str(layout.get("slot_binding_digest", ""))
-	if stored_digest.is_empty() or stored_digest != binding_digest(bindings):
+	# A layout-only check caches the whole result. Reuse live bindings on
+	# arrival without filling a second cache with the same saved rooms.
+	var digest_mode := PureValueMemo.Mode.LOOKUP_ONLY if current_records.is_empty() else PureValueMemo.Mode.COPY
+	if stored_digest.is_empty() or stored_digest != binding_digest(bindings, digest_mode):
 		errors.append("Persisted base slot authority binding digest is missing or stale.")
 	var context_slots_value: Variant = validation_context.get("authored_slots")
 	var authored_slots := _dict_view(context_slots_value) \
@@ -1297,8 +1300,8 @@ static func _warn_missing_family_slot(scope: String, identity: String, slot_fami
 	errors.append(warning)
 
 
-static func binding_digest(bindings: Dictionary) -> String:
-	return PureValueMemo.get_value(&"binding_digest", bindings, _layout_records_digest_uncached.bind(bindings))
+static func binding_digest(bindings: Dictionary, mode := PureValueMemo.Mode.COPY) -> String:
+	return PureValueMemo.get_value(&"binding_digest", bindings, _layout_records_digest_uncached.bind(bindings), mode)
 
 
 static func layout_records_digest(records: Dictionary) -> String:

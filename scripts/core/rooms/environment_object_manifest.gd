@@ -141,7 +141,8 @@ static func _reconcile(
 	if surface_key is Array:
 		rows = PureValueMemo.get_value(&"inventory_rows",
 			[environment_id, active_entries, surface_key, scenario_owned, omit_saved_scenario, scenario_rows],
-			_inventory_rows.bind(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows), compare_first)
+			_inventory_rows.bind(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows),
+			PureValueMemo.Mode.BORROW_FOR_COMPARISON if compare_first else PureValueMemo.Mode.COPY)
 	else:
 		rows = _inventory_rows(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows)
 

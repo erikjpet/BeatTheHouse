@@ -1,5 +1,7 @@
 extends RefCounted
 
+enum Mode { COPY, BORROW_FOR_COMPARISON, LOOKUP_ONLY }
+
 const MAX_INPUT_BYTES := 128 * 1024
 const MAX_ENTRIES_PER_OPERATION := 16
 
@@ -7,7 +9,7 @@ static var _operations: Dictionary = {}
 
 
 ## Borrowed hits must stay local to a read-only comparison.
-static func get_value(operation: StringName, input: Variant, compute: Callable, borrow_for_comparison := false) -> Variant:
+static func get_value(operation: StringName, input: Variant, compute: Callable, mode := Mode.COPY) -> Variant:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return compute.call()
 	var key := var_to_bytes(input)
@@ -24,10 +26,12 @@ static func get_value(operation: StringName, input: Variant, compute: Callable, 
 			entries.remove_at(index)
 			entries.append(cached)
 		var result: Variant = cached[2]
-		if borrow_for_comparison:
+		if mode == Mode.BORROW_FOR_COMPARISON:
 			return result
 		return result.duplicate(true) if result is Array or result is Dictionary else result
 	var result: Variant = compute.call()
+	if mode == Mode.LOOKUP_ONLY:
+		return result
 	var detached: Variant = bytes_to_var(key)
 	if detached == input:
 		if entries.size() >= MAX_ENTRIES_PER_OPERATION:
