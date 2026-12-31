@@ -12,12 +12,13 @@ const DYNAMIC_SOURCE_FIELDS := ["active_delivery_run.handoff_pending_node_id", "
 static func authoritative_interactable_records(environment: Dictionary, library: Variant, placement_context: Dictionary = {}) -> Dictionary:
 	if library == null:
 		return {"ok": false, "records": [], "errors": ["authoritative base semantic production requires ContentLibrary."]}
-	var layout := _dict(environment.get("layout", {}))
-	var object_rects := _dict(layout.get("object_rects", {}))
-	var slot_bindings := _dict(layout.get("slot_bindings", {}))
+	var layout := _dict_view(environment.get("layout"))
+	var object_rects := _dict_view(layout.get("object_rects"))
+	var slot_bindings := _dict_view(layout.get("slot_bindings"))
 	var manifest_rows: Dictionary = {}
-	for row_value in _array(_dict(environment.get("object_manifest", {})).get("rows", [])):
-		var manifest_row := _dict(row_value)
+	var rows: Variant = _dict_view(environment.get("object_manifest")).get("rows")
+	for row_value in rows if rows is Array else []:
+		var manifest_row := _dict_view(row_value)
 		if not bool(manifest_row.get("active", false)) or not bool(manifest_row.get("physical", false)):
 			continue
 		var presentation_id := str(manifest_row.get("presentation_object_id", manifest_row.get("object_id", ""))).strip_edges()
@@ -27,7 +28,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 	var errors: Array = []
 	var slot_authority: Dictionary = {}
 	if EnvironmentSlotBinderScript.has_any_base_layout_authority(layout):
-		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment, [], false, placement_context)
+		slot_authority = EnvironmentSlotBinderScript.validate_base_layout_authority(environment, [], false, placement_context, false)
 		if not bool(slot_authority.get("ok", false)):
 			return {"ok": false, "records": [], "errors": _array(slot_authority.get("errors", []))}
 	# Only authenticated overflow can lack a rendered rectangle.
@@ -64,8 +65,8 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 		if definition.is_empty():
 			errors.append("authoritative base semantic source %s is not catalog-backed." % object_id)
 			continue
-		var binding := _dict(slot_bindings.get(object_id, {}))
-		var manifest_row := _dict(manifest_rows.get(object_id, {}))
+		var binding := _dict_view(slot_bindings.get(object_id))
+		var manifest_row := _dict_view(manifest_rows.get(object_id))
 		if not manifest_rows.is_empty() and manifest_row.is_empty():
 			errors.append("authoritative base semantic source %s is absent from the environment object manifest." % object_id)
 			continue
@@ -76,7 +77,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 		if presentation_mode not in ["room", "overflow"]:
 			errors.append("authoritative base semantic source %s has no closed room/overflow presentation authority." % object_id)
 			continue
-		var rect := _dict(object_rects.get(object_id, {}))
+		var rect := _dict_view(object_rects.get(object_id))
 		if presentation_mode == "room":
 			for rect_key in ["x", "y", "w", "h"]:
 				if not JsonCoerceScript.is_finite_number(rect.get(rect_key)):
@@ -867,6 +868,10 @@ static func _base_identity_is_live(environment: Dictionary, presentation_id: Str
 				or _exact_id(environment.get("next_archetypes", []), source_id) \
 				or _exact_id(_dict(environment.get("local_narrative_flags", {})).get("casino_room_targets", []), source_id)
 	return false
+
+
+static func _dict_view(value: Variant) -> Dictionary:
+	return value as Dictionary if value is Dictionary else {}
 
 
 static func _dict(value: Variant) -> Dictionary:
