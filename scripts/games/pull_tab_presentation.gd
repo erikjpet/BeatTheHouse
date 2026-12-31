@@ -615,19 +615,8 @@ func _pull_tab_counter_ritual(machine: Dictionary, run_state: RunState, environm
 		phase = "play"
 	elif not tray.is_empty() or str(transaction.get("phase", "")) == "handover":
 		phase = "handover"
-	var staff_state := "idle"
-	if suspicion >= 70:
-		staff_state = "refusing"
-	elif suspicion >= 45:
-		staff_state = "suspicious"
-	elif suspicion >= 20:
-		staff_state = "watching"
-	elif phase == "redemption_ready":
-		staff_state = "paying_out"
-	elif phase == "handover":
-		staff_state = "serving"
-	elif remaining_count <= 0:
-		staff_state = "bored"
+	var serving := phase == "handover"
+	var staff := _counter_staff(environment, suspicion, phase, serving, remaining_count)
 	var deal_rows: Array = []
 	for deal_value in _array_view(machine.get("deals", [])):
 		var deal: Dictionary = deal_value
@@ -639,19 +628,14 @@ func _pull_tab_counter_ritual(machine: Dictionary, run_state: RunState, environm
 	return {
 		"version": 1,
 		"phase": phase,
-		"actors": [{
-			"id": "counter_staff",
-			"label": _redeemer_label(environment),
-			"state": staff_state,
-			"material_energy": "alert" if staff_state in ["watching", "suspicious", "refusing"] else "working" if staff_state in ["serving", "paying_out"] else "ambient",
-		}],
+		"actors": [staff],
 		"objects": [
 			{"id": "deal_rack", "state": "stocked" if remaining_count > 0 else "empty", "stock": deal_rows, "material_energy": "interactive" if remaining_count > 0 else "spent"},
 			{"id": "counter", "state": phase, "material_energy": "active" if phase in ["handover", "redemption_ready"] else "ambient"},
 			{"id": "losing_tab_pile", "count": losers.size() + maxi(0, int(machine.get("loser_archive_count", 0))), "visible": true, "material_energy": "spent"},
 		],
 		"transaction": transaction,
-		"attention": {"tier": staff_state, "suspicion": suspicion, "reveals_hidden_outcomes": false},
+		"attention": {"tier": staff.state, "suspicion": suspicion, "reveals_hidden_outcomes": false},
 	}
 
 

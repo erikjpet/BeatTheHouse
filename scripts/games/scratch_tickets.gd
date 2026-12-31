@@ -584,19 +584,8 @@ func _scratch_counter_ritual(machine: Dictionary, active_ticket: Dictionary, run
 		phase = "handover"
 	elif str(transaction.get("phase", "")) == "handover":
 		phase = "handover"
-	var staff_state := "idle"
-	if suspicion >= 70:
-		staff_state = "refusing"
-	elif suspicion >= 45:
-		staff_state = "suspicious"
-	elif suspicion >= 20:
-		staff_state = "watching"
-	elif phase == "redemption_ready":
-		staff_state = "paying_out"
-	elif phase in ["handover", "selection"] and not transaction.is_empty():
-		staff_state = "serving"
-	elif stock_total <= 0:
-		staff_state = "bored"
+	var serving := phase in ["handover", "selection"] and not transaction.is_empty()
+	var staff := _counter_staff(environment, suspicion, phase, serving, stock_total)
 	var rack_rows: Array = []
 	for row in _array_ref(machine.get("stock")):
 		if not row is Dictionary:
@@ -610,19 +599,14 @@ func _scratch_counter_ritual(machine: Dictionary, active_ticket: Dictionary, run
 	return {
 		"version": 1,
 		"phase": phase,
-		"actors": [{
-			"id": "counter_staff",
-			"label": _redeemer_label(environment),
-			"state": staff_state,
-			"material_energy": "alert" if staff_state in ["watching", "suspicious", "refusing"] else "working" if staff_state in ["serving", "paying_out"] else "ambient",
-		}],
+		"actors": [staff],
 		"objects": [
 			{"id": "ticket_rack", "state": "stocked" if stock_total > 0 else "empty", "stock": rack_rows, "material_energy": "interactive" if stock_total > 0 else "spent"},
 			{"id": "counter", "state": phase, "material_energy": "active" if phase in ["handover", "redemption_ready"] else "ambient"},
 			{"id": "losing_ticket_pile", "count": losers + maxi(0, int(machine.get("loser_archive_count", 0))), "visible": true, "material_energy": "spent"},
 		],
 		"transaction": transaction,
-		"attention": {"tier": staff_state, "suspicion": suspicion, "reveals_hidden_outcomes": false},
+		"attention": {"tier": staff.state, "suspicion": suspicion, "reveals_hidden_outcomes": false},
 	}
 
 
