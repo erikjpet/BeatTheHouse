@@ -166,28 +166,34 @@ func advance_to(target_action: int) -> Array:
 func status() -> Dictionary:
 	var day := day_at(action_index)
 	var draw := _handle_record_at_boundary(day)
+	var post := post_action(day)
+	var venues := JsonCoerceScript._dictionary_array(config.get("venues", []))
+	var bookmakers: Array = []
+	for row: Dictionary in venues:
+		var venue_id := str(row.get("id", ""))
+		var venue := venue_definition(venue_id)
+		var close := _venue_close(venue, post)
+		row["close_action"] = close
+		row["open"] = action_index < close
+		row["strictness_delta"] = int(active_leak.get("strictness_delta", 0))
+		bookmakers.append({} if venue.is_empty() else _bookmaker_status(venue_id, day, close))
 	return {
 		"action_index": action_index,
 		"day": day,
-		"post_action": post_action(day),
+		"post_action": post,
 		"settlement_action": settlement_action(day),
 		"posted": bool(draw.get("posted", false)),
 		"published_number": known_number(day) if bool(draw.get("posted", false)) else "",
 		"yesterday_number": yesterday_number(day),
 		"open_slip_count": open_slip_count(),
-		"venue_status": venue_statuses(day, action_index),
-		"bookmakers": bookmaker_states_public(day, action_index),
+		"venue_status": venues,
+		"bookmakers": bookmakers,
 	}
 
 
-# Clock and disposition are derived here; callers cannot author a second book state.
-func bookmaker_state(venue_id: String, day: int = -1, at_action: int = -1) -> Dictionary:
-	var venue := venue_definition(venue_id)
-	if venue.is_empty():
-		return {}
-	var target_action := action_index if at_action < 0 else maxi(0, at_action)
-	var target_day := day_at(target_action) if day < 0 else maxi(0, day)
-	var close := close_action(venue_id, target_day)
+# The book and its venue share the same closing time.
+func _bookmaker_status(venue_id: String, target_day: int, close: int) -> Dictionary:
+	var target_action := action_index
 	var open := target_action < close
 	var open_here := 0
 	for slip_value in slips:
@@ -214,13 +220,6 @@ func bookmaker_state(venue_id: String, day: int = -1, at_action: int = -1) -> Di
 		"aftermath": _public_bookmaker_aftermath(memory),
 		"memory": _public_bookmaker_aftermath(memory),
 	}
-
-
-func bookmaker_states_public(day: int = -1, at_action: int = -1) -> Array:
-	var result: Array = []
-	for venue in JsonCoerceScript._dictionary_array(config.get("venues", [])):
-		result.append(bookmaker_state(str(venue.get("id", "")), day, at_action))
-	return result
 
 
 # Do not return raw slips: they also carry hidden detection and future/fix bookkeeping.
@@ -622,19 +621,6 @@ func venue_definition(venue_id: String) -> Dictionary:
 	return {}
 
 
-func venue_statuses(day: int, at_action: int) -> Array:
-	var result: Array = []
-	for venue in JsonCoerceScript._dictionary_array(config.get("venues", [])):
-		var venue_id := str(venue.get("id", ""))
-		var close := close_action(venue_id, day)
-		var row: Dictionary = venue
-		row["close_action"] = close
-		row["open"] = at_action < close
-		row["strictness_delta"] = int(active_leak.get("strictness_delta", 0))
-		result.append(row)
-	return result
-
-
 func day_at(at_action: int) -> int:
 	return int(floor(float(maxi(0, at_action)) / float(actions_per_day())))
 
@@ -652,8 +638,11 @@ func settlement_action(day: int) -> int:
 
 
 func close_action(venue_id: String, day: int) -> int:
-	var venue := venue_definition(venue_id)
-	return post_action(day) + int(venue.get("close_offset_from_post_actions", -1))
+	return _venue_close(venue_definition(venue_id), post_action(day))
+
+
+static func _venue_close(venue: Dictionary, post: int) -> int:
+	return post + int(venue.get("close_offset_from_post_actions", -1))
 
 
 func actions_per_day() -> int:
