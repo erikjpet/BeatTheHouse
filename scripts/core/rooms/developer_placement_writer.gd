@@ -138,57 +138,8 @@ static func save_position(
 	var clean_id := object_id.strip_edges()
 	if key.is_empty() or clean_id.is_empty() or not is_finite(position.x) or not is_finite(position.y):
 		return {"ok": false, "error": "Placement identity and position must be valid."}
-	var scenario_id := active_scenario_id(environment)
-	var scope := _slot_scope(key, scenario_id, clean_id)
-	if scope == "scenario_missing":
-		return {"ok": false, "error": "Scenario-specific placement requires an active scenario."}
-	if scope == "unsupported":
-		return {"ok": false, "error": "Unsupported placement slot family."}
-	_ensure_loaded()
-	var had_previous_room := _user_rooms.has(key)
-	var previous_room := _dict(_user_rooms.get(key, {}))
-	var room := previous_room.duplicate(false)
 	var normalized := [snappedf(position.x, 1.0), snappedf(position.y, 1.0)]
-	if scope == "shared":
-		var previous_effective := _effective_shared_positions(key, room, field)
-		var slots := _dict(room.get(field, {})).duplicate(true)
-		slots[clean_id] = normalized
-		room[field] = slots
-		if previous_effective != _effective_shared_positions(key, room, field):
-			room = _invalidate_shared_layout_completion(key, room)
-		room = _reconcile_project_completion_shadows(key, room, field)
-	else:
-		var layouts := _dict(room.get("scenario_layouts", {})).duplicate(true)
-		var scenario_layout := _dict(layouts.get(scenario_id, {})).duplicate(true)
-		var slots := _dict(scenario_layout.get(field, {})).duplicate(true)
-		var previous_effective := _effective_scenario_positions(
-			key, scenario_id, slots, field
-		)
-		slots[clean_id] = normalized
-		scenario_layout[field] = slots
-		if previous_effective != _effective_scenario_positions(key, scenario_id, slots, field):
-			var geometry_differs := _shared_geometry_differs_from_project(key, room, field) \
-					or _scenario_geometry_differs_from_project(key, scenario_id, slots, field)
-			if geometry_differs:
-				scenario_layout["saved"] = false
-			else:
-				scenario_layout.erase("saved")
-		layouts[scenario_id] = scenario_layout
-		room["scenario_layouts"] = layouts
-	_user_rooms[key] = room
-	var save_error := _persist_room_change(key, had_previous_room, previous_room)
-	return {
-		"ok": save_error == OK,
-		"error": "" if save_error == OK else "Could not save developer placement overrides.",
-		"path": user_path(),
-		"room_key": key,
-		"layout_id": "%s::%s" % [key, BASE_LAYOUT_ID if scope == "shared" else scenario_id],
-		"scenario_id": scenario_id if scope == "scenario" else "",
-		"scope": scope,
-		"field": field,
-		"object_id": clean_id,
-		"position": normalized,
-	}
+	return _edit_position(key, active_scenario_id(environment), field, clean_id, normalized)
 
 
 static func clear_position(environment: Dictionary, field: String, object_id: String) -> Dictionary:
@@ -198,7 +149,11 @@ static func clear_position(environment: Dictionary, field: String, object_id: St
 	var clean_id := object_id.strip_edges()
 	if key.is_empty() or clean_id.is_empty():
 		return {"ok": false, "error": "Placement identity must be valid."}
-	var scenario_id := active_scenario_id(environment)
+	return _edit_position(key, active_scenario_id(environment), field, clean_id, [])
+
+
+# An empty position removes the override and restores the project's placement.
+static func _edit_position(key: String, scenario_id: String, field: String, clean_id: String, normalized: Array) -> Dictionary:
 	var scope := _slot_scope(key, scenario_id, clean_id)
 	if scope == "scenario_missing":
 		return {"ok": false, "error": "Scenario-specific placement requires an active scenario."}
@@ -208,57 +163,33 @@ static func clear_position(environment: Dictionary, field: String, object_id: St
 	var had_previous_room := _user_rooms.has(key)
 	var previous_room := _dict(_user_rooms.get(key, {}))
 	var room := previous_room.duplicate(false)
+	var clearing := normalized.is_empty()
 	if scope == "shared":
 		var previous_effective := _effective_shared_positions(key, room, field)
 		var slots := _dict(room.get(field, {})).duplicate(true)
-		slots.erase(clean_id)
+		if clearing:
+			slots.erase(clean_id)
+		else:
+			slots[clean_id] = normalized
 		if slots.is_empty():
 			room.erase(field)
 		else:
 			room[field] = slots
 		if previous_effective != _effective_shared_positions(key, room, field):
 			room = _invalidate_shared_layout_completion(key, room)
-		room = _reconcile_project_completion_shadows(key, room, field)
 	else:
-		var layouts := _dict(room.get("scenario_layouts", {})).duplicate(true)
-		var scenario_layout := _dict(layouts.get(scenario_id, {})).duplicate(true)
-		var had_completion_shadow := scenario_layout.has("saved")
-		var slots := _dict(scenario_layout.get(field, {})).duplicate(true)
-		slots.erase(clean_id)
-		if slots.is_empty():
-			scenario_layout.erase(field)
-		else:
-			scenario_layout[field] = slots
-		var project_layout := _dict(
-			_dict(_dict(_project_rooms.get(key, {})).get("scenario_layouts", {})).get(scenario_id, {})
-		)
-		var geometry_differs := _shared_geometry_differs_from_project(key, room, field) \
-				or _scenario_geometry_differs_from_project(key, scenario_id, slots, field)
-		if geometry_differs and (
-			had_completion_shadow
-			or bool(project_layout.get("saved", false))
-			or not slots.is_empty()
-		):
-			scenario_layout["saved"] = false
-		else:
-			scenario_layout.erase("saved")
-		if scenario_layout.is_empty():
-			layouts.erase(scenario_id)
-		else:
-			layouts[scenario_id] = scenario_layout
-		if layouts.is_empty():
-			room.erase("scenario_layouts")
-		else:
-			room["scenario_layouts"] = layouts
+		_edit_scenario_position(room, key, scenario_id, field, clean_id, normalized)
+	if clearing or scope == "shared":
 		room = _reconcile_project_completion_shadows(key, room, field)
 	if room.is_empty():
 		_user_rooms.erase(key)
 	else:
 		_user_rooms[key] = room
 	var save_error := _persist_room_change(key, had_previous_room, previous_room)
-	return {
+	var failure := "Could not reset the developer placement." if clearing else "Could not save developer placement overrides."
+	var result := {
 		"ok": save_error == OK,
-		"error": "" if save_error == OK else "Could not reset the developer placement.",
+		"error": "" if save_error == OK else failure,
 		"path": user_path(),
 		"room_key": key,
 		"layout_id": "%s::%s" % [key, BASE_LAYOUT_ID if scope == "shared" else scenario_id],
@@ -267,6 +198,48 @@ static func clear_position(environment: Dictionary, field: String, object_id: St
 		"field": field,
 		"object_id": clean_id,
 	}
+	if not clearing:
+		result["position"] = normalized
+	return result
+
+
+static func _edit_scenario_position(
+	room: Dictionary, key: String, scenario_id: String, field: String, clean_id: String, normalized: Array
+) -> void:
+	var layouts := _dict(room.get("scenario_layouts", {})).duplicate(true)
+	var scenario_layout := _dict(layouts.get(scenario_id, {})).duplicate(true)
+	var slots := _dict(scenario_layout.get(field, {})).duplicate(true)
+	var clearing := normalized.is_empty()
+	var previous_effective := {} if clearing else _effective_scenario_positions(key, scenario_id, slots, field)
+	if clearing:
+		slots.erase(clean_id)
+	else:
+		slots[clean_id] = normalized
+	if slots.is_empty():
+		scenario_layout.erase(field)
+	else:
+		scenario_layout[field] = slots
+	if clearing or previous_effective != _effective_scenario_positions(key, scenario_id, slots, field):
+		var geometry_differs := _shared_geometry_differs_from_project(key, room, field) \
+				or _scenario_geometry_differs_from_project(key, scenario_id, slots, field)
+		var needs_marker := true
+		if clearing:
+			var project_layout := _dict(
+				_dict(_dict(_project_rooms.get(key, {})).get("scenario_layouts", {})).get(scenario_id, {})
+			)
+			needs_marker = scenario_layout.has("saved") or bool(project_layout.get("saved", false)) or not slots.is_empty()
+		if geometry_differs and needs_marker:
+			scenario_layout["saved"] = false
+		else:
+			scenario_layout.erase("saved")
+	if scenario_layout.is_empty():
+		layouts.erase(scenario_id)
+	else:
+		layouts[scenario_id] = scenario_layout
+	if layouts.is_empty():
+		room.erase("scenario_layouts")
+	else:
+		room["scenario_layouts"] = layouts
 
 
 static func save_layout(
