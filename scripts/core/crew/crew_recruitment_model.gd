@@ -495,11 +495,13 @@ static func _back_room_residency(run_state: RunState, segment: int) -> Array:
 
 
 static func rank_perks(member_id: String) -> Dictionary:
-	return _dict(_dict(CrewStateModelScript.config().get("member_rank_perks", {})).get(member_id, {}))
+	var perks: Variant = CrewStateModelScript._config_ref().get("member_rank_perks")
+	return _dict(perks.get(member_id)) if perks is Dictionary else {}
 
 
 static func stash_cap() -> int:
-	return maxi(0, int(_dict(CrewStateModelScript.config().get("member_services", {})).get("knuckles_stash_cap", 0)))
+	var services: Variant = CrewStateModelScript._config_ref().get("member_services")
+	return maxi(0, int(services.get("knuckles_stash_cap", 0))) if services is Dictionary else 0
 
 
 static func _fallback_system_live(run_state: RunState, fallback: Dictionary) -> bool:
