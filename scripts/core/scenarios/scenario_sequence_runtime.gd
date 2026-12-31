@@ -193,7 +193,7 @@ static func normalize_state(value: Variant, definition: Dictionary = {}, trusted
 		"command_receipts": JsonCoerceScript._unique_string_array(source.get("command_receipts", [])),
 		"command_receipt_records": _normalized_command_receipt_records(source.get("command_receipt_records", [])),
 		"command_results": {},
-		"command_fingerprints": _normalized_receipt_fingerprints(source.get("command_fingerprints", {}), source.get("command_receipts", [])),
+		"command_fingerprints": OperationRegistryScript.normalize_receipt_fingerprints(source.get("command_fingerprints", {}), source.get("command_receipts", [])),
 		"branch_resolution_records": _normalized_integer_record_fields(source.get("branch_resolution_records", []), ["boundary_ordinal"]),
 		"transition_receipts": JsonCoerceScript._unique_string_array(source.get("transition_receipts", [])),
 		"transition_delivery_receipts": JsonCoerceScript._unique_string_array(source.get("transition_delivery_receipts", [])),
@@ -204,7 +204,7 @@ static func normalize_state(value: Variant, definition: Dictionary = {}, trusted
 		"transition_receipt_records": JsonCoerceScript._dictionary_array(source.get("transition_receipt_records", [])),
 		"cleanup_receipts": JsonCoerceScript._unique_string_array(source.get("cleanup_receipts", [])),
 		"cleanup_receipt_records": JsonCoerceScript._dictionary_array(source.get("cleanup_receipt_records", [])),
-		"cleanup_fingerprints": _normalized_cleanup_fingerprints(source.get("cleanup_fingerprints", {}), source.get("cleanup_receipts", [])),
+		"cleanup_fingerprints": OperationRegistryScript.normalize_receipt_fingerprints(source.get("cleanup_fingerprints", {}), source.get("cleanup_receipts", [])),
 		"cleanup_content_fingerprint": str(source.get("cleanup_content_fingerprint", "")),
 		"event_correlations": [],
 		"visit_receipts": JsonCoerceScript._unique_string_array(source.get("visit_receipts", [])),
@@ -216,7 +216,7 @@ static func normalize_state(value: Variant, definition: Dictionary = {}, trusted
 		"expiry_boundary_records": JsonCoerceScript._dictionary_array(source.get("expiry_boundary_records", [])),
 		"expiry_progress": maxi(0, int(source.get("expiry_progress", 0))),
 		"expired": bool(source.get("expired", false)),
-		"fact_fingerprints": _normalized_receipt_fingerprints(source.get("fact_fingerprints", {}), source.get("fact_receipts", [])),
+		"fact_fingerprints": OperationRegistryScript.normalize_receipt_fingerprints(source.get("fact_fingerprints", {}), source.get("fact_receipts", [])),
 		"last_feedback": str(source.get("last_feedback", "")),
 		"runtime_errors": JsonCoerceScript._unique_string_array(source.get("runtime_errors", [])),
 		"performance_counters": _normalize_counters(source.get("performance_counters", {})),
@@ -1637,10 +1637,6 @@ static func _trim_dictionary_to_receipts(values: Dictionary, receipts: Array) ->
 			values.erase(key_value)
 
 
-static func _normalized_cleanup_fingerprints(value: Variant, receipts_value: Variant) -> Dictionary:
-	return _normalized_receipt_fingerprints(value, receipts_value)
-
-
 static func _normalized_command_results(value: Variant, receipts_value: Variant, records_value: Variant, fingerprints_value: Variant) -> Dictionary:
 	var result: Dictionary = {}
 	var source := _dict(value)
@@ -1694,16 +1690,6 @@ static func _valid_cached_command_result(value: Dictionary, receipt_id: String, 
 		if typeof(outcome_value) != TYPE_STRING or not _canonical_id(str(outcome_value)) or outcomes.has(str(outcome_value)): return false
 		outcomes.append(str(outcome_value))
 	return true
-
-
-static func _normalized_receipt_fingerprints(value: Variant, receipts_value: Variant) -> Dictionary:
-	var result: Dictionary = {}
-	var source := _dict(value)
-	for receipt_value in JsonCoerceScript._unique_string_array(receipts_value):
-		var receipt_id := str(receipt_value)
-		var fingerprint := str(source.get(receipt_id, ""))
-		if JsonCoerceScript._valid_sha256(fingerprint): result[receipt_id] = fingerprint
-	return result
 
 
 static func _next_cause_ordinal(state: Dictionary) -> int:

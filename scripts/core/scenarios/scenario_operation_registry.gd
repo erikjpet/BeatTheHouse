@@ -744,7 +744,7 @@ static func _normalize_semantic_state(value: Dictionary) -> Dictionary:
 		"transition_queue": _array(value.get("transition_queue", [])),
 		"operation_receipts": JsonCoerceScript._unique_string_array(value.get("operation_receipts", [])),
 		"operation_receipt_records": _array(value.get("operation_receipt_records", [])),
-		"operation_fingerprints": _normalized_operation_fingerprints(value.get("operation_fingerprints", {}), value.get("operation_receipts", [])),
+		"operation_fingerprints": normalize_receipt_fingerprints(value.get("operation_fingerprints", {}), value.get("operation_receipts", [])),
 		"tombstones": _dict(value.get("tombstones", {})),
 		"declared_targets": _normalize_declared_targets(value.get("declared_targets", {})),
 		"target_inventory": _normalize_declared_targets(value.get("target_inventory", {})),
@@ -837,7 +837,7 @@ static func _normalize_declared_targets(value: Variant) -> Dictionary:
 	return result
 
 
-static func _normalized_operation_fingerprints(value: Variant, receipts_value: Variant) -> Dictionary:
+static func normalize_receipt_fingerprints(value: Variant, receipts_value: Variant) -> Dictionary:
 	var result: Dictionary = {}
 	var source := _dict(value)
 	for receipt_value in JsonCoerceScript._unique_string_array(receipts_value):
