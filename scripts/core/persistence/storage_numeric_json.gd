@@ -182,9 +182,17 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal(), split_
 	if parse_error != OK:
 		return {"error": parse_error, "data": null}
 	var result: Variant = parsed.data
+	if not replacements.is_empty():
+		if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
+			await frame_boundary
+			frame_started = Time.get_ticks_usec()
+		if typeof(result) == TYPE_STRING and replacements.has(result):
+			result = replacements[result]
+		else:
+			_restore_numbers(result, replacements)
 	if split:
-		# Keep the original JSON depth and member order. Restore corrected
-		# numbers only once the complete tree has been assembled.
+		# Keep JSON depth and order. Correct each room while it is still
+		# separate so the frame budget includes that walk.
 		var prefix := "{" + JSON.stringify(split_key) + ":{"
 		if result is not Dictionary or result.get(split_key) is not Dictionary:
 			return {"error": ERR_PARSE_ERROR, "data": null}
@@ -198,15 +206,10 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal(), split_
 			parse_error = part.parse(prefix + member + "}}")
 			if parse_error != OK:
 				return {"error": parse_error, "data": null}
-			rooms.merge(part.data[split_key], true)
-	if replacements.is_empty():
-		return {"error": OK, "data": result}
-	if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
-		await frame_boundary
-	if typeof(result) == TYPE_STRING and replacements.has(result):
-		result = replacements[result]
-	else:
-		_restore_numbers(result, replacements)
+			var room: Dictionary = part.data[split_key]
+			if not replacements.is_empty():
+				_restore_numbers(room, replacements)
+			rooms.merge(room, true)
 	return {"error": OK, "data": result}
 
 
