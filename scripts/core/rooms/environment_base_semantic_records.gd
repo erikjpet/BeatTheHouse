@@ -122,7 +122,8 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 	if not errors.is_empty():
 		return {"ok": false, "records": [], "errors": errors}
 	var room_slot_occupancy: Dictionary = {}
-	var bound := EnvironmentSlotBinderScript.bind_base_records(environment, records, slot_bindings, room_slot_occupancy)
+	# The binder validates this layout directly. There is no second set of bindings to compare.
+	var bound := EnvironmentSlotBinderScript.bind_base_records(environment, records, {}, room_slot_occupancy)
 	if not bool(bound.get("ok", false)):
 		return {"ok": false, "records": [], "errors": _array(bound.get("errors", []))}
 	return {"ok": true, "records": _array(bound.get("records", [])), "slot_occupancy": room_slot_occupancy, "errors": []}

@@ -126,13 +126,7 @@ static func finalize_in_steps(run: RunState, library: ContentLibrary, layout_con
 			proof_occupancy.erase(slot_id)
 			historical_event_slots = true
 	if world_only or not proof_occupancy.is_empty():
-		var authoritative_layout := JsonCoerceScript._copy_dict(authoritative_environment.get("layout", {}))
-		var bound := EnvironmentSlotBinderScript.bind_base_records(
-			authoritative_environment,
-			base_records,
-			JsonCoerceScript._copy_dict(authoritative_layout.get("slot_bindings", {})),
-			proof_occupancy
-		)
+		var bound := EnvironmentSlotBinderScript.bind_base_records(authoritative_environment, base_records, {}, proof_occupancy)
 		if not bool(bound.get("ok", false)):
 			return _semantic_finalization_failure(run, JsonCoerceScript._copy_array(bound.get("errors", [])), bool(run.current_environment.get("scenario_semantic_ready", false)))
 		base_records = JsonCoerceScript._copy_array(bound.get("records", []))
