@@ -334,6 +334,7 @@ func _bag_detail(id: String, loaned: bool) -> void:
 		return
 	desk._button(actions,"Unpack" if packed else "Pack for Punchline",desk._pack_container.bind(int(id)))
 	if Paper.PRODUCTS.has(product) and not packed:
+		desk.host.script_loader.queue_ticket_mat("scratch_tickets")
 		desk._button(actions,"Move to hand",desk._take_in_hand.bind(id,true))
 	desk._button(actions,"Open on scratch mat" if Paper.PRODUCTS.has(bag.get("product","")) else "Open on Bag Shelf",desk._open_product.bind(int(id)),packed)
 
