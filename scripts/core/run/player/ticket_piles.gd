@@ -166,11 +166,10 @@ static func sync_inventory_markers(run: RunState) -> void:
 
 static func compact_ticket_receipt(ticket: Dictionary, fields: Array, deep_copy: bool) -> Dictionary:
 	var receipt: Dictionary = {}
-	for key_value in fields:
-		var key := str(key_value)
-		if not ticket.has(key):
-			continue
+	for key: String in fields:
 		var value: Variant = ticket.get(key)
+		if value == null and not ticket.has(key):
+			continue
 		receipt[key] = RunState._persistent_copy_value(value) if deep_copy else value
 	return receipt
 
