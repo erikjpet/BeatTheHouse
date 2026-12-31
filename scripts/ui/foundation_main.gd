@@ -14,7 +14,6 @@ const InventoryUi := preload("res://scripts/ui/foundation/menus/inventory_ui.gd"
 const LoadSession := preload("res://scripts/ui/foundation/session/load_session.gd")
 const MainMenu := preload("res://scripts/ui/foundation/menus/main_menu.gd")
 const MetaItems := preload("res://scripts/ui/foundation/menus/meta_items.gd")
-const NumbersDesk := preload("res://scripts/ui/foundation/rooms/numbers_desk.gd")
 const ObjectPanel := preload("res://scripts/ui/foundation/rooms/object_panel.gd")
 const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
 const PopupChoices := preload("res://scripts/ui/foundation/dialogue/popup_choices.gd")
@@ -697,7 +696,11 @@ var load_session: LoadSession = LoadSession.new(self)
 var main_menu: MainMenu = MainMenu.new(self)
 var store_saves := MetaItems.StoreSaves.new(self)
 var meta_items: MetaItems = MetaItems.new(self)
-var numbers_desk: NumbersDesk = NumbersDesk.new(self)
+var numbers_desk: RefCounted:
+	get:
+		if numbers_desk == null:
+			numbers_desk = load("res://scripts/ui/foundation/rooms/numbers_desk.gd").new(self)
+		return numbers_desk
 var object_panel: ObjectPanel = ObjectPanel.new(self)
 var offers: Offers = Offers.new(self)
 var popup_choices: PopupChoices = PopupChoices.new(self)
