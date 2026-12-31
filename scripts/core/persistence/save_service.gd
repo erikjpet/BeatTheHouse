@@ -147,13 +147,8 @@ func _advance_web_save_step(drain: bool = false) -> void:
 		var encoded := RunSaveCodecScript.advance_snapshot_encoding(_web_save_job["encoding"], drain)
 		if encoded.is_empty():
 			return
-		_web_save_job["encoded"] = encoded
+		_web_save_job["packing"] = RunSaveCodecScript.begin_storage_pack(encoded)
 		_web_save_job.erase("encoding")
-		_web_save_job["phase"] = "serialize"
-		return
-	if phase == "serialize":
-		_web_save_job["packing"] = RunSaveCodecScript.begin_storage_pack(_web_save_job.get("encoded", {}))
-		_web_save_job.erase("encoded")
 		_web_save_job["phase"] = "pack"
 		return
 	if phase == "pack":
