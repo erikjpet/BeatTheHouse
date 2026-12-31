@@ -66,27 +66,20 @@ static func layout_id(environment: Dictionary) -> String:
 
 
 # Effective placement authority for the active context.
-static func slot_overrides(environment: Dictionary, field: String = "slot_positions") -> Dictionary:
-	if field not in POSITION_FIELDS:
-		return {}
+static func slot_overrides(environment: Dictionary) -> Dictionary:
 	_ensure_loaded()
-	var result := _room_slot_overrides(_project_rooms, environment, field)
-	result.merge(_room_slot_overrides(_user_rooms, environment, field), true)
-	return result
-
-
-static func slot_layer_overrides(environment: Dictionary) -> Dictionary:
-	_ensure_loaded()
-	var result := _room_slot_overrides(_project_rooms, environment, SLOT_LAYER_FIELD)
-	result.merge(_room_slot_overrides(_user_rooms, environment, SLOT_LAYER_FIELD), true)
-	return result
-
-
-static func slot_scale_overrides(environment: Dictionary) -> Dictionary:
-	_ensure_loaded()
-	var result := _room_slot_overrides(_project_rooms, environment, SLOT_SCALE_FIELD)
-	result.merge(_room_slot_overrides(_user_rooms, environment, SLOT_SCALE_FIELD), true)
-	return result
+	var key := room_key(environment)
+	var scenario_id := active_scenario_id(environment)
+	var result := {}
+	# Apply each source's scenario after its shared room, with user edits last.
+	for rooms: Dictionary in [_project_rooms, _user_rooms]:
+		var room := _dict(rooms.get(key))
+		var scenario := _dict(_dict(room.get("scenario_layouts")).get(scenario_id)) if not scenario_id.is_empty() else {}
+		for field in SLOT_FIELDS:
+			var values: Dictionary = result.get_or_add(field, {})
+			values.merge(_dict(room.get(field)), true)
+			values.merge(_dict(scenario.get(field)), true)
+	return result.duplicate(true)
 
 
 static func reload() -> void:
@@ -330,17 +323,6 @@ static func _position_ids_match(value: Variant, expected_ids: Dictionary) -> boo
 		if not positions.has(slot_id_value):
 			return false
 	return true
-
-
-static func _room_slot_overrides(rooms: Dictionary, environment: Dictionary, field: String) -> Dictionary:
-	var key := room_key(environment)
-	var room := _dict(rooms.get(key, {}))
-	var result := _dict(room.get(field, {})).duplicate(true)
-	var scenario_id := active_scenario_id(environment)
-	if not scenario_id.is_empty():
-		var scenario_layout := _dict(_dict(room.get("scenario_layouts", {})).get(scenario_id, {}))
-		result.merge(_dict(scenario_layout.get(field, {})), true)
-	return result
 
 
 static func _scenario_positions(

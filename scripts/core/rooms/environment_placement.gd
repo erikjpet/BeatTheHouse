@@ -475,18 +475,19 @@ static func slot_family(slot: Dictionary) -> String:
 
 # A locked reusable-slot edit is runtime authority on this machine immediately.
 static func _with_runtime_slot_geometry(environment: Dictionary, surface_data: Dictionary) -> Dictionary:
-	var overrides := DeveloperPlacementStoreScript.slot_overrides(environment, "slot_positions")
-	var layer_overrides := DeveloperPlacementStoreScript.slot_layer_overrides(environment)
-	var scale_overrides := DeveloperPlacementStoreScript.slot_scale_overrides(environment)
-	if overrides.is_empty() and layer_overrides.is_empty() and scale_overrides.is_empty():
+	var fields := DeveloperPlacementStoreScript.slot_overrides(environment)
+	var positions: Dictionary = fields.slot_positions
+	var layers: Dictionary = fields.slot_layers
+	var scales: Dictionary = fields.slot_scales
+	if positions.is_empty() and layers.is_empty() and scales.is_empty():
 		return surface_data
-	var result := _with_slot_overrides(surface_data, overrides, layer_overrides, scale_overrides)
-	if not overrides.is_empty():
-		result["developer_slot_positions"] = overrides.duplicate(true)
-	if not layer_overrides.is_empty():
-		result["developer_slot_layers"] = layer_overrides.duplicate(true)
-	if not scale_overrides.is_empty():
-		result["developer_slot_scales"] = scale_overrides.duplicate(true)
+	var result := _with_slot_overrides(surface_data, positions, layers, scales)
+	if not positions.is_empty():
+		result["developer_slot_positions"] = positions
+	if not layers.is_empty():
+		result["developer_slot_layers"] = layers
+	if not scales.is_empty():
+		result["developer_slot_scales"] = scales
 	return result
 
 
