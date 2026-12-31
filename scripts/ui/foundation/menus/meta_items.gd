@@ -259,8 +259,11 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 		guide = FirstVisit.new()
 		guide.setup(app)
 	guide.resume_visit()
-	var rollback := app.ui_recovery.capture()
-	if app.run_state == null or not app._is_meta_session():
+	# A new session replaces the outgoing run without editing it. Travel
+	# between Home and Sal still needs a checkpoint of the live session.
+	var new_session := not app._is_meta_session()
+	var rollback := app.ui_recovery.capture(new_session)
+	if new_session:
 		app.run_state = RunState.new()
 		var meta_challenge := {
 			"id": TUTORIAL_META_HOME_CHALLENGE_ID,
