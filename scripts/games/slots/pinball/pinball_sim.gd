@@ -60,6 +60,8 @@ var launch_spread := 0.035
 var skill_power := 0.82
 var skill_width := 0.03
 
+const PEG_BANDS := 16
+var _peg_ranges: Array[Vector2i] = []
 var peg_positions := PackedVector2Array()
 var peg_radii := PackedFloat32Array()
 var peg_awards := PackedInt32Array()
@@ -188,6 +190,7 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	session_cap = maxi(1, int(params.get("cap", compiled_board.get("cap", 500))))
 	peg_positions = compiled_board.get("peg_positions", PackedVector2Array())
 	peg_radii = compiled_board.get("peg_radii", PackedFloat32Array())
+	_index_pegs()
 	peg_awards = compiled_board.get("peg_awards", PackedInt32Array())
 	peg_restitution = compiled_board.get("peg_restitution", PackedFloat32Array())
 	peg_bias = compiled_board.get("peg_bias", PackedFloat32Array())
@@ -748,8 +751,26 @@ func _prevent_stuck_loop(ball_index: int) -> void:
 	_register_event(EVENT_NUDGE, -5, ball_index, 0, positions[ball_index])
 
 
+static func _peg_band(y: float) -> int:
+	return clampi(floori(y * PEG_BANDS), 0, PEG_BANDS - 1)
+
+
+func _index_pegs() -> void:
+	_peg_ranges.resize(PEG_BANDS)
+	_peg_ranges.fill(Vector2i(peg_positions.size(), 0))
+	for index in peg_positions.size():
+		var y := peg_positions[index].y
+		var reach := ball_radius + peg_radii[index] + EPSILON
+		for band in range(_peg_band(y - reach), _peg_band(y + reach) + 1):
+			_peg_ranges[band] = Vector2i(mini(_peg_ranges[band].x, index), index + 1)
+
+
 func _resolve_pegs(ball_index: int, pos: Vector2, vel: Vector2) -> void:
-	for index in range(peg_positions.size()):
+	var span := _peg_ranges[_peg_band(pos.y)]
+	var next := span.x
+	while next < span.y:
+		var index := next
+		next += 1
 		var peg_pos := peg_positions[index]
 		var min_dist := ball_radius + float(peg_radii[index])
 		var delta := pos - peg_pos
@@ -759,6 +780,9 @@ func _resolve_pegs(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 		var dist := sqrt(dist_sq)
 		var normal := delta / dist
 		pos = peg_pos + normal * (min_dist + 0.0002)
+		# Contact can move the ball across bands. Test every remaining
+		# peg in board order against the corrected position.
+		span.y = peg_positions.size()
 		vel = _bounce_velocity(ball_index, vel, normal, float(peg_restitution[index]), float(peg_bias[index]))
 		positions[ball_index] = pos
 		velocities[ball_index] = _clamped_velocity(vel)
