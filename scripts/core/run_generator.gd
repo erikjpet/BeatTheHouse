@@ -859,6 +859,9 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if _world_environment_timing_enabled:
 		perf_stages["map_configure"] = Time.get_ticks_usec() - perf_stage_started_usec
 		perf_stage_started_usec = Time.get_ticks_usec()
+	# A new map can use the full Web frame before any venue is seeded.
+	if request == WorldRequest.FIRST_ROOM and not frame_boundary.is_null():
+		await frame_boundary
 	await _prime_town_scenarios(run_state, map_data, frame_boundary)
 	if _world_environment_timing_enabled:
 		perf_stages["scenario_prime"] = Time.get_ticks_usec() - perf_stage_started_usec
