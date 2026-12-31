@@ -912,8 +912,8 @@ func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -
 	var payout_percent := maxi(1, int(active.get("payout_percent", 100)))
 	var payout_scale := float(payout_percent) / 100.0
 	var coin_result: Dictionary = _collect_free_game_coins(active, grid, stake, float(active.get("feature_scale", 1.0)) * payout_scale, rng)
-	var collected_coins: Array = JsonCoerceScript._dictionary_array(coin_result.get("collected_coins", []))
-	var new_coins: Array = JsonCoerceScript._dictionary_array(coin_result.get("new_coins", []))
+	var collected_coins: Array = coin_result.collected_coins
+	var new_coins: Array = coin_result.new_coins
 	var coin_total := maxi(0, int(coin_result.get("coin_total", 0)))
 	var coins_collected := maxi(0, int(coin_result.get("coins_collected", 0)))
 	var coins_since_retrigger := maxi(0, int(coin_result.get("coins_since_retrigger", 0)))
@@ -1062,9 +1062,10 @@ func _balance_large_free_game_gold(machine: Dictionary, active: Dictionary, grid
 
 func _collect_free_game_coins(active: Dictionary, grid: Array, stake: int, feature_scale: float, rng: RngStream) -> Dictionary:
 	var collected: Array = JsonCoerceScript._dictionary_array(active.get("collected_coins", []))
+	var item_effects := _dict_view(active.get("slot_item_effects"))
 	var by_cell: Dictionary = {}
 	for index in range(collected.size()):
-		var coin: Dictionary = JsonCoerceScript._copy_dict(collected[index])
+		var coin: Dictionary = collected[index]
 		by_cell[_coin_cell_key(int(coin.get("reel", 0)), int(coin.get("row", 0)))] = index
 	var new_coins: Array = []
 	var added_value := 0
@@ -1076,32 +1077,31 @@ func _collect_free_game_coins(active: Dictionary, grid: Array, stake: int, featu
 		for row_index in range(column.size()):
 			if str(column[row_index]) != "GOLD_TOKEN":
 				continue
-			var value_info: Dictionary = _free_game_coin_value(stake, feature_scale, rng, JsonCoerceScript._copy_dict(active.get("slot_item_effects", {})))
+			var value_info: Dictionary = _free_game_coin_value(stake, feature_scale, rng, item_effects)
 			var value := maxi(1, int(value_info.get("value", stake)))
 			var key := _coin_cell_key(reel_index, row_index)
-			var coin: Dictionary = {
-				"reel": reel_index,
-				"row": row_index,
-				"value": value,
-				"added_value": value,
-				"tier": str(value_info.get("tier", "")),
-				"symbol": "GOLD_TOKEN",
-				"count": 1,
-				"step": int(active.get("step_index", 0)) + 1,
-			}
+			var coin: Dictionary
 			if by_cell.has(key):
-				var existing_index := int(by_cell.get(key, 0))
-				var existing: Dictionary = JsonCoerceScript._copy_dict(collected[existing_index])
-				existing["value"] = maxi(0, int(existing.get("value", 0))) + value
-				existing["added_value"] = value
-				existing["tier"] = str(value_info.get("tier", existing.get("tier", "")))
-				existing["count"] = maxi(1, int(existing.get("count", 1))) + 1
-				existing["step"] = int(active.get("step_index", 0)) + 1
-				collected[existing_index] = existing
-				coin = existing.duplicate(true)
+				# The filtered collection owns its coins. Snapshot only the new hit.
+				coin = collected[by_cell[key]]
+				coin["value"] = maxi(0, int(coin.get("value", 0))) + value
+				coin["added_value"] = value
+				coin["tier"] = str(value_info.get("tier", coin.get("tier", "")))
+				coin["count"] = maxi(1, int(coin.get("count", 1))) + 1
+				coin["step"] = int(active.get("step_index", 0)) + 1
 			else:
+				coin = {
+					"reel": reel_index,
+					"row": row_index,
+					"value": value,
+					"added_value": value,
+					"tier": str(value_info.get("tier", "")),
+					"symbol": "GOLD_TOKEN",
+					"count": 1,
+					"step": int(active.get("step_index", 0)) + 1,
+				}
 				by_cell[key] = collected.size()
-				collected.append(coin.duplicate(true))
+				collected.append(coin)
 			new_coins.append(coin.duplicate(true))
 			added_value += value
 			coin_total += value
