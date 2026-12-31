@@ -3783,10 +3783,6 @@ func _meta_pawn_location_id() -> String:
 	return meta_session().pawn_location_id()
 
 
-func _apply_meta_environment(location_id: String) -> Dictionary:
-	return meta_items.apply_meta_environment(location_id)
-
-
 func _meta_interactable_object_view_list() -> Array:
 	return meta_session().interactable_object_view_list(meta_session_location_id, run_state, hover_target_id, focus_target_id, selected_object_id)
 
@@ -3822,10 +3818,6 @@ func open_meta_sell_counter() -> void:
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_SALE)
 
 
-func _refresh_meta_item_interaction() -> void:
-	meta_items.refresh_meta_item_interaction()
-
-
 func close_meta_item_interaction() -> void:
 	meta_items.close_meta_item_interaction()
 
@@ -3836,10 +3828,6 @@ func _on_meta_item_selection_changed(selection_key: String) -> void:
 
 func _on_meta_item_action_requested(action_id: String, payload: Dictionary) -> void:
 	meta_items.on_meta_item_action_requested(action_id, payload)
-
-
-func _open_selected_meta_bag(instance_id: int) -> void:
-	meta_items.open_selected_meta_bag(instance_id)
 
 
 func _close_bag_open_reel() -> void:

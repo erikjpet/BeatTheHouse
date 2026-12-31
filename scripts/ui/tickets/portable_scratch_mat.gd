@@ -808,8 +808,8 @@ func _commit_opening() -> void:
 		return
 	var discoveries: Array = result.get("discoveries", [])
 	if home:
-		host._apply_meta_environment(host.meta_session_location_id)
-		host._refresh_meta_item_interaction()
+		host.meta_items.apply_meta_environment(host.meta_session_location_id)
+		host.meta_items.refresh_meta_item_interaction()
 	else:
 		_save("Opened ticket wrapper.")
 		discoveries = host.meta_items.save_new_print_discoveries(result.get("tickets", []))

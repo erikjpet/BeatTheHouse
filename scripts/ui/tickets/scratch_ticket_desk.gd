@@ -933,7 +933,7 @@ func _sell_product(id: int) -> void:
 func _open_product(id: int) -> void:
 	if location() == "Ticket Shelf":
 		hide()
-		host._open_selected_meta_bag(id)
+		host.meta_items.open_selected_meta_bag(id)
 
 
 func open_pull_tabs(origin := "") -> void:
