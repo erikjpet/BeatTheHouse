@@ -143,7 +143,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_animation_id": animation_id,
 		"slot_animation_duration_msec": animation_duration,
 		"slot_visual_time_msec": surface_time_msec,
-		"slot_attract_phase": _attract_phase(surface_time_msec, skin),
 		"slot_bonus_start_time": _bonus_start_time(machine),
 		"slot_bonus_trigger_reveal_msec": trigger_reveal_msec,
 		"slot_bonus_trigger_reveal_pending": trigger_reveal_pending,
@@ -215,7 +214,6 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 	if str(active_bonus.get("family", "")) == "pinball" and bool(active_bonus.get("active", false)):
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
 	var feature_active := _bonus_visible_on_surface(active_bonus)
-	var skin: Dictionary = current_surface_state.get("slot_skin", {}) if typeof(current_surface_state.get("slot_skin", {})) == TYPE_DICTIONARY else {}
 	return {
 		"surface_realtime_state_refresh": true,
 		"slot_bonus_recovery_required": false,
@@ -223,7 +221,6 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 		# The canvas scheduler owns the 60 Hz draw cadence.
 		"surface_defer_patch_redraw": true,
 		"slot_visual_time_msec": surface_time_msec,
-		"slot_attract_phase": _attract_phase(surface_time_msec, skin),
 		"slot_bonus_trigger_reveal_pending": trigger_reveal_pending,
 		"slot_spin_elapsed_msec": spin_elapsed_msec,
 		"slot_feature_scene": _feature_scene(active_bonus),
@@ -362,7 +359,6 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"slot_visual_time_msec": surface_time_msec,
 		"slot_bonus_trigger_reveal_pending": false,
 		"slot_bonus_trigger_revealed": true,
-		"slot_attract_phase": 0.0,
 		"slot_bonus_start_time": 0,
 		"slot_audio_cues": [],
 		"slot_feature_scene": pinball_scene,
@@ -622,18 +618,6 @@ func _reel_timeline(machine: Dictionary) -> Array:
 			"phase_order": ["spin_up", "decel", "settle"],
 		})
 	return result
-
-
-func _attract_phase(surface_time_msec: int, skin: Dictionary) -> Dictionary:
-	var loop_msec := 3600
-	var phase := float(posmod(surface_time_msec, loop_msec)) / float(loop_msec)
-	var chase_index := int(floor(phase * 18.0))
-	return {
-		"phase": phase,
-		"chase_index": chase_index,
-		"topper_frame": "%s:%02d" % [str(skin.get("topper_style", "")), chase_index],
-		"motion_style": str(skin.get("motion_style", "")),
-	}
 
 
 func _bonus_start_time(machine: Dictionary) -> float:

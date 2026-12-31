@@ -42,7 +42,7 @@ const TRANSIENT_SURFACE_LOOP_HOLD_MSEC := 95
 ## still art, so drawing code reads them through surface_moving_value().
 const CLOCK_KEYS := {
 	"surface_time_msec": true, "surface_presentation_time_msec": true, "spin_elapsed_msec": true,
-	"slot_attract_phase": true, "slot_visual_time_msec": true, "slot_spin_elapsed_msec": true,
+	"slot_visual_time_msec": true, "slot_spin_elapsed_msec": true,
 }
 
 var game_id: String = ""
