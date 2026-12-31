@@ -42,10 +42,9 @@ func retain_verified_empty_flush(definition: Dictionary, boundary: int, result: 
 	for key in fields: offered[key] = result.get(key)
 	if var_to_bytes(fields) != var_to_bytes(offered): return
 	var definition_bytes := var_to_bytes(definition)
-	var input_bytes := _empty_flush_inputs(_environment)
-	if definition_bytes.size() + input_bytes.size() > 256 * 1024: return
+	if definition_bytes.size() > 256 * 1024: return
 	_empty_flush_definition_bytes = definition_bytes
-	_empty_flush_input_bytes = input_bytes
+	_empty_flush_input_bytes = PackedByteArray()
 	_empty_flush_boundary = boundary
 	_empty_flush_result = {"ok": true, "unchanged": true, "processed": [], "errors": [],
 		"state": fields["state"], "projection": fields["projection"],
@@ -53,10 +52,25 @@ func retain_verified_empty_flush(definition: Dictionary, boundary: int, result: 
 		"layout_audit": fields["layout_audit"], "renderer_snapshot": fields["renderer_snapshot"], "warnings": []}
 
 
+# The publication owns a frozen room. Most turns advance before a second
+# flush, so serialize it only for reuse or transfer to a different room.
+func _prepare_empty_flush_inputs() -> bool:
+	if _empty_flush_result.is_empty(): return false
+	if not _empty_flush_input_bytes.is_empty(): return true
+	var inputs := _empty_flush_inputs(_environment)
+	if _empty_flush_definition_bytes.size() + inputs.size() > 256 * 1024:
+		_empty_flush_result = {}
+		_empty_flush_definition_bytes = PackedByteArray()
+		return false
+	_empty_flush_input_bytes = inputs
+	return true
+
+
 func repeat_verified_empty_flush(environment: Dictionary, definition: Dictionary, boundary: int) -> Dictionary:
 	if _empty_flush_result.is_empty() or boundary != _empty_flush_boundary \
 			or var_to_bytes(definition) != _empty_flush_definition_bytes \
 			or not matches_environment(environment) \
+			or not _prepare_empty_flush_inputs() \
 			or _empty_flush_inputs(environment) != _empty_flush_input_bytes: return {}
 	return _empty_flush_result.duplicate(true)
 
@@ -371,10 +385,11 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 	publication._compilation_input_bytes = expected_bytes
 	publication._surface_input = _surface_input
 	# Carry this private verified empty-batch receipt, never a caller-provided readiness token.
-	publication._empty_flush_definition_bytes = _empty_flush_definition_bytes
-	publication._empty_flush_input_bytes = _empty_flush_input_bytes
-	publication._empty_flush_boundary = _empty_flush_boundary
-	publication._empty_flush_result = _empty_flush_result
+	if _prepare_empty_flush_inputs():
+		publication._empty_flush_definition_bytes = _empty_flush_definition_bytes
+		publication._empty_flush_input_bytes = _empty_flush_input_bytes
+		publication._empty_flush_boundary = _empty_flush_boundary
+		publication._empty_flush_result = _empty_flush_result
 	return publication
 
 
