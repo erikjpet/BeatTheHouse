@@ -61,7 +61,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	if str(active_bonus.get("family", "")) == "pinball" and bool(active_bonus.get("active", false)):
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
 	var bet_options: Array = _bet_options(selected_bet)
-	var trigger_bonus_armed := _bonus_visible_on_surface(stored_active_bonus)
 	return _slot_surface_spec({
 		"surface_renderer": "slot_machine",
 		"surface_life": "reel_machine",
@@ -129,7 +128,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_bonus_start_time": _bonus_start_time(machine),
 		"slot_bonus_trigger_reveal_msec": trigger_reveal_msec,
 		"slot_bonus_trigger_reveal_pending": trigger_reveal_pending,
-		"slot_bonus_trigger_armed": trigger_bonus_armed,
 		"slot_spin_elapsed_msec": spin_elapsed_msec,
 		"slot_audio_cues": _audio_cues(machine, landings),
 		"slot_feature_scene": _feature_scene(active_bonus),
@@ -141,22 +139,11 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_classification": str(machine.get("last_classification", "idle")),
 		"slot_outcome_id": str(machine.get("last_outcome_id", "")),
 		"slot_previous_payout": int(machine.get("previous_result_payout", 0)),
-		"slot_previous_net": int(machine.get("previous_result_net", 0)),
-		"slot_previous_classification": str(machine.get("previous_result_classification", "idle")),
-		"slot_previous_reason": str(machine.get("previous_result_reason", "")),
-		"slot_previous_result_message": _previous_surface_message(machine),
 		"spin_count": int(machine.get("spin_count", 0)),
 		"slot_spin_count": int(machine.get("spin_count", 0)),
 		"slot_win_cells": JsonCoerceScript._copy_array(machine.get("slot_win_cells", [])),
-		"slot_win_symbol": str(machine.get("slot_win_symbol", "")),
-		"slot_win_count": int(machine.get("slot_win_count", 0)),
 		"slot_win_kind": str(machine.get("slot_win_kind", "none")),
-		"slot_win_line_index": int(machine.get("slot_win_line_index", -1)),
-		"slot_win_multiplier": int(machine.get("slot_win_multiplier", 1)),
-		"slot_win_amount": int(machine.get("slot_win_amount", machine.get("last_payout", 0))),
-		"slot_win_reason": str(machine.get("slot_win_reason", "")),
 		"slot_celebration_tier": str(machine.get("slot_celebration_tier", "none")),
-		"slot_tease_events": JsonCoerceScript._copy_array(machine.get("last_tease_events", [])),
 		"slot_bonus_limit": SlotResolver.buffalo_script.spins_left(machine) if machine.type_id == "buffalo" else 0,
 		"slot_jackpot_won": str(machine.get("slot_celebration_tier", "")) in ["jackpot", "grand"],
 		"slot_autoplay_active": StateScript.auto_enabled(machine),
@@ -164,7 +151,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_active_bonus": active_bonus.duplicate(true),
 		"slot_active_bonus_active": feature_active,
 		"slot_buffalo_grand_prize": _buffalo_grand_prize(machine, active_bonus, selected_bet),
-		"slot_fixed_bet_ladder": true,
 		"bet_options": bet_options,
 		"selected_bet_id": str(selected_bet.get("id", "bet_2")),
 		"selected_bet_total_credits": int(selected_bet.get("total_credits", 2)),
@@ -333,7 +319,6 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"slot_classification": str(machine.get("last_classification", "bonus")),
 		"slot_active_bonus": live,
 		"slot_active_bonus_active": true,
-		"slot_fixed_bet_ladder": true,
 		"bet_options": [],
 		"slot_bet_options": [],
 		"selected_bet_id": selected_bet_id,
@@ -382,15 +367,6 @@ func _surface_message(machine: Dictionary, active_bonus: Dictionary) -> String:
 		int(machine.get("last_payout", 0)),
 		int(machine.get("last_net", 0)),
 		str(machine.get("slot_win_reason", ""))
-	)
-
-
-func _previous_surface_message(machine: Dictionary) -> String:
-	return _result_message(
-		str(machine.get("previous_result_classification", "idle")),
-		int(machine.get("previous_result_payout", 0)),
-		int(machine.get("previous_result_net", 0)),
-		str(machine.get("previous_result_reason", ""))
 	)
 
 
