@@ -6,7 +6,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const BonusRecoveryScript := preload("res://scripts/games/slots/slot_bonus_recovery.gd")
-const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const Token := preload("res://scripts/games/slots/slot_token.gd")
 const Tray := preload("res://scripts/games/slots/slot_tray.gd")
 const BUFFALO_GRAND_BASE_MULTIPLIER := 50
@@ -14,12 +13,6 @@ const BUFFALO_BONUS_MAX_ANIMATION_MSEC := 10000
 const PINBALL_BONUS_ALERT_DURATION_MSEC := 2000
 const PINBALL_BONUS_ALERT_VOLUME_DB := -21.0
 const PINBALL_BONUS_ALERT_STINGER_VOLUME_DB := -8.5
-
-var catalog
-
-
-func _init() -> void:
-	catalog = CatalogScript.new()
 
 
 func surface_state(machine: Dictionary, run_state: RunState, definition: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
@@ -62,7 +55,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		0,
 		{"metadata": {"mode": str(active_bonus.get("mode", ""))}}
 	)
-	var skin: Dictionary = catalog.skin_for_machine(machine, definition)
 	var timeline: Array = _reel_timeline(machine)
 	var landings := _token_landings(machine, timeline, active_bonus)
 	var result_message := _surface_message(machine, active_bonus)
@@ -115,20 +107,11 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 			},
 		}),
 		"machine_key": str(machine.get("machine_key", "")),
-		"slot_skin": skin,
 		"slot_format_id": str(machine.get("format_id", "")),
 		"slot_type_id": str(machine.get("type_id", "")),
 		"slot_math_variant_id": str(machine.get("math_variant_id", "")),
 		"slot_bonus_variant_id": str(machine.get("bonus_variant_id", "")),
 		"slot_cabinet_variant_id": str(machine.get("cabinet_variant_id", "")),
-		"slot_cabinet_identity": str(skin.get("cabinet_identity", "")),
-		"slot_cabinet_title": str(skin.get("cabinet_title", "")),
-		"slot_cabinet_signature": "%s:%s:%s:%s" % [
-			str(skin.get("cabinet_identity", "")),
-			str(skin.get("topper_style", "")),
-			str(skin.get("material", "")),
-			str(skin.get("motion_style", "")),
-		],
 		"slot_reel_count": int(machine.get("reel_count", 3)),
 		"slot_row_count": int(machine.get("row_count", 1)),
 		"slot_grid": JsonCoerceScript._copy_array(machine.get("last_grid", [])),
@@ -245,7 +228,7 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 	if typeof(pinball_cues_value) == TYPE_ARRAY:
 		pinball_cues = pinball_cues_value as Array
 	# The first reveal must replace the reel cabinet atomically.
-	if str(current_surface_state.get("slot_cabinet_identity", "")) == "pinball":
+	if bool(current_surface_state.get("slot_bonus_trigger_revealed", false)):
 		var surface_audio: Dictionary = current_surface_state.get("surface_audio", {}) if typeof(current_surface_state.get("surface_audio", {})) == TYPE_DICTIONARY else {}
 		var realtime_audio := surface_audio.duplicate(false)
 		realtime_audio["feature_cues"] = pinball_cues
@@ -279,22 +262,6 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"active": true,
 		"restart_on_active_id_change": true,
 		"metadata": {"mode": str(live.get("mode", ""))},
-	}
-	var skin := {
-		"cabinet_identity": "pinball",
-		"cabinet_title": "Pinball Bonus",
-		"topper_style": "pinball",
-		"material": "neon",
-		"motion_style": "live",
-		"palette": {
-			"primary": "#24112f",
-			"secondary": "#090b13",
-			"accent": "#ff4fb3",
-			"light": "#35e0ff",
-			"trim": "#f7c845",
-			"glass": "#9bd5ff",
-			"shadow": "#020308",
-		},
 	}
 	var result_message := "Bonus active: %s." % str(live.get("mode", "feature")).replace("_", " ").capitalize()
 	var bet_ladder: Dictionary = machine.get("bet_ladder", {}) if typeof(machine.get("bet_ladder", {})) == TYPE_DICTIONARY else {}
@@ -339,12 +306,8 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 			},
 		},
 		"machine_key": str(machine.get("machine_key", "")),
-		"slot_skin": skin,
 		"slot_format_id": str(machine.get("format_id", "")),
 		"slot_type_id": str(machine.get("type_id", "pinball")),
-		"slot_cabinet_identity": str(skin.get("cabinet_identity", "")),
-		"slot_cabinet_title": str(skin.get("cabinet_title", "")),
-		"slot_cabinet_signature": "pinball:pinball:neon:live",
 		"slot_reel_count": int(machine.get("reel_count", 3)),
 		"slot_row_count": int(machine.get("row_count", 1)),
 		"slot_grid": [],
@@ -395,14 +358,13 @@ func _bonus_recovery_surface_state(machine: Dictionary, ui_state: Dictionary) ->
 		"surface_suppresses_game_result_burst": true, "surface_action_bindings": {},
 		"surface_animation_channels": [], "surface_action_blocks": [],
 		"surface_audio": {}, "native_selected_surface_actions": [],
-		"slot_cabinet_identity": "slot_bonus_recovery", "slot_cabinet_signature": "slot_bonus_recovery",
-		"slot_cabinet_title": "Saved Bonus", "has_recent_outcome": false,
+		"has_recent_outcome": false,
 		"slot_bonus_recovery_required": true,
 		"slot_bonus_recovery_message": BonusRecoveryScript.recovery_message(),
 		"slot_visual_time_msec": maxi(0, int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", 0)))),
 		"machine_key": str(machine.get("machine_key", "")),
 		"slot_type_id": str(machine.get("type_id", "")), "slot_format_id": str(machine.get("format_id", "")),
-		"slot_skin": {}, "slot_active_bonus": machine.get("active_bonus", {}).duplicate(true),
+		"slot_active_bonus": machine.get("active_bonus", {}).duplicate(true),
 		"slot_active_bonus_active": false, "slot_feature_scene": {},
 		"slot_animation_id": "", "slot_reel_timeline": [], "slot_grid": [], "slot_previous_grid": [],
 		"slot_audio_cues": [], "slot_bet_options": [],
