@@ -1,7 +1,5 @@
 extends RefCounted
 
-signal panels_built
-
 var app: FoundationMain
 var main_menu_seed_counter: int = 0
 var generated_menu_seed_text := ""
@@ -336,7 +334,12 @@ func _show_run_configuration(section: PanelContainer = null) -> void:
 		for other in [app.challenge_panel, app.content_group_panel, app.career_stats_screen]:
 			if other != null and other != section:
 				other.visible = false
-	panels_built.emit()
+	# Setup can add panels and rebuild challenge buttons. The rest of the
+	# interface already uses the current accessibility settings.
+	if app.accessibility_tree_transform_active:
+		app.ui_style.apply_accessibility_to_node(app.run_config_panel,
+				app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+	app._apply_mobile_start_layout()
 	if app.start_menu_intro != null:
 		app.start_menu_intro.visible = false
 	app.run_config_panel.visible = true

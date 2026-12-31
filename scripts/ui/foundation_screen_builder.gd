@@ -208,7 +208,6 @@ static func build_start_screen(host: Variant) -> void:
 		"config": host.run_config_panel, "gesture_buttons": gesture_buttons,
 		"rows": [_mobile_row_pair(config_header), _mobile_row_pair(config_actions)],
 	}
-	host.run_configuration.panels_built.connect(host.scene_overlays.apply_accessibility)
 	host._apply_mobile_start_layout()
 	host.run_configuration.sync_main_menu_actions()
 
