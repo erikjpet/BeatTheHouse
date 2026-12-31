@@ -160,7 +160,7 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var entry_scale := lerpf(1.0, threshold_scale, _smooth(depth_progress))
 	if t >= DOOR_REACH_SECONDS:
 		entry_scale = lerpf(threshold_scale, end_scale, entering)
-	var state := {
+	return {
 		"mode": resolved_mode, "beat": beat, "phase": phase, "seconds": t,
 		"camera_x_uv": camera, "background_camera_x_uv": camera * BACKGROUND_CAMERA_RATE,
 		"foreground_camera_x_uv": camera * FOREGROUND_CAMERA_RATE,
@@ -188,12 +188,8 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 		"player_walk_weight": walk_weight, "player_walk_amplitude": walk_amplitude,
 		"player_idle_seconds": t,
 		"player_walk_phase": player_animation_seconds * 8.0, "player_moving": player_moving,
-		"walk_frame": int(floor(player_animation_seconds * 7.0)) % 4, "bar_door_open": destination_door,
+		"walk_frame": int(floor(player_animation_seconds * 7.0)) % 4,
 	}
-	for suffix in ["left_uv", "door_open", "wheel_angle", "body_bob", "speed_uv"]: state["bus_" + suffix] = state["vehicle_" + suffix]
-	state["bus_visible"] = resolved_mode == "bus" and state["vehicle_visible"]
-	state["bus_moving"] = resolved_mode == "bus" and state["vehicle_moving"]
-	return state
 
 
 static func _walk_envelope(seconds: float, start: float, stop: float) -> float:
