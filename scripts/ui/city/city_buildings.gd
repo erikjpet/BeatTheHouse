@@ -13,7 +13,7 @@ var baseline := {}
 var owners := {}
 var venue_meshes := {}
 var active_venues := {}
-var highlighted := {}
+var highlighted: Array = []
 var faded := {}
 var surface_variants := {}
 var cutaway_texture: Texture2D
@@ -241,15 +241,14 @@ func set_active_stops(survey: RefCounted, stops: Array) -> void:
 
 func reveal(survey: RefCounted, selected: String, direction: Vector3) -> void:
 	var venue: String = survey.venue(selected)
-	var next_highlight := {}
-	for item: MeshInstance3D in venue_meshes.get(venue, []):
-		next_highlight[item] = true
-		if not highlighted.has(item):
+	# Each mesh belongs to one venue. Orbiting only changes the blockers.
+	var next_highlight: Array = venue_meshes.get(venue, [])
+	if next_highlight != highlighted:
+		for item: MeshInstance3D in next_highlight:
 			item.layers |= SELECTION_LAYER
-	for item: MeshInstance3D in highlighted:
-		if not next_highlight.has(item):
+		for item: MeshInstance3D in highlighted:
 			item.layers &= ~SELECTION_LAYER
-	highlighted = next_highlight
+		highlighted = next_highlight
 
 	var targets := _reveal_targets(survey.pin(selected), venue)
 	var key := [selected, direction, targets]
