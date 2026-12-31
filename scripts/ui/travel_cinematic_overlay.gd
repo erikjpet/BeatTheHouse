@@ -52,7 +52,6 @@ var _vehicle_material: ShaderMaterial
 var _stage_tint: ColorRect
 var _title: Label
 var _details: Label
-var _caption: Label
 var _summary: Label
 var _summary_scroll: ScrollContainer
 var _skip: Button
@@ -132,7 +131,6 @@ func _ready() -> void:
 	_title = _label(28, PAPER)
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_details = _label(17, CYAN)
-	_caption = _label(23, PAPER)
 	_summary = _label(18, PAPER)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	remove_child(_summary)
@@ -301,11 +299,8 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	var scale_value := clampf(text_scale, 1.0, 1.5)
 	_title.add_theme_font_size_override("font_size", int(28 * scale_value))
 	_details.add_theme_font_size_override("font_size", int(17 * scale_value))
-	_caption.add_theme_font_size_override("font_size", int(23 * scale_value))
 	_summary.add_theme_font_size_override("font_size", int(18 * scale_value))
 	phase = str(_choreography()["phase"])
-	_caption.text = ""
-	_caption.visible = false
 	_summary.visible = false
 	_summary_scroll.visible = false
 	_continue.visible = false
@@ -480,7 +475,6 @@ func advance_presentation(delta: float) -> void:
 		return
 	var choreography := _choreography()
 	phase = str(choreography["phase"])
-	_caption.text = ""
 	_update_scene_views()
 	queue_redraw()
 
@@ -572,8 +566,6 @@ func skip_to_receipt() -> void:
 		return
 	phase = "receipt"
 	elapsed = DURATION_SECONDS
-	_caption.text = ""
-	_caption.visible = false
 	_summary.visible = not _auto_complete
 	_summary_scroll.visible = not _auto_complete
 	_summary_scroll.scroll_vertical = 0
@@ -680,7 +672,7 @@ func snapshot() -> Dictionary:
 		"foreground_kind": _scene.get("foreground_kind", "integrated_scene"),
 		"cutout_shader": CutoutShader.resource_path, "solid_alpha_threshold": 0.80,
 		"stage_rect": _stage, "arrival_progress": choreography_snapshot().get("arrival_progress", 0.0),
-		"narration_visible": _caption.visible if _caption != null else false,
+		"narration_visible": false,
 		"entry_progress": choreography_snapshot().get("entry_progress", 0.0),
 		"entrance_front": _entrance_front.draw_snapshot() if is_instance_valid(_entrance_front) else {},
 		"destination_label": _scene.get("destination_label", ""), "entrance_kind": _scene.get("entrance_kind", "open"),
@@ -690,7 +682,7 @@ func snapshot() -> Dictionary:
 		"appearance": _avatar_view.snapshot() if is_instance_valid(_avatar_view) else {},
 		"avatar_pose": _avatar_view.pose_snapshot() if is_instance_valid(_avatar_view) else {},
 		"wheel_angle": vehicle_frame.get("wheel_angle", 0.0), "body_bob": vehicle_frame.get("body_bob", 0.0),
-		"caption": _caption.text if _caption != null else "", "vehicle_renderer": "shared"}
+		"caption": "", "vehicle_renderer": "shared"}
 
 
 func _layout() -> void:
@@ -712,8 +704,6 @@ func _layout() -> void:
 	_details.size = Vector2(960 * sx, 34 * sy)
 	_skip.position = Vector2(1040 * sx, 40 * sy)
 	_skip.size = Vector2(176 * sx, 48 * sy)
-	_caption.position = Vector2(64 * sx, 536 * sy)
-	_caption.size = Vector2(1152 * sx, 42 * sy)
 	_summary_scroll.position = Vector2(64 * sx, 636 * sy)
 	_summary_scroll.size = Vector2(890 * sx, 70 * sy)
 	_continue.position = Vector2(980 * sx, 646 * sy)
