@@ -501,7 +501,15 @@ func surface_intent_in_steps(surface_action: String, index: int, confirm_request
 
 
 func _sealed_action_host_pointer_intent(surface_action: String, index: int, phase: String, board_position: Vector2, ui_state: Dictionary) -> Dictionary:
-	var candidate := _sealed_action_host_transaction_candidate(surface_action)
+	var candidate: RunState
+	if phase == "move" and surface_action == "slot_handle_pull_gesture":
+		var run: RunState = _foundation.run_state
+		var key := _ready_slot_key(run)
+		if not key.is_empty() and run.get_script() == RunState \
+				and _foundation.current_game.get_script().resource_path == GameModuleRegistry.SLOT_MODULE_PATH:
+			candidate = RunState.TurnTransaction.detached_host_action_candidate(run, key, true)
+	if candidate == null:
+		candidate = _sealed_action_host_transaction_candidate(surface_action)
 	if candidate == null:
 		return _sealed_action_host_rejection("invalid_intent", "Table pointer intent is unavailable.")
 	var ledger := _sealed_action_host_ledger(candidate, true)
@@ -592,20 +600,26 @@ func _sealed_action_host_prepare_direct_resolution(command: Dictionary, candidat
 	command["set_stake"] = int(delivery.get("stake", 0))
 
 
+# Slot quotes and handle motion need a full transaction if room setup is
+# unfinished or the table and host disagree about the installed machine.
+func _ready_slot_key(run: RunState) -> String:
+	if run == null or _foundation.current_game == null or _foundation.current_game.get_id() != "slot" \
+			or not run.current_environment.has_all(RunState.TurnTransaction.HOST_ENVIRONMENT_FIELDS) \
+			or not run.scenario_sequence_present() or not run._scenario_semantic_ready():
+		return ""
+	var key := _sealed_action_host_state_key()
+	var states: Variant = run.current_environment.get("game_states")
+	if states is Dictionary and is_same(states.get(key), _foundation.current_game.call("_table_state_preview", run, run.current_environment)):
+		return key
+	return ""
+
+
 func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> int:
 	if not _foundation._current_game_uses_action_authority() or _foundation.run_state == null or action_id.is_empty():
 		return 0
-	# A Slot quote updates only the detached machine's ledger. Keep full
-	# preparation for rooms that need normalization or a scenario rebuild.
 	var run: RunState = _foundation.run_state
-	var candidate: RunState
-	if action_id == "spin" and _foundation.current_game.get_id() == "slot" \
-			and run.current_environment.has_all(RunState.TurnTransaction.HOST_ENVIRONMENT_FIELDS) \
-			and run.scenario_sequence_present() and run._scenario_semantic_ready():
-		var key := _sealed_action_host_state_key()
-		var states: Variant = run.current_environment.get("game_states")
-		if states is Dictionary and is_same(states.get(key), _foundation.current_game.call("_table_state_preview", run, run.current_environment)):
-			candidate = run.detached_host_resolution_candidate(key)
+	var key := _ready_slot_key(run) if action_id == "spin" else ""
+	var candidate := run.detached_host_resolution_candidate(key) if not key.is_empty() else null
 	if candidate == null:
 		candidate = _sealed_action_host_transaction_candidate(action_id)
 	if candidate == null:

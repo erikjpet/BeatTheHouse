@@ -216,7 +216,7 @@ static func _environment_turn_test_failure(run: RunState, stage: String) -> Dict
 	return {}
 
 
-static func detached_environment_turn_candidate(run: RunState) -> RunState:
+static func detached_environment_turn_candidate(run: RunState, slot_handle_move := false) -> RunState:
 	var candidate := run.get_script().new() as RunState
 	candidate._world1_host_capability = run._world1_host_capability
 	candidate._numbers_host_capability = run._numbers_host_capability
@@ -224,7 +224,7 @@ static func detached_environment_turn_candidate(run: RunState) -> RunState:
 	candidate._crew_recruitment_host_capability = run._crew_recruitment_host_capability
 	candidate._crew_heist_host_capability = run._crew_heist_host_capability
 	# Town and Numbers restores detach their inputs before any turn can run.
-	apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run, true), false)
+	apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run, true, slot_handle_move), false)
 	return candidate
 
 
@@ -302,8 +302,8 @@ static func _copy_runtime_rollback_field(field: String, value: Variant) -> Varia
 	return value
 
 
-static func detached_host_action_candidate(run: RunState, mutable_game_state_key: String = "") -> RunState:
-	var candidate := detached_environment_turn_candidate(run)
+static func detached_host_action_candidate(run: RunState, mutable_game_state_key: String = "", slot_handle_move := false) -> RunState:
+	var candidate := detached_environment_turn_candidate(run, slot_handle_move)
 	var game_states_value: Variant = run.current_environment.get("game_states", {})
 	if typeof(game_states_value) == TYPE_DICTIONARY:
 		var source_states := game_states_value as Dictionary
@@ -362,7 +362,7 @@ static func environment_turn_publish_snapshot(run: RunState) -> Dictionary:
 	return snapshot
 
 
-static func environment_turn_snapshot(run: RunState, immediate_restore: bool = false) -> Dictionary:
+static func environment_turn_snapshot(run: RunState, immediate_restore: bool = false, slot_handle_move := false) -> Dictionary:
 	var snapshot: Dictionary = {}
 	for field_name in RunState.TURN_TRANSACTION_SCALAR_FIELDS:
 		snapshot[field_name] = run.get(field_name)
@@ -395,7 +395,12 @@ static func environment_turn_snapshot(run: RunState, immediate_restore: bool = f
 			collection_graph[field_name] = transaction_rooms
 		else:
 			collection_graph[field_name] = run.get(field_name)
-	var detached_collection_graph := collection_graph.duplicate(true)
+	# Drag samples write only the isolated machine. Keep the private room
+	# and casino shells above and detach Heat for local-level activation.
+	# Releasing the handle can wager and always takes the full path.
+	var detached_collection_graph := collection_graph if slot_handle_move else collection_graph.duplicate(true)
+	if slot_handle_move:
+		detached_collection_graph["suspicion"] = run.suspicion.duplicate(true)
 	var detached_rooms: Dictionary = detached_collection_graph.get("grand_casino_room_states", {})
 	var detached_environment: Dictionary = detached_collection_graph.get("current_environment", {})
 	var game_states_value: Variant = run.current_environment.get("game_states", null)
