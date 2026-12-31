@@ -180,7 +180,13 @@ func _sealed_action_host_can_commit_in_place(action_id: String = "") -> bool:
 			and bool(_foundation.current_game.call(predicate, action_id, _foundation.run_state, _foundation.run_state.current_environment)))
 
 
-func _sealed_action_host_transaction_candidate(action_id: String = "") -> RunState:
+func _sealed_action_host_transaction_candidate(action_id: String = "", slot_control_only := false) -> RunState:
+	if slot_control_only:
+		var run: RunState = _foundation.run_state
+		var key := _ready_slot_key(run)
+		if not key.is_empty() and run.get_script() == RunState \
+				and _foundation.current_game.get_script().resource_path == GameModuleRegistry.SLOT_MODULE_PATH:
+			return RunState.TurnTransaction.detached_host_action_candidate(run, key, true)
 	return _foundation.run_state if _sealed_action_host_can_commit_in_place(action_id) else _sealed_action_host_detached()
 
 
@@ -393,7 +399,9 @@ func surface_intent_in_steps(surface_action: String, index: int, confirm_request
 		var in_place_command := _sealed_action_host_in_place_session_intent(surface_action, index, confirm_requested, surface_time_msec)
 		if not bool(in_place_command.get("_sealed_action_host_requires_transaction", false)):
 			return in_place_command
-	var candidate := _sealed_action_host_transaction_candidate(surface_action)
+	# These synchronous switches only edit the bound machine and its ledger.
+	var slot_control_only := step.is_null() and surface_action in ["slot_bet", "slot_auto_toggle"]
+	var candidate := _sealed_action_host_transaction_candidate(surface_action, slot_control_only)
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Sealed table semantics could not be rebuilt.")
 	var ledger := _sealed_action_host_ledger(candidate, true)
@@ -501,15 +509,8 @@ func surface_intent_in_steps(surface_action: String, index: int, confirm_request
 
 
 func _sealed_action_host_pointer_intent(surface_action: String, index: int, phase: String, board_position: Vector2, ui_state: Dictionary) -> Dictionary:
-	var candidate: RunState
-	if phase == "move" and surface_action == "slot_handle_pull_gesture":
-		var run: RunState = _foundation.run_state
-		var key := _ready_slot_key(run)
-		if not key.is_empty() and run.get_script() == RunState \
-				and _foundation.current_game.get_script().resource_path == GameModuleRegistry.SLOT_MODULE_PATH:
-			candidate = RunState.TurnTransaction.detached_host_action_candidate(run, key, true)
-	if candidate == null:
-		candidate = _sealed_action_host_transaction_candidate(surface_action)
+	var dragging := phase == "move" and surface_action == "slot_handle_pull_gesture"
+	var candidate := _sealed_action_host_transaction_candidate(surface_action, dragging)
 	if candidate == null:
 		return _sealed_action_host_rejection("invalid_intent", "Table pointer intent is unavailable.")
 	var ledger := _sealed_action_host_ledger(candidate, true)
@@ -600,7 +601,7 @@ func _sealed_action_host_prepare_direct_resolution(command: Dictionary, candidat
 	command["set_stake"] = int(delivery.get("stake", 0))
 
 
-# Slot quotes and handle motion need a full transaction if room setup is
+# Slot quotes and controls need a full transaction if room setup is
 # unfinished or the table and host disagree about the installed machine.
 func _ready_slot_key(run: RunState) -> String:
 	if run == null or _foundation.current_game == null or _foundation.current_game.get_id() != "slot" \
