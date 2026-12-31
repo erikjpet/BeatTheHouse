@@ -750,15 +750,19 @@ static func ticket_redemption_manifest_errors(environment_data: Dictionary) -> A
 		if rows.is_empty():
 			rows = EnvironmentObjectManifestScript.active_rows_view(environment_data.get("object_manifest"))
 		var action_id := "game_hook:%s:%s" % [game_id, hooks[game_id]]
-		var reachable := false
-		for row_value in rows:
-			var row := row_value as Dictionary
-			if JsonCoerceScript._string_array(row.get("action_ids", [])).has(action_id):
-				reachable = true
-				break
-		if not reachable:
+		if not _has_ticket_action(rows, action_id):
 			errors.append("Ticket game %s has no physical cash-out host for %s." % [game_id, action_id])
 	return errors
+
+
+static func _has_ticket_action(rows: Array, action_id: String) -> bool:
+	for row: Dictionary in rows:
+		var actions: Variant = row.get("action_ids")
+		if actions is Array:
+			for action in actions:
+				if str(action).strip_edges() == action_id:
+					return true
+	return false
 
 
 static func active_object_manifest_rows(environment_data: Dictionary, family: String = "") -> Array:
