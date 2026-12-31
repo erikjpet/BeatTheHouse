@@ -533,7 +533,7 @@ func _next_objective_option(pressure: Dictionary, objective: Dictionary, next_fo
 	if needs_play and _has_enabled_game_object():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_GAME, "", "play for the boss-floor target", true)
 
-	var event_option := _first_objective_option(app._eligible_event_option_view_list())
+	var event_option := _first_objective_option(app.FoundationActionViewModelScript.eligible_event_option_view_list(app, true))
 	if not event_option.is_empty():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_EVENT, "event:%s" % str(event_option.get("id", "")), "answer the local event", true)
 

@@ -699,14 +699,14 @@ static func game_action_choice_summary(host: Variant, action: Dictionary, action
 	return " / ".join(parts)
 
 
-static func eligible_event_option_view_list(host: Variant) -> Array:
+static func eligible_event_option_view_list(host: Variant, identity_only := false) -> Array:
 	if host.run_state == null or host.library == null:
 		return []
 	var options: Array = []
 	for event_id in JsonCoerceScript._raw_string_array(host.run_state.current_environment.get("event_ids", [])):
 		if event_id == RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID and host.run_state.is_grand_casino_environment():
 			continue
-		var option = host._eligible_event_option(event_id)
+		var option := eligible_event_option_with_context(host, event_id, {}, {}, identity_only)
 		if option.is_empty():
 			continue
 		if str(option.get("interaction_mode", "interactable")) != "interactable":
@@ -721,7 +721,7 @@ static func eligible_event_option(host: Variant, event_id: String) -> Dictionary
 	return host._eligible_event_option_with_context(event_id, {})
 
 
-static func eligible_event_option_with_context(host: Variant, event_id: String, context: Dictionary = {}, environment_override: Dictionary = {}) -> Dictionary:
+static func eligible_event_option_with_context(host: Variant, event_id: String, context: Dictionary = {}, environment_override: Dictionary = {}, identity_only := false) -> Dictionary:
 	var event_definition = host.library.event(event_id)
 	if event_definition.is_empty():
 		return {}
@@ -732,6 +732,9 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 	var choices: Array = event_module.choice_views(host.run_state, event_environment)
 	if choices.is_empty():
 		return {}
+	# HUD objectives still need live eligibility and Crew quote clocks, but no menu details.
+	if identity_only:
+		return {"id": event_id, "interaction_mode": event_module.get_interaction_mode()}
 	var payload: Dictionary = event_definition.get("payload", {})
 	var option_choices: Array = []
 	var conversation_choices: Array = []
