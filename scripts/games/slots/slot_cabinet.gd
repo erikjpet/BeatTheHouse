@@ -100,13 +100,20 @@ func _arrows(s,r: Rect2) -> void:
 		var rail := Rect2(x-18,r.position.y,36,384)
 		s.draw_rect(rail,DARK)
 		s.draw_rect(rail,second,false,2)
+	# Only the brightness changes while the arrows chase up the rails.
+	var arrows: Array[Array] = []
+	for j in 13:
+		var bulbs: Array[Rect2] = []
+		for x: float in [75.0,885.0]:
+			for k in range(-2,3):
+				bulbs.append(Rect2(x+k*5-2,85+28*j+absi(k)*5,4,6))
+		arrows.append(bulbs)
 	s.live(func() -> void:
 		var ink: PaintLayers = s.ink
-		for j in 13:
+		for j in arrows.size():
 			var c := Color(main if j%3 else second,0.2+0.8*pow((1+sin(j-clock*6))*0.5,2.0))
-			for x in [75.0,885.0]:
-				for k in range(-2,3):
-					ink.draw_rect(Rect2(x+k*5-2,85+28*j+absi(k)*5,4,6),c))
+			for bulb: Rect2 in arrows[j]:
+				ink.draw_rect(bulb,c))
 
 
 func _tubes(s,r: Rect2) -> void:
