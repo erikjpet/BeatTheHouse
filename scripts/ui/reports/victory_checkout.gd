@@ -100,6 +100,7 @@ func _layout() -> void:
 func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, carried: Array, reduce_motion: bool, ready_to_claim: bool, ending_only := false) -> void:
 	if props.is_empty():
 		prepare_plates()
+	if sound == null:
 		sound = Foley.new()
 		add_child(sound)
 	var fresh := run_id != owner_id
@@ -281,6 +282,11 @@ func _finish_seal() -> void:
 
 
 func reset() -> void:
+	# The checkout stays in the tree between runs. Drop this payout's
+	# artwork and offers once the recap takes over.
+	props.clear()
+	stock.clear()
+	selected = {}
 	run_id = 0
 	receipt_open = false
 	down = ""
