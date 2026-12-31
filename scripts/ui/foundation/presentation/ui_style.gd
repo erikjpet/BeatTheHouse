@@ -72,7 +72,8 @@ func compact_run_hud_enabled() -> bool:
 	return width > 0.0 and width <= RUN_HUD_COMPACT_MAX_WIDTH
 
 
-func apply_accessibility_to_node(node: Node, font_scale: float, control_scale: float) -> void:
+func apply_accessibility_to_node(node: Node, font_scale: float = accessibility_font_scale(),
+		control_scale: float = accessibility_control_scale()) -> void:
 	var control := node as Control
 	if control != null:
 		var text_control := FoundationWidgets.uses_text(control)

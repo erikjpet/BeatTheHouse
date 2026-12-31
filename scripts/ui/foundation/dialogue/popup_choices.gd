@@ -80,7 +80,7 @@ func home_action(label: String, callback: Callable, detail := "", dye := 0) -> v
 	tab.set_meta("choice_id", id)
 	connect_choice(tab, _choose_home.bind(id, callback), "", "")
 	var scale := app.ui_style.accessibility_font_scale()
-	app.ui_style.apply_accessibility_to_node(tab, scale, app.ui_style.accessibility_control_scale())
+	app.ui_style.apply_accessibility_to_node(tab, scale)
 	if not detail.is_empty():
 		tab.detail_size = roundi(14 * scale)
 
@@ -224,7 +224,7 @@ func add_card(label: String, text: String, callback: Callable, primary: bool, ba
 	if primary:
 		app._style_selected_button(button)
 	stack.add_child(button)
-	app.ui_style.apply_accessibility_to_node(card, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+	app.ui_style.apply_accessibility_to_node(card)
 	if app._event_choice_popup_is_visible():
 		app.call_deferred("_position_event_choice_popup")
 		app.call_deferred("_focus_first_event_choice")
@@ -257,7 +257,7 @@ func _new_ticket() -> void:
 		decision.queue_free()
 	decision = DecisionPanel.new()
 	app.event_choice_popup_overlay.add_child(decision)
-	app.ui_style.apply_accessibility_to_node(decision, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+	app.ui_style.apply_accessibility_to_node(decision)
 
 
 func animate_decision_exit(choice_id: String) -> void:
@@ -348,7 +348,7 @@ func _add_tab(event_id: String, choice_id: String, label: String, callback: Call
 	var button := decision.add_tab(label)
 	button.disabled = not enabled
 	connect_choice(button, callback, event_id, choice_id)
-	app.ui_style.apply_accessibility_to_node(button, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+	app.ui_style.apply_accessibility_to_node(button)
 
 
 func clear_receipt() -> void:

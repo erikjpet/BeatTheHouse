@@ -500,7 +500,7 @@ func _ensure_environment_test_menu_built() -> void:
 		return
 	_build_environment_test_menu()
 	if app.accessibility_tree_transform_active:
-		app.ui_style.apply_accessibility_to_node(app.environment_test_menu, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+		app.ui_style.apply_accessibility_to_node(app.environment_test_menu)
 
 
 func open_environment_test_menu() -> void:

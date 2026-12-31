@@ -509,7 +509,7 @@ func show_delivery_actions_popup(model: Dictionary = {}) -> void:
 	for node in app.event_choice_popup_choices_list.find_children("*", "Control", true, false):
 		if node is BaseButton or node is PanelContainer:
 			(node as Control).mouse_filter = Control.MOUSE_FILTER_PASS
-	app.ui_style.apply_accessibility_to_node(heading, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+	app.ui_style.apply_accessibility_to_node(heading)
 	app.call_deferred("_position_event_choice_popup")
 
 

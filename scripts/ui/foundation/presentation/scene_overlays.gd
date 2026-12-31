@@ -577,7 +577,7 @@ func _populate_symbol_grid() -> void:
 		symbol_grid.add_child(cell)
 	symbol_entries.clear()
 	if app.accessibility_tree_transform_active:
-		app.ui_style.apply_accessibility_to_node(symbol_grid, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+		app.ui_style.apply_accessibility_to_node(symbol_grid)
 
 
 func route_topmost_modal_cancel() -> bool:

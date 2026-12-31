@@ -4415,7 +4415,7 @@ func _add_detail_row(stack: VBoxContainer, label_text: String, value_text: Strin
 
 func _add_card_button(stack: VBoxContainer, text: String, callback: Callable, disabled: bool = false, primary: bool = false) -> Button:
 	var button := FoundationWidgetsScript.add_card_button(stack, text, callback, disabled, primary)
-	ui_style.apply_accessibility_to_node(button, ui_style.accessibility_font_scale(), ui_style.accessibility_control_scale())
+	ui_style.apply_accessibility_to_node(button)
 	return button
 
 

@@ -187,7 +187,7 @@ func open_settings_menu() -> void:
 			return
 		build_settings_overlay()
 		if app.accessibility_tree_transform_active:
-			app.ui_style.apply_accessibility_to_node(app.settings_overlay, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+			app.ui_style.apply_accessibility_to_node(app.settings_overlay)
 	app.run_configuration.close_run_configuration()
 	if app.start_menu_controls != null:
 		app.start_menu_controls.visible = false

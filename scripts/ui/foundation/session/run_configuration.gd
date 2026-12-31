@@ -337,8 +337,7 @@ func _show_run_configuration(section: PanelContainer = null) -> void:
 	# Setup can add panels and rebuild challenge buttons. The rest of the
 	# interface already uses the current accessibility settings.
 	if app.accessibility_tree_transform_active:
-		app.ui_style.apply_accessibility_to_node(app.run_config_panel,
-				app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+		app.ui_style.apply_accessibility_to_node(app.run_config_panel)
 	app._apply_mobile_start_layout()
 	if app.start_menu_intro != null:
 		app.start_menu_intro.visible = false
