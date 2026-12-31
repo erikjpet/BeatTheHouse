@@ -212,9 +212,11 @@ func on_game_surface_pointer_action(action: String, index: int, phase: String, b
 		return
 	var lightweight_state := app.current_game.surface_pointer_uses_lightweight_ui_state(action)
 	var ui_state := app.game_surface_ui_state.duplicate(false) if lightweight_state else app._current_game_surface_ui_state()
-	ui_state["selected_action_id"] = app.selected_action_id
-	ui_state["selected_action_kind"] = app.selected_action_kind
-	ui_state["selected_stake"] = int(app.game_surface_ui_state.get("selected_stake", app.selected_stake)) if lightweight_state else app._current_selected_stake()
+	# The full table view already includes the selected action and stake.
+	if lightweight_state or ui_state.is_empty():
+		ui_state["selected_action_id"] = app.selected_action_id
+		ui_state["selected_action_kind"] = app.selected_action_kind
+		ui_state["selected_stake"] = int(app.game_surface_ui_state.get("selected_stake", app.selected_stake)) if lightweight_state else app._current_selected_stake()
 	var provider_contract: Dictionary = app.action_authority_contract if app._current_game_uses_action_authority() else {}
 	var command: Dictionary
 	if bool(provider_contract.get("host_pointer_intent", false)):
@@ -252,7 +254,8 @@ func handle_module_surface_action(action: String, index: int, confirm_requested:
 	var debug_outer_started_usec := Time.get_ticks_usec() if debug_coin_pusher_outer else 0
 	var debug_outer_stage_started_usec := debug_outer_started_usec
 	var ui_state: Dictionary = {}
-	if app.current_game.surface_action_uses_lightweight_ui_state(action):
+	var lightweight_state := app.current_game.surface_action_uses_lightweight_ui_state(action)
+	if lightweight_state:
 		for key_value in app.current_game.surface_action_ui_state_keys():
 			var key := str(key_value)
 			if not key.is_empty() and app.game_surface_ui_state.has(key):
@@ -260,15 +263,16 @@ func handle_module_surface_action(action: String, index: int, confirm_requested:
 	else:
 		ui_state = app._current_game_surface_ui_state()
 	var debug_outer_ui_state_usec := Time.get_ticks_usec() - debug_outer_stage_started_usec if debug_coin_pusher_outer else 0
-	ui_state["selected_action_id"] = app.selected_action_id
-	ui_state["selected_action_kind"] = app.selected_action_kind
-	ui_state["selected_stake"] = app._current_selected_stake()
+	if lightweight_state or ui_state.is_empty():
+		ui_state["selected_action_id"] = app.selected_action_id
+		ui_state["selected_action_kind"] = app.selected_action_kind
+		ui_state["selected_stake"] = app._current_selected_stake()
 	debug_outer_stage_started_usec = Time.get_ticks_usec() if debug_coin_pusher_outer else 0
 	var preflight_actions_value: Variant = app.action_authority_contract.get("player_wager_preflight_actions", {})
 	if typeof(preflight_actions_value) == TYPE_DICTIONARY:
 		var preflight_action_id := str((preflight_actions_value as Dictionary).get(action, ""))
 		if not preflight_action_id.is_empty():
-			var preflight_cost := app.current_game.wager_cost_for_context(preflight_action_id, app._current_selected_stake(), app.run_state, app.run_state.current_environment, ui_state)
+			var preflight_cost := app.current_game.wager_cost_for_context(preflight_action_id, ui_state["selected_stake"], app.run_state, app.run_state.current_environment, ui_state)
 			var player_funding_preview := app.run_state.preview_grand_casino_wager_funding(app.current_game.get_id(), preflight_cost, app.run_state.current_environment)
 			if not bool(player_funding_preview.get("ok", false)):
 				app._show_message(str(player_funding_preview.get("message", "You do not have enough bankroll for that wager.")))
