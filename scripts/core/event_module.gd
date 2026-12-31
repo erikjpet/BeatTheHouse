@@ -287,6 +287,7 @@ func _short_conversation_summary(value: String) -> String:
 	return "\n".join(lines)
 
 
+# Both choices() and choice_views() detach the response before adding context.
 func _contextualized_choice(choice_data: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var resolved := _rumor_delivery_choice(choice_data, run_state, environment)
 	if get_id() == "lights_out_move" and resolved.get("id") == "pocket_chips" and run_state != null:
@@ -1417,17 +1418,16 @@ func _rumor_delivery_choice(choice_data: Dictionary, run_state: RunState, enviro
 	var rumor := _next_environment_rumor(environment)
 	if rumor.is_empty() or run_state == null:
 		return choice_data
-	var resolved := choice_data.duplicate(true)
 	if required:
-		resolved["scene_summary"] = str(rumor.get("line", ""))
-		resolved["text"] = str(rumor.get("line", ""))
+		choice_data["scene_summary"] = str(rumor.get("line", ""))
+		choice_data["text"] = str(rumor.get("line", ""))
 	else:
-		resolved["text"] = "%s %s" % [str(resolved.get("text", "")).strip_edges(), str(rumor.get("line", "")).strip_edges()]
-		resolved["text"] = str(resolved.get("text", "")).strip_edges()
-	var consequences := JsonCoerceScript._copy_dict(resolved.get("consequences", {}))
-	consequences["hear_rumor_id"] = str(rumor.get("id", rumor.get("fact_id", "")))
-	resolved["consequences"] = consequences
-	return resolved
+		choice_data["text"] = "%s %s" % [str(choice_data.get("text", "")).strip_edges(), str(rumor.get("line", "")).strip_edges()]
+		choice_data["text"] = str(choice_data.get("text", "")).strip_edges()
+	if not choice_data.get("consequences") is Dictionary:
+		choice_data["consequences"] = {}
+	choice_data["consequences"]["hear_rumor_id"] = str(rumor.get("id", rumor.get("fact_id", "")))
+	return choice_data
 
 
 func _traveler_context_choice(choice_data: Dictionary, run_state: RunState) -> Dictionary:
@@ -1462,9 +1462,9 @@ func _reputation_context_choice(choice_data: Dictionary, environment: Dictionary
 
 
 func _next_environment_rumor(environment: Dictionary) -> Dictionary:
-	for rumor_value in JsonCoerceScript._copy_array(environment.get("town_rumors", [])):
+	for rumor_value in _readonly_array(environment.get("town_rumors")):
 		if typeof(rumor_value) == TYPE_DICTIONARY:
-			return (rumor_value as Dictionary).duplicate(true)
+			return rumor_value
 	return {}
 
 
