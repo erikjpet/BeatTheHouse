@@ -579,6 +579,9 @@ func _home_chrome() -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_bar.add_child(space)
+	var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
+	if not shelf.hand_tickets.is_empty() or not shelf.hand_wrappers.is_empty():
+		host.script_loader.queue_ticket_mat("scratch_tickets", not shelf.hand_wrappers.is_empty())
 	_button(home_bar, "Scratch mat", _scratch_from_collection)
 	_button(home_bar, "Close", _close_collection)
 
@@ -892,7 +895,6 @@ func _take_in_hand(id: String, wrapper: bool) -> bool:
 	if not host.meta_collection_service.set_home_hand(id,wrapper,true):
 		notice.text = "Could not move that copy to your hand."
 		return false
-	host.script_loader.queue_ticket_mat("scratch_tickets", wrapper)
 	shelf_selection = ""
 	notice.text = "Moved to your hand."
 	refresh()
