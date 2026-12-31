@@ -161,7 +161,10 @@ static func first_meeting_proposal(run_state: Variant, environment: Dictionary, 
 
 
 static func encounter_public_state(state_value: Variant, member_id: String) -> Dictionary:
-	var state := normalize_encounter_state(state_value)
+	return _encounter_view(normalize_encounter_state(state_value), member_id)
+
+
+static func _encounter_view(state: Dictionary, member_id: String) -> Dictionary:
 	var clean_member := member_id.strip_edges()
 	if state.is_empty() or not MEMBER_IDS.has(clean_member):
 		return {}
@@ -430,7 +433,7 @@ static func presence_for_environment(run_state: RunState, environment: Dictionar
 	var rotate := maxi(1, int(_config_ref().get("presence_rotate_actions", 6)))
 	var segment := action_index / rotate
 	if str(environment.get("current_layer_id", "")) == "back_room":
-		return _back_room_residency(run_state, segment)
+		return _with_meeting_aftermath(run_state, _back_room_residency(run_state, segment))
 	for member_id in MEMBER_IDS:
 		var rank := run_state.crew_rank(member_id)
 		if not _rank_at_least(rank, "marker"):
@@ -453,12 +456,21 @@ static func presence_for_environment(run_state: RunState, environment: Dictionar
 		var lines := _dict(definition.get("presence_lines", {}))
 		var line := str(lines.get(rank, lines.get("marker", ""))).strip_edges()
 		var entry := {"member_id": member_id, "rank": rank, "line": line}
-		var aftermath := run_state.crew_recruitment_public_state(member_id)
-		if not aftermath.is_empty() and str(aftermath.get("meeting_state", "unmet")) != "unmet":
-			entry["actor_state"] = str(aftermath.get("actor_state", ""))
-			entry["aftermath_id"] = str(aftermath.get("aftermath_id", ""))
 		result.append(entry)
-	return result
+	return _with_meeting_aftermath(run_state, result)
+
+
+static func _with_meeting_aftermath(run_state: RunState, presence: Array) -> Array:
+	if presence.is_empty():
+		return presence
+	# Only the meeting affects the actor. Job and standing details are for dialogue.
+	var state := normalize_encounter_state(run_state.crew_recruitment_encounters)
+	for entry: Dictionary in presence:
+		var aftermath := _encounter_view(state, entry.member_id)
+		if aftermath.has("aftermath_id"):
+			entry["actor_state"] = aftermath.actor_state
+			entry["aftermath_id"] = aftermath.aftermath_id
+	return presence
 
 
 # Layer 3 residence rotates two to four met members from the same seeded appearance schedule.
@@ -485,10 +497,6 @@ static func _back_room_residency(run_state: RunState, segment: int) -> Array:
 			"line": str(lines.get(rank, lines.get("marker", ""))).strip_edges(),
 			"resident": true,
 		}
-		var aftermath := run_state.crew_recruitment_public_state(member_id)
-		if not aftermath.is_empty() and str(aftermath.get("meeting_state", "unmet")) != "unmet":
-			entry["actor_state"] = str(aftermath.get("actor_state", ""))
-			entry["aftermath_id"] = str(aftermath.get("aftermath_id", ""))
 		result.append(entry)
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.get("member_id", "")) < str(b.get("member_id", "")))
 	return result
