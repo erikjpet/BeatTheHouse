@@ -316,6 +316,32 @@ static func print_history(run: RunState, ticket: Dictionary, title_row: Dictiona
 		"bars": bars, "closed": closed >= 0, "outlook": title_row.outlook, "reference": before_issue(reference, first)}
 
 
+# A wrapper needs the union of its titles' price change times. Premium
+# ticks usually cover the whole auction schedule already.
+static func add_title_ticks(run: RunState, definitions: Array, ticks: Dictionary) -> void:
+	if Exchange.start(run) != 0:
+		for row in histories(run, definitions):
+			for mark: Vector2 in row.samples:
+				ticks[int(mark.x)] = true
+		return
+	var end := elapsed_minutes(run)
+	for definition: Dictionary in definitions:
+		var title: String = definition.id
+		var book := _book(run, definition, end)
+		var times: PackedInt32Array = book.times
+		var marks: PackedFloat64Array = book.marks
+		for i in times.size():
+			var minute := times[i]
+			if minute > end: break
+			if ticks.has(minute): continue
+			# Even two orders at the same minute can move the rounded price.
+			var price := Factors.title_mark(run, title, marks[i], minute)
+			if i == 0 or price != Factors.title_mark(run, title, marks[i - 1], times[i - 1]):
+				ticks[minute] = true
+		# Keep the board current just as the title outlook does at opening.
+		Exchange.board(run, end / BAR_MINUTES)
+
+
 static func add_premium_ticks(run: RunState, ticks: Dictionary, first: int, end: int) -> void:
 	var opening := Factors.start(run)
 	if opening < 0: return

@@ -147,9 +147,7 @@ func _sample_container(item: Dictionary, resolver: CollectionItemResolver) -> vo
 		definitions.append(Cargo.Paper.Series.definition(id))
 	var timestamps := {0: true}
 	Market.add_premium_ticks(_run, timestamps, 0, minute)
-	for row in Market.histories(_run, definitions):
-		for mark: Vector2 in row.samples:
-			timestamps[int(mark.x)] = true
+	Market.add_title_ticks(_run, definitions, timestamps)
 	var ticks := timestamps.keys()
 	ticks.sort()
 	# Every booster mark uses the same opening basket for this history.
