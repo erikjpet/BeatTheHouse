@@ -46,7 +46,7 @@ func uses_room_focus() -> bool:
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result := super.enter(run_state, environment)
 	var state := _table_state(environment)
-	if _npc_turn_waiting_peek(state):
+	if _npc_turn_waiting(state):
 		# Saved monotonic timestamps do not survive a process/re-entry clock change.
 		state["npc_turn_actor"] = str(state.get("turn_owner", ""))
 		state["npc_turn_started_msec"] = 0
@@ -261,7 +261,7 @@ func surface_uses_auto_tick() -> bool:
 
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
 	var state := _peek_table_state(environment)
-	if not _npc_turn_waiting_peek(state):
+	if not _npc_turn_waiting(state):
 		return false
 	var actor := str(state.get("turn_owner", ""))
 	if str(state.get("npc_turn_actor", "")) != actor:
@@ -1164,26 +1164,6 @@ func _npc_turn_waiting(state: Dictionary) -> bool:
 	return not actor.is_empty() and actor != PLAYER_ID and _actor_can_act(state, actor)
 
 
-func _npc_turn_waiting_peek(state: Dictionary) -> bool:
-	if state.is_empty() or str(state.get("turn_engine", "legacy_v1")) != ORDERED_ENGINE:
-		return false
-	if str(state.get("phase", "")) not in ["preflop", "flop", "turn", "river"]:
-		return false
-	var actor := str(state.get("turn_owner", ""))
-	if actor.is_empty() or actor == PLAYER_ID:
-		return false
-	var seats_value: Variant = state.get("seats", [])
-	if typeof(seats_value) != TYPE_ARRAY:
-		return false
-	for seat_value in seats_value as Array:
-		if typeof(seat_value) != TYPE_DICTIONARY:
-			continue
-		var seat: Dictionary = seat_value
-		if str(seat.get("member_id", "")) == actor:
-			return bool(seat.get("active", false)) and not bool(seat.get("all_in", false)) and int(seat.get("stack", 0)) > 0
-	return false
-
-
 func _clear_npc_turn_timer(state: Dictionary) -> void:
 	state["npc_turn_actor"] = ""
 	state["npc_turn_started_msec"] = 0
@@ -1563,12 +1543,12 @@ func _actors_who_can_act(state: Dictionary) -> Array:
 
 
 func _actor_can_act(state: Dictionary, actor: String) -> bool:
-	if not _actor_active(state, actor):
-		return false
 	if actor == PLAYER_ID:
-		return not bool(state.get("player_all_in", false)) and int(state.get("player_stack", 0)) > 0
-	var index := _seat_index(state, actor)
-	return index >= 0 and not bool((state.get("seats", []) as Array)[index].get("all_in", false)) and int((state.get("seats", []) as Array)[index].get("stack", 0)) > 0
+		return bool(state.get("player_active", true)) and not bool(state.get("player_all_in", false)) and int(state.get("player_stack", 0)) > 0
+	for seat in _owned_array(state.get("seats")):
+		if seat is Dictionary and str(seat.get("member_id", "")) == actor:
+			return bool(seat.get("active", false)) and not bool(seat.get("all_in", false)) and int(seat.get("stack", 0)) > 0
+	return false
 
 
 func _first_actor_who_can_act(state: Dictionary, order: Array) -> String:
