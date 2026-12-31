@@ -220,14 +220,14 @@ static func for_event_choice(choice: Dictionary) -> Array:
 	var event_type := str(source.get("event_type", source.get("type", ""))).strip_edges().to_lower()
 	if not event_type.is_empty():
 		badges.append(class_badge("event", event_type))
-	var consequences := JsonCoerceScript._copy_dict(source.get("consequences", source.get("effects", source.get("deltas", {}))))
+	var consequences := _dict_view(source.get("consequences", source.get("effects", source.get("deltas"))))
 	_append_delta_badges(badges, consequences)
-	var check := JsonCoerceScript._copy_dict(source.get("check", consequences.get("check", {})))
+	var check := _dict_view(source.get("check", consequences.get("check")))
 	if not check.is_empty():
 		var chance := int(check.get("chance_percent", check.get("base_chance", check.get("chance", 0))))
 		if chance > 0:
 			_add_badge(badges, _badge("win_chance", "%d%%" % chance, _badge_polarity("win_chance", chance), "Check chance"))
-		var success := JsonCoerceScript._copy_dict(check.get("success_consequences", {}))
+		var success := _dict_view(check.get("success_consequences"))
 		if not success.is_empty():
 			_append_delta_badges(badges, success)
 	return _filtered_badges(badges)
@@ -317,6 +317,10 @@ static func _append_delta_badges(badges: Array, deltas: Dictionary) -> void:
 			story_flags[str(flag_id)] = true
 		if not story_flags.is_empty():
 			_add_badge(badges, _badge("story", "+%d" % story_flags.size(), "good", "Story flag"))
+
+
+static func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 static func _array_count(value: Variant) -> int:

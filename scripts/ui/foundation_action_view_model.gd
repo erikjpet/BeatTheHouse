@@ -739,7 +739,8 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 	for choice in choices:
 		if typeof(choice) != TYPE_DICTIONARY:
 			continue
-		var choice_data = (choice as Dictionary).duplicate(true)
+		# Keep the choice local and copy the nested fields exposed to the menu.
+		var choice_data: Dictionary = choice
 		var choice_id = str(choice_data.get("id", ""))
 		if choice_id.is_empty():
 			continue
@@ -750,15 +751,15 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 		if consequence_summary.is_empty():
 			consequence_summary = host._event_choice_consequence_summary(choice_data)
 		var choice_enabled := bool(choice_data.get("enabled", true))
-		option_choices.append({
+		var option_choice := {
 			"id": choice_id,
 			"label": str(choice_data.get("label", choice_id)),
 			"text": str(choice_data.get("text", "")),
 			"event_type": event_module.get_event_type(),
-			"consequences": JsonCoerceScript._copy_dict(choice_data.get("consequences", {})),
+			"consequences": JsonCoerceScript._copy_dict(choice_data.get("consequences")),
 			"effects_hidden": bool(choice_data.get("effects_hidden", false)),
-			"loan_terms": JsonCoerceScript._copy_dict(choice_data.get("loan_terms", {})),
-			"check": JsonCoerceScript._copy_dict(choice_data.get("check", {})),
+			"loan_terms": JsonCoerceScript._copy_dict(choice_data.get("loan_terms")),
+			"check": JsonCoerceScript._copy_dict(choice_data.get("check")),
 			"consequence_summary": consequence_summary,
 			"requires_confirm": host._event_choice_requires_confirmation(choice_data),
 			"dismissal": bool(choice_data.get("dismissal", false)),
@@ -767,9 +768,7 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 			"identity_summary": "Choice ID: %s" % choice_id,
 			"impact_summary": consequence_summary,
 			"selected": event_id == host.selected_event_id and choice_id == host.selected_event_choice_id,
-		})
-		var last_index = option_choices.size() - 1
-		var option_choice: Dictionary = option_choices[last_index]
+		}
 		var walk_method := str(choice_data.get("showdown_method", ""))
 		if event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
 			if not walk_method.is_empty():
@@ -781,7 +780,7 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 		if typeof(package_terms) == TYPE_STRING and not str(package_terms).strip_edges().is_empty():
 			option_choice["package_offer_terms"] = package_terms
 		option_choice["attribute_badges"] = host.AttributeBadgesScript.for_event_choice(option_choice)
-		option_choices[last_index] = option_choice
+		option_choices.append(option_choice)
 	scene_summary = event_module.conversation_summary(host.run_state, event_environment, conversation_choices)
 	var presentation := str(event_definition.get("presentation", "modal")).strip_edges()
 	var speaker: Dictionary = event_definition.get("speaker", {}) if typeof(event_definition.get("speaker", {})) == TYPE_DICTIONARY else {}
