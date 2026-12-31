@@ -317,19 +317,20 @@ static func active_scenario_id(environment: Dictionary) -> String:
 	return DeveloperPlacementStoreScript.active_scenario_id(environment)
 
 
-# Catalog scenario objects own exact, scenario-scoped slot instances.
+# The catalog and the resulting map are shared read-only. Copy only the
+# containers we edit when combining scenario slots with runtime reserves.
 static func _with_scenario_instance_layout(map_key: String, scenario_id: String, surface_data: Dictionary) -> Dictionary:
 	var layout_key := "%s::%s" % [map_key, scenario_id]
 	var layout := _dict(_scenario_layouts.get(layout_key, {}))
 	var has_catalog_layouts := bool(_maps_with_catalog_scenarios.get(map_key, false))
 	if layout.is_empty() and (not scenario_id.is_empty() or not has_catalog_layouts):
 		return surface_data
-	var result := surface_data.duplicate(true)
+	var result := surface_data.duplicate(false)
 	var runtime_slots: Array = []
 	for slot_value in _array(result.get("scenario_slots", [])):
 		var slot := _dict(slot_value)
 		if bool(slot.get("runtime_reserve", false)):
-			runtime_slots.append(slot.duplicate(true))
+			runtime_slots.append(slot)
 	if layout.is_empty():
 		result["scenario_slots"] = runtime_slots
 		result["scenario_slot_ids"] = {}
@@ -346,21 +347,21 @@ static func _with_scenario_instance_layout(map_key: String, scenario_id: String,
 		result["scenario_layout_id"] = "%s::base" % map_key
 		result["scenario_layout_scoped"] = true
 		return result
-	var authored_slots := _array(layout.get("scenario_slots", [])).duplicate(true)
+	var authored_slots := _array(layout.get("scenario_slots", [])).duplicate()
 	authored_slots.append_array(runtime_slots)
 	result["scenario_slots"] = authored_slots
-	result["scenario_instance_slot_ids"] = _dict(layout.get("scenario_instance_slot_ids", {})).duplicate(true)
-	result["scenario_instance_object_slot_ids"] = _dict(layout.get("scenario_instance_object_slot_ids", {})).duplicate(true)
-	var scenario_object_class_ids := _dict(layout.get("scenario_instance_object_class_ids", {})).duplicate(true)
+	result["scenario_instance_slot_ids"] = _dict(layout.get("scenario_instance_slot_ids", {}))
+	result["scenario_instance_object_slot_ids"] = _dict(layout.get("scenario_instance_object_slot_ids", {}))
+	var scenario_object_class_ids := _dict(layout.get("scenario_instance_object_class_ids", {}))
 	result["scenario_instance_object_class_ids"] = scenario_object_class_ids
 	# Exact scenario slots also seal the footprint.
 	var class_overrides := _dict(result.get("class_overrides", {})).duplicate(true)
 	class_overrides.merge(scenario_object_class_ids, true)
 	result["class_overrides"] = class_overrides
-	var scenario_instance_art_keys := _dict(layout.get("scenario_instance_art_keys", {})).duplicate(true)
+	var scenario_instance_art_keys := _dict(layout.get("scenario_instance_art_keys", {}))
 	# Keep independent positions for distinct scenario phases.
 	result["scenario_instance_art_keys"] = scenario_instance_art_keys
-	result["scenario_instance_action_host_ids"] = _dict(layout.get("scenario_instance_action_host_ids", {})).duplicate(true)
+	result["scenario_instance_action_host_ids"] = _dict(layout.get("scenario_instance_action_host_ids", {}))
 	var scenario_family_ids := _dict(layout.get("scenario_instance_object_family_ids", {}))
 	var object_family_ids := _dict(result.get("object_family_ids", {})).duplicate(true)
 	object_family_ids.merge(scenario_family_ids, true)
@@ -371,10 +372,10 @@ static func _with_scenario_instance_layout(map_key: String, scenario_id: String,
 	result["fixed_objects"] = _without_fixed_declarations(
 		_array(result.get("fixed_objects", [])), scenario_family_ids
 	)
-	result["scenario_slot_ids"] = _dict(layout.get("scenario_instance_slot_ids", {})).duplicate(true)
-	result["scenario_object_slot_ids"] = _dict(layout.get("scenario_instance_object_slot_ids", {})).duplicate(true)
+	result["scenario_slot_ids"] = _dict(layout.get("scenario_instance_slot_ids", {}))
+	result["scenario_object_slot_ids"] = _dict(layout.get("scenario_instance_object_slot_ids", {}))
 	result["scenario_category_slot_ids"] = {}
-	result["actor_routes"] = _array(layout.get("actor_routes", [])).duplicate(true)
+	result["actor_routes"] = _array(layout.get("actor_routes", []))
 	result["scenario_position_route_ids"] = _filtered_route_mapping(
 		_dict(result.get("scenario_position_route_ids", {})), _array(result.get("actor_routes", []))
 	)
@@ -382,7 +383,7 @@ static func _with_scenario_instance_layout(map_key: String, scenario_id: String,
 	result["scenario_layout_scenario_id"] = scenario_id
 	result["scenario_layout_display_name"] = str(layout.get("display_name", scenario_id))
 	result["scenario_layout_scoped"] = true
-	result["scenario_layout_audit"] = _dict(layout.get("audit", {})).duplicate(true)
+	result["scenario_layout_audit"] = _dict(layout.get("audit", {}))
 	return result
 
 
@@ -413,7 +414,7 @@ static func _without_fixed_declarations(source: Array, removed: Dictionary) -> A
 		var declaration := _dict(declaration_value)
 		if removed.has(str(declaration.get("object_id", ""))):
 			continue
-		result.append(declaration.duplicate(true))
+		result.append(declaration)
 	return result
 
 
@@ -425,7 +426,7 @@ static func _filtered_actor_routes(routes: Array, slots: Array) -> Array:
 	for route_value in routes:
 		var route := _dict(route_value)
 		if valid.has(str(route.get("start_slot_id", ""))) and valid.has(str(route.get("end_slot_id", ""))):
-			result.append(route.duplicate(true))
+			result.append(route)
 	return result
 
 
