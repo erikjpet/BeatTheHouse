@@ -925,8 +925,8 @@ func _ground_at(point: Vector3, axes: Basis) -> Vector3:
 	return point - axes.z * (point.y/axes.z.y)
 
 
-func _on_ground(vector: Vector3) -> Vector3:
-	return _ground_at(vector,camera.global_basis)
+func _ground_offset(axes: Basis, offset: Vector2) -> Vector3:
+	return _ground_at(axes.x * offset.x - axes.y * offset.y, axes)
 
 
 static func _survey_rect(limits: Array) -> Rect2:
@@ -1407,9 +1407,8 @@ func zoom_city(scale: float, local_anchor := Vector2(-1, -1)) -> bool:
 	if is_equal_approx(requested, base_span):
 		return true
 	var offset := (anchor - screen_middle) / screen_pixels_per_unit
-	var ground_offset := _ground_at(current_axes.x * offset.x - current_axes.y * offset.y, current_axes)
-	var target_offset := _ground_at(destination_axes.x * offset.x - destination_axes.y * offset.y,
-			destination_axes) * (requested / visible_span)
+	var ground_offset := _ground_offset(current_axes, offset)
+	var target_offset := _ground_offset(destination_axes, offset) * (requested / visible_span)
 	# Ease both parts of the camera transform from the pose currently on screen.
 	span = visible_span
 	framing = Framing.MANUAL
@@ -1436,7 +1435,7 @@ func pinch_map(previous: Vector2, current: Vector2, other: Vector2) -> void:
 	var before := (previous.lerp(other, 0.5) - screen_middle) * span
 	var after := (current.lerp(other, 0.5) - screen_middle) * next_span
 	var offset := (before - after) / _map_pixels.y
-	center += _ground_at(axes.x * offset.x - axes.y * offset.y, axes)
+	center += _ground_offset(axes, offset)
 	span = next_span
 
 
@@ -1451,8 +1450,7 @@ func _apply_pending_pan() -> void:
 	if pending_pan == Vector2.ZERO:
 		return
 	var movement := pending_pan / screen_pixels_per_unit
-	var axes := camera.global_basis
-	center += _on_ground(axes.x * movement.x - axes.y * movement.y)
+	center += _ground_offset(camera.global_basis, movement)
 	pending_pan = Vector2.ZERO
 	_update_camera()
 
