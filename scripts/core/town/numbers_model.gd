@@ -167,6 +167,8 @@ func status() -> Dictionary:
 	var day := day_at(action_index)
 	var draw := _handle_record_at_boundary(day)
 	var post := post_action(day)
+	var counts := {}
+	var total := _count_open_slips(day, counts)
 	var venues := JsonCoerceScript._dictionary_array(config.get("venues", []))
 	var bookmakers: Array = []
 	for row: Dictionary in venues:
@@ -176,7 +178,7 @@ func status() -> Dictionary:
 		row["close_action"] = close
 		row["open"] = action_index < close
 		row["strictness_delta"] = int(active_leak.get("strictness_delta", 0))
-		bookmakers.append({} if venue.is_empty() else _bookmaker_status(venue_id, day, close))
+		bookmakers.append({} if venue.is_empty() else _bookmaker_status(venue_id, counts.get(venue_id, 0), close))
 	return {
 		"action_index": action_index,
 		"day": day,
@@ -185,21 +187,16 @@ func status() -> Dictionary:
 		"posted": bool(draw.get("posted", false)),
 		"published_number": known_number(day) if bool(draw.get("posted", false)) else "",
 		"yesterday_number": yesterday_number(day),
-		"open_slip_count": open_slip_count(),
+		"open_slip_count": total,
 		"venue_status": venues,
 		"bookmakers": bookmakers,
 	}
 
 
 # The book and its venue share the same closing time.
-func _bookmaker_status(venue_id: String, target_day: int, close: int) -> Dictionary:
+func _bookmaker_status(venue_id: String, open_here: int, close: int) -> Dictionary:
 	var target_action := action_index
 	var open := target_action < close
-	var open_here := 0
-	for slip_value in slips:
-		var slip := _dictionary(slip_value)
-		if int(slip.get("day", -1)) == target_day and str(slip.get("venue_id", "")) == venue_id and str(slip.get("status", "")) == "open":
-			open_here += 1
 	var memory := _dictionary(bookmaker_aftermath.get(venue_id, {}))
 	var disposition := "closed"
 	if open:
@@ -657,10 +654,20 @@ func yesterday_number(day: int = -1) -> String:
 
 
 func open_slip_count() -> int:
+	return _count_open_slips(-1, {})
+
+
+# The inventory includes every open slip. Each book shows only its own day.
+func _count_open_slips(day: int, by_venue: Dictionary) -> int:
 	var count := 0
-	for slip in slips:
-		if str(_dictionary(slip).get("status", "")) == "open":
-			count += 1
+	for value in slips:
+		var slip := _dictionary(value)
+		if str(slip.get("status", "")) != "open":
+			continue
+		count += 1
+		if day >= 0 and int(slip.get("day", -1)) == day:
+			var venue := str(slip.get("venue_id", ""))
+			by_venue[venue] = int(by_venue.get(venue, 0)) + 1
 	return count
 
 
