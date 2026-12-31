@@ -404,7 +404,7 @@ func surface_intent_in_steps(surface_action: String, index: int, confirm_request
 		if not bool(in_place_command.get("_sealed_action_host_requires_transaction", false)):
 			return in_place_command
 	# These synchronous switches only edit the bound machine and its ledger.
-	var slot_control_only := step.is_null() and surface_action in ["slot_bet", "slot_auto_toggle"]
+	var slot_control_only := step.is_null() and surface_action in ["slot_bet", "slot_auto_toggle", "slot_fast_stop"]
 	var candidate := _sealed_action_host_transaction_candidate(surface_action, slot_control_only)
 	if candidate == null:
 		return _sealed_action_host_rejection("internal_fail_closed", "Sealed table semantics could not be rebuilt.")

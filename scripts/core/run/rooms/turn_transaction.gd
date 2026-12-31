@@ -393,7 +393,7 @@ static func environment_turn_snapshot(run: RunState, immediate_restore: bool = f
 			collection_graph[field_name] = transaction_rooms
 		else:
 			collection_graph[field_name] = run.get(field_name)
-	# Handle motion, bet selection and Auto write only the isolated machine.
+	# Handle motion, bet selection, Auto and Fast Stop write only the isolated machine.
 	# Detach Heat for local activation. Wagers still take the full path.
 	var detached_collection_graph := collection_graph if slot_control_only else collection_graph.duplicate(true)
 	if slot_control_only:
