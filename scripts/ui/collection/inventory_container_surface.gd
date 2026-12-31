@@ -359,55 +359,38 @@ func _render_active_container(previous_slots: Array = []) -> void:
 	_ensure_container_art_pool(_containers.size())
 	_container_art_rects.clear()
 	_slot_models = []
-	var aggregate_used_count := 0
-	if _grouped_card_mode():
-		_render_grouped_card_container(previous_slots)
-		return
 	for index in range(_container_backgrounds.size()):
 		(_container_backgrounds[index] as TextureRect).visible = false
 		(_container_foregrounds[index] as TextureRect).visible = false
 		(_container_fallbacks[index] as Panel).visible = false
 		(_container_labels[index] as Label).visible = false
-	var paged_active_container := _small_screen_mode
+	var grouped := _grouped_card_mode()
 	var current_page_count := 1
-	for container_index_value in _visible_container_indices():
-		var container_index := int(container_index_value)
-		var container: Dictionary = _containers[container_index]
-		var container_type := str(container.get("container_type", "loose_carry"))
-		var presentation := CatalogScript.presentation(container_type, _catalog)
-		var background := _container_backgrounds[container_index] as TextureRect
-		var foreground := _container_foregrounds[container_index] as TextureRect
-		var fallback := _container_fallbacks[container_index] as Panel
-		background.texture = _texture(str(presentation.get("background_path", "")))
-		foreground.texture = _texture(str(presentation.get("foreground_path", "")))
-		background.visible = true
-		foreground.visible = foreground.texture != null
-		fallback.visible = background.texture == null
-		(_container_labels[container_index] as Label).visible = true
-		current_page_count = _append_page_slots(container, container_index, paged_active_container)
-		aggregate_used_count += _occupied_slot_count(container)
-	_ensure_slot_pool(_slot_models.size())
-	for index in range(_slot_buttons.size()):
-		var button := _slot_buttons[index] as Button
-		button.visible = index < _slot_models.size()
-		(_slot_icons[index] as TextureRect).visible = button.visible
-		(_slot_markers[index] as Label).visible = button.visible
-		(_slot_underlines[index] as ColorRect).visible = false
-		(_slot_name_labels[index] as Label).visible = false
-		(_slot_count_labels[index] as Label).visible = false
-		(_slot_group_labels[index] as Label).visible = false
-		(_slot_description_labels[index] as Label).visible = false
-		(_slot_badge_hosts[index] as HBoxContainer).visible = false
-		if not button.visible:
-			continue
-		var slot: Dictionary = _slot_models[index]
-		var occupied := bool(slot.get("occupied", false))
-		var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
-		button.disabled = not occupied
-		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
-		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
-		(_slot_markers[index] as Label).text = str(slot.get("state_marker", "")) if occupied else ""
-		button.tooltip_text = _slot_tooltip(slot)
+	var aggregate_used_count := 0
+	if grouped:
+		var container_index := clampi(_active_container_index, 0, maxi(0, _containers.size() - 1))
+		var container := _active_container()
+		current_page_count = _append_page_slots(container, container_index, true)
+		aggregate_used_count = _occupied_slot_count(container)
+	else:
+		var paged_active_container := _small_screen_mode
+		for container_index_value in _visible_container_indices():
+			var container_index := int(container_index_value)
+			var container: Dictionary = _containers[container_index]
+			var container_type := str(container.get("container_type", "loose_carry"))
+			var presentation := CatalogScript.presentation(container_type, _catalog)
+			var background := _container_backgrounds[container_index] as TextureRect
+			var foreground := _container_foregrounds[container_index] as TextureRect
+			var fallback := _container_fallbacks[container_index] as Panel
+			background.texture = _texture(str(presentation.get("background_path", "")))
+			foreground.texture = _texture(str(presentation.get("foreground_path", "")))
+			background.visible = true
+			foreground.visible = foreground.texture != null
+			fallback.visible = background.texture == null
+			(_container_labels[container_index] as Label).visible = true
+			current_page_count = _append_page_slots(container, container_index, paged_active_container)
+			aggregate_used_count += _occupied_slot_count(container)
+	_render_slots(grouped, previous_slots)
 	_container_label.text = _surface_summary_label(current_page_count)
 	_previous_button.visible = _containers.size() > 1 or current_page_count > 1
 	_next_button.visible = _containers.size() > 1 or current_page_count > 1
@@ -416,46 +399,43 @@ func _render_active_container(previous_slots: Array = []) -> void:
 	_apply_slot_styles()
 
 
-func _render_grouped_card_container(previous_slots: Array) -> void:
-	for index in range(_container_backgrounds.size()):
-		(_container_backgrounds[index] as TextureRect).visible = false
-		(_container_foregrounds[index] as TextureRect).visible = false
-		(_container_fallbacks[index] as Panel).visible = false
-		(_container_labels[index] as Label).visible = false
-	var container_index := clampi(_active_container_index, 0, maxi(0, _containers.size() - 1))
-	var container := _active_container()
-	var page_count := _append_page_slots(container, container_index, true)
+func _render_slots(grouped: bool, previous_slots: Array) -> void:
 	_ensure_slot_pool(_slot_models.size())
 	for index in range(_slot_buttons.size()):
 		var visible := index < _slot_models.size()
 		# Keep an unchanged card and its badges through resizes and model
 		# updates. Layout, selection and focus cues still refresh below.
-		if visible and index < previous_slots.size() and previous_slots[index] == _slot_models[index]:
+		if grouped and visible and index < previous_slots.size() and previous_slots[index] == _slot_models[index]:
 			continue
-		if _at_counter and visible:
+		if grouped and _at_counter and visible:
 			visible = bool(_slot_models[index].get("occupied", false))
 		var button := _slot_buttons[index] as Button
 		button.visible = visible
 		(_slot_icons[index] as TextureRect).visible = visible
 		(_slot_markers[index] as Label).visible = visible
 		(_slot_underlines[index] as ColorRect).visible = false
-		(_slot_name_labels[index] as Label).visible = visible
-		(_slot_count_labels[index] as Label).visible = visible
-		(_slot_group_labels[index] as Label).visible = visible
-		(_slot_description_labels[index] as Label).visible = visible
-		(_slot_badge_hosts[index] as HBoxContainer).visible = visible
+		var show_card := grouped and visible
+		(_slot_name_labels[index] as Label).visible = show_card
+		(_slot_count_labels[index] as Label).visible = show_card
+		(_slot_group_labels[index] as Label).visible = show_card
+		(_slot_description_labels[index] as Label).visible = show_card
+		(_slot_badge_hosts[index] as HBoxContainer).visible = show_card
 		if not visible:
 			continue
 		var slot: Dictionary = _slot_models[index]
 		var occupied := bool(slot.get("occupied", false))
 		var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
+		button.disabled = not occupied
+		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
+		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
+		(_slot_markers[index] as Label).text = str(slot.get("state_marker", "")) if occupied else ""
+		if not grouped:
+			button.tooltip_text = _slot_tooltip(slot)
+			continue
 		var card: Dictionary = _cards.get(item, {})
 		if card.is_empty():
 			card = ItemCardViewModelScript.build(item)
 			_cards[item] = card
-		button.disabled = not occupied
-		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
-		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
 		(_slot_name_labels[index] as Label).text = str(card.get("display_name", "Item")).left(28) if occupied else ""
 		(_slot_count_labels[index] as Label).text = str(card.get("stack_text", "+1")) if occupied and (not _at_counter or int(item.get("count", 1)) > 1) else ""
 		(_slot_group_labels[index] as Label).text = str(card.get("class_label", "Item")).left(18) if occupied else ""
@@ -467,17 +447,10 @@ func _render_grouped_card_container(previous_slots: Array) -> void:
 			description.hide()
 			(_slot_group_labels[index] as Label).text = str(item.get("tier", "")).capitalize()
 		_render_compact_badges(_slot_badge_hosts[index] as HBoxContainer, card.get("compact_badges", []))
-		(_slot_markers[index] as Label).text = str(slot.get("state_marker", "")) if occupied else ""
 		if _at_counter:
 			button.accessibility_name = str(card.get("display_name", "Item"))
 			button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		button.tooltip_text = str(card.get("tooltip", _slot_tooltip(slot)))
-	_container_label.text = _surface_summary_label(page_count)
-	_previous_button.visible = page_count > 1 or _containers.size() > 1
-	_next_button.visible = page_count > 1 or _containers.size() > 1
-	_empty_label.visible = _occupied_slot_count(container) == 0
-	_layout_slots()
-	_apply_slot_styles()
 
 
 func _append_page_slots(container: Dictionary, container_index: int, paged: bool) -> int:
