@@ -152,9 +152,11 @@ func _sample_container(item: Dictionary, resolver: CollectionItemResolver) -> vo
 			timestamps[int(mark.x)] = true
 	var ticks := timestamps.keys()
 	ticks.sort()
+	# Every booster mark uses the same opening basket for this history.
+	var print_averages := {}
 	for tick: int in ticks:
 		if not _prices.has(tick):
-			_prices[tick] = Cargo.market_value(_run, item, resolver, tick)
+			_prices[tick] = Cargo.market_value(_run, item, resolver, tick, print_averages)
 		samples.append(Vector2(tick, _prices[tick]))
 
 
