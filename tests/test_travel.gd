@@ -1195,9 +1195,9 @@ func _tap_map(app, at: Vector2) -> void:
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = at
 	click.pressed = true
-	app._on_world_map_holder_gui_input(click)
+	app.city_travel.on_world_map_holder_gui_input(click)
 	click.pressed = false
-	app._on_world_map_holder_gui_input(click)
+	app.city_travel.on_world_map_holder_gui_input(click)
 
 
 func _check_map_route_gestures(app) -> String:
@@ -1241,7 +1241,7 @@ func _check_map_route_gestures(app) -> String:
 	var motion := InputEventMouseMotion.new()
 	motion.position = clicked + Vector2(26, 8)
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-	app._on_world_map_holder_gui_input(motion)
+	app.city_travel.on_world_map_holder_gui_input(motion)
 	if not city.end_navigation_drag() or app.selected_world_map_node_id != destination:
 		return "Panning dismissed the selected route."
 	controller.sync_node_buttons(app.world_map_layout_snapshot, true)
@@ -1265,19 +1265,19 @@ func _check_map_route_gestures(app) -> String:
 	second.position += Vector2(40,0)
 	second.index = 5
 	for finger in [first,second]:
-		app._on_world_map_holder_gui_input(finger)
+		app.city_travel.on_world_map_holder_gui_input(finger)
 	var pinch := InputEventScreenDrag.new()
 	pinch.index = second.index
 	pinch.position = anchor + Vector2(80,0)
-	app._on_world_map_holder_gui_input(pinch)
+	app.city_travel.on_world_map_holder_gui_input(pinch)
 	city.finish_pinch()
 	if city.camera.size >= before_pinch:
 		return "Spreading fingers did not zoom in."
 	pinch.position = second.position
-	app._on_world_map_holder_gui_input(pinch)
+	app.city_travel.on_world_map_holder_gui_input(pinch)
 	for finger in [first,second]:
 		finger.pressed = false
-		app._on_world_map_holder_gui_input(finger)
+		app.city_travel.on_world_map_holder_gui_input(finger)
 	if not is_equal_approx(city.camera.size, before_pinch) or city.city_drag or app.selected_world_map_node_id != destination:
 		return "Pinching back or lifting fingers triggered a selection or left a drag active."
 	var alternate := ""
@@ -1421,7 +1421,7 @@ func _check_roadside_map_scout(app) -> String:
 	var drag := InputEventMouseMotion.new()
 	drag.position = city.size * 0.45
 	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
-	app._on_world_map_holder_gui_input(drag)
+	app.city_travel.on_world_map_holder_gui_input(drag)
 	city.end_navigation_drag()
 	await process_frame
 	if controller.button_layout_size != layout_size or controls.options.size() != route_count:

@@ -505,11 +505,13 @@ func refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapshot
 
 
 func request_world_map_button_relayout() -> void:
+	if app.world_map_overlay == null or not app.world_map_overlay.visible:
+		return
 	app.scene_overlays.ensure_world_map_overlay_controller()
 	if world_map_button_relayout_deferred:
 		return
 	world_map_button_relayout_deferred = true
-	app.call_deferred("_refresh_world_map_overlay_after_layout")
+	refresh_world_map_overlay_after_layout.call_deferred()
 
 
 func refresh_world_map_overlay_after_layout() -> void:

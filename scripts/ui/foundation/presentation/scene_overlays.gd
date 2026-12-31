@@ -203,7 +203,7 @@ func build_world_map_overlay() -> void:
 	app.world_map_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	app.world_map_holder.clip_contents = true
 	app.world_map_holder.mouse_filter = Control.MOUSE_FILTER_STOP
-	app.world_map_holder.gui_input.connect(app._on_world_map_holder_gui_input)
+	app.world_map_holder.gui_input.connect(app.city_travel.on_world_map_holder_gui_input)
 	body.add_child(app.world_map_holder)
 
 	app.world_map_nodes_layer = app.WorldMapCanvasScript.new()
@@ -211,7 +211,7 @@ func build_world_map_overlay() -> void:
 	app.world_map_nodes_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	app.world_map_nodes_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if app.world_map_nodes_layer.has_signal("layout_changed"):
-		app.world_map_nodes_layer.connect("layout_changed", Callable(app, "_on_world_map_canvas_layout_changed"))
+		app.world_map_nodes_layer.connect("layout_changed", app.city_travel.request_world_map_button_relayout)
 	app.world_map_holder.add_child(app.world_map_nodes_layer)
 	app.city_map_controls.bind_map(app.world_map_nodes_layer)
 	app.world_map_overlay.hidden.connect(app.world_map_overlay_controller.cancel_navigation_gesture)
@@ -231,8 +231,8 @@ func build_world_map_overlay() -> void:
 	app.world_map_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	card.style_button(app.world_map_confirm_button, true)
 	app.world_map_detail_popup.footer.add_child(app.world_map_confirm_button)
-	app.world_map_detail_popup.minimum_size_changed.connect(app._on_world_map_canvas_layout_changed)
-	app.world_map_detail_label.minimum_size_changed.connect(app._on_world_map_canvas_layout_changed)
+	app.world_map_detail_popup.minimum_size_changed.connect(app.city_travel.request_world_map_button_relayout)
+	app.world_map_detail_label.minimum_size_changed.connect(app.city_travel.request_world_map_button_relayout)
 	app.world_map_overlay_controller.configure_nodes(app.world_map_overlay, app.world_map_holder, app.world_map_nodes_layer, app.world_map_title_label, app.world_map_detail_popup, app.world_map_badge_slot, app.world_map_confirm_button, app.world_map_close_button)
 	layout_world_map_panel()
 

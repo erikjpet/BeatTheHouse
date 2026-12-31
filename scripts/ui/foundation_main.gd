@@ -4336,20 +4336,6 @@ func _refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapsho
 	city_travel.refresh_world_map_overlay(quoted_choice, prepared_snapshot)
 
 
-func _on_world_map_canvas_layout_changed() -> void:
-	if world_map_overlay == null or not world_map_overlay.visible:
-		return
-	city_travel.request_world_map_button_relayout()
-
-
-func _refresh_world_map_overlay_after_layout() -> void:
-	city_travel.refresh_world_map_overlay_after_layout()
-
-
-func _on_world_map_holder_gui_input(event: InputEvent) -> void:
-	city_travel.on_world_map_holder_gui_input(event)
-
-
 func _meta_travel_target_ids() -> Array:
 	return meta_session().travel_target_ids(meta_session_location_id)
 
