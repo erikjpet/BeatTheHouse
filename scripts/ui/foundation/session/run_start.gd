@@ -440,7 +440,7 @@ func _daily_challenge_id_for_datetime(datetime: Dictionary) -> String:
 	return "%04d-%02d-%02d" % [year, month, day]
 
 
-func initialize_foundation() -> void:
+func initialize_foundation(slot_check: Thread = null) -> void:
 	app._mark_boot_event("foundation_init_start")
 	app.library = ContentLibrary.new()
 	app._mark_boot_event("content_library_load_start")
@@ -454,7 +454,8 @@ func initialize_foundation() -> void:
 	app._mark_boot_event("content_library_load_complete", app.library.load_timing_snapshot())
 	_rebuild_run_generator()
 	app.save_service = SaveService.new()
-	app.autosave_loadable_available = app.save_service.has_run(app.autosave_slot_id)
+	if slot_check == null or slot_check.start(app.save_service.has_run.bind(app.autosave_slot_id)) != OK:
+		app.autosave_loadable_available = app.save_service.has_run(app.autosave_slot_id)
 	app.run_action_service = FoundationMain.RunActionServiceScript.new()
 	app._refresh_run_action_service()
 	app._mark_boot_event("foundation_init_complete")

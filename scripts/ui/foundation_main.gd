@@ -769,9 +769,14 @@ func _ready() -> void:
 	_mark_boot_event("profile_inventory_ready")
 	collection_drop_service = CollectionDropServiceScript.new()
 	_mark_boot_event("meta_collection_deferred")
-	run_start.initialize_foundation()
+	# Validate the save while the desktop title is being built. The
+	# worker only uses SaveService. Join before refreshing the menu.
+	var slot_check := Thread.new() if not OS.has_feature("web") and not OS.has_feature("nothreads") else null
+	run_start.initialize_foundation(slot_check)
 	_mark_boot_event("foundation_ready")
 	_build_ui()
+	if slot_check != null and slot_check.is_started():
+		autosave_loadable_available = slot_check.wait_to_finish()
 	_mark_boot_event("ui_built")
 	settings.surface_user_settings_load_outcome()
 	store_saves.surface_durable_load_outcome("Profile progress", profile_inventory.last_load_result())
