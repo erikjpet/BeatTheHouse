@@ -3,7 +3,6 @@ extends "res://scripts/games/pull_tab_room_game.gd"
 
 const TICKET_STACK_VIEW_LIMIT := 9
 const TRAY_COLUMN_VIEW_LIMIT := 8
-const SORTED_PILE_VIEW_LIMIT := 10
 const ACTIVE_DISPENSE_EVENT_LIMIT := 48
 const RendererScript := preload("res://scripts/games/pull_tab_renderer.gd")
 const PULL_TAB_DISPENSE_CHANNEL := MachineSpecScript.PULL_TAB_DISPENSE_CHANNEL
@@ -197,8 +196,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	# Each view already owns a detached copy of its tickets.
 	spec["pull_tab_stack"] = _ticket_stack_view(machine, ui_state)
 	spec["pull_tab_tray_stack"] = _tray_ticket_view_list(machine)
-	spec["pull_tab_winner_pile"] = _ticket_pile_view_list(machine, "winner_pile")
-	spec["pull_tab_loser_pile"] = _ticket_pile_view_list(machine, "loser_pile")
 	return spec
 
 
@@ -583,21 +580,6 @@ func _dispense_animation_duration_msec(events: Array) -> int:
 	for event in events:
 		end = maxi(end, _dispense_end(event))
 	return end
-
-
-func _ticket_pile_view_list(machine: Dictionary, pile_name: String) -> Array:
-	var tickets := _array_view(machine.get(pile_name, []))
-	var result: Array = []
-	var start_index := maxi(0, tickets.size() - SORTED_PILE_VIEW_LIMIT)
-	for ticket_index in range(start_index, tickets.size()):
-		var view := _ticket_dict(tickets[ticket_index])
-		if view.is_empty():
-			continue
-		view["pile"] = pile_name
-		view["stack_index"] = ticket_index
-		view["pile_depth_index"] = maxi(0, int(view.get("pile_depth_index", ticket_index)))
-		result.append(view)
-	return result
 
 
 func _ticket_cost_total(tickets: Array) -> int:
