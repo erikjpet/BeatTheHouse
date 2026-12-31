@@ -122,10 +122,10 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		for identity_value in bindings.keys():
 			retained_item_ids[str(identity_value)] = true
 		var guarded_items := guard_unique_slot_bindings(bindings, retained_item_ids, initial_occupancy, room_slots, "%s retained item positions" % warning_scope)
-		bindings = _dict(guarded_items.get("slot_bindings", bindings))
-		occupied = _dict(guarded_items.get("occupied_slots", initial_occupancy))
-		warnings.append_array(_array(guarded_items.get("warnings", [])))
-		errors.append_array(_array(guarded_items.get("errors", [])))
+		bindings = guarded_items.slot_bindings
+		occupied = guarded_items.occupied_slots
+		warnings.append_array(guarded_items.warnings)
+		errors.append_array(guarded_items.errors)
 	_sort_for_binding(entries, environment, surface_map)
 	var class_overrides := _dict_view(surface_map.get("class_overrides", {}))
 	for entry_value in entries:
@@ -171,14 +171,14 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		var binding := _room_binding(object_id, placement_class, slot_family, slot)
 		bindings[object_id] = binding
 	var guarded := guard_unique_slot_bindings(bindings, {}, initial_occupancy, room_slots, "environment layout")
-	bindings = _dict(guarded.get("slot_bindings", bindings))
-	occupied = _dict(guarded.get("occupied_slots", occupied))
-	for overflow_id_value in _array(guarded.get("overflow_ids", [])):
+	bindings = guarded.slot_bindings
+	occupied = guarded.occupied_slots
+	for overflow_id_value in guarded.overflow_ids:
 		if not overflow_ids.has(overflow_id_value):
 			overflow_ids.append(overflow_id_value)
 	overflow_ids.sort()
-	warnings.append_array(_array(guarded.get("warnings", [])))
-	errors.append_array(_array(guarded.get("errors", [])))
+	warnings.append_array(guarded.warnings)
+	errors.append_array(guarded.errors)
 	var object_rects := _object_rects_from_bindings(bindings)
 	for identity_value in dormant_item_ids.keys():
 		object_rects.erase(identity_value)
@@ -732,10 +732,10 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			bindings.erase(binding_id_value)
 			object_rects.erase(binding_id)
 	var guarded_existing := guard_unique_slot_bindings(bindings, retained_binding_ids, initial_occupancy, room_slots, "persisted base layout")
-	bindings = _dict(guarded_existing.get("slot_bindings", bindings))
-	var occupied := _dict(guarded_existing.get("occupied_slots", initial_occupancy))
-	warnings.append_array(_array(guarded_existing.get("warnings", [])))
-	var errors := _array(guarded_existing.get("errors", []))
+	bindings = guarded_existing.slot_bindings
+	var occupied: Dictionary = guarded_existing.occupied_slots
+	warnings.append_array(guarded_existing.warnings)
+	var errors: Array = guarded_existing.errors
 	_sort_for_binding(ordered, environment, surface_map)
 	var class_overrides := _dict_view(surface_map.get("class_overrides", {}))
 	for record in ordered:
@@ -786,10 +786,10 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		occupied[slot_id] = object_id
 		bindings[object_id] = _room_binding(object_id, placement_class, slot_family, slot)
 	var guarded_final := guard_unique_slot_bindings(bindings, retained_binding_ids, initial_occupancy, room_slots, "base layout finalization")
-	bindings = _dict(guarded_final.get("slot_bindings", bindings))
-	occupied = _dict(guarded_final.get("occupied_slots", occupied))
-	warnings.append_array(_array(guarded_final.get("warnings", [])))
-	errors.append_array(_array(guarded_final.get("errors", [])))
+	bindings = guarded_final.slot_bindings
+	occupied = guarded_final.occupied_slots
+	warnings.append_array(guarded_final.warnings)
+	errors.append_array(guarded_final.errors)
 	_replace_dictionary(shared_occupancy, occupied)
 	var result_records: Array = []
 	var overflow_ids: Array = []
@@ -1006,10 +1006,10 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 			binding["route_id"] = route_id
 		bindings[identity] = binding
 	var guarded := guard_unique_slot_bindings(bindings, {}, initial_occupancy, all_slots, "scenario layout finalization")
-	bindings = _dict(guarded.get("slot_bindings", bindings))
-	occupied = _dict(guarded.get("occupied_slots", occupied))
-	warnings.append_array(_array(guarded.get("warnings", [])))
-	errors.append_array(_array(guarded.get("errors", [])))
+	bindings = guarded.slot_bindings
+	occupied = guarded.occupied_slots
+	warnings.append_array(guarded.warnings)
+	errors.append_array(guarded.errors)
 	_replace_dictionary(shared_occupancy, occupied)
 	return {
 		"ok": errors.is_empty(),
@@ -1192,6 +1192,7 @@ static func scenario_position_key(stable_id: String, semantic: Dictionary) -> St
 
 
 # Preserve occupied slots; resolve new claims in stable order.
+# Returns independent bindings and occupancy for callers to edit or publish.
 static func guard_unique_slot_bindings(
 	bindings_value: Dictionary,
 	live_ids: Dictionary = {},
