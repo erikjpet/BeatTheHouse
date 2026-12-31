@@ -20,6 +20,7 @@ const DEFAULT_MASK_COLUMNS := MaskSchemaScript.MASK_COLUMNS
 const DEFAULT_MASK_ROWS := MaskSchemaScript.MASK_ROWS
 const ACTIVE_TICKET_TYPE_IDS := ["two_fer", "lucky_7s", "tic_tac_gold", "crossword_corner", "bonus_bingo", "high_roller_holdem", "golden_vault"]
 const CabinetStock := preload("res://scripts/core/tickets/scratch_cabinet_stock.gd")
+enum MachineView { COPY, SUMMARY, COUNTS }
 const MACHINE_STATE_VERSION := 7
 const REGION_LAYOUT_VERSION := MaskSchemaScript.REGION_LAYOUT_VERSION
 
@@ -46,7 +47,7 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 
 
 func environment_object_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _room_machine_summary(run_state, environment)
+	var machine := _room_machine_summary(run_state, environment, MachineView.COUNTS)
 	var rows := _stock_view(machine)
 	var public_rows: Array = []
 	var stock_total := 0
@@ -92,7 +93,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 
 func environment_interactable_objects(run_state: RunState, environment: Dictionary) -> Array:
-	var machine := _room_machine_summary(run_state, environment)
+	var machine := _room_machine_summary(run_state, environment, MachineView.COUNTS)
 	var payout := _pending_payout(machine)
 	var winners := _ticket_count(machine.get("winner_pile"))
 	var label := _redeemer_label(environment)
@@ -212,7 +213,7 @@ static func _finish_detached_membership(candidate: RunState, frame_boundary: Sig
 
 
 func environment_runtime_state(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var machine := _room_machine_summary(run_state, environment)
+	var machine := _room_machine_summary(run_state, environment, MachineView.COUNTS)
 	var active := _dict_ref(machine.get("active_ticket", {}))
 	var payout := _pending_payout(machine)
 	var pending := RunState.scratch_ticket_resolution_pending(machine)
@@ -556,7 +557,7 @@ static func _clock_text_at_absolute_minute(absolute_minute: int) -> String:
 	return PlayerTextScript.format_game_clock(absolute_minute, true, ", ")
 
 
-func _normalize_machine_state(machine: Dictionary, run_state: RunState = null) -> void:
+func _normalize_machine_state(machine: Dictionary, run_state: RunState = null, prepare_face: bool = true) -> void:
 	if _machine_state_is_current(machine):
 		return
 	var needs_upgrade := int(machine.get("version", 1)) < MACHINE_STATE_VERSION or not machine.has("tray_stack") or not machine.has("pending_queue")
@@ -572,7 +573,7 @@ func _normalize_machine_state(machine: Dictionary, run_state: RunState = null) -
 	var active_value: Variant = machine.get("active_ticket", {})
 	if typeof(active_value) == TYPE_DICTIONARY:
 		var active: Dictionary = active_value
-		if _ticket_region_upgrade_needed(active) or needs_upgrade:
+		if needs_upgrade or (prepare_face and _ticket_region_upgrade_needed(active)):
 			_ensure_ticket_regions(active)
 		machine["active_ticket"] = active
 	if needs_upgrade:
@@ -677,11 +678,12 @@ func _ticket_region_upgrade_needed(ticket: Dictionary) -> bool:
 
 # These piles are borrowed for readouts. Detach them before editing
 # tickets or keeping any in a surface or saved machine.
-func _room_machine_summary(run_state: RunState, environment: Dictionary) -> Dictionary:
-	return _ensure_machine_state(run_state, environment, false, true, true)
+# Counts and stock need no coating on the next unplayed ticket.
+func _room_machine_summary(run_state: RunState, environment: Dictionary, view: MachineView = MachineView.SUMMARY) -> Dictionary:
+	return _ensure_machine_state(run_state, environment, false, true, view)
 
 
-func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, reconcile_membership: bool = true, summary_only: bool = false) -> Dictionary:
+func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, reconcile_membership: bool = true, view: MachineView = MachineView.COPY) -> Dictionary:
 	var states_value: Variant = environment.get("game_states", {})
 	var states: Dictionary = states_value as Dictionary if typeof(states_value) == TYPE_DICTIONARY else {}
 	if environment.get("inventory_mat", false):
@@ -710,7 +712,7 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	else:
 		machine = stored.duplicate(true)
 	if not borrowed:
-		_normalize_machine_state(machine, run_state)
+		_normalize_machine_state(machine, run_state, view != MachineView.COUNTS)
 	_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
 	_advance_restock_schedule(run_state, environment, machine, reconcile_membership, borrowed)
 	if not persist:
@@ -720,10 +722,10 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 		if not portable.is_empty():
 			RunState._apply_portable_ticket_state_to_machine(get_id(), portable, machine)
 			borrowed = true
-		if borrowed and (not summary_only or not _machine_state_is_current(machine)):
+		if borrowed and (view == MachineView.COPY or not _machine_state_is_current(machine)):
 			machine = machine.duplicate(true)
 			if not portable.is_empty():
-				_normalize_machine_state(machine, run_state)
+				_normalize_machine_state(machine, run_state, view != MachineView.COUNTS)
 		return machine
 	_sync_portable_ticket_state(run_state, environment, machine)
 	if generated:
