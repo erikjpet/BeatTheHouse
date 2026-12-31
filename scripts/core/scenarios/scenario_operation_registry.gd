@@ -423,7 +423,7 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 				"owner_namespace": str(record.get("owner_namespace", "")),
 				"source_key": record_key,
 			}
-	var ordered_overlays := overlay_records.duplicate(true)
+	var ordered_overlays := overlay_records.duplicate(false)
 	ordered_overlays.sort_custom(Callable(ScenarioOperationRegistry, "_sort_interaction_overlay"))
 	var accepted_overlay_source_identities: Array = []
 	var target_claims: Dictionary = {}
@@ -475,16 +475,15 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 			"replace":
 				records.erase(target_key)
 			"gate":
-				var target := (records.get(target_key, {}) as Dictionary).duplicate(true)
+				var target: Dictionary = records[target_key]
 				target["enabled"] = bool(overlay.get("enabled", false))
 				target["disabled_reason"] = str(overlay.get("disabled_reason", "Unavailable during this room sequence.")) if not bool(target.get("enabled", false)) else ""
 				if not bool(target.get("enabled", false)):
 					target["available_actions"] = []
 					target["input_actions"] = []
-				records[target_key] = target
 				records.erase(source_key)
 			"augment":
-				var target := (records.get(target_key, {}) as Dictionary).duplicate(true)
+				var target: Dictionary = records[target_key]
 				var actions := _array(target.get("available_actions", []))
 				var existing_action_ids := _action_ids(actions)
 				var collision_id := ""
@@ -507,12 +506,10 @@ static func resolve_interactions(base_records: Array, overlay_records: Array) ->
 						augmented_action["action_origin_fingerprint"] = str(overlay.get("operation_fingerprint", ""))
 						actions.append(augmented_action)
 				target["available_actions"] = actions
-				records[target_key] = target
 				records.erase(source_key)
 			"retarget":
-				var target := (records.get(target_key, {}) as Dictionary).duplicate(true)
+				var target: Dictionary = records[target_key]
 				target["source_id"] = str(overlay.get("source_id", target.get("source_id", "")))
-				records[target_key] = target
 				records.erase(source_key)
 		var effective_key := target_key
 		if mode == "replace":
@@ -533,7 +530,8 @@ static func _interaction_result(records: Dictionary, tainted: Dictionary, errors
 	keys.sort()
 	for key_value in keys:
 		if not tainted.has(str(key_value)):
-			result.append((records.get(key_value, {}) as Dictionary).duplicate(true))
+			# Ingestion owns the record and every appended action is detached.
+			result.append(records[key_value])
 	return {
 		"ok": errors.is_empty(),
 		"records": result,
