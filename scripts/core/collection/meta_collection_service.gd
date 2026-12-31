@@ -137,10 +137,12 @@ func load() -> void:
 		_backup_error = _preserve_original(path, data)
 		if _backup_error != OK:
 			last_load_outcome["migration_save_error"] = _backup_error
-	var migration := _migrate_fixture_pollution(_normalize_store(data))
-	_replace_store(migration.store)
 	var shelf: Variant = data.get("ticket_shelf")
-	if legacy or not data.has("chosen_container") or migration.migrated or not shelf is Dictionary or str(shelf.get("profile_namespace", "")).is_empty():
+	var needs_save := legacy or not data.has("chosen_container") or not shelf is Dictionary or str(shelf.get("profile_namespace", "")).is_empty()
+	# The load result has relinquished its payload. Normalize its records in place.
+	var migration := _migrate_fixture_pollution(_normalize_store(data, true))
+	_replace_store(migration.store)
+	if needs_save or migration.migrated:
 		var migration_error := save()
 		if migration_error != OK:
 			last_load_outcome["migration_save_error"] = migration_error
@@ -2165,8 +2167,9 @@ func _index_instances(value: Variant, lookup: Dictionary) -> int:
 	return value.size()
 
 
-func _normalize_store(data: Dictionary) -> Dictionary:
-	var normalized := data.duplicate(true)
+func _normalize_store(data: Dictionary, owns_records := false) -> Dictionary:
+	# Keep the source keys for legacy packing rules even when we own the records.
+	var normalized := data.duplicate(not owns_records)
 	normalized["ticket_shelf"] = TicketCollection.normalized(normalized.get("ticket_shelf", {}))
 	normalized["schema_version"] = SCHEMA_VERSION
 	normalized["owned_instances"] = _normalized_instances(normalized.get("owned_instances", []))
@@ -2541,7 +2544,7 @@ func _normalize_meta_home(value: Variant, tier: String) -> Dictionary:
 	return home
 
 
-# These inventory helpers work on the private deep copy made by _normalize_store.
+# These inventory helpers work on private records owned by _normalize_store.
 func _normalized_containers(value: Variant) -> Array:
 	var containers: Array = []
 	for container in value if value is Array else []:
