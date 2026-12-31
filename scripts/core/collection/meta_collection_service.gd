@@ -1356,14 +1356,16 @@ func _collection_price(instance: Dictionary, definition: Dictionary, listing_mod
 	}
 
 
-# Each row belongs to the caller. Keep the rest of the resale history in the store.
-func sal_shelf_rows() -> Array:
+func _sal_shelf_slots() -> Array:
 	var resale: Variant = _store.get("sal_resale")
 	var slots: Variant = resale.get("slots") if resale is Dictionary else null
+	return slots if slots is Array else []
+
+
+# Each row belongs to the caller. Keep the rest of the resale history in the store.
+func sal_shelf_rows() -> Array:
 	var result: Array = []
-	if slots is not Array:
-		return result
-	for slot_value in slots:
+	for slot_value in _sal_shelf_slots():
 		var slot := JsonCoerceScript._copy_dict(slot_value)
 		if bool(slot.get("occupied", false)):
 			var mode := str(slot.get("listing_mode", LISTING_MODE_NORMAL))
@@ -1798,14 +1800,13 @@ func resolve_starter_buyback(choice: String) -> Dictionary:
 func _authoritative_sal_slot_quote(slot_index: int) -> Dictionary:
 	if slot_index < 0 or slot_index >= SAL_SHELF_SLOT_COUNT:
 		return {"ok": false, "message": "That shelf slot does not exist."}
-	var resale := JsonCoerceScript._copy_dict(_store.get("sal_resale", {}))
-	var slots := JsonCoerceScript._copy_array(resale.get("slots", []))
+	var slots := _sal_shelf_slots()
 	if slot_index >= slots.size():
 		return {"ok": false, "message": "That shelf slot does not exist."}
-	var listing := JsonCoerceScript._copy_dict(slots[slot_index])
-	if not bool(listing.get("occupied", false)):
+	var listing: Variant = slots[slot_index]
+	if listing is not Dictionary or not bool(listing.get("occupied", false)):
 		return {"ok": false, "message": "That shelf slot is empty."}
-	var item := JsonCoerceScript._copy_dict(listing.get("item", {}))
+	var item: Dictionary = listing.item if listing.get("item") is Dictionary else {}
 	var mode := str(listing.get("listing_mode", LISTING_MODE_NORMAL))
 	var breakdown := ordinary_collection_price_breakdown(item, mode)
 	if not bool(breakdown.get("ok", false)):
