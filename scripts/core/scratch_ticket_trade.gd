@@ -306,16 +306,18 @@ static func visiting_print(run: RunState, ticket: Dictionary) -> bool:
 		and (run.narrative_flags.get("scratch_loans", []) as Array).has(copy_key(run, ticket))
 
 
-static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String) -> int:
-	var price := listed_price(run, ticket, definition, buyer)
+# A display row can reuse its current print value for each buyer.
+# Transactions always fetch a fresh value when checking the quote.
+static func offer(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String, print_value: int = -1) -> int:
+	var price := listed_price(run, ticket, definition, buyer, print_value)
 	return Terms.price(run, copy_key(run, ticket), buyer, int(set_for(run).period), price)
 
 
-static func listed_price(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String) -> int:
+static func listed_price(run: RunState, ticket: Dictionary, definition: Dictionary, buyer: String, print_value: int = -1) -> int:
 	if definition.is_empty() or condition(ticket) != "Untouched":
 		return 0
 	if buyer=="Ask" and not Layout.on_display(run,copy_key(run,ticket)): return 0
-	var value := Market.current_print_price(run, ticket, definition)
+	var value := print_value if print_value >= 0 else Market.current_print_price(run, ticket, definition)
 	var desk := set_for(run)
 	var used := int(desk.used.get(buyer, 0))
 	match buyer:

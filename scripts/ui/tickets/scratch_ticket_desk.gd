@@ -1172,7 +1172,7 @@ func _vendor_display(run: RunState) -> void:
 			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
 			var value := Trade.Market.current_print_price(run, ticket, def)
 			var side:="Vince" if player_owned else "Ask"
-			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
+			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side,value),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
 			row.merge({"edition":Trade.Edition.of(ticket),"serial":ticket.get("serial",0),
 				"misprint":ticket.get("misprint",false),"collection":ticket.get("collection","Roadside Lottery"),
 				"condition":Trade.condition(ticket),"face":def.price})
@@ -1190,7 +1190,7 @@ func _vendor_display(run: RunState) -> void:
 					row.unpaid_prize = int(ticket.get("payout", 0))
 				row.purchase_cash = ticket.get("purchase_cash", -1)
 				if not vince_buying: row.price = 0
-				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer)
+				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer,value)
 				wallet.append(row)
 	for id: String in layout.glass:
 		glass.append(table_items.get(id,{}) if tickets.has(id) else {})
