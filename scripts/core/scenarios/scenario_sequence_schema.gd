@@ -140,7 +140,10 @@ static func validate_definition(definition: Dictionary, operation_registry: Vari
 	JsonCoerceScript.append_unknown_keys(label, authored, ALLOWED_SEQUENCE_KEYS, errors)
 	if int(authored.get("schema_version", 0)) != SCHEMA_VERSION:
 		errors.append("%s schema_version must be %d." % [label, SCHEMA_VERSION])
-	_validate_shape_bounds(label, authored, errors)
+	# Check strings on the bounded walk, but report them only for valid shapes
+	# and in the same order as the other definition checks.
+	var path_errors: Array = []
+	_validate_bounded_value(label, authored, 0, [], errors, [], path_errors)
 	if not errors.is_empty():
 		return errors
 	_validate_declared_targets(label, authored.get("declared_targets", {}), target_inventory, errors)
@@ -156,7 +159,7 @@ static func validate_definition(definition: Dictionary, operation_registry: Vari
 	_validate_tags_and_exceptions(label, authored, errors)
 	_validate_completion_contract(label, _dict(authored.get("completion_contract", {})), definition, errors)
 	_validate_cross_family_identity_collisions(label, authored, errors)
-	_validate_no_executable_strings(label, authored, errors)
+	errors.append_array(path_errors)
 	var authored_signature := str(authored.get("sequence_signature", "")).strip_edges()
 	var calculated_signature := calculated_signature_hash(definition)
 	if authored_signature != calculated_signature:
@@ -1566,11 +1569,7 @@ static func _normalized_topology(graph: Dictionary) -> Array:
 	return result
 
 
-static func _validate_shape_bounds(label: String, value: Variant, errors: Array) -> void:
-	_validate_bounded_value(label, value, 0, [], errors)
-
-
-static func _validate_bounded_value(label: String, value: Variant, count: int, ancestors: Array, errors: Array) -> int:
+static func _validate_bounded_value(label: String, value: Variant, count: int, ancestors: Array, errors: Array, path: Array, path_errors: Array) -> int:
 	count += 1
 	if count > MAX_TOTAL_VALUES:
 		if not _contains_error(errors, "total value limit"):
@@ -1595,17 +1594,28 @@ static func _validate_bounded_value(label: String, value: Variant, count: int, a
 				if typeof(key_value) != TYPE_STRING or str(key_value).length() > MAX_TEXT_LENGTH:
 					errors.append("%s contains an invalid or oversized dictionary key." % label)
 					continue
-				count = _validate_bounded_value(label, (value as Dictionary).get(key_value), count, ancestors, errors)
+				path.append(key_value)
+				count = _validate_bounded_value(label, (value as Dictionary).get(key_value), count, ancestors, errors, path, path_errors)
+				path.pop_back()
 			ancestors.pop_back()
 		TYPE_ARRAY:
 			if (value as Array).size() > MAX_COLLECTION_ENTRIES:
 				errors.append("%s contains an oversized array." % label)
-			for nested in value as Array:
-				count = _validate_bounded_value(label, nested, count, ancestors, errors)
+			for index in (value as Array).size():
+				path.append(index)
+				count = _validate_bounded_value(label, (value as Array)[index], count, ancestors, errors, path, path_errors)
+				path.pop_back()
 			ancestors.pop_back()
 		TYPE_STRING:
-			if str(value).length() > MAX_TEXT_LENGTH:
+			var text := str(value)
+			if text.length() > MAX_TEXT_LENGTH:
 				errors.append("%s contains text longer than %d characters." % [label, MAX_TEXT_LENGTH])
+			if text.begins_with("res://") or text.begins_with("user://") or text.contains("../") or text.contains("/root/") or text.contains("get_node("):
+				# Only failing definitions need a printable path.
+				var location := ""
+				for part in path:
+					location += "[%d]" % part if part is int else ".%s" % part
+				path_errors.append("%s contains forbidden executable/resource path at %s." % [label, location])
 		TYPE_FLOAT:
 			if is_nan(float(value)) or is_inf(float(value)):
 				errors.append("%s contains a non-finite number." % label)
@@ -1880,38 +1890,6 @@ static func _bounded_predicate_value(value: Variant) -> bool:
 		if typeof(item_value) == TYPE_STRING and (str(item_value).strip_edges().is_empty() or str(item_value).length() > 128):
 			return false
 	return true
-
-
-static func _validate_no_executable_strings(label: String, value: Variant, errors: Array, path: Array = [], ancestors: Array = []) -> void:
-	if path.size() > MAX_DATA_DEPTH:
-		return
-	var kind := typeof(value)
-	if kind == TYPE_STRING:
-		var text := str(value)
-		if text.begins_with("res://") or text.begins_with("user://") or text.contains("../") or text.contains("/root/") or text.contains("get_node("):
-			# Only failing definitions need a printable path.
-			var location := ""
-			for part in path:
-				location += "[%d]" % part if part is int else ".%s" % part
-			errors.append("%s contains forbidden executable/resource path at %s." % [label, location])
-		return
-	if kind != TYPE_DICTIONARY and kind != TYPE_ARRAY:
-		return
-	for ancestor in ancestors:
-		if is_same(ancestor, value):
-			return
-	ancestors.append(value)
-	if kind == TYPE_DICTIONARY:
-		for key_value in value as Dictionary:
-			path.append(str(key_value))
-			_validate_no_executable_strings(label, (value as Dictionary).get(key_value), errors, path, ancestors)
-			path.pop_back()
-	else:
-		for index in (value as Array).size():
-			path.append(index)
-			_validate_no_executable_strings(label, (value as Array)[index], errors, path, ancestors)
-			path.pop_back()
-	ancestors.pop_back()
 
 
 static func _local_value_matches(type_id: String, value: Variant, field: Dictionary) -> bool:
