@@ -166,7 +166,7 @@ func _select_table_crew(available_value: Array, residents_value: Array, bounds: 
 
 
 func legal_actions(run_state: RunState, environment: Dictionary) -> Array:
-	var state := _table_state(environment)
+	var state := _table_state(environment, true)
 	if not _buy_in_open(run_state, state):
 		return []
 	if _ordered_engine(environment):
@@ -193,7 +193,7 @@ func cheat_actions(_run_state: RunState, _environment: Dictionary) -> Array:
 
 
 func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
-	var state := _table_state(environment)
+	var state := _table_state(environment, true)
 	var tuning := CrewPokerModelScript.config_view()
 	if _ordered_engine(environment):
 		match action_id:
@@ -228,7 +228,7 @@ func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState
 
 
 func wager_activity_incomplete(_run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> bool:
-	return ["before", "draw", "after", "preflop", "flop", "turn", "river"].has(str(_table_state(environment).get("phase", "idle")))
+	return ["before", "draw", "after", "preflop", "flop", "turn", "river"].has(str(_table_state(environment, true).get("phase", "idle")))
 
 
 func surface_realtime_patch_preserves_host_state() -> bool:
@@ -318,7 +318,7 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 
 
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var state := _table_state(environment)
+	var state := _table_state(environment, true)
 	var phase := str(state.get("phase", "idle"))
 	var held := _index_array(ui_state.get("poker_held", []))
 	var members := _string_array(state.get("members", []))
@@ -582,7 +582,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 		return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true})
 	next.erase("poker_study")
 	next.erase("poker_animation")
-	var table := _table_state(environment)
+	var table := _table_state(environment, true)
 	if surface_action == "poker_nick":
 		return _nick_command(index, next, table, _run_state)
 	for key in ["nick", "trick_verdict", "mark_fx", "cheat_beat"]:
@@ -2614,11 +2614,13 @@ func _win_room(state: Dictionary, wanted: int) -> int:
 	return mini(maxi(0, wanted), maxi(0, cap - int(state.get("session_swing", 0))))
 
 
-func _table_state(environment: Dictionary) -> Dictionary:
+# Migration only fills top-level fields. Queries can read the existing
+# cards, seats and history until they return. Writers need a private hand.
+func _table_state(environment: Dictionary, read_only := false) -> Dictionary:
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var value: Variant = states.get(get_id(), {})
 	if typeof(value) == TYPE_DICTIONARY and str((value as Dictionary).get("schema", "")) == STATE_SCHEMA:
-		var migrated := (value as Dictionary).duplicate(true)
+		var migrated := (value as Dictionary).duplicate(not read_only)
 		var source_version := int(migrated.get("version", 1))
 		migrated["version"] = STATE_VERSION
 		if not migrated.has("session_index"):
