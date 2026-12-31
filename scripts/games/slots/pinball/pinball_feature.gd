@@ -150,6 +150,7 @@ func open(machine: Dictionary, mode: String, stake: int, rng: RngStream, params:
 
 
 func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
+	# This step owns the nested input and history logs it appends to.
 	var active: Dictionary = _dict(machine.get("active_bonus", {}))
 	if active.is_empty() or not bool(active.get("active", false)):
 		return _bonus_step_result(false, 0, "No pinball feature is loaded.", active)
@@ -410,7 +411,7 @@ func _refresh_active(active: Dictionary, sim, local_events: Array, local_traject
 func _append_history(active: Dictionary, snapshot: Dictionary, local_events: Array, local_trajectory: Array) -> void:
 	if local_events.is_empty() and local_trajectory.is_empty():
 		return
-	var history: Array = _array(active.get("history", []))
+	var history: Array = _array_static(active.get("history"))
 	history.append({
 		"id": "pinball_step_%03d" % history.size(),
 		"tick": int(snapshot.get("tick", 0)),
@@ -1053,8 +1054,8 @@ func _indexed_action_value(action_id: String, prefix: String, max_index: int) ->
 
 
 func _log_input(active: Dictionary, action_id: String) -> void:
-	var input_log: Array = _array(active.get("input_log", []))
-	input_log.append({"tick": int(_dict(active.get("pinball_debug", {})).get("tick", 0)), "action": action_id})
+	var input_log: Array = _array_static(active.get("input_log"))
+	input_log.append({"tick": int(_dict_static(active.get("pinball_debug")).get("tick", 0)), "action": action_id})
 	active["input_log"] = _trimmed(input_log, 96)
 
 
