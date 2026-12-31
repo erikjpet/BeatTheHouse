@@ -392,11 +392,14 @@ static func _draw_table_character(canvas, style: Dictionary, foot: Vector2, scal
 	var walk_stride := clampf(float(style.get("walk_stride", 0.0)), -1.0, 1.0)
 	var walk_enabled := style.has("walk_stride")
 	if not style.get("cue_stance", false):
-		for left in [true, false]:
-			if pose == ("stock_left" if left else "stock_right"):
-				continue
-			_draw_character_arm(surface, pos, scale_value, pose, left, skin, sleeve, cuff,
-				gesture_amount, gesture_side, walk_stride, walk_enabled, style.get("gesture_target"))
+		var target: Variant = style.get("gesture_target")
+		if surface is PaintLayers and not walk_enabled and gesture_amount == 1.0 and not target is Vector2:
+			# Both hands follow the body until a gesture or walk moves them independently.
+			surface.still_at(&"arms", pos, [scale_value, pose, skin, sleeve, cuff, gesture_side],
+				_draw_character_arms.bind(surface, Vector2.ZERO, scale_value, pose, skin, sleeve, cuff, gesture_side))
+		else:
+			_draw_character_arms(surface, pos, scale_value, pose, skin, sleeve, cuff, gesture_side,
+				gesture_amount, walk_stride, walk_enabled, target)
 	surface.draw_rect(head, hair if bool(style.get("facing_away", false)) else skin)
 	surface.draw_rect(Rect2(head.position, Vector2(head.size.x, 8 * scale_value)), hair)
 	if not faceless and not bool(style.get("facing_away", false)):
@@ -431,6 +434,16 @@ static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2
 			surface.draw_rect(Rect2(head.position + Vector2(14, 10) * scale_value, Vector2(6, 4) * scale_value), Color("#05060a"), false, 1)
 		elif kind == "rings":
 			surface.draw_rect(Rect2(pos + Vector2(-30, -22) * scale_value, Vector2(6, 4) * scale_value), C_YELLOW)
+
+
+static func _draw_character_arms(surface, pos: Vector2, scale_value: float, pose: String,
+		skin: Color, sleeve: Color, cuff: Color, gesture_side: int, gesture_amount := 1.0,
+		walk_stride := 0.0, walk_enabled := false, target: Variant = null) -> void:
+	for left in [true, false]:
+		if pose == ("stock_left" if left else "stock_right"):
+			continue
+		_draw_character_arm(surface, pos, scale_value, pose, left, skin, sleeve, cuff,
+			gesture_amount, gesture_side, walk_stride, walk_enabled, target)
 
 
 static func _draw_character_arm(surface, pos: Vector2, scale_value: float, pose: String, left: bool,
