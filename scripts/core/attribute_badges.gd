@@ -184,24 +184,19 @@ static func item_game_affinity_id(item: Dictionary) -> String:
 		var games: Array = item.games.duplicate()
 		games.erase("rourke")
 		return str(games[0]) if games.size() == 1 else default_game
-	var aliases: Dictionary = config.get("domain_aliases", {}) if typeof(config.get("domain_aliases", {})) == TYPE_DICTIONARY else {}
+	# The first specific game wins, in domain, family and then effect order.
+	var aliases := _dict_view(config.get("domain_aliases"))
 	var effect := _definition_effect(item)
-	var candidates: Array[String] = []
-	_add_affinity_candidate(candidates, _alias_game_id(str(item.get("domain", "")), aliases))
-	_add_affinity_candidate(candidates, _alias_game_id(str(effect.get("active_target", "")), aliases))
-	_add_affinity_candidate(candidates, _alias_game_id(str(effect.get("domain", "")), aliases))
-	var families: Dictionary = effect.get("families", {}) if typeof(effect.get("families", {})) == TYPE_DICTIONARY else {}
-	for family_id in families.keys():
-		_add_affinity_candidate(candidates, _alias_game_id(str(family_id), aliases))
-	var prefixes: Dictionary = config.get("effect_key_prefixes", {}) if typeof(config.get("effect_key_prefixes", {})) == TYPE_DICTIONARY else {}
-	for key in _effect_key_list(effect):
-		for prefix_value in prefixes.keys():
-			var prefix := str(prefix_value)
-			if str(key).begins_with(prefix):
-				_add_affinity_candidate(candidates, str(prefixes.get(prefix, "")))
-	if candidates.is_empty():
-		return default_game
-	return candidates[0]
+	for domain in [item.get("domain", ""), effect.get("active_target", ""), effect.get("domain", "")]:
+		var game := _alias_game_id(str(domain), aliases)
+		if not game.is_empty():
+			return game
+	for family_id in _dict_view(effect.get("families")):
+		var game := _alias_game_id(str(family_id), aliases)
+		if not game.is_empty():
+			return game
+	var inferred := _effect_game_id(effect, _dict_view(config.get("effect_key_prefixes")))
+	return default_game if inferred.is_empty() else inferred
 
 
 static func item_game_affinity_label(item: Dictionary) -> String:
@@ -372,38 +367,30 @@ static func _item_game_affinity_config() -> Dictionary:
 
 static func _alias_game_id(raw_id: String, aliases: Dictionary) -> String:
 	var clean := raw_id.strip_edges().to_lower()
-	if clean.is_empty():
+	return "" if clean.is_empty() else _specific_game_id(aliases.get(clean, ""))
+
+
+static func _specific_game_id(value: Variant) -> String:
+	var game := str(value).strip_edges()
+	return "" if game == "games" or game == "global" else game
+
+
+static func _effect_game_id(value: Variant, prefixes: Dictionary) -> String:
+	if value is not Dictionary and value is not Array:
 		return ""
-	if not aliases.has(clean):
-		return ""
-	return str(aliases.get(clean, "")).strip_edges()
-
-
-static func _add_affinity_candidate(candidates: Array[String], game_id: String) -> void:
-	var clean := game_id.strip_edges()
-	if clean.is_empty() or clean == "games" or clean == "global":
-		return
-	if not candidates.has(clean):
-		candidates.append(clean)
-
-
-static func _effect_key_list(value: Variant) -> Array[String]:
-	var result: Array[String] = []
-	_collect_effect_keys(value, result)
-	return result
-
-
-static func _collect_effect_keys(value: Variant, result: Array[String]) -> void:
-	if typeof(value) == TYPE_DICTIONARY:
-		var dict: Dictionary = value
-		for key_value in dict.keys():
-			var key := str(key_value).strip_edges()
-			if not key.is_empty() and not result.has(key):
-				result.append(key)
-			_collect_effect_keys(dict.get(key_value), result)
-	elif typeof(value) == TYPE_ARRAY:
-		for nested in value:
-			_collect_effect_keys(nested, result)
+	for field in value if value is Dictionary else value.size():
+		if value is Dictionary:
+			var key := str(field).strip_edges()
+			for prefix: String in prefixes:
+				if key.is_empty() or not key.begins_with(prefix):
+					continue
+				var game := _specific_game_id(prefixes[prefix])
+				if not game.is_empty():
+					return game
+		var nested := _effect_game_id(value[field], prefixes)
+		if not nested.is_empty():
+			return nested
+	return ""
 
 
 static func _definition_effect(definition: Dictionary) -> Dictionary:
