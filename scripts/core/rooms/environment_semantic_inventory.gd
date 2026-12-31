@@ -1415,7 +1415,7 @@ static func _instance_source_provenance(environment: Dictionary, layout_rects: D
 	var base_actors := _array(environment.get("scenario_base_actors", [])) if typeof(base_actors_value) != TYPE_ARRAY else _array(base_actors_value)
 	# Sequence projection materializes current games, services and travel hooks.
 	var source_game_ids: Variant = environment.get("scenario_sequence_base_game_ids", environment.get("game_ids", []))
-	var sealed_source := _dict(_dict(environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
+	var sealed_source := _dict_view(_dict_view(environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
 	var source_event_ids: Variant = sealed_source.get("event_ids", environment.get("event_ids", []))
 	var source_service_ids: Variant = environment.get("scenario_sequence_base_service_ids", environment.get("service_ids", []))
 	var source_travel_hooks: Variant = environment.get("scenario_sequence_base_travel_hooks", environment.get("travel_hooks", []))
