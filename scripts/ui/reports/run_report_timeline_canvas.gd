@@ -19,6 +19,7 @@ var changes := PackedFloat64Array()
 var replay_progress := 1.0
 var _history := Node2D.new()
 var _highlight := Node2D.new()
+var _cursor := Node2D.new()
 var reveal := 1.0:
 	set(value):
 		if value != reveal:
@@ -40,6 +41,8 @@ func _init() -> void:
 	add_child(_history)
 	_highlight.draw.connect(_draw_highlight)
 	_history.add_child(_highlight)
+	_cursor.draw.connect(_draw_cursor)
+	_history.add_child(_cursor)
 
 
 func set_timeline(data: Dictionary) -> void:
@@ -75,7 +78,7 @@ func set_replay_progress(progress: float, show_peak := false) -> void:
 	if show_peak and peak_sample_index >= 0:
 		readout.sample_index = peak_sample_index
 		readout.heat = peak_value
-	queue_redraw()
+	_cursor.queue_redraw()
 
 
 func _graph_rect() -> Rect2:
@@ -104,6 +107,7 @@ func _rebuild() -> void:
 	if started: trace.append(Vector2(g.end.x,last))
 	_history.queue_redraw()
 	_highlight.queue_redraw()
+	_cursor.queue_redraw()
 	queue_redraw()
 
 
@@ -209,14 +213,19 @@ func _draw_highlight() -> void:
 		_highlight.draw_string(ThemeDB.fallback_font,tag_pos+Vector2(2,12),"PEAK  %d" % peak_value,HORIZONTAL_ALIGNMENT_CENTER,58,10,ROSE)
 
 
-func _draw() -> void:
+func _draw_cursor() -> void:
 	var g := _graph_rect()
 	var bands_y := g.end.y+5
 	var cursor_x := g.position.x+g.size.x*replay_progress
 	var cursor_y := g.end.y-g.size.y*clampf(float(readout.get("heat",0))/100,0,1)
-	draw_line(Vector2(cursor_x,g.position.y),Vector2(cursor_x,bands_y+16),MINT,1.6)
+	_cursor.draw_line(Vector2(cursor_x,g.position.y),Vector2(cursor_x,bands_y+16),MINT,1.6)
 	if int(readout.get("heat",-1)) >= 0:
-		draw_circle(Vector2(cursor_x,cursor_y),4,MINT)
+		_cursor.draw_circle(Vector2(cursor_x,cursor_y),4,MINT)
+
+
+# Clock labels and the focus border stay above the moving cursor.
+func _draw() -> void:
+	var g := _graph_rect()
 	var start_clock := int(timeline.get("start_game_clock_minutes",RunState.GAME_CLOCK_START_MINUTE))
 	var end_clock := maxi(start_clock,int(timeline.get("end_game_clock_minutes",start_clock)))
 	var ticks := 4 if g.size.x>=470 else 2
