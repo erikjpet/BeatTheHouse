@@ -60,7 +60,7 @@ var launch_spread := 0.035
 var skill_power := 0.82
 var skill_width := 0.03
 
-const PEG_BANDS := 16
+const CONTACT_BANDS := 16
 var _peg_ranges: Array[Vector2i] = []
 var peg_positions := PackedVector2Array()
 var peg_radii := PackedFloat32Array()
@@ -78,6 +78,7 @@ var bumper_cooldowns := PackedInt32Array()
 var bumper_ready_tick := PackedInt32Array()
 var bumper_ids := PackedStringArray()
 
+var _sensor_ranges: Array[Vector2i] = []
 var sensor_positions := PackedVector2Array()
 var sensor_radii := PackedFloat32Array()
 var sensor_types := PackedInt32Array()
@@ -190,7 +191,7 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	session_cap = maxi(1, int(params.get("cap", compiled_board.get("cap", 500))))
 	peg_positions = compiled_board.get("peg_positions", PackedVector2Array())
 	peg_radii = compiled_board.get("peg_radii", PackedFloat32Array())
-	_index_pegs()
+	_peg_ranges = _contact_ranges(peg_positions, peg_radii)
 	peg_awards = compiled_board.get("peg_awards", PackedInt32Array())
 	peg_restitution = compiled_board.get("peg_restitution", PackedFloat32Array())
 	peg_bias = compiled_board.get("peg_bias", PackedFloat32Array())
@@ -204,6 +205,7 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	bumper_ids = compiled_board.get("bumper_ids", PackedStringArray())
 	sensor_positions = compiled_board.get("sensor_positions", PackedVector2Array())
 	sensor_radii = compiled_board.get("sensor_radii", PackedFloat32Array())
+	_sensor_ranges = _contact_ranges(sensor_positions, sensor_radii)
 	sensor_types = compiled_board.get("sensor_types", PackedInt32Array())
 	sensor_awards = compiled_board.get("sensor_awards", PackedInt32Array())
 	sensor_kicks = compiled_board.get("sensor_kicks", PackedVector2Array())
@@ -751,22 +753,24 @@ func _prevent_stuck_loop(ball_index: int) -> void:
 	_register_event(EVENT_NUDGE, -5, ball_index, 0, positions[ball_index])
 
 
-static func _peg_band(y: float) -> int:
-	return clampi(floori(y * PEG_BANDS), 0, PEG_BANDS - 1)
+static func _contact_band(y: float) -> int:
+	return clampi(floori(y * CONTACT_BANDS), 0, CONTACT_BANDS - 1)
 
 
-func _index_pegs() -> void:
-	_peg_ranges.resize(PEG_BANDS)
-	_peg_ranges.fill(Vector2i(peg_positions.size(), 0))
-	for index in peg_positions.size():
-		var y := peg_positions[index].y
-		var reach := ball_radius + peg_radii[index] + EPSILON
-		for band in range(_peg_band(y - reach), _peg_band(y + reach) + 1):
-			_peg_ranges[band] = Vector2i(mini(_peg_ranges[band].x, index), index + 1)
+func _contact_ranges(centers: PackedVector2Array, radii: PackedFloat32Array) -> Array[Vector2i]:
+	var ranges: Array[Vector2i] = []
+	ranges.resize(CONTACT_BANDS)
+	ranges.fill(Vector2i(centers.size(), 0))
+	for index in centers.size():
+		var y := centers[index].y
+		var reach := ball_radius + radii[index] + EPSILON
+		for band in range(_contact_band(y - reach), _contact_band(y + reach) + 1):
+			ranges[band] = Vector2i(mini(ranges[band].x, index), index + 1)
+	return ranges
 
 
 func _resolve_pegs(ball_index: int, pos: Vector2, vel: Vector2) -> void:
-	var span := _peg_ranges[_peg_band(pos.y)]
+	var span := _peg_ranges[_contact_band(pos.y)]
 	var next := span.x
 	while next < span.y:
 		var index := next
@@ -820,7 +824,8 @@ func _resolve_bumpers(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 
 
 func _resolve_sensors(ball_index: int, pos: Vector2, vel: Vector2) -> void:
-	for index in range(sensor_positions.size()):
+	var span := _sensor_ranges[_contact_band(pos.y)]
+	for index in range(span.x, span.y):
 		var sensor_pos := sensor_positions[index]
 		var min_dist := ball_radius + float(sensor_radii[index])
 		var delta := pos - sensor_pos
