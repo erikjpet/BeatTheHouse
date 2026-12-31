@@ -51,8 +51,12 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 	var ticket_points := 0.0
 	var counts := {}
 	var definitions := Market.Series.catalog()
+	var ticket_openings: Dictionary = cache.get_or_add("ticket_openings", {})
 	for definition: Dictionary in definitions:
-		var value := 100.0 * Market.quote_at(run,definition,minute) / Market.quote_at(run,definition,0)
+		var quote := Market.quote_at(run, definition, minute)
+		if not ticket_openings.has(definition.id):
+			ticket_openings[definition.id] = quote if minute == 0 else Market.quote_at(run, definition, 0)
+		var value := 100.0 * quote / int(ticket_openings[definition.id])
 		ticket_points += value
 		var set_id := Market.Factors.set_of(definition.id)
 		if not set_id.is_empty():
@@ -60,9 +64,9 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 			marks[key] = float(marks.get(key,0.0)) + value
 			counts[key] = int(counts.get(key,0)) + 1
 	marks["format/ticket"] = ticket_points / definitions.size()
-	# All editions and formats in this snapshot share the same paper prices.
-	# Discard them after the snapshot so a trade can reprice the same minute.
-	var print_averages := {}
+	# A trade at minute zero invalidates the whole index, including the
+	# opening paper averages used by booster boxes. Later marks stay local.
+	var print_averages := {0: cache.get_or_add("opening_averages", {})}
 	var baskets := _sealed_baskets()
 	var openings: Dictionary = cache.get_or_add("sealed_openings", {})
 	for format: String in baskets:
