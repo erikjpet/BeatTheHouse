@@ -97,18 +97,8 @@ static func remaining_composition(shoe_value: Variant) -> Dictionary:
 	var low_cards := 0
 	var neutral_cards := 0
 	var total := 0
-	if typeof(shoe_value) != TYPE_ARRAY:
-		return {
-			"total": total,
-			"by_rank": by_rank,
-			"by_suit": by_suit,
-			"by_deck": by_deck,
-			"high_cards": high_cards,
-			"low_cards": low_cards,
-			"neutral_cards": neutral_cards,
-			"hi_lo_remaining_bias": low_cards - high_cards,
-		}
-	for card_value in shoe_value:
+	var cards: Array = shoe_value if shoe_value is Array else []
+	for card_value in cards:
 		if typeof(card_value) != TYPE_DICTIONARY:
 			continue
 		var card: Dictionary = card_value
