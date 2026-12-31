@@ -456,11 +456,23 @@ struct Kernel {
     state["face_y"] = face_y(g, divi(state.get("phase_fp", 0), FP));
     return completed;
   }
-  void refresh_platform_support_roots(int64_t oldf) {
+  void index_bodies(bool keep_first) {
+    // IDs and positions in b stay fixed between insertions and removals.
+    // Appends change the size. Erases and reloads clear the index.
+    if (body_index_scratch.size() == b.size())
+      return;
     body_index_scratch.clear();
     body_index_scratch.reserve(b.size());
-    for (int index = 0; index < int(b.size()); ++index)
-      body_index_scratch[b[size_t(index)].id] = index;
+    // Duplicate IDs keep the original lookup rules and never hit the cache.
+    for (int index = 0; index < int(b.size()); ++index) {
+      if (keep_first)
+        body_index_scratch.emplace(b[index].id, index);
+      else
+        body_index_scratch[b[index].id] = index;
+    }
+  }
+  void refresh_platform_support_roots(int64_t oldf) {
+    index_bodies(false);
     // Resolve restored stacks before shelf motion.
     std::vector<uint8_t> marks(b.size(), uint8_t(0));
     std::vector<uint8_t> rooted(b.size(), uint8_t(0));
@@ -1136,6 +1148,7 @@ struct Kernel {
         e["tick"] = state.get("tick", 0);
         events.append(e);
         b.erase(b.begin() + i);
+        body_index_scratch.clear();
         break;
       }
     }
@@ -1151,12 +1164,8 @@ struct Kernel {
     }
     if (!has_supported_body)
       return;
-    // Index durable support IDs once after body removal.
-    auto &body_index = body_index_scratch;
-    body_index.clear();
-    body_index.reserve(b.size());
-    for (int index = 0; index < static_cast<int>(b.size()); ++index)
-      body_index.emplace(b[index].id, index);
+    index_bodies(true);
+    const auto &body_index = body_index_scratch;
     for (Body &q : b) {
       if (terminal(q) || q.support != labels.body || q.carried || !q.has_support_anchor || q.support_ids.empty())
         continue;
@@ -1220,6 +1229,7 @@ struct Kernel {
         ev["metadata"] = q.meta.duplicate(true);
         events.append(ev);
         b.erase(b.begin() + i);
+        body_index_scratch.clear();
         continue;
       }
       String outcome;
@@ -1506,6 +1516,7 @@ struct Kernel {
       return Dictionary();
     if (reload) {
       b.clear();
+      body_index_scratch.clear();
       if (!load())
         return Dictionary();
     }
