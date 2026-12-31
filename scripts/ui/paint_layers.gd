@@ -794,6 +794,7 @@ static var _font_kinds := {}
 static var _unit_disc := PackedVector2Array()
 static var _direct_disc := DisplayServer.get_name() == "headless"
 static var _unit_disc_indices := PackedInt32Array()
+static var _strip_indices := PackedInt32Array()
 
 
 static func _disc_points() -> PackedVector2Array:
@@ -1020,7 +1021,17 @@ func _record_strip(points: PackedVector2Array, colors: PackedColorArray) -> void
 	batch.only_rects = false
 	batch.points.append_array(points)
 	batch.colors.append_array(colors)
-	_append_strip_indices(batch.indices, first, points.size() - 2)
+	var end := first + points.size() - 2
+	# Each strip uses the same sliding triples. Share up to 96 KiB of indices
+	# across batches and write larger offsets directly into their own batch.
+	if end > 8192:
+		_append_strip_indices(batch.indices, first, end - first)
+		return
+	if _strip_indices.size() < end * 3:
+		@warning_ignore("integer_division")
+		var built := _strip_indices.size() / 3
+		_append_strip_indices(_strip_indices, built, end - built)
+	batch.indices.append_array(_strip_indices.slice(first * 3, end * 3))
 
 
 static func _append_strip_indices(indices: PackedInt32Array, first: int, count: int) -> void:
