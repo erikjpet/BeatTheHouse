@@ -566,7 +566,8 @@ static func _step_traced_ticks(machine: Dictionary, tick_count: int, capture_pre
 			var current_views: Array = final_result.get("presentation_current_bodies", []) if native_batch and typeof(final_result.get("presentation_current_bodies", [])) == TYPE_ARRAY else _presentation_body_views(simulation)
 			session["presentation_previous_bodies"] = previous_views
 			session["presentation_current_bodies"] = current_views
-			session["presentation_feature_count"] = _presentation_feature_count(current_views)
+			var feature_count: Variant = final_result.get("presentation_feature_count")
+			session["presentation_feature_count"] = feature_count if feature_count is int else _presentation_feature_count(current_views)
 		if compact_native_authority:
 			session["native_body_state_dirty"] = true
 		var metrics_value: Variant = final_result.get("metrics")
