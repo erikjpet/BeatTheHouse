@@ -24,8 +24,10 @@ const PACKAGE_ORDER := [
 	"env06_7_queen_public",
 ]
 
+const MAX_RECENT_OVERLAYS := 4
 static var _default_content_mutex := Mutex.new()
 static var _default_catalog_cache: Dictionary = {}
+static var _packed_overlays: Dictionary = {}
 static var _default_legacy_definitions: Dictionary = {}
 
 
@@ -131,13 +133,19 @@ static func overlay_for(scenario_id: String, catalog: Dictionary = {}) -> Dictio
 
 
 static func overlay_for_readonly(scenario_id: String, catalog: Dictionary = {}) -> Dictionary:
-	var source := _default_catalog() if catalog.is_empty() else catalog
+	var id := scenario_id.strip_edges()
+	if catalog.is_empty():
+		return _default_overlay(id)
+	return _lookup_overlay(id, catalog)
+
+
+static func _lookup_overlay(id: String, source: Dictionary) -> Dictionary:
 	if not bool(source.get("ok", false)):
 		return {}
 	var overlays_value: Variant = source.get("overlays", {})
 	if typeof(overlays_value) != TYPE_DICTIONARY:
 		return {}
-	var overlay_value: Variant = (overlays_value as Dictionary).get(scenario_id.strip_edges(), {})
+	var overlay_value: Variant = (overlays_value as Dictionary).get(id, {})
 	return overlay_value as Dictionary if typeof(overlay_value) == TYPE_DICTIONARY else {}
 
 
@@ -178,13 +186,35 @@ static func legacy_definition(scenario_id: String, path: String = LEGACY_CATALOG
 	return {}
 
 
-static func retain_default_content(legacy_catalog: Dictionary, sequence_catalog: Dictionary) -> void:
+# Keep an independent snapshot without allocating a second tree of every
+# scenario in the game. The Web title can start this before the last pack.
+static func pack_default_overlays(catalog: Dictionary, packed: Dictionary, deadline_usec := 0) -> Error:
+	if not catalog.get("ok", false) or catalog.get("overlays") is not Dictionary:
+		return ERR_INVALID_DATA
+	var overlays: Dictionary = catalog.overlays
+	for id in overlays:
+		if packed.has(id):
+			continue
+		if deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec:
+			return ERR_BUSY
+		var bytes := var_to_bytes(overlays[id])
+		if bytes.is_empty():
+			return ERR_INVALID_DATA
+		packed[id] = bytes
+	return OK
+
+
+static func retain_default_content(legacy_catalog: Dictionary, sequence_catalog: Dictionary, packed: Dictionary = {}) -> void:
 	# Own a separate snapshot so library consumers cannot change save-codec definitions.
 	_default_content_mutex.lock()
 	if _default_legacy_definitions.is_empty():
 		_default_legacy_definitions = _index_legacy_definitions(legacy_catalog).duplicate(true)
 	if _default_catalog_cache.is_empty():
-		_default_catalog_cache = sequence_catalog.duplicate(true)
+		if pack_default_overlays(sequence_catalog, packed) == OK:
+			_packed_overlays = packed
+			_default_catalog_cache = {"ok": true, "overlays": {}}
+		else:
+			_default_catalog_cache = sequence_catalog.duplicate(true)
 	_default_content_mutex.unlock()
 
 
@@ -202,13 +232,19 @@ static func _index_legacy_definitions(source: Dictionary) -> Dictionary:
 	return index
 
 
-static func _default_catalog() -> Dictionary:
+static func _default_overlay(id: String) -> Dictionary:
 	_default_content_mutex.lock()
 	if _default_catalog_cache.is_empty():
 		_default_catalog_cache = load_catalog(DEFAULT_ROOT)
-	var catalog := _default_catalog_cache
+	if _packed_overlays.has(id):
+		var recent: Dictionary = _default_catalog_cache.overlays
+		if not recent.has(id):
+			if recent.size() >= MAX_RECENT_OVERLAYS:
+				recent.erase(recent.keys()[0])
+			recent[id] = bytes_to_var(_packed_overlays[id])
+	var overlay := _lookup_overlay(id, _default_catalog_cache)
 	_default_content_mutex.unlock()
-	return catalog
+	return overlay
 
 
 static func _json_files(root_path: String, failures: Array) -> Array:

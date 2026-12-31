@@ -7,6 +7,7 @@ signal first_room_step
 var app: FoundationMain
 var _player_start_content_thread: Thread
 var _web_start_content: ContentLibrary
+var _web_overlay_snapshot := {}
 var _web_start_content_frame := 0
 var _web_lesson_prefetch_frame := -1
 var _player_start_finished := Callable()
@@ -149,6 +150,7 @@ func drain_workers_for_shutdown() -> void:
 		_player_start_content_thread.wait_to_finish()
 		_player_start_content_thread = null
 	_web_start_content = null
+	_web_overlay_snapshot = {}
 	app.script_loader.discard_script_prewarm_requests()
 
 
@@ -481,14 +483,21 @@ func advance_web_content_warmup() -> void:
 	var deadline_usec := Time.get_ticks_usec() + WEB_CONTENT_LOAD_BUDGET_USEC
 	while not _web_start_content.advance_content_load():
 		if Time.get_ticks_usec() >= deadline_usec:
-			return
+			break
+	# Fill the rest of a 15 ms slice once the sequence pack is available.
+	# Slower devices can finish the snapshot over additional title frames.
+	var snapshot := ScenarioSequenceCatalog.pack_default_overlays(_web_start_content.scenario_sequence_catalog,
+		_web_overlay_snapshot, deadline_usec + 10000)
+	if not _web_start_content.is_fully_loaded() or snapshot == ERR_BUSY:
+		return
 	_install_web_start_content()
 
 
 func _install_web_start_content() -> void:
 	app.library = _web_start_content
 	_web_start_content = null
-	ScenarioSequenceCatalog.retain_default_content(app.library.environment_scenarios, app.library.scenario_sequence_catalog)
+	ScenarioSequenceCatalog.retain_default_content(app.library.environment_scenarios, app.library.scenario_sequence_catalog, _web_overlay_snapshot)
+	_web_overlay_snapshot = {}
 	_refresh_loaded_content()
 	app._mark_boot_event("web_full_content_ready", app.library.load_timing_snapshot())
 
