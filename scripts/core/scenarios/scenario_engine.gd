@@ -97,13 +97,14 @@ static func normalize_state(value: Variant) -> Dictionary:
 	return result
 
 
-static func apply_to_archetype(archetype: Dictionary, state_value: Variant) -> Dictionary:
+static func apply_to_archetype(archetype: Dictionary, state_value: Variant, read_only := false) -> Dictionary:
 	# Generation reads only the target and the phases reached so far.
-	# Each mutation installs its own values in the detached archetype.
+	# Mutations replace top-level fields. Room builders copy the nested
+	# values they retain, so they can read the unchanged fields in place.
 	var state := _dict_view(state_value)
 	if str(state.get("id", "")).strip_edges().is_empty():
 		return archetype
-	var result := archetype.duplicate(true)
+	var result := archetype.duplicate(not read_only)
 	if not _state_targets_layer(state, result):
 		return result
 	_apply_mutations(result, _dict_view(state.get("mutations")), true)
