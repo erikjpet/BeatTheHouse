@@ -1,5 +1,5 @@
 class_name CoinPusherGame
-extends "res://scripts/games/cabinet_room_source.gd"
+extends "res://scripts/games/coin_pusher/pusher_variants.gd"
 
 
 var _generation_timing_enabled := false
@@ -246,14 +246,6 @@ func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState,
 		if _drop_refused(_read_machine_state(run_state, environment)):
 			return 0
 	return _drop_cost(environment) if action_id == DROP_ACTION else 0
-
-
-func practice_variants() -> Dictionary:
-	var choices := {}
-	for entry: Dictionary in _tuning().get("variation_distribution", []):
-		var id := str(entry.id)
-		choices[id] = _variation_display_name(id)
-	return choices
 
 
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
@@ -3007,10 +2999,6 @@ func _machine_busy(environment: Dictionary) -> bool:
 	return occupancy in ["high", "occupied", "busy"]
 
 
-func _variation_display_name(variation_id: String) -> String:
-	return str(_variation_config(variation_id).get("display_name", "Quarter Falls")) if variation_id != "quarter_falls" else "Quarter Falls"
-
-
 func _variation_intro(variation_id: String) -> String:
 	match variation_id:
 		"jackpot_ridge": return "Cups replay through the next chute. Light all three for an extra drop. Bank three multiplier pucks to start Ridge Run."
@@ -3134,11 +3122,6 @@ func _empty_pusher_result(action_id: String, environment: Dictionary, message: S
 	})
 
 
-func _tuning() -> Dictionary:
-	var value: Variant = definition.get("coin_pusher_tuning")
-	return value if typeof(value) == TYPE_DICTIONARY else {}
-
-
 func _machine_definition(variation_id: String = "", coin_value: int = 0) -> Dictionary:
 	var selected := variation_id.strip_edges()
 	var cache_key := "%s:%d" % [selected if not selected.is_empty() else "__base__", coin_value]
@@ -3188,12 +3171,6 @@ func _resolved_cabinet(variation_id: String) -> Dictionary:
 		result[key] = (variation.get(key) as Dictionary).duplicate(true) if typeof(variation.get(key)) == TYPE_DICTIONARY else variation.get(key)
 	result.erase("variations")
 	return result
-
-
-func _variation_config(variation_id: String) -> Dictionary:
-	var variations: Dictionary = _tuning().get("variations", {}) if typeof(_tuning().get("variations", {})) == TYPE_DICTIONARY else {}
-	var value: Variant = variations.get(variation_id, {})
-	return value if typeof(value) == TYPE_DICTIONARY else {}
 
 
 func _seeded_variation_id(environment: Dictionary, rng: RngStream) -> String:

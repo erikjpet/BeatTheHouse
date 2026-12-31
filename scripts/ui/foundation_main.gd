@@ -3778,6 +3778,13 @@ func open_practice_console() -> bool:
 func game_test_variants(game_id: String) -> Dictionary:
 	run_start.ensure_full_content_library_loaded()
 	script_loader.settle_script_prewarm_before_runtime()
+	if game_id == "coin_pusher" and not OS.has_feature("nothreads") and not game_module_cache.has(game_id):
+		# Prepare the full game while the player chooses a cabinet.
+		var variants := GameModuleRegistry.create_from_script(
+				load("res://scripts/games/coin_pusher/pusher_variants.gd"), library.game(game_id), library)
+		if variants != null:
+			script_loader.queue_game_scripts([game_id])
+			return variants.practice_variants()
 	var source := _room_game_source_for_id(game_id)
 	return source.practice_variants() if source != null else {}
 
