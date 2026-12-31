@@ -354,14 +354,16 @@ func _drums(s, state: Dictionary, sig: Dictionary, ms: int) -> void:
 		if single:
 			_classic_trims(s)
 		cab.inset(s,reels))
+	var cell_size := Vector2(w,h)
+	var reuse_settled: bool = not sig.get("listen",false) and sig.get("nudge_result",{}).is_empty()
 	for col in cols:
 		var motion: Dictionary = sig.reel_motion[col] if col<sig.reel_motion.size() else {}
 		var phase: String = motion.get("phase","settled")
-		var paint := func() -> void: _drum(s,state,sig,col,motion,Vector2(w,h),wins,show)
-		if phase=="settled" and not sig.get("listen",false) and sig.get("nudge_result",{}).is_empty():
+		if phase=="settled" and reuse_settled:
+			var paint := func() -> void: _drum(s,state,sig,col,motion,cell_size,wins,show)
 			s.surface_still(["drum",col],paint,[show,motion.get("scroll_cells",0.0),sig.get("peek",false),sig.get("hide_locks",false),board.is_empty()])
 		else:
-			paint.call()
+			_drum(s,state,sig,col,motion,cell_size,wins,show)
 	if single and not sig.get("cue",false) and not sig.get("encore",false) and sig.get("nudge_result",{}).is_empty():
 		for d in [-1,1]:
 			var p := reels.get_center()+Vector2(d*277,0)
