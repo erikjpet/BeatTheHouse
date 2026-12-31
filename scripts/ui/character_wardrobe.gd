@@ -133,17 +133,29 @@ static func resolve(style: Dictionary) -> Cut:
 # here is the collar. The 38 x 48 cloth panel ends just above the waist.
 static func draw(surface, style: Dictionary, foot: Vector2, unit: float, jacket: Color, accent: Color, cut: Cut) -> void:
 	var p := foot - Vector2(0, 54) * unit
+	var key := str(style.get("identity", style.get("name", "")))
+	var trim: Color = accent if ROSTER.has(key) else LININGS[absi(key.to_lower().hash()) % LININGS.size()]
+	var back := bool(style.get("facing_away", false))
+	var uniform := str(style.get("uniform_accent", ""))
+	# The caller may reuse its style dictionary for the next seat.
+	if surface is PaintLayers and cut != Cut.SHADOW:
+		surface.still_at(&"jacket", p, [unit, cut, jacket, accent, trim, back, uniform],
+			_draw_jacket.bind(surface, Vector2.ZERO, unit, cut, jacket, accent, trim, back, uniform))
+	else:
+		_draw_jacket(surface, p, unit, cut, jacket, accent, trim, back, uniform)
+
+
+static func _draw_jacket(surface, p: Vector2, unit: float, cut: Cut, jacket: Color,
+		accent: Color, trim: Color, back: bool, uniform: String) -> void:
 	_rect(surface, p, unit, -23, 0, 46, 52, INK)
 	_rect(surface, p, unit, -19, 3, 38, 45, jacket)
 	if cut == Cut.SHADOW:
 		return
-	var key := str(style.get("identity", style.get("name", "")))
-	var trim: Color = accent if ROSTER.has(key) else LININGS[absi(key.to_lower().hash()) % LININGS.size()]
 	var seam := jacket.lerp(trim, 0.32)
 	var shade := jacket.darkened(0.42)
 	_rect(surface, p, unit, -19, 0, 38, 5, seam)
 	_rect(surface, p, unit, -19, 43, 38, 5, shade)
-	if style.get("facing_away", false):
+	if back:
 		_rect(surface, p, unit, -13, 0, 26, 6, shade)
 		_rect(surface, p, unit, -19, 10, 38, 2, seam)
 		if cut == Cut.BOMBER:
@@ -152,7 +164,7 @@ static func draw(surface, style: Dictionary, foot: Vector2, unit: float, jacket:
 		return
 	match cut:
 		Cut.DEALER, Cut.SUIT, Cut.VEST, Cut.DOUBLE_BREASTED, Cut.SHAWL:
-			_formal(surface, p, unit, cut, jacket, accent, trim, str(style.get("uniform_accent", "")))
+			_formal(surface, p, unit, cut, jacket, accent, trim, uniform)
 		Cut.APRON, Cut.CLERK, Cut.PATROL:
 			_uniform(surface, p, unit, cut, jacket, accent)
 		_:
