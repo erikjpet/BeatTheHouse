@@ -39,11 +39,19 @@ static func load_catalog(root_path: String = DEFAULT_ROOT) -> Dictionary:
 	var claimed_handlers: Dictionary = {}
 	var claimed_renderers: Dictionary = {}
 	var files := _json_files(root_path, failures)
-	for file_name_value in files:
-		var file_name := str(file_name_value)
-		var path := "%s/%s" % [root_path.trim_suffix("/"), file_name]
-		var package_failures: Array = []
-		var parsed := _parse_dictionary(path, package_failures)
+	# Parse independent files concurrently on desktop. Keep validation,
+	# duplicate claims and diagnostics in the original file order.
+	var split := files.size() >> 1
+	var reader := Thread.new()
+	if split > 0 and not OS.has_feature("web"):
+		reader.start(_read_packages.bind(root_path, files.slice(split)))
+	var sources := _read_packages(root_path, files.slice(0, split) if reader.is_started() else files)
+	if reader.is_started():
+		sources.append_array(reader.wait_to_finish())
+	for source in sources:
+		var file_name: String = source.file_name
+		var package_failures: Array = source.failures
+		var parsed: Dictionary = source.parsed
 		if parsed.is_empty():
 			failures.append_array(package_failures)
 			continue
@@ -279,6 +287,15 @@ static func _json_files(root_path: String, failures: Array) -> Array:
 	directory.list_dir_end()
 	result.sort()
 	return result
+
+
+static func _read_packages(root_path: String, files: Array) -> Array:
+	var sources: Array = []
+	for file_name in files:
+		var failures: Array = []
+		var parsed := _parse_dictionary("%s/%s" % [root_path.trim_suffix("/"), file_name], failures)
+		sources.append({"file_name": file_name, "parsed": parsed, "failures": failures})
+	return sources
 
 
 static func _parse_dictionary(path: String, failures: Array) -> Dictionary:
