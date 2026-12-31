@@ -216,32 +216,33 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 	var pinball_cues_value: Variant = pinball_scene.get("audio_cues", [])
 	if typeof(pinball_cues_value) == TYPE_ARRAY:
 		pinball_cues = pinball_cues_value as Array
+	var result_message := "Bonus active: %s." % str(live.get("mode", "feature")).replace("_", " ").capitalize()
+	var surface := {
+		"surface_realtime_state_refresh": true,
+		"slot_bonus_recovery_required": false,
+		"slot_bonus_recovery_message": "",
+		"slot_visual_time_msec": surface_time_msec,
+		"slot_bonus_trigger_reveal_pending": false,
+		"slot_bonus_trigger_revealed": true,
+		"slot_feature_scene": pinball_scene,
+		"slot_bonus_total": int(live.get("feature_total", live.get("pending_award", 0))),
+		"slot_active_bonus": live,
+		"slot_active_bonus_active": true,
+		"result_message": result_message,
+		"outcome_message": result_message,
+		"has_recent_outcome": true,
+	}
 	# The first reveal must replace the reel cabinet atomically.
 	if bool(current_surface_state.get("slot_bonus_trigger_revealed", false)):
 		var surface_audio: Dictionary = current_surface_state.get("surface_audio", {}) if typeof(current_surface_state.get("surface_audio", {})) == TYPE_DICTIONARY else {}
 		var realtime_audio := surface_audio.duplicate(false)
 		realtime_audio["feature_cues"] = pinball_cues
-		var realtime_message := "Bonus active: %s." % str(live.get("mode", "feature")).replace("_", " ").capitalize()
-		return {
-			"surface_realtime_state_refresh": true,
-			"slot_bonus_recovery_required": false,
-			"slot_bonus_recovery_message": "",
-			# Use the scheduled redraw instead of queuing a duplicate.
-			"surface_defer_patch_redraw": true,
-			"slot_visual_time_msec": surface_time_msec,
-			"slot_bonus_trigger_reveal_pending": false,
-			"slot_bonus_trigger_revealed": true,
-			"slot_feature_scene": pinball_scene,
-			"slot_bonus_total": int(live.get("feature_total", live.get("pending_award", 0))),
-			"slot_active_bonus": live,
-			"slot_active_bonus_active": true,
-			"surface_audio": realtime_audio,
-			"result_message": realtime_message,
-			"outcome_message": realtime_message,
-			"has_recent_outcome": true,
-			"bankroll": int(current_surface_state.get("bankroll", 0)),
-			"suspicion_level": int(current_surface_state.get("suspicion_level", 0)),
-		}
+		# Use the scheduled redraw instead of queuing a duplicate.
+		surface["surface_defer_patch_redraw"] = true
+		surface["surface_audio"] = realtime_audio
+		surface["bankroll"] = int(current_surface_state.get("bankroll", 0))
+		surface["suspicion_level"] = int(current_surface_state.get("suspicion_level", 0))
+		return surface
 	var animation_id := str(machine.get("slot_animation_id", "pinball:live"))
 	var feature_channel := {
 		"id": "slot_feature",
@@ -252,11 +253,10 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"restart_on_active_id_change": true,
 		"metadata": {"mode": str(live.get("mode", ""))},
 	}
-	var result_message := "Bonus active: %s." % str(live.get("mode", "feature")).replace("_", " ").capitalize()
 	var selected_bet := StateScript.selected_bet(machine)
 	var selected_bet_id := str(selected_bet.id)
 	var selected_bet_total := int(selected_bet.total_credits)
-	return {
+	var revealed := {
 		"surface_renderer": "slot_machine",
 		"surface_life": "reel_machine",
 		"surface_cast": "machine",
@@ -264,9 +264,6 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"surface_fixed_price_actions": true,
 		"surface_stake_controls_required": false,
 		"surface_animates_idle": true,
-		"surface_realtime_state_refresh": true,
-		"slot_bonus_recovery_required": false,
-		"slot_bonus_recovery_message": "",
 		"surface_embeds_outcomes": true,
 		"surface_suppresses_game_result_burst": true,
 		"surface_action_bindings": {
@@ -307,20 +304,13 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"slot_animation_plan": {},
 		"slot_animation_id": animation_id,
 		"slot_animation_duration_msec": int(machine.get("slot_animation_duration_msec", 0)),
-		"slot_visual_time_msec": surface_time_msec,
-		"slot_bonus_trigger_reveal_pending": false,
-		"slot_bonus_trigger_revealed": true,
 		"slot_bonus_start_time": 0,
 		"slot_audio_cues": [],
-		"slot_feature_scene": pinball_scene,
 		"slot_bonus_steps": [],
-		"slot_bonus_total": int(live.get("feature_total", live.get("pending_award", 0))),
 		"slot_payout": int(machine.get("last_payout", 0)),
 		"slot_stake_cost": int(machine.get("last_stake_cost", 0)),
 		"slot_net": int(machine.get("last_net", 0)),
 		"slot_classification": str(machine.get("last_classification", "bonus")),
-		"slot_active_bonus": live,
-		"slot_active_bonus_active": true,
 		"bet_options": [],
 		"slot_bet_options": [],
 		"selected_bet_id": selected_bet_id,
@@ -330,10 +320,9 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"slot_selected_bet": selected_bet_total,
 		"bankroll": run_state.wager_capacity_for_game("slot") if run_state != null else 0,
 		"suspicion_level": run_state.suspicion_level() if run_state != null else 0,
-		"result_message": result_message,
-		"outcome_message": result_message,
-		"has_recent_outcome": true,
 	}
+	revealed.merge(surface)
+	return revealed
 
 
 func _bonus_recovery_surface_state(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
