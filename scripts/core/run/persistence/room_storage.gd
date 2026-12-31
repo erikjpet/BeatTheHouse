@@ -11,11 +11,18 @@ static func project_in_steps(environment: Dictionary, deep_copy: bool, preserve_
 	if environment.is_empty():
 		return {}
 	var stored: Dictionary = {}
+	# Without a yield we can read inputs until they're stripped or rebuilt.
+	var can_borrow := deep_copy and frame_boundary.is_null()
 	for key_value in environment.keys():
 		var key := str(key_value)
 		if key == "game_states" or key == "active_game_id" or key == ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY or key == ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY:
 			continue
-		stored[key] = RunState._persistent_copy_value(environment.get(key_value)) if deep_copy else environment.get(key_value)
+		var value: Variant = environment.get(key_value)
+		var rebuilds_geometry := not preserve_runtime_projection and (key == "layout" or key == "object_manifest")
+		if can_borrow and (rebuilds_geometry or key in RunState.SCENARIO_DERIVED_NONCAUSAL_ENVIRONMENT_FIELDS):
+			stored[key] = value
+		else:
+			stored[key] = RunState._persistent_copy_value(value) if deep_copy else value
 	var states_value: Variant = environment.get("game_states", {})
 	if typeof(states_value) != TYPE_DICTIONARY:
 		await _finalize_environment_storage_projection(stored, deep_copy or detached_layers, preserve_runtime_projection, authority, frame_boundary)
