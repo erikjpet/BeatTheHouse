@@ -248,7 +248,7 @@ func _build() -> void:
 	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	scratch_button = Counter.tab("Scratch mat", func(): scratch_requested.emit(_mode() == "merchant_sale"), 0, 15)
 	actions.add_child(scratch_button)
-	_close_button = Counter.tab("Close", _emit_close_requested, 1, 15)
+	_close_button = Counter.tab("Close", close_requested.emit, 1, 15)
 	_close_button.custom_minimum_size.x = (_close_button as Counter.Tab).unwrapped_width()
 	actions.add_child(_close_button)
 	stack.add_child(_panel.heading(_title_label, _summary_label, actions))
@@ -325,7 +325,7 @@ func _build() -> void:
 	_container_surface.use_counter_style()
 	_container_surface.configure(_texture_provider, InventoryContainerCatalogScript.load_catalog())
 	_container_surface.slot_selected.connect(_on_surface_slot_selected)
-	_container_surface.slot_confirmed.connect(_on_surface_slot_confirmed)
+	_container_surface.slot_confirmed.connect(_on_surface_slot_selected)
 	_items_scroll.custom_minimum_size = Vector2(520, 0)
 	_items_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_items_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -630,7 +630,7 @@ func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 		match _mode():
 			"place_container":
 				_add_section_header("Action", "Leave this bag at Home. Choose which items to store in it next.")
-				_action_tab("Place at Home", Callable(self, "_emit_place_container_requested").bind(str(item.get("id", ""))), false, true)
+				_action_tab("Place at Home", place_container_requested.emit.bind(str(item.get("id", ""))), false, true)
 			"home_container":
 				_render_home_storage_actions(item)
 			_:
@@ -791,15 +791,15 @@ func _render_pawn_actions(item: Dictionary) -> void:
 	_add_section_header("Counter Action", "Pawn, cash, or redeem the selected item.")
 	var pawn_action := str(item.get("pawn_action", ""))
 	if pawn_action == "pawn":
-		_action_tab("Pawn for $%d" % int(item.get("loan_amount", 0)), Callable(self, "_emit_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
+		_action_tab("Pawn for $%d" % int(item.get("loan_amount", 0)), pawn_requested.emit.bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
 	elif pawn_action == "cash_ticket_pile":
 		_detail_row("Winning value", "$%d" % int(item.get("ticket_face_value", 0)))
-		_action_tab("Cash winners for $%d" % int(item.get("sal_cash_value", 0)), Callable(self, "_emit_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
+		_action_tab("Cash winners for $%d" % int(item.get("sal_cash_value", 0)), pawn_requested.emit.bind(str(item.get("lender_id", "")), str(item.get("id", ""))), false, true)
 	elif pawn_action == "redeem":
 		var turns := maxi(0, int(item.get("turns_remaining", 0)))
 		_detail_row("Due", "Now" if turns <= 0 else "%d turn%s" % [turns, "" if turns == 1 else "s"])
 		if bool(item.get("pawn_action_enabled", false)):
-			_action_tab("Redeem for $%d" % int(item.get("payoff_amount", 0)), Callable(self, "_emit_redeem_pawn_requested").bind(str(item.get("lender_id", "")), str(item.get("debt_id", ""))), false, true)
+			_action_tab("Redeem for $%d" % int(item.get("payoff_amount", 0)), redeem_pawn_requested.emit.bind(str(item.get("lender_id", "")), str(item.get("debt_id", ""))), false, true)
 		else:
 			_detail_row("Redeem", str(item.get("disabled_reason", "Unavailable")), true)
 	else:
@@ -812,10 +812,10 @@ func _render_merchant_actions(item: Dictionary) -> void:
 	_add_section_header("Shop Action")
 	var any_action := false
 	if bool(item.get("repairable", false)):
-		_action_tab("Repair for %d" % int(item.get("repair_cost", 0)), Callable(self, "_emit_repair_requested").bind(str(item.get("id", ""))), false, true)
+		_action_tab("Repair for %d" % int(item.get("repair_cost", 0)), repair_requested.emit.bind(str(item.get("id", ""))), false, true)
 		any_action = true
 	if bool(item.get("sellable", false)):
-		_action_tab("Sell for %d" % int(item.get("sale_price", 0)), Callable(self, "_emit_sell_requested").bind(str(item.get("id", ""))), false, true)
+		_action_tab("Sell for %d" % int(item.get("sale_price", 0)), sell_requested.emit.bind(str(item.get("id", ""))), false, true)
 		any_action = true
 	if not any_action:
 		_detail_row("Shop", "This item cannot be repaired or sold here.", true)
@@ -842,7 +842,7 @@ func _render_inventory_actions(item: Dictionary) -> void:
 		return
 	if bool(item.get("active_item", false)):
 		var selected := bool(item.get("active_selected", false))
-		_action_tab("Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)
+		_action_tab("Currently active" if selected else "Set Active", set_active_requested.emit.bind(str(item.get("id", ""))), selected, selected)
 	if bool(item.get("repairable", false)):
 		_detail_row("Repair", "Visit a shopkeeper.", true)
 	if bool(item.get("sellable", false)):
@@ -854,13 +854,13 @@ func _render_home_storage_actions(item: Dictionary) -> void:
 	if source == "carried" and bool(item.get("active_item", false)):
 		_add_section_header("Use", "Carried active items can still be equipped before you store them.")
 		var selected := bool(item.get("active_selected", false))
-		_action_tab("Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)
+		_action_tab("Currently active" if selected else "Set Active", set_active_requested.emit.bind(str(item.get("id", ""))), selected, selected)
 	_add_section_header("Move Item", _transfer_help_for_item(item))
 	var container_id := str(item.get("container_id", _model.get("container_id", "")))
 	if bool(item.get("container_read_only", false)) or source == "loadout":
 		_detail_row("Transfer", str(item.get("disabled_reason", "Packed meta-home items are read-only during this run.")), true)
 	elif source == "container":
-		_action_tab("Take into carried inventory", Callable(self, "_emit_take_item_requested").bind(container_id, str(item.get("id", ""))), false, true)
+		_action_tab("Take into carried inventory", take_item_requested.emit.bind(container_id, str(item.get("id", ""))), false, true)
 		_add_storage_destination_buttons(item, container_id)
 	elif bool(item.get("container_full", false)):
 		_detail_row("Store", "Every available home container is full.", true)
@@ -949,55 +949,11 @@ func _on_surface_slot_selected(selection_key: String) -> void:
 	item_selected.emit(_selected_item_id, _selected_item_source)
 
 
-func _on_surface_slot_confirmed(selection_key: String) -> void:
-	_on_surface_slot_selected(selection_key)
-
-
-func _emit_close_requested() -> void:
-	close_requested.emit()
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or not event.is_action_pressed("ui_cancel"):
 		return
 	close_requested.emit()
 	get_viewport().set_input_as_handled()
-
-
-func _emit_set_active_requested(item_id: String) -> void:
-	set_active_requested.emit(item_id)
-
-
-func _emit_sell_requested(item_id: String) -> void:
-	sell_requested.emit(item_id)
-
-
-func _emit_repair_requested(item_id: String) -> void:
-	repair_requested.emit(item_id)
-
-
-func _emit_pawn_requested(lender_id: String, item_id: String) -> void:
-	pawn_requested.emit(lender_id, item_id)
-
-
-func _emit_redeem_pawn_requested(lender_id: String, debt_id: String) -> void:
-	redeem_pawn_requested.emit(lender_id, debt_id)
-
-
-func _emit_place_container_requested(item_id: String) -> void:
-	place_container_requested.emit(item_id)
-
-
-func _emit_store_item_requested(container_id: String, item_id: String) -> void:
-	store_item_requested.emit(container_id, item_id)
-
-
-func _emit_take_item_requested(container_id: String, item_id: String) -> void:
-	take_item_requested.emit(container_id, item_id)
-
-
-func _emit_transfer_item_requested(from_container_id: String, to_container_id: String, item_id: String) -> void:
-	transfer_item_requested.emit(from_container_id, to_container_id, item_id)
 
 
 func _item_location_label(item: Dictionary) -> String:
@@ -1054,7 +1010,7 @@ func _add_storage_destination_buttons(item: Dictionary, from_container_id: Strin
 		if from_container_id.is_empty():
 			var fallback_container_id := str(_model.get("container_id", ""))
 			if not fallback_container_id.is_empty():
-				_action_tab("Move to Storage", Callable(self, "_emit_store_item_requested").bind(fallback_container_id, str(item.get("id", ""))), false, true)
+				_action_tab("Move to Storage", store_item_requested.emit.bind(fallback_container_id, str(item.get("id", ""))), false, true)
 		else:
 			_detail_row("Move", "No other home containers are available.", true)
 		return
@@ -1075,9 +1031,9 @@ func _add_storage_destination_buttons(item: Dictionary, from_container_id: Strin
 			_detail_row(destination_name, "Full.", true)
 			continue
 		if from_container_id.is_empty():
-			_action_tab(_destination_button_label("Store in", destination), Callable(self, "_emit_store_item_requested").bind(destination_id, item_id), false, true)
+			_action_tab(_destination_button_label("Store in", destination), store_item_requested.emit.bind(destination_id, item_id), false, true)
 		else:
-			_action_tab(_destination_button_label("Move to", destination), Callable(self, "_emit_transfer_item_requested").bind(from_container_id, destination_id, item_id), false, true)
+			_action_tab(_destination_button_label("Move to", destination), transfer_item_requested.emit.bind(from_container_id, destination_id, item_id), false, true)
 		added += 1
 	if added == 0 and from_container_id.is_empty():
 		_detail_row("Store", "No open container space.", true)
