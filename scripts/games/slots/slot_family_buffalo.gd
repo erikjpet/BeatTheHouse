@@ -237,10 +237,10 @@ func apply_grid_side_effects(machine: Dictionary, grid: Array, stake: int, entry
 	var bucket := _dict_view(buckets.get(bet_id))
 	if bucket.is_empty():
 		bucket = {"gold_buffalo_heads": 0, "gold_buffalo_max_seen": 0, "must_hit_meter": 100, "must_hit_ready": false, "feature_completion_count": 0}
-	var placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
-	var placement_cells: Array = JsonCoerceScript._copy_array(placement.get("cells", []))
-	var placement_lookup: Dictionary = _cell_lookup(placement_cells)
-	var side_counts: Dictionary = _grid_side_effect_counts(grid, entry)
+	var placement := _dict_view(entry.get("forced_placement"))
+	var cells: Variant = placement.get("cells")
+	var placement_cells: Array = cells if cells is Array else []
+	var side_counts := _grid_side_effect_counts(grid, placement, placement_cells)
 	var animal_count := int(side_counts.get("animal_count", 0))
 	var buffalo_count := int(side_counts.get("buffalo_count", 0))
 	var conversion_award := 0
@@ -250,6 +250,7 @@ func apply_grid_side_effects(machine: Dictionary, grid: Array, stake: int, entry
 		bucket["gold_buffalo_heads"] = int(bucket.get("gold_buffalo_heads", 0)) + animal_count
 		bucket["gold_buffalo_max_seen"] = maxi(int(bucket.get("gold_buffalo_max_seen", 0)), int(bucket.get("gold_buffalo_heads", 0)))
 	if int(bucket.get("gold_buffalo_heads", 0)) >= 15:
+		var placement_lookup := MathScript.protected_cell_lookup(placement_cells)
 		var pre_payout := grid_payout(grid, stake)
 		var converted: Array = MathScript.clone_grid(grid)
 		for reel_index in range(converted.size()):
@@ -258,7 +259,7 @@ func apply_grid_side_effects(machine: Dictionary, grid: Array, stake: int, entry
 				if ANIMAL_SYMBOLS.has(str(column[row_index])) and bool(placement_lookup.get(_coin_cell_key(reel_index, row_index), false)):
 					column[row_index] = "BUFFALO"
 			converted[reel_index] = column
-		_sanitize_buffalo_grid(converted, definition, MathScript.protected_cell_lookup(placement_cells))
+		_sanitize_buffalo_grid(converted, definition, placement_lookup)
 		var post_payout := grid_payout(converted, stake)
 		conversion_award = maxi(0, mini(stake * 4, post_payout - pre_payout))
 		bucket["gold_buffalo_heads"] = 0
@@ -283,9 +284,7 @@ func apply_grid_side_effects(machine: Dictionary, grid: Array, stake: int, entry
 	}
 
 
-func _grid_side_effect_counts(grid: Array, entry: Dictionary) -> Dictionary:
-	var placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
-	var cells: Array = JsonCoerceScript._copy_array(placement.get("cells", []))
+func _grid_side_effect_counts(grid: Array, placement: Dictionary, cells: Array) -> Dictionary:
 	if cells.is_empty():
 		return {
 			"animal_count": 0,
@@ -298,7 +297,7 @@ func _grid_side_effect_counts(grid: Array, entry: Dictionary) -> Dictionary:
 	var gold_token_count := 0
 	var lock_count := 0
 	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
+		var cell := _dict_view(cell_value)
 		var symbol := _grid_symbol(grid, int(cell.get("reel", -1)), int(cell.get("row", -1)))
 		if ANIMAL_SYMBOLS.has(symbol):
 			animal_count += 1
@@ -315,14 +314,6 @@ func _grid_side_effect_counts(grid: Array, entry: Dictionary) -> Dictionary:
 		"gold_token_count": gold_token_count,
 		"lock_count": lock_count,
 	}
-
-
-func _cell_lookup(cells: Array) -> Dictionary:
-	var lookup := {}
-	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		lookup[_coin_cell_key(int(cell.get("reel", -1)), int(cell.get("row", -1)))] = true
-	return lookup
 
 
 func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machine: Dictionary = {}, definition: Dictionary = {}, entry: Dictionary = {}) -> int:
