@@ -260,8 +260,8 @@ func from_dict(data: Dictionary) -> void:
 
 func apply() -> void:
 	ItemIconArt.enabled = alternate_item_icons
-	_bus(MUSIC_BUS)
-	_bus(SFX_BUS)
+	ensure_audio_bus(MUSIC_BUS)
+	ensure_audio_bus(SFX_BUS)
 	_apply_window()
 	_save_power()
 	_apply_audio()
@@ -411,7 +411,7 @@ func _apply_audio() -> void:
 	_set_volume(SFX_BUS, sfx_volume)
 
 
-func _bus(bus_name: String) -> int:
+static func ensure_audio_bus(bus_name: String) -> int:
 	var bus_index := AudioServer.get_bus_index(bus_name)
 	if bus_index >= 0:
 		return bus_index

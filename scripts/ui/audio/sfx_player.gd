@@ -12,7 +12,7 @@ const SurfaceSfxManifestScript := preload("res://scripts/core/surface_sfx_manife
 signal music_cue_requested(cue_id: String, context: Dictionary)
 signal audio_status_changed(message: String)
 
-const SFX_BUS := "SFX"
+const SFX_BUS := UserSettings.SFX_BUS
 const MONEY_FEEDBACK_INTERVAL_MSEC := 780
 static var _last_money_feedback_msec := -1000
 static var _last_existing_money_cue_msec := -1000

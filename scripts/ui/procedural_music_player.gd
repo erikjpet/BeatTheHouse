@@ -17,8 +17,8 @@ const MusicStateLayersScript := preload("res://scripts/ui/music_state_layers.gd"
 const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/audio/music_outcome_director_model.gd")
 
 
-const MUSIC_BUS := "Music"
-const SFX_BUS := "SFX"
+const MUSIC_BUS := UserSettings.MUSIC_BUS
+const SFX_BUS := UserSettings.SFX_BUS
 const AMBIENT_VERSION := 11
 const MUSIC_FX_GRAPH_VERSION := 7
 const MUSIC_STEM_CONTRACT_VERSION := 2
@@ -1741,7 +1741,7 @@ func _normalized_choreography_role_gains(value: Variant) -> Dictionary:
 
 
 static func ensure_music_fx_bus_graph() -> Dictionary:
-	var bus_index := _ensure_audio_bus(MUSIC_BUS)
+	var bus_index := UserSettings.ensure_audio_bus(MUSIC_BUS)
 	if not _music_fx_graph_matches(bus_index):
 		while AudioServer.get_bus_effect_count(bus_index) > 0:
 			AudioServer.remove_bus_effect(bus_index, AudioServer.get_bus_effect_count(bus_index) - 1)
@@ -1801,11 +1801,11 @@ static func music_fx_bus_graph_snapshot() -> Dictionary:
 
 
 static func ensure_music_send_bus_graph() -> Dictionary:
-	_ensure_audio_bus(MUSIC_BUS)
+	UserSettings.ensure_audio_bus(MUSIC_BUS)
 	for effect_value in MUSIC_SEND_EFFECT_ORDER:
 		var effect_key := str(effect_value)
 		var bus_name := _music_send_bus_name(effect_key)
-		var bus_index := _ensure_audio_bus(bus_name)
+		var bus_index := UserSettings.ensure_audio_bus(bus_name)
 		_set_audio_bus_send_if_changed(bus_index, MUSIC_BUS)
 		var matches := AudioServer.get_bus_effect_count(bus_index) == 1
 		if matches:
@@ -6839,16 +6839,6 @@ func _number_array(value: Variant, fallback: Array = []) -> Array:
 	return result
 
 
-static func _ensure_audio_bus(bus_name: String) -> int:
-	var bus_index := AudioServer.get_bus_index(bus_name)
-	if bus_index >= 0:
-		return bus_index
-	AudioServer.add_bus(AudioServer.get_bus_count())
-	bus_index = AudioServer.get_bus_count() - 1
-	AudioServer.set_bus_name(bus_index, bus_name)
-	return bus_index
-
-
 static func _set_audio_bus_send_if_changed(bus_index: int, send_bus: String) -> void:
 	if bus_index < 0 or AudioServer.get_bus_send(bus_index) == send_bus:
 		return
@@ -6887,12 +6877,12 @@ static func music_bus_topology_snapshot() -> Dictionary:
 
 
 static func _ensure_music_stem_buses() -> Dictionary:
-	var music_index := _ensure_audio_bus(MUSIC_BUS)
+	var music_index := UserSettings.ensure_audio_bus(MUSIC_BUS)
 	var result := {}
 	for role_value in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES:
 		var role := str(role_value)
 		var bus_name := _music_stem_bus_name(role)
-		var bus_index := _ensure_audio_bus(bus_name)
+		var bus_index := UserSettings.ensure_audio_bus(bus_name)
 		_set_audio_bus_send_if_changed(bus_index, MUSIC_BUS)
 		result[role] = {
 			"bus": bus_name,
