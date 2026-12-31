@@ -988,7 +988,10 @@ func _record_smooth_line(from: Vector2, to: Vector2, color: Color, width: float)
 func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void:
 	var feather := FEATHER * (radius if radius < 0.5 else 1.0)
 	var edge := _disc_points()
-	_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, center) * edge, PackedColorArray([color]), _disc_indices())
+	var fill := PackedColorArray()
+	fill.resize(edge.size())
+	fill.fill(color)
+	_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, center) * edge, fill, _disc_indices())
 	var ring := PackedVector2Array()
 	var shades := PackedColorArray()
 	var count := (edge.size() + 1) * 2
