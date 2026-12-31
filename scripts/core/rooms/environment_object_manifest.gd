@@ -38,9 +38,16 @@ static var _fingerprints: Dictionary = {}
 static func reconcile(environment: Dictionary, active_entries: Array, surface_map: Dictionary, existing_value: Variant = {}) -> Dictionary:
 	# Distinguish an absent envelope from an authenticated empty inventory.
 	var fresh_projection := typeof(existing_value) != TYPE_DICTIONARY or (existing_value as Dictionary).is_empty()
-	var existing := normalize_persisted(existing_value)
 	var source_digest := _source_digest(environment, active_entries, surface_map)
-	return _reconcile(environment, active_entries, surface_map, existing, source_digest, fresh_projection, validate(existing).is_empty())
+	# A matching normalized inventory already has canonical field order and
+	# integer ordinals. Still detach it and compare against current sources.
+	if not fresh_projection and existing_value.get("schema_version") is int:
+		var key := _memo_key(existing_value)
+		var verified: Variant = _verified_manifests.get(key) if not key.is_empty() else null
+		if verified != null and verified.normalized and verified.input == existing_value:
+			return _reconcile(environment, active_entries, surface_map, existing_value.duplicate(true), source_digest, false, true)
+	var existing := normalize_persisted(existing_value)
+	return _reconcile(environment, active_entries, surface_map, existing, source_digest, fresh_projection, _validate(existing, true).is_empty())
 
 
 static func _inventory_rows(
@@ -188,6 +195,10 @@ static func normalize_persisted(manifest_value: Variant) -> Dictionary:
 
 
 static func validate(manifest_value: Variant) -> Array:
+	return _validate(manifest_value, false)
+
+
+static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 	var errors: Array = []
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return ["Environment object manifest must be a dictionary."]
@@ -195,7 +206,9 @@ static func validate(manifest_value: Variant) -> Array:
 	var key := _memo_key(manifest)
 	if not key.is_empty():
 		var verified: Variant = _verified_manifests.get(key)
-		if verified != null and verified == manifest:
+		if verified != null and verified.input == manifest:
+			if from_normalizer:
+				verified.normalized = true
 			return errors
 	if typeof(manifest.get("schema_version")) != TYPE_INT or int(manifest.get("schema_version", 0)) != SCHEMA_VERSION:
 		errors.append("Environment object manifest has an unsupported schema version.")
@@ -244,7 +257,7 @@ static func validate(manifest_value: Variant) -> Array:
 			# cache exposes them or keeps references to the live room.
 			if proof.has("input"):
 				detached.rows = proof.input.rows
-			_remember(_verified_manifests, key, detached)
+			_remember(_verified_manifests, key, {"input": detached, "normalized": from_normalizer})
 	return errors
 
 
