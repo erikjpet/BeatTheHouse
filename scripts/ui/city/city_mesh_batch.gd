@@ -24,6 +24,7 @@ func prepare(atlases: Array) -> void:
 
 	paint.shader = Palette.OVERVIEW
 	paint.set_shader_parameter("surface_tags", true)
+	paint.set_shader_parameter("packed_surface_tags", true)
 	var slot := 0
 	for group: Array in groups.values():
 		if slot == ARRAY_COUNT:
@@ -95,7 +96,7 @@ func _join(parts: Array, scenery: bool) -> ArrayMesh:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var coords := PackedVector2Array()
-	var tags := PackedVector2Array()
+	var tags := PackedFloat32Array()
 	var indices := PackedInt32Array()
 	for part_data: Array in parts:
 		var part: BaseMaterial3D = part_data[0]
@@ -122,10 +123,12 @@ func _join(parts: Array, scenery: bool) -> ArrayMesh:
 		var flags := 1 if part.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED else 0
 		if part.resource_name in Palette.WINDOW_ATLASES:
 			flags = 2
-		var part_tags := PackedVector2Array()
+		var part_tags := PackedFloat32Array()
 		part_tags.resize(vertices.size() - offset)
 		var member: int = part_data[3] if part_data.size() > 3 else 0
-		part_tags.fill(Vector2(texture_tag, flags + 4 * member))
+		# The atlas slot plus one occupies 8 bits, lighting 2 and sector member 9.
+		# All 19 bits fit exactly in a float32, including the untextured slot.
+		part_tags.fill((texture_tag + 1) | (flags << 8) | (member << 10))
 		tags.append_array(part_tags)
 		var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		if offset != 0:
@@ -140,10 +143,11 @@ func _join(parts: Array, scenery: bool) -> ArrayMesh:
 	joined[Mesh.ARRAY_NORMAL] = normals
 	joined[Mesh.ARRAY_COLOR] = colors
 	joined[Mesh.ARRAY_TEX_UV] = coords
-	joined[Mesh.ARRAY_TEX_UV2] = tags
+	joined[Mesh.ARRAY_CUSTOM0] = tags
 	joined[Mesh.ARRAY_INDEX] = indices
 	var lods := _scenery_lods(vertices, indices) if scenery else {}
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, joined, [], lods)
+	var format := Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, joined, [], lods, format)
 	result.surface_set_material(0, paint)
 	return result
 

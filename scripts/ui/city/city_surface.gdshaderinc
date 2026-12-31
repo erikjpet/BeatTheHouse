@@ -23,6 +23,7 @@ bool covers_venue(vec2 pixel) {
 }
 #endif
 uniform bool surface_tags = false;
+uniform bool packed_surface_tags = false;
 uniform bool luminous = false;
 uniform bool window_glass = false;
 uniform bool sector_cutaway = false;
@@ -30,8 +31,11 @@ uniform int sector_hidden[8];
 varying flat vec2 facade_tag;
 
 void vertex() {
-	int tag = int(UV2.y);
-	facade_tag = vec2(UV2.x, float(tag % 4));
+	// Older city imports have separate atlas and lighting/sector values in UV2.
+	int code = int(CUSTOM0.x);
+	int tag = packed_surface_tags ? (code >> 8) : int(UV2.y);
+	float atlas = packed_surface_tags ? float((code & 255) - 1) : UV2.x;
+	facade_tag = vec2(atlas, float(tag % 4));
 	if (sector_cutaway) {
 		int member = tag / 4 - 1;
 		if (member >= 0 && (sector_hidden[member / 32] & (1 << (member % 32))) != 0) {
