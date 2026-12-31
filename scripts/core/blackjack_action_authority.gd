@@ -380,18 +380,15 @@ static func commit_response_cow_with_result_fingerprint(ledger: Dictionary, deli
 		"result_fingerprint": verified_result_fingerprint,
 		"previous_fingerprint": previous,
 	}
-	journal_entry["entry_fingerprint"] = RuntimeScript.canonical_fingerprint(journal_entry)
 	var journal: Array = (ledger.get("journal", []) as Array).duplicate()
 	journal.append(journal_entry)
-	var journal_trimmed := false
-	while journal.size() > replay_limit:
-		journal.pop_front()
-		journal_trimmed = true
-	if journal_trimmed and not journal.is_empty():
-		var first_retained: Dictionary = (journal[0] as Dictionary).duplicate(true)
-		first_retained["previous_fingerprint"] = ""
-		journal[0] = first_retained
+	if journal.size() > replay_limit:
+		# Trimming changes every link, including the new entry.
+		while journal.size() > replay_limit:
+			journal.pop_front()
 		_rehash_journal(journal)
+	else:
+		journal_entry["entry_fingerprint"] = RuntimeScript.canonical_fingerprint(journal_entry)
 	next["journal"] = journal
 	next["journal_head"] = str((journal[-1] as Dictionary).get("entry_fingerprint", "")) if not journal.is_empty() else ""
 	next["pending_delivery"] = {}
