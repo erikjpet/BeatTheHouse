@@ -426,8 +426,8 @@ static func presence_for_environment(run_state: RunState, environment: Dictionar
 	var canonical_node := str(environment.get("world_node_id", environment.get("archetype_id", ""))).strip_edges()
 	var physical_location := str(environment.get("archetype_id", canonical_node)).strip_edges()
 	var current_location := physical_location if canonical_node == "grand_casino" and GRAND_CASINO_ROOM_IDS.has(physical_location) else canonical_node
-	var action_index := int(run_state.town_snapshot().get("action_index", 0))
-	var rotate := maxi(1, int(config().get("presence_rotate_actions", 6)))
+	var action_index := run_state.town_state.action_index if run_state.town_state != null else 0
+	var rotate := maxi(1, int(_config_ref().get("presence_rotate_actions", 6)))
 	var segment := action_index / rotate
 	if str(environment.get("current_layer_id", "")) == "back_room":
 		return _back_room_residency(run_state, segment)
