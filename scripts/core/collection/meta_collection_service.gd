@@ -2234,8 +2234,8 @@ func _normalize_store(data: Dictionary, owns_records := false) -> Dictionary:
 		normalized.packing_notice = true
 	normalized["starter_card_home_grant_applied"] = starter_granted or starter_card_id > 0
 	normalized["meta_home"] = _normalize_meta_home(normalized.get("meta_home", {}), str(normalized.get("housing_tier", HOUSING_BACK_ALLEY)))
-	normalized["trade_up_history"] = _bounded_array(JsonCoerceScript._copy_array(normalized.get("trade_up_history", [])), META_TRANSACTION_HISTORY_LIMIT)
-	normalized["sale_history"] = _bounded_array(JsonCoerceScript._copy_array(normalized.get("sale_history", [])), META_TRANSACTION_HISTORY_LIMIT)
+	normalized["trade_up_history"] = _bounded_array(normalized.get("trade_up_history"), META_TRANSACTION_HISTORY_LIMIT)
+	normalized["sale_history"] = _bounded_array(normalized.get("sale_history"), META_TRANSACTION_HISTORY_LIMIT)
 	for key in ["pending_sale", "pending_trade_up", "terminal_bag_claims", "terminal_container_claims", "terminal_special_outcomes"]:
 		if normalized.get(key) is not Dictionary:
 			normalized[key] = {}
@@ -2282,8 +2282,8 @@ func _normalize_sal_resale(value: Variant, root: Dictionary) -> Dictionary:
 	resale["starter_tutorial_resolved"] = bool(resale.get("starter_tutorial_resolved", false))
 	resale["pending_starter_buyback"] = _normalize_pending_starter_buyback(resale.get("pending_starter_buyback", {}))
 	resale["pending_purchase"] = _normalize_pending_sal_purchase(resale.get("pending_purchase", {}))
-	resale["stock_history"] = _bounded_array(JsonCoerceScript._copy_array(resale.get("stock_history", [])), SAL_HISTORY_LIMIT)
-	resale["purchase_history"] = _bounded_array(JsonCoerceScript._copy_array(resale.get("purchase_history", [])), SAL_HISTORY_LIMIT)
+	resale["stock_history"] = _bounded_array(resale.get("stock_history"), SAL_HISTORY_LIMIT)
+	resale["purchase_history"] = _bounded_array(resale.get("purchase_history"), SAL_HISTORY_LIMIT)
 	resale["processed_run_receipts"] = _bounded_unique_strings(JsonCoerceScript._copy_array(resale.get("processed_run_receipts", [])), SAL_RECEIPT_LIMIT)
 	resale["next_run_receipt_id"] = maxi(1, int(resale.get("next_run_receipt_id", 1)))
 	resale["dialogue_counts"] = JsonCoerceScript._copy_dict(resale.get("dialogue_counts", {}))
@@ -2466,8 +2466,11 @@ func _rng_from_snapshot(snapshot_value: Dictionary) -> RngStream:
 	return rng
 
 
-func _bounded_array(values: Array, limit: int) -> Array:
-	return values.slice(maxi(0, values.size() - maxi(0, limit))).duplicate(true)
+# Callers own the history records before trimming the list.
+func _bounded_array(values: Variant, limit: int) -> Array:
+	if values is not Array:
+		return []
+	return values.slice(maxi(0, values.size() - maxi(0, limit)))
 
 
 func _bounded_unique_strings(values: Array, limit: int) -> Array:
