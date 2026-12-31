@@ -368,14 +368,9 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 func activate_practice_environment() -> void:
 	var workshop := app.dev_environment_test_mode
 	app.status_hud.bind_run_state_presentation_signals()
-	if not workshop:
-		app._hide_travel_transition()
-		app.travel_transition.cancel_travel_presentation()
-	app.surface_clock.reset_game_surface_runtime_state()
-	app.surface_clock.clear_active_game_binding()
+	app.surface_clock.release_game_surface()
 	if not workshop:
 		app._refresh_run_action_service()
-	app.current_game = null
 	app.last_game_result = {}
 	app.last_environment_runtime_result = {}
 	app.last_item_result = {}
