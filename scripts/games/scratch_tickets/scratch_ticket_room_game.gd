@@ -778,23 +778,14 @@ func _portable_ticket_count(state: Dictionary) -> int:
 	return count + maxi(0, int(state.get("loser_archive_count", 0)))
 
 
-func _stamp_ticket_origin(ticket: Dictionary, environment: Dictionary) -> void:
-	if ticket.is_empty():
-		return
-	ticket["origin_key"] = RunState.portable_ticket_origin_key(environment)
-	ticket["origin_name"] = RunState.portable_ticket_origin_name(environment)
-	ticket["origin_environment_id"] = str(environment.get("id", "")).strip_edges()
-	ticket["origin_world_node_id"] = str(environment.get("world_node_id", "")).strip_edges()
-
-
 func _stamp_machine_ticket_origins(machine: Dictionary, environment: Dictionary) -> void:
 	var active_value: Variant = machine.get("active_ticket", {})
-	if typeof(active_value) == TYPE_DICTIONARY:
-		_stamp_ticket_origin(active_value as Dictionary, environment)
+	if active_value is Dictionary and not active_value.is_empty():
+		RunState.TicketPiles.stamp_origin(active_value, environment)
 	for field in ["tray_stack", "pending_queue", "winner_pile", "loser_pile"]:
 		for ticket in _array_ref(machine.get(field, [])):
-			if ticket is Dictionary and str(ticket.get("origin_key", "")).is_empty():
-				_stamp_ticket_origin(ticket, environment)
+			if ticket is Dictionary and not ticket.is_empty() and str(ticket.get("origin_key", "")).is_empty():
+				RunState.TicketPiles.stamp_origin(ticket, environment)
 
 
 func _ticket_types() -> Array:

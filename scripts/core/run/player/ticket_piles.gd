@@ -1,16 +1,20 @@
 extends RefCounted
 
 
+static func stamp_origin(ticket: Dictionary, environment: Dictionary, origin_key: String = "") -> void:
+	ticket["origin_key"] = origin_key if not origin_key.is_empty() else RunState.portable_ticket_origin_key(environment)
+	ticket["origin_name"] = RunState.portable_ticket_origin_name(environment)
+	ticket["origin_environment_id"] = str(environment.get("id", "")).strip_edges()
+	ticket["origin_world_node_id"] = str(environment.get("world_node_id", "")).strip_edges()
+
+
 static func remember_state(run: RunState, kind: String, environment: Dictionary, state: Dictionary) -> void:
 	var clean_kind := kind.strip_edges()
 	var origin_key := RunState.portable_ticket_origin_key(environment)
 	if not RunState.PORTABLE_TICKET_KINDS.has(clean_kind) or origin_key.is_empty():
 		return
 	var stored := _state_for_live_storage(clean_kind, state)
-	stored["origin_key"] = origin_key
-	stored["origin_name"] = RunState.portable_ticket_origin_name(environment)
-	stored["origin_environment_id"] = str(environment.get("id", "")).strip_edges()
-	stored["origin_world_node_id"] = str(environment.get("world_node_id", "")).strip_edges()
+	stamp_origin(stored, environment, origin_key)
 	stored["origin_archetype_id"] = str(environment.get("archetype_id", "")).strip_edges()
 	var origins_value: Variant = run.portable_ticket_piles.get(clean_kind, {})
 	var origins: Dictionary = (origins_value as Dictionary).duplicate(false) if typeof(origins_value) == TYPE_DICTIONARY else {}

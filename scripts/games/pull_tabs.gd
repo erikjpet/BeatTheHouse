@@ -807,7 +807,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		return _empty_result(action_id, price, environment, "%s is sold out." % str(deal.get("display_name", "That deal")))
 	ticket["deal_index"] = deal_index
 	ticket["purchase_order"] = int(machine.get("tickets_sold", 0)) + 1
-	_stamp_ticket_origin(ticket, environment)
+	RunState.TicketPiles.stamp_origin(ticket, environment)
 	var item_effects := _apply_pull_tab_item_purchase_effects(machine, deal, ticket, deal_index, run_state)
 	machine["scan_started_msec"] = 0
 	deals[deal_index] = deal
@@ -940,7 +940,7 @@ func _resolve_ticket_set_purchase(run_state: RunState, environment: Dictionary, 
 			continue
 		ticket["deal_index"] = deal_index
 		ticket["purchase_order"] = int(machine.get("tickets_sold", 0)) + tickets.size() + 1
-		_stamp_ticket_origin(ticket, environment)
+		RunState.TicketPiles.stamp_origin(ticket, environment)
 		var item_effects := _apply_pull_tab_item_purchase_effects(machine, deal, ticket, deal_index, run_state)
 		if bool(item_effects.get("tarot_applied", false)):
 			tarot_applied_count += 1

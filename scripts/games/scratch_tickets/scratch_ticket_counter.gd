@@ -112,7 +112,7 @@ func _stamp_roll(run: RunState, environment: Dictionary, slot: Dictionary, ticke
 	ticket["source"] = str(environment.get("display_name", "Vending machine"))
 	TicketTrade.identify(run, ticket)
 	TicketMarket.register_copy(run, ticket)
-	_stamp_ticket_origin(ticket, environment)
+	RunState.TicketPiles.stamp_origin(ticket, environment)
 
 
 func _update_feeder_ready(run: RunState, environment: Dictionary, machine: Dictionary, at_cabinet: bool) -> bool:

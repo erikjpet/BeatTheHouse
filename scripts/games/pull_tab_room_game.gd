@@ -568,18 +568,11 @@ func _portable_ticket_count(state: Dictionary) -> int:
 	return _array_size(state.get("tray_stack", [])) + _array_size(state.get("ticket_stack", [])) + _array_size(state.get("winner_pile", [])) + _array_size(state.get("loser_pile", [])) + maxi(0, int(state.get("loser_archive_count", 0)))
 
 
-func _stamp_ticket_origin(ticket: Dictionary, environment: Dictionary) -> void:
-	ticket["origin_key"] = RunState.portable_ticket_origin_key(environment)
-	ticket["origin_name"] = RunState.portable_ticket_origin_name(environment)
-	ticket["origin_environment_id"] = str(environment.get("id", "")).strip_edges()
-	ticket["origin_world_node_id"] = str(environment.get("world_node_id", "")).strip_edges()
-
-
 func _stamp_machine_ticket_origins(machine: Dictionary, environment: Dictionary) -> void:
 	for field in ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]:
 		for ticket_value in _array_view(machine.get(field, [])):
 			if typeof(ticket_value) == TYPE_DICTIONARY:
-				_stamp_ticket_origin(ticket_value as Dictionary, environment)
+				RunState.TicketPiles.stamp_origin(ticket_value as Dictionary, environment)
 
 
 func _pull_tab_item_state(machine: Dictionary) -> Dictionary:
