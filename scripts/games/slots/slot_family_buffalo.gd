@@ -64,6 +64,9 @@ const FILL_REEL_SYMBOLS := [
 # a guaranteed feature earned on a cheaper denomination.
 const FEATURE_LIMIT := 45
 
+var _payline_shape := Vector2i.ZERO
+var _paylines: Array[Array] = []
+
 
 static func spins_left(machine: Dictionary) -> int:
 	var id := SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
@@ -399,11 +402,7 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
 	var symbols: Dictionary = _buffalo_symbol_lookup(_buffalo_config(definition))
 	var best := 0
-	var reel_count := maxi(1, grid.size())
-	var row_count := _grid_row_count(grid)
-	var line_count := MathScript.payline_count(row_count)
-	for line_index in range(line_count):
-		var rows := MathScript.payline_rows(reel_count, row_count, line_index)
+	for rows in _paylines_for(grid.size(), _grid_row_count(grid)):
 		var match := _match_payline(grid, rows)
 		var candidate := str(match.get("symbol", ""))
 		if candidate.is_empty() or not symbols.has(candidate):
@@ -416,6 +415,17 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 		var pay := int(symbol_def.get(pay_key, 0))
 		best = maxi(best, safe_stake * pay * maxi(1, int(match.get("multiplier", 1))))
 	return best
+
+
+# Grid cleanup and payout read the same paths. Retain only the current shape.
+func _paylines_for(reel_count: int, row_count: int) -> Array[Array]:
+	var shape := Vector2i(reel_count, row_count)
+	if shape != _payline_shape:
+		_paylines.clear()
+		for index in MathScript.payline_count(row_count):
+			_paylines.append(MathScript.payline_rows(reel_count, row_count, index))
+		_payline_shape = shape
+	return _paylines
 
 
 func _match_payline(grid: Array, rows: Array) -> Dictionary:
@@ -1533,9 +1543,9 @@ func _first_buffalo_ways_violation(grid: Array, definition: Dictionary, protecte
 	var symbols: Dictionary = _buffalo_symbol_lookup(_buffalo_config(definition))
 	var reel_count := maxi(1, grid.size())
 	var row_count := _grid_row_count(grid)
-	var line_count := MathScript.payline_count(row_count)
-	for line_index in range(line_count):
-		var rows := MathScript.payline_rows(reel_count, row_count, line_index)
+	var lines := _paylines_for(reel_count, row_count)
+	for line_index in lines.size():
+		var rows := lines[line_index]
 		var match := _match_payline(grid, rows)
 		var candidate := str(match.get("symbol", ""))
 		if candidate.is_empty() or not symbols.has(candidate):
