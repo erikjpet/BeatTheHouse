@@ -545,9 +545,11 @@ static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: Rn
 		var layer_environment := await from_archetype_in_steps(flat, p_depth, layer_rng, library, challenge_config, selected_scenario, frame_boundary)
 		var layer_data := layer_environment.to_dict()
 		_apply_layer_metadata(layer_data, archetype, layer_id, ids, discovery)
-		generated_states[layer_id] = _layer_state_body(layer_data)
-	var active_data := JsonCoerceScript._copy_dict(generated_states.get(default_id, {}))
-	_apply_layer_metadata(active_data, archetype, default_id, ids, discovery)
+		layer_data.erase("layer_states")
+		generated_states[layer_id] = layer_data
+	# Each to_dict() already owns its floor. Only the outer dictionary changes
+	# before from_dict() detaches the active room and the stored floors.
+	var active_data: Dictionary = generated_states[default_id].duplicate(false)
 	active_data["layer_states"] = generated_states
 	active_data["display_name"] = str(archetype.get("display_name", "The Punchline"))
 	return from_dict(active_data)
@@ -600,12 +602,6 @@ static func _apply_layer_metadata(target: Dictionary, archetype: Dictionary, lay
 	target["layer_ambient_index"] = 0
 	var ambient_lines := JsonCoerceScript._string_array(target.get("layer_ambient_lines", []))
 	target["layer_ambient_line"] = str(ambient_lines[0]) if not ambient_lines.is_empty() else ""
-
-
-static func _layer_state_body(environment: Dictionary) -> Dictionary:
-	var result := environment.duplicate(true)
-	result.erase("layer_states")
-	return result
 
 
 static func _layer_definitions(archetype: Dictionary) -> Dictionary:
