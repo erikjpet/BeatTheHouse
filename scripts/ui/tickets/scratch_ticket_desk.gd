@@ -352,7 +352,7 @@ func refresh(reorder_tickets := false) -> void:
 			for id: String in owned:
 				var ticket: Dictionary = owned[id]
 				if Trade.condition(ticket) != "Untouched": continue
-				var definition := _definition(ticket.type_id)
+				var definition := Collection.Series.definition(ticket.type_id)
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
 			if ticket_index:
@@ -461,10 +461,7 @@ func _request_name(request: Dictionary) -> String:
 
 
 func _name_of(id: String) -> String:
-	for definition: Dictionary in Collection.Series.catalog():
-		if definition.id == id:
-			return str(definition.display_name)
-	return id
+	return str(Collection.Series.definition(id).get("display_name", id))
 
 
 func _ticket_line(ticket: Dictionary) -> void:
@@ -994,10 +991,6 @@ func _shop_sale(id: String) -> void:
 	refresh()
 
 
-func _definition(type_id: String) -> Dictionary:
-	return Collection.Series.definition(type_id)
-
-
 func _install_table() -> void:
 	if table_view != null: return
 	table_view = Display.new()
@@ -1190,7 +1183,7 @@ func _vendor_display(run: RunState) -> void:
 		var player_owned:=is_same(pool,owned)
 		for id: String in pool:
 			var ticket: Dictionary=pool[id]
-			var def:=_definition(ticket.type_id)
+			var def:=Collection.Series.definition(ticket.type_id)
 			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
 			var value := Trade.Market.current_print_price(run, ticket, def)
 			var side:="Vince" if player_owned else "Ask"
@@ -1345,7 +1338,7 @@ func _quote(id: String,side: String,base: bool=false) -> int:
 	var pool: Dictionary=run.narrative_flags.get(Trade.BINDER,{}) if side=="Ask" else Trade.owned(run)
 	var ticket: Dictionary=pool.get(id,{})
 	if ticket.is_empty():return 0
-	var def:=_definition(ticket.type_id)
+	var def:=Collection.Series.definition(ticket.type_id)
 	return Trade.listed_price(run,ticket,def,side) if base else Trade.offer(run,ticket,def,side)
 
 
@@ -1384,7 +1377,7 @@ func _reference(id: String, side: String, minute: int) -> int:
 		ticket = stock.get(id,{})
 	if ticket.is_empty(): return 0
 	minute = maxi(minute, int(ticket.get("first", 0)))
-	var definition := _definition(ticket.type_id)
+	var definition := Collection.Series.definition(ticket.type_id)
 	return Trade.Market.print_price(run, ticket, Trade.Market.quote_at(run, definition, minute), minute)
 
 

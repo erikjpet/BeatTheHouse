@@ -58,7 +58,7 @@ func _run() -> void:
 	check_index(screen, run, now)
 	check(screen.samples.has(Vector2(now-1, Index.level(run,now-1))), "An order between five-minute quotes must remain in the index candle.")
 	desk._table_touch("select", print_item.id)
-	var definition: Dictionary = desk._definition(print_item.type_id)
+	var definition: Dictionary = Market.Series.definition(print_item.type_id)
 	var issued := int(run.narrative_flags[Market.PRINTS][print_item.id].first)
 	check(screen.item_id == print_item.id and screen.samples[0].x == issued, "The copy's own trace must start at issuance, even on a late first visit.")
 	check(not screen.reference.is_empty() and screen.reference[0] == Vector2(0, Market.quote_at(run, definition, 0)) and screen.reference[-1].x == issued, "A late first visit must immediately show the public title from run start.")

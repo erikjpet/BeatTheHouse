@@ -197,7 +197,7 @@ func _run() -> void:
 	var saved_offer := RunState.new()
 	saved_offer.from_dict(run.to_dict())
 	check(saved_offer.pending_talk_event("vince_swap_offer").context == entry.context, "Reload lost the opening mark or counteroffer")
-	var underlying: Dictionary = desk._definition(print_copy.type_id)
+	var underlying: Dictionary = Stock.Paper.Series.definition(print_copy.type_id)
 	check(Trade.Market.current_quote(saved_offer,underlying)==Trade.Market.current_quote(run,underlying),"Reload repriced Vince’s counteroffer")
 	app._on_talk_dock_choice_requested("vince_swap_offer",previous_choice)
 	check(run.bankroll==before and not Trade.owned(run).has(id),"Stale acceptance spent a new price")
@@ -269,7 +269,7 @@ func _run() -> void:
 	app._on_talk_dock_choice_requested("vince_swap_offer",app.talk_dock.option.choices[0].id)
 	check(run.pending_talk_event("vince_swap_offer").is_empty(),"Paying the listed price left a vendor conversation open")
 	var sealed: Dictionary=Trade.owned(run)[id]
-	var face:=int(desk._definition(sealed.type_id).price)
+	var face:=int(Stock.Paper.Series.definition(sealed.type_id).price)
 	before=run.bankroll
 	Stock.shop_sale(run,id,definitions,false)
 	check(run.bankroll==before and Trade.owned(run).has(id),"Remote merchant sale")
@@ -1013,7 +1013,7 @@ func test_vince_cashier(app, original: RunState) -> void:
 	desk.open_table()
 	var origin := {"id":"cashier_test_counter"}
 	var game = app._game_module_for_id("scratch_tickets")
-	var winner: Dictionary = game._roll_ticket(desk._definition("two_fer"),run.create_rng("cashier"),0,"case-win",false)
+	var winner: Dictionary = game._roll_ticket(Stock.Paper.Series.definition("two_fer"),run.create_rng("cashier"),0,"case-win",false)
 	winner.merge({"edition":"Blue","foil":true,"misprint":true,"settled":true,"payout":20,"price":5},true)
 	var small: Dictionary = winner.duplicate()
 	small.merge({"id":"small-win","payout":5},true)
