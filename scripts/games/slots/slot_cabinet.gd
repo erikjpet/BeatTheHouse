@@ -101,11 +101,12 @@ func _arrows(s,r: Rect2) -> void:
 		s.draw_rect(rail,DARK)
 		s.draw_rect(rail,second,false,2)
 	s.live(func() -> void:
+		var ink: PaintLayers = s.ink
 		for j in 13:
 			var c := Color(main if j%3 else second,0.2+0.8*pow((1+sin(j-clock*6))*0.5,2.0))
 			for x in [75.0,885.0]:
 				for k in range(-2,3):
-					s.draw_rect(Rect2(x+k*5-2,85+28*j+absi(k)*5,4,6),c))
+					ink.draw_rect(Rect2(x+k*5-2,85+28*j+absi(k)*5,4,6),c))
 
 
 func _tubes(s,r: Rect2) -> void:
@@ -199,10 +200,11 @@ func _crown(s, playing: bool) -> void:
 			s.draw_rect(r.grow(-4),Color("#210c05"))
 			s.draw_rect(r.grow(-6),main,false,1)
 			s.live(func() -> void:
+				var ink: PaintLayers = s.ink
 				for i in 61:
 					var c := Color(main,0.6+0.4*sin(i+clock*5))
-					s.draw_rect(Rect2(113+i*12,12,5,3),c)
-					s.draw_rect(Rect2(113+i*12,67,5,3),c))
+					ink.draw_rect(Rect2(113+i*12,12,5,3),c)
+					ink.draw_rect(Rect2(113+i*12,67,5,3),c))
 		2:
 			var cut := PackedVector2Array([Vector2(67,71),Vector2(121,12),Vector2(263,12),Vector2(296,4),Vector2(645,4),Vector2(667,12),Vector2(833,12),Vector2(887,71)])
 			s.draw_colored_polygon(cut,DARK)
