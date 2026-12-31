@@ -2674,7 +2674,7 @@ func _refresh_table() -> void:
 	_refresh_over_room()
 
 
-func _refresh_over_room() -> void:
+func _refresh_over_room(slot_bet := 0) -> void:
 	if run_state == null or _room_catalog_publication.is_empty() \
 			or not _rourke_resolution.is_empty() or not _event_response_transaction.is_empty():
 		_refresh()
@@ -2684,6 +2684,10 @@ func _refresh_over_room() -> void:
 	var room_revision := run_state.room_presentation_revision()
 	var room_unchanged := _refresh_run_boundary() and run_state.room_presentation_revision() == room_revision \
 		and room_catalog.room_view_is_current()
+	if room_unchanged and slot_bet > 0:
+		_prepare_room_presentation_at_boundary()
+		_finish_foundation_refresh(true, room_catalog.patch_slot_bet(slot_bet))
+		return
 	_finish_foundation_refresh(room_unchanged, room_unchanged)
 
 

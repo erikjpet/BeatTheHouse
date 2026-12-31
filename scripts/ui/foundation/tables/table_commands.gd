@@ -381,7 +381,12 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 		return true
 	if environment_changed:
 		app.autosaves.save_run("Autosaved.")
-		app._refresh()
+		if app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null \
+				and app.current_game.get_id() == "slot" and action_id.is_empty() and int(command.get("set_stake", 0)) > 0 \
+				and not app.room_catalog.travel_destination_preparation_is_current() and not app.travel_destination_reuse_on_refresh:
+			app._refresh_over_room(int(command.set_stake))
+		else:
+			app._refresh()
 	else:
 		app._refresh_table()
 	return true

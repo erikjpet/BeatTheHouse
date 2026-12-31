@@ -572,6 +572,34 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	app.rendered_character_offer_presence_stamp = app._character_offer_visible_cache_stamp()
 
 
+# The stake can also affect the Heat warning. Compare every freshly published
+# interaction with the displayed list before updating just the cabinet.
+func patch_slot_bet(bet: int) -> bool:
+	var canvas := app.environment_canvas
+	if canvas == null or canvas.developer_slot_placement_mode or not room_view_is_current() \
+			or environment_canvas_snapshot_is_stale() or app.run_state.is_tutorial_run():
+		return false
+	var revision: Variant = app.run_state.current_environment.get("environment_runtime_revision")
+	if revision is not int:
+		return false
+	var id := "game:%s" % app.current_game_state_key
+	var rows: Array = canvas.foundation_snapshot.get("interactable_objects", []).duplicate()
+	for i in rows.size():
+		if rows[i].get("object_id") != id:
+			continue
+		var row: Dictionary = rows[i].duplicate(true)
+		var preview: Dictionary = row.get("visual_state", {}).get("slot_preview", {})
+		if not preview.has("selected_bet"):
+			return false
+		preview.selected_bet = bet
+		rows[i] = row
+		if rows != interactable_object_views() or not canvas.apply_interactable_object_state_patch(id, row):
+			return false
+		canvas.apply_room_feedback({"environment_runtime_revision": revision})
+		return true
+	return false
+
+
 func environment_canvas_snapshot_is_stale() -> bool:
 	if app.environment_canvas == null or app.run_state == null:
 		return false
