@@ -654,6 +654,7 @@ func _input(event: InputEvent) -> void:
 
 
 func snapshot() -> Dictionary:
+	var choreography := _choreography(elapsed)
 	var vehicle_frame: Dictionary = _vehicle_view.draw_snapshot() if is_instance_valid(_vehicle_view) else {}
 	return {"active": active, "phase": phase, "journey_id": str(_receipt.get("journey_id", "")),
 		"elapsed_seconds": elapsed, "duration_seconds": DURATION_SECONDS, "static": _static,
@@ -664,14 +665,14 @@ func snapshot() -> Dictionary:
 		"vehicle_interior_path": _scene.get("vehicle", {}).get("interior_texture", ""), "vehicle_interior_has_art": _vehicle_interior != null,
 		"foreground_kind": _scene.get("foreground_kind", "integrated_scene"),
 		"cutout_shader": CutoutShader.resource_path, "solid_alpha_threshold": 0.80,
-		"stage_rect": _stage, "arrival_progress": choreography_snapshot().get("arrival_progress", 0.0),
+		"stage_rect": _stage, "arrival_progress": choreography.get("arrival_progress", 0.0),
 		"narration_visible": false,
-		"entry_progress": choreography_snapshot().get("entry_progress", 0.0),
+		"entry_progress": choreography.get("entry_progress", 0.0),
 		"entrance_front": _entrance_front.draw_snapshot() if is_instance_valid(_entrance_front) else {},
 		"destination_label": _scene.get("destination_label", ""), "entrance_kind": _scene.get("entrance_kind", "open"),
 		"receipt_text": str(_receipt.get("receipt_text", "")), "has_art": _has_scene_art(),
 		"title": _title.text if _title != null else "", "continue_text": _continue.text if _continue != null else "",
-		"choreography": choreography_snapshot(),
+		"choreography": choreography,
 		"appearance": _avatar_view.snapshot() if is_instance_valid(_avatar_view) else {},
 		"avatar_pose": _avatar_view.pose_snapshot() if is_instance_valid(_avatar_view) else {},
 		"wheel_angle": vehicle_frame.get("wheel_angle", 0.0), "body_bob": vehicle_frame.get("body_bob", 0.0),
@@ -825,10 +826,7 @@ func _update_scene_views() -> void:
 	_stage_tint.color = Color(0.04, 0.07, 0.22, 0.18)
 
 
-func choreography_snapshot(seconds: float = -1.0) -> Dictionary:
-	return _choreography(elapsed if seconds < 0 else seconds)
-
-
+# Explicit samples belong to the caller. Only the live frame shares its sample.
 func _choreography(seconds: float = -1.0) -> Dictionary:
 	if seconds >= 0.0:
 		return ArrivalTimelineScript.sample(seconds, _mode, _scene.get("motion", {}))
