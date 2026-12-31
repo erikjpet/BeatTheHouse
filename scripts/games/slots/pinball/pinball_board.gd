@@ -35,7 +35,7 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 	for peg_value in _array(layout.get("pegs", [])):
 		var peg := _dict(peg_value)
 		peg_ids.append(str(peg.get("id", "peg_%d" % peg_positions.size())))
-		peg_positions.append(_vector2(peg.get("position", Vector2.ZERO), Vector2.ZERO))
+		peg_positions.append(PinballSim.read_vector(peg.get("position")))
 		peg_radii.append(maxf(0.001, float(peg.get("radius", 0.013))))
 		peg_awards.append(maxi(0, int(peg.get("award", 0))))
 		var rest := float(peg.get("restitution", layout.get("peg_restitution", 0.56)))
@@ -54,11 +54,11 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 	for bumper_value in _array(layout.get("bumpers", [])):
 		var bumper := _dict(bumper_value)
 		bumper_ids.append(str(bumper.get("id", "bumper_%d" % bumper_positions.size())))
-		bumper_positions.append(_vector2(bumper.get("position", Vector2.ZERO), Vector2.ZERO))
+		bumper_positions.append(PinballSim.read_vector(bumper.get("position")))
 		bumper_radii.append(maxf(0.001, float(bumper.get("radius", 0.045))))
 		bumper_awards.append(maxi(0, int(bumper.get("award", 0))))
 		bumper_restitution.append(clampf(float(bumper.get("restitution", 0.78)), 0.05, 1.20))
-		bumper_kicks.append(_vector2(bumper.get("kick", Vector2(0.0, -2.35)), Vector2(0.0, -2.35)))
+		bumper_kicks.append(PinballSim.read_vector(bumper.get("kick"), Vector2(0.0, -2.35)))
 		bumper_cooldowns.append(maxi(1, int(bumper.get("cooldown_ticks", 8))))
 
 	var sensor_positions := PackedVector2Array()
@@ -71,11 +71,11 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 	for sensor_value in _array(layout.get("sensors", [])):
 		var sensor := _dict(sensor_value)
 		sensor_ids.append(str(sensor.get("id", "sensor_%d" % sensor_positions.size())))
-		sensor_positions.append(_vector2(sensor.get("position", Vector2.ZERO), Vector2.ZERO))
+		sensor_positions.append(PinballSim.read_vector(sensor.get("position")))
 		sensor_radii.append(maxf(0.001, float(sensor.get("radius", 0.040))))
 		sensor_types.append(SENSOR_TYPES.get(str(sensor.get("type", "")), 0))
 		sensor_awards.append(maxi(0, int(sensor.get("award", 0))))
-		sensor_kicks.append(_vector2(sensor.get("kick", Vector2.ZERO), Vector2.ZERO))
+		sensor_kicks.append(PinballSim.read_vector(sensor.get("kick")))
 		sensor_cooldowns.append(maxi(1, int(sensor.get("cooldown_ticks", 12))))
 
 	var rect_positions := PackedVector2Array()
@@ -103,10 +103,10 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 	for flipper_value in _array(layout.get("flippers", [])):
 		var flipper := _dict(flipper_value)
 		flipper_ids.append(str(flipper.get("id", "flipper_%d" % flipper_positions.size())))
-		flipper_positions.append(_vector2(flipper.get("position", Vector2.ZERO), Vector2.ZERO))
+		flipper_positions.append(PinballSim.read_vector(flipper.get("position")))
 		flipper_radii.append(maxf(0.001, float(flipper.get("radius", 0.095))))
 		flipper_sides.append(clampi(int(flipper.get("side", 0)), -1, 1))
-		flipper_kicks.append(_vector2(flipper.get("kick", Vector2.ZERO), Vector2.ZERO))
+		flipper_kicks.append(PinballSim.read_vector(flipper.get("kick")))
 
 	var sequence_names := PackedStringArray()
 	for sequence_value in _array(layout.get("sequences", [])):
@@ -130,7 +130,7 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 		"tilt_threshold": float(layout.get("tilt_threshold", 1.0)),
 		"tilt_decay_per_tick": float(layout.get("tilt_decay_per_tick", 0.006)),
 		"tilt_per_nudge": float(layout.get("tilt_per_nudge", 0.34)) * maxf(0.10, 1.0 - float(clampi(int(modifiers.get("tilt_dampener_percent", 0)), 0, 90)) / 100.0),
-		"launch_position": _vector2(layout.get("launch_position", Vector2(0.5, 0.075)), Vector2(0.5, 0.075)),
+		"launch_position": PinballSim.read_vector(layout.get("launch_position"), Vector2(0.5, 0.075)),
 		"launch_min_speed": float(layout.get("launch_min_speed", 0.55)),
 		"launch_max_speed": float(layout.get("launch_max_speed", 1.85)),
 		"launch_spread": float(layout.get("launch_spread", 0.035)),
@@ -192,26 +192,13 @@ static func _dict(value: Variant) -> Dictionary:
 	return value as Dictionary
 
 
-static func _vector2(value: Variant, fallback: Vector2) -> Vector2:
-	if typeof(value) == TYPE_VECTOR2:
-		return value as Vector2
-	if typeof(value) == TYPE_DICTIONARY:
-		var dict := value as Dictionary
-		return Vector2(float(dict.get("x", fallback.x)), float(dict.get("y", fallback.y)))
-	if typeof(value) == TYPE_ARRAY:
-		var array := value as Array
-		if array.size() >= 2:
-			return Vector2(float(array[0]), float(array[1]))
-	return fallback
-
-
 static func _rect2(value: Variant) -> Rect2:
 	if typeof(value) == TYPE_RECT2:
 		return value as Rect2
 	if typeof(value) == TYPE_DICTIONARY:
 		var dict := value as Dictionary
 		if dict.has("position") and dict.has("size"):
-			return Rect2(_vector2(dict.get("position", Vector2.ZERO), Vector2.ZERO), _vector2(dict.get("size", Vector2.ZERO), Vector2.ZERO))
+			return Rect2(PinballSim.read_vector(dict.get("position")), PinballSim.read_vector(dict.get("size")))
 		return Rect2(Vector2(float(dict.get("x", 0.0)), float(dict.get("y", 0.0))), Vector2(float(dict.get("w", 0.0)), float(dict.get("h", 0.0))))
 	return Rect2()
 

@@ -181,7 +181,7 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	tilt_threshold = float(compiled_board.get("tilt_threshold", tilt_threshold))
 	tilt_decay_per_tick = float(compiled_board.get("tilt_decay_per_tick", tilt_decay_per_tick))
 	tilt_per_nudge = float(compiled_board.get("tilt_per_nudge", tilt_per_nudge))
-	launch_position = _vector2(compiled_board.get("launch_position", launch_position), launch_position)
+	launch_position = read_vector(compiled_board.get("launch_position"), launch_position)
 	launch_min_speed = float(compiled_board.get("launch_min_speed", launch_min_speed))
 	launch_max_speed = float(compiled_board.get("launch_max_speed", launch_max_speed))
 	launch_spread = float(compiled_board.get("launch_spread", launch_spread))
@@ -284,7 +284,7 @@ func launch_ball(params: Dictionary = {}) -> int:
 		return -1
 	var power := _normalized_power(params.get("power", 0.68))
 	var aim := clampf(float(params.get("aim", 0.0)), -1.0, 1.0)
-	var start := _vector2(params.get("position", launch_position), launch_position)
+	var start := read_vector(params.get("position"), launch_position)
 	var angle := aim * 0.52 + _rand_signed() * launch_spread
 	var direction := Vector2(sin(angle), cos(angle)).normalized()
 	var speed := lerpf(launch_min_speed, launch_max_speed, power)
@@ -1041,7 +1041,7 @@ static func _normalized_power(value: Variant) -> float:
 	return clampf(power, 0.0, 1.0)
 
 
-static func _vector2(value: Variant, fallback: Vector2) -> Vector2:
+static func read_vector(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2:
 	if typeof(value) == TYPE_VECTOR2:
 		return value as Vector2
 	if typeof(value) == TYPE_DICTIONARY:
