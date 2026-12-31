@@ -194,8 +194,8 @@ static func validate(manifest_value: Variant) -> Array:
 	var manifest := manifest_value as Dictionary
 	var key := _memo_key(manifest)
 	if not key.is_empty():
-		var verified: Array = _verified_manifests.get(key, [])
-		if not verified.is_empty() and verified[0] == manifest:
+		var verified: Variant = _verified_manifests.get(key)
+		if verified != null and verified == manifest:
 			return errors
 	if typeof(manifest.get("schema_version")) != TYPE_INT or int(manifest.get("schema_version", 0)) != SCHEMA_VERSION:
 		errors.append("Environment object manifest has an unsupported schema version.")
@@ -233,10 +233,18 @@ static func validate(manifest_value: Variant) -> Array:
 			errors.append("Environment object manifest repeats presentation identity %s." % presentation_id)
 		else:
 			presentation_ids[presentation_id] = true
-	if not JsonCoerceScript._valid_sha256(str(manifest.get("digest", ""))) or str(manifest.get("digest", "")) != digest(manifest):
+	var stored := str(manifest.get("digest", ""))
+	var proof := _digest_entry(manifest) if JsonCoerceScript._valid_sha256(stored) else {}
+	if proof.is_empty() or stored != proof.digest:
 		errors.append("Environment object manifest digest is missing or stale.")
 	if errors.is_empty() and not key.is_empty():
-		_remember(_verified_manifests, key, manifest, null)
+		var detached: Variant = bytes_to_var(key)
+		if detached == manifest:
+			# Both private snapshots describe the exact same rows. Neither
+			# cache exposes them or keeps references to the live room.
+			if proof.has("input"):
+				detached.rows = proof.input.rows
+			_remember(_verified_manifests, key, detached)
 	return errors
 
 
@@ -295,6 +303,10 @@ static func validate_for_environment(manifest_value: Variant, environment: Dicti
 
 
 static func digest(manifest: Dictionary) -> String:
+	return _digest_entry(manifest).digest
+
+
+static func _digest_entry(manifest: Dictionary) -> Dictionary:
 	var authority := {
 		"schema_version": int(manifest.get("schema_version", 0)),
 		"environment_id": str(manifest.get("environment_id", "")),
@@ -824,7 +836,7 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 		"exit_object_slot_ids": _dict(surface_map.get("exit_object_slot_ids", {})),
 		"exit_category_slot_ids": _dict(surface_map.get("exit_category_slot_ids", {})),
 		"scenario": scenario_source,
-	})
+	}).digest
 
 
 static func _manifest_matches(existing: Dictionary, environment: Dictionary, rows: Array, source_digest: String) -> bool:
@@ -859,17 +871,21 @@ static func _has_plain_metadata(rows: Array) -> bool:
 	return true
 
 
-static func _fingerprint(value: Variant) -> String:
+static func _fingerprint(value: Dictionary) -> Dictionary:
 	var key := _memo_key(value)
 	if not key.is_empty():
-		var cached: Array = _fingerprints.get(key, [])
-		if not cached.is_empty() and cached[0] == value:
-			return cached[1]
+		var cached: Variant = _fingerprints.get(key)
+		if cached != null and cached.input == value:
+			return cached
 	# Restore can turn integer counts into floats.
-	var result := JSON.stringify(value if JsonCoerceScript.can_encode_directly(value, false) else _canonical(value)).sha256_text()
+	var digest_text := JSON.stringify(value if JsonCoerceScript.can_encode_directly(value, false) else _canonical(value)).sha256_text()
+	var entry := {"digest": digest_text}
 	if not key.is_empty():
-		_remember(_fingerprints, key, value, result)
-	return result
+		var detached: Variant = bytes_to_var(key)
+		if detached == value:
+			entry["input"] = detached
+			_remember(_fingerprints, key, entry)
+	return entry
 
 
 static func _memo_key(value: Variant) -> PackedByteArray:
@@ -880,15 +896,10 @@ static func _memo_key(value: Variant) -> PackedByteArray:
 	return key if key.size() <= MEMO_MAX_INPUT_BYTES else PackedByteArray()
 
 
-static func _remember(cache: Dictionary, key: PackedByteArray, input: Variant, result: Variant) -> void:
-	if key.is_empty():
-		return
-	var detached: Variant = bytes_to_var(key)
-	if detached != input:
-		return
+static func _remember(cache: Dictionary, key: PackedByteArray, snapshot: Dictionary) -> void:
 	if cache.size() >= MEMO_MAX_ENTRIES:
 		cache.erase(cache.keys()[0])
-	cache[key] = [detached, result]
+	cache[key] = snapshot
 
 
 static func _canonical(value: Variant) -> Variant:
