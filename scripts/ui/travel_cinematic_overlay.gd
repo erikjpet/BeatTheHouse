@@ -35,11 +35,8 @@ var _presentation_generation := 0
 var _street: Texture2D
 var _backdrop: Texture2D
 var _doorway: Texture2D
-var _vehicle: Texture2D
 var _vehicle_interior: Texture2D
 var _vehicle_source := Rect2()
-var _vehicle_door_uv := Rect2()
-var _vehicle_wheels: Array = []
 var _vehicle_view: Control
 var _avatar_view: Control
 var _avatar_clip: Control
@@ -350,15 +347,7 @@ func _configure_arrival_art() -> void:
 	_street = _load_art(str(_scene["street_path"]))
 	_backdrop = _load_art(str(_scene["background_path"]))
 	_doorway = _load_art(str(_scene.get("doorway_path", "")))
-	var vehicle_contract: Dictionary = _scene["vehicle"]
-	_vehicle = _load_art(str(vehicle_contract.get("texture", ""))) if not vehicle_contract.is_empty() else null
-	_vehicle_interior = _load_art(str(vehicle_contract.get("interior_texture", ""))) if _mode != "walk" else null
-	if _vehicle_interior != null:
-		var interior_reference: Array = vehicle_contract.get("interior_reference_size", [])
-		if interior_reference.size() != 2 or Vector2(float(interior_reference[0]), float(interior_reference[1])) != Vector2(_vehicle_interior.get_width(), _vehicle_interior.get_height()):
-			_vehicle_interior = null
-	_prepare_sprite_geometry()
-	_vehicle_view.configure(_vehicle, _vehicle_source, _vehicle_door_uv, _vehicle_wheels, vehicle_contract.get("door_animation", {}), _vehicle_interior)
+	_configure_vehicle(_scene["vehicle"])
 	_entrance_back.configure(_street, _scene.get("exterior", {}), false, _doorway)
 	_entrance_front.configure(_street, _scene.get("exterior", {}), true, _doorway)
 	_static = _static or not _has_scene_art()
@@ -522,19 +511,23 @@ func _advance_arrival_handoff(delta: float) -> void:
 	queue_redraw()
 
 
-func _prepare_sprite_geometry() -> void:
+func _configure_vehicle(contract: Dictionary) -> void:
+	var vehicle := _load_art(str(contract.get("texture", ""))) if not contract.is_empty() else null
+	_vehicle_interior = _load_art(str(contract.get("interior_texture", ""))) if _mode != "walk" else null
+	if _vehicle_interior != null:
+		var interior_reference: Array = contract.get("interior_reference_size", [])
+		if interior_reference.size() != 2 or Vector2(float(interior_reference[0]), float(interior_reference[1])) != Vector2(_vehicle_interior.get_width(), _vehicle_interior.get_height()):
+			_vehicle_interior = null
 	_vehicle_source = Rect2()
-	_vehicle_wheels.clear()
-	var contract: Dictionary = _scene.get("vehicle", {})
-	if _vehicle == null or contract.is_empty():
-		return
+	var door_uv := Rect2()
+	var wheels: Array = []
 	var reference: Array = contract.get("reference_size", [])
-	if reference.size() != 2 or float(reference[0]) <= 0 or float(reference[1]) <= 0:
-		return
-	var reference_size := Vector2(float(reference[0]), float(reference[1]))
-	_vehicle_source = _contract_rect(contract.get("source_px", []), Vector2(_vehicle.get_width(), _vehicle.get_height()) / reference_size)
-	_vehicle_door_uv = _contract_rect(contract.get("door_rect_uv", []), Vector2.ONE)
-	_vehicle_wheels = contract.get("wheels", []).duplicate(true)
+	if vehicle != null and reference.size() == 2 and float(reference[0]) > 0 and float(reference[1]) > 0:
+		var reference_size := Vector2(float(reference[0]), float(reference[1]))
+		_vehicle_source = _contract_rect(contract.get("source_px", []), Vector2(vehicle.get_width(), vehicle.get_height()) / reference_size)
+		door_uv = _contract_rect(contract.get("door_rect_uv", []), Vector2.ONE)
+		wheels = contract.get("wheels", [])
+	_vehicle_view.configure(vehicle, _vehicle_source, door_uv, wheels, contract.get("door_animation", {}), _vehicle_interior)
 
 
 func _contract_rect(value: Variant, scale_value: Vector2) -> Rect2:
