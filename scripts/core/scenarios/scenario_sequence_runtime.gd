@@ -2275,12 +2275,10 @@ static func _append_unique(values: Array, value: String) -> void:
 
 # Canonicalize public integers before sealing facts.
 static func _json_projection_variant(value: Variant) -> Variant:
-	return _json_projection_variant_inner(value, 0, [])
+	return _json_projection_variant_inner(value, [])
 
 
-static func _json_projection_variant_inner(value: Variant, depth: int, ancestors: Array) -> Variant:
-	if depth > OperationRegistryScript.MAX_VARIANT_DEPTH:
-		return "<depth-limit>"
+static func _json_projection_variant_inner(value: Variant, ancestors: Array) -> Variant:
 	if value is int:
 		return float(value)
 	if not (value is Dictionary or value is Array):
@@ -2288,19 +2286,25 @@ static func _json_projection_variant_inner(value: Variant, depth: int, ancestors
 	for ancestor in ancestors:
 		if is_same(ancestor, value):
 			return "<cycle>"
-	# Check only the current path. Siblings can share a source record.
+	# Only containers need recursion. Most room fields are scalar values.
+	var at_limit := ancestors.size() == OperationRegistryScript.MAX_VARIANT_DEPTH
 	ancestors.append(value)
-	if value is Dictionary:
-		var result: Dictionary = {}
-		for key in value:
-			result[str(key)] = _json_projection_variant_inner(value[key], depth + 1, ancestors)
-		ancestors.pop_back()
-		return result
-	var items: Array = []
-	for item in value:
-		items.append(_json_projection_variant_inner(item, depth + 1, ancestors))
+	var keyed := value is Dictionary
+	var result: Variant = {} if keyed else []
+	for entry in value:
+		var child: Variant = value[entry] if keyed else entry
+		if at_limit:
+			child = "<depth-limit>"
+		elif child is int:
+			child = float(child)
+		elif child is Dictionary or child is Array:
+			child = _json_projection_variant_inner(child, ancestors)
+		if keyed:
+			result[entry if entry is String else str(entry)] = child
+		else:
+			result.append(child)
 	ancestors.pop_back()
-	return items
+	return result
 
 
 static func _array(value: Variant) -> Array:
