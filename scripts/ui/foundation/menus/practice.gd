@@ -39,18 +39,21 @@ func _ensure_game_test_menu_built() -> void:
 	if not app.script_loader.ensure_scripts(["CrtPracticeMenuScript"]):
 		return
 	app.run_start.ensure_full_content_library_loaded()
+	app.script_loader.settle_script_prewarm_before_runtime()
 	_build_game_test_menu()
 	app.scene_overlays.apply_accessibility()
 
 
 func game_test_variants(game_id: String) -> Dictionary:
-	app.run_start.ensure_full_content_library_loaded()
-	app.script_loader.settle_script_prewarm_before_runtime()
+	# Loading one tab must leave earlier tabs' games in the worker queue.
+	app.script_loader.join_active_script_prewarm_worker()
 	# The menu only needs labels. Launch checks the variant with the game.
 	if not OS.has_feature("nothreads") and not app.game_module_cache.has(game_id):
 		var choices := {}
 		if game_id == "blackjack":
 			choices["rourke_duel"] = "Rourke's Duel · Read the tells"
+		elif game_id == "claw_machine":
+			choices = load("res://scripts/games/claw_machine/claw_variants.gd").NAMES
 		elif game_id == "coin_pusher":
 			var cabinets := GameModuleRegistry.create_from_script(
 					load("res://scripts/games/coin_pusher/pusher_variants.gd"), app.library.game(game_id), app.library)
