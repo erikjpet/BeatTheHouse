@@ -211,8 +211,12 @@ func on_game_surface_pointer_action(action: String, index: int, phase: String, b
 	if _refuse_cheat(action, index):
 		return
 	var lightweight_state := app.current_game.surface_pointer_uses_lightweight_ui_state(action)
-	var ui_state := app.game_surface_ui_state.duplicate(false) if lightweight_state else app._current_game_surface_ui_state()
-	# The full table view already includes the selected action and stake.
+	var ui_state: Dictionary
+	if action == "claw_stick" and app.current_game.get_id() == "claw_machine":
+		# Steering only advances the hook. Use the same simulation clock as the full table.
+		ui_state = app._apply_game_surface_time_fields({})
+	else:
+		ui_state = app.game_surface_ui_state.duplicate(false) if lightweight_state else app._current_game_surface_ui_state()
 	if lightweight_state or ui_state.is_empty():
 		ui_state["selected_action_id"] = app.selected_action_id
 		ui_state["selected_action_kind"] = app.selected_action_kind
