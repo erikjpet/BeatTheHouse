@@ -480,8 +480,12 @@ func _advance_city_installation() -> void:
 	# Use spare upload time for scenery. A slow upload gets its own frame.
 	if city.has_meta("city_scenery"):
 		var batches: Array = city.get_meta("city_scenery")
+		# During uploads leave room for another batch as heavy as the last.
+		# Once the uploads end, use the whole budget to finish the scene.
+		var batch_cost := 0
 		while _next_scenery_batch < batches.size():
-			if Time.get_ticks_usec() >= deadline:
+			var started := Time.get_ticks_usec()
+			if started + batch_cost >= deadline:
 				return
 			var batch: Array = batches[_next_scenery_batch]
 			var parent := city.get_node(batch[0])
@@ -489,6 +493,8 @@ func _advance_city_installation() -> void:
 			parent.add_child(part)
 			parent.move_child(part, batch[1])
 			_next_scenery_batch += 1
+			if uploaded_bank:
+				batch_cost = Time.get_ticks_usec() - started
 		city.remove_meta("city_scenery")
 	if uploaded_bank or Time.get_ticks_usec() >= deadline:
 		return
