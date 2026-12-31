@@ -65,6 +65,13 @@ const ROOM_SOURCE_DEPENDENCIES := {
 	"crew_draw_poker": [
 		["res://scripts/games/holdem/salon.gd"],
 	],
+	"roulette": [
+		[
+			"res://scripts/games/roulette/salon.gd",
+			"res://scripts/games/roulette/wheel_view.gd",
+			"res://scripts/games/roulette/wheel_playback.gd",
+		],
+	],
 	"slot": [
 		["res://scripts/games/slots/slot_machine_generator.gd", "res://scripts/games/slots/slot_heat.gd"],
 	],
