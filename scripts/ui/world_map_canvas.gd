@@ -37,6 +37,7 @@ var nodes_by_id_cache: Dictionary = {}
 var _destination_labels: Dictionary = {}
 var _stop_markers: Array[Dictionary] = []
 var _marker_selection := ""
+var _route_revision := 0
 var _city_pins := false
 var _destination_font: Font
 var node_screen_position_cache: Dictionary = {}
@@ -329,14 +330,19 @@ func _draw() -> void:
 func _paint_map() -> void:
 	_ensure_layout_cache()
 	var rect := Rect2(Vector2.ZERO, size)
-	_draw_background(rect)
+	# The current stop pulses independently while the city loads.
+	ink.still(&"route_map", [_route_revision, size, map_view_bounds_cache, ThemeDB.fallback_font], _paint_route_map)
+	_draw_nodes()
+	_draw_sweep_marker()
+	ink.draw_rect(rect.grow(-1.0), Color("#2ee9ff", 0.32), false, 2.0)
+
+
+func _paint_route_map() -> void:
+	_draw_background(Rect2(Vector2.ZERO, size))
 	_draw_edges()
 	_draw_courier_header()
 	_draw_route_path_geometry()
 	_draw_path()
-	_draw_nodes()
-	_draw_sweep_marker()
-	ink.draw_rect(rect.grow(-1.0), Color("#2ee9ff", 0.32), false, 2.0)
 
 
 func _draw_background(rect: Rect2) -> void:
@@ -728,6 +734,7 @@ func _current_marker_pulse_active() -> bool:
 
 
 func _rebuild_snapshot_cache() -> void:
+	_route_revision += 1
 	_destination_labels.clear()
 	_stop_markers.clear()
 	nodes_by_id_cache = {}
