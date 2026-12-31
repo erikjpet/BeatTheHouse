@@ -500,6 +500,9 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 			host.run_ui_built = true
 			host.run_ui_build_in_progress = false
 			host.scene_overlays.apply_accessibility()
+			# The player may already be previewing different accessibility settings.
+			if host.settings_menu.visible and host.accessibility_tree_transform_active:
+				host.settings_menu._apply_accessibility_settings()
 			return true
 	host.run_ui_build_stage += 1
 	return true

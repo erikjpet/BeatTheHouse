@@ -132,6 +132,9 @@ func open_save_folder() -> void:
 
 
 func build_settings_overlay() -> void:
+	# The title can open Settings before the run interface reaches this stage.
+	if app.settings_menu != null:
+		return
 	app.settings_overlay = PanelContainer.new()
 	app.settings_overlay.visible = false
 	app.settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -177,13 +180,14 @@ func build_settings_overlay() -> void:
 func open_settings_menu() -> void:
 	if app._web_manual_save_pending:
 		return
-	if app.settings_menu == null or app.settings_overlay == null:
-		if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
-			return
-	if app.settings_menu == null or app.settings_overlay == null:
-		return
 	if app._event_choice_popup_is_visible():
 		return
+	if app.settings_menu == null:
+		if app.screen_stack_root == null or not app.run_ui_build_failure_reason.is_empty():
+			return
+		build_settings_overlay()
+		if app.accessibility_tree_transform_active:
+			app.ui_style.apply_accessibility_to_node(app.settings_overlay, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
 	app.run_configuration.close_run_configuration()
 	if app.start_menu_controls != null:
 		app.start_menu_controls.visible = false
