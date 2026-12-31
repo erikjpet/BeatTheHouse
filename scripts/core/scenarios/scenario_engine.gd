@@ -1112,12 +1112,12 @@ static func _commit_reused_sequence_layout(environment: Dictionary, candidate: D
 	return result
 
 
-static func _commit_passive_sequence_candidate(environment: Dictionary, candidate: Dictionary, next: Dictionary, projection_value: Dictionary, result_value: Dictionary) -> Dictionary:
-	var audit := JsonCoerceScript._copy_dict(candidate.get("scenario_layout_audit", {}))
+static func _commit_passive_sequence_candidate(environment: Dictionary, candidate: Dictionary, next: Dictionary, projection_value: Dictionary, result: Dictionary) -> Dictionary:
+	var audit := _dict_view(candidate.get("scenario_layout_audit", {}))
 	if bool(audit.get("active", true)):
 		return {}
-	var renderer := JsonCoerceScript._copy_dict(candidate.get("scenario_render_snapshot", {}))
-	var authority := JsonCoerceScript._copy_dict(candidate.get("scenario_layout_authority", {}))
+	var renderer := _dict_view(candidate.get("scenario_render_snapshot", {}))
+	var authority := _dict_view(candidate.get("scenario_layout_authority", {}))
 	var authority_digest := str(candidate.get("scenario_layout_authority_digest", ""))
 	if not bool(audit.get("valid", false)) \
 		or not bool(audit.get("sealed_passive", false)) \
@@ -1128,9 +1128,9 @@ static func _commit_passive_sequence_candidate(environment: Dictionary, candidat
 		or not bool(renderer.get("sealed_passive", false)) \
 		or str(renderer.get("presentation_mode", "")) != "passive" \
 		or str(renderer.get("layout_authority_digest", "")) != authority_digest:
-		return _sequence_candidate_failure(environment, result_value, ["Scenario passive post-operation commit requires an exact sealed passive layout authority."])
+		return _sequence_candidate_failure(environment, result, ["Scenario passive post-operation commit requires an exact sealed passive layout authority."])
 	var projection := projection_value.duplicate(true)
-	var semantic := JsonCoerceScript._copy_dict(projection.get("semantic_state", {}))
+	var semantic := _dict_view(projection.get("semantic_state", {}))
 	semantic["layout_authority_digest"] = authority_digest
 	projection["semantic_state"] = semantic
 	candidate["scenario_sequence_projection"] = projection
@@ -1138,15 +1138,15 @@ static func _commit_passive_sequence_candidate(environment: Dictionary, candidat
 	_materialize_sequence_services_games_routes(candidate, projection)
 	environment.clear()
 	environment.merge(candidate, true)
-	var result := result_value.duplicate(true)
-	result["state"] = next.duplicate(true)
-	result["projection"] = projection.duplicate(true)
+	# The caller already owns this shallow result. Detach it once after replacing the state.
+	result["state"] = next
+	result["projection"] = projection
 	result["layout_authority"] = {}
 	result["layout_authority_digest"] = authority_digest
-	result["layout_audit"] = audit.duplicate(true)
-	result["renderer_snapshot"] = renderer.duplicate(true)
+	result["layout_audit"] = audit
+	result["renderer_snapshot"] = renderer
 	result["warnings"] = []
-	return result
+	return result.duplicate(true)
 
 
 static func _sequence_candidate_failure(environment: Dictionary, result_value: Dictionary, errors_value: Array) -> Dictionary:
