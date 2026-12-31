@@ -910,10 +910,12 @@ class FixtureButton extends Button:
 		use_drawn_style(self)
 
 	static func use_drawn_style(button: Button) -> void:
+		button.begin_bulk_theme_override()
 		for style in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 			button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
 		for color in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 			button.add_theme_color_override(color, Color.TRANSPARENT)
+		button.end_bulk_theme_override()
 
 	func set_destination(label: String, hint: String, inscription := "") -> void:
 		title = label if inscription.is_empty() else inscription
