@@ -8,6 +8,10 @@ const PersistencePathsScript := preload("res://scripts/core/persistence/persiste
 
 
 static func build_start_screen(host: Variant) -> void:
+	# Decode the shared dialog frame while building the bar and menu controls.
+	var frame_path: String = host.ui_style.CONFIRMATION_FRAME_PATH
+	var loading_frame := not OS.has_feature("nothreads") and not ResourceLoader.has_cached(frame_path) \
+			and ResourceLoader.load_threaded_request(frame_path, "Texture2D") == OK
 	host.main_menu.ensure_main_menu_background_built()
 	_build_room_actions(host)
 
@@ -151,7 +155,8 @@ static func build_start_screen(host: Variant) -> void:
 	host.new_run_confirmation.confirmed.connect(host.main_menu.confirm_new_run_start)
 	host.new_run_confirmation.canceled.connect(host.main_menu.close_new_run_confirmation)
 	host.new_run_confirmation.window_input.connect(host.main_menu.on_start_confirmation_input.bind(host.new_run_confirmation))
-	host.ui_style.style_confirmation_dialog(host.new_run_confirmation)
+	var frame := ResourceLoader.load_threaded_get(frame_path) as Texture2D if loading_frame else null
+	host.ui_style.style_confirmation_dialog(host.new_run_confirmation, false, frame)
 	host.add_child(host.new_run_confirmation)
 
 	host.first_lesson_choice = ConfirmationDialog.new()

@@ -3,6 +3,7 @@ extends RefCounted
 const RUN_HUD_COMPACT_MAX_WIDTH := 1280.0
 const RUN_ITEM_ICON_TEXTURE_CACHE_LIMIT := 64
 const ACCESSIBILITY_STYLEBOX_META_PREFIX := "accessibility_base_stylebox_"
+const CONFIRMATION_FRAME_PATH := "res://assets/art/ui/confirmation_frame.png"
 const CONFIRMATION_FRAME_HEADER := 82.0
 const CONFIRMATION_FRAME_FOOTER := 40.0
 
@@ -111,11 +112,11 @@ func _apply_accessibility_styleboxes(control: Control) -> void:
 		control.add_theme_stylebox_override(style_name, next_style)
 
 
-func style_confirmation_dialog(dialog: ConfirmationDialog, destructive: bool = false) -> void:
+func style_confirmation_dialog(dialog: ConfirmationDialog, destructive: bool = false, texture: Texture2D = null) -> void:
 	const TITLE_HEIGHT := 56
 	var dialog_theme := Theme.new()
 	var frame := StyleBoxTexture.new()
-	frame.texture = load("res://assets/art/ui/confirmation_frame.png") as Texture2D
+	frame.texture = texture if texture != null else load(CONFIRMATION_FRAME_PATH) as Texture2D
 	dialog_theme.set_stylebox("embedded_border", "Window", frame)
 	dialog_theme.set_stylebox("embedded_unfocused_border", "Window", frame)
 	dialog_theme.set_color("title_color", "Window", Color("#fff0d5"))
