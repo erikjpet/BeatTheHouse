@@ -87,7 +87,7 @@ static func normalize(machine_value: Variant) -> Dictionary:
 	return normalize_owned(machine)
 
 
-static func normalize_owned(machine: Dictionary, keep_definition_strips := false) -> Dictionary:
+static func normalize_owned(machine: Dictionary, keep_definition_strips := false, borrow_active_history := false) -> Dictionary:
 	machine["schema_version"] = SCHEMA_VERSION
 	machine["format_id"] = str(machine.get("format_id", "classic_3_reel"))
 	machine["type_id"] = str(machine.get("type_id", "pinball"))
@@ -142,7 +142,7 @@ static func normalize_owned(machine: Dictionary, keep_definition_strips := false
 		machine["slot_animation_resume_elapsed_msec"] = maxi(0, int(machine.get("slot_animation_resume_elapsed_msec", 0)))
 	machine["slot_autoplay_active"] = bool(machine.get("slot_autoplay_active", false))
 	machine["slot_autoplay_next_msec"] = maxi(0, int(machine.get("slot_autoplay_next_msec", 0)))
-	machine["active_bonus"] = _normalize_active_bonus(machine.get("active_bonus", {}))
+	machine["active_bonus"] = _normalize_active_bonus(machine.get("active_bonus"), borrow_active_history)
 	machine["bonus_state"] = _normalize_bonus_state(machine.get("bonus_state", {}))
 	machine["bet_ladder"] = _normalize_bet_ladder(machine.get("bet_ladder", {}))
 	machine["pinball_feature_state"] = JsonCoerceScript._copy_dict(machine.get("pinball_feature_state", {}))
@@ -322,9 +322,10 @@ static func _normalize_per_bet_bucket(value: Variant) -> Dictionary:
 	}
 
 
-static func _normalize_active_bonus(value: Variant) -> Dictionary:
-	# This copy owns the nested event logs, histories and board snapshots.
-	var active: Dictionary = JsonCoerceScript._copy_dict(value)
+static func _normalize_active_bonus(value: Variant, borrow_history := false) -> Dictionary:
+	# Normalization only replaces top-level fields. A family about to
+	# detach its own working state can read the nested logs in place.
+	var active: Dictionary = value.duplicate(not borrow_history) if value is Dictionary else {}
 	if active.is_empty():
 		return {"active": false, "complete": true}
 	active["active"] = bool(active.get("active", false))

@@ -362,9 +362,9 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 		rejected["ok"] = false
 		rejected["host_apply_result"] = false
 		return {"machine": machine, "result": rejected}
-	# The room bound immutable strips for this step. The runtime write drops
-	# both arrays, so neither normalization needs to rebuild them.
-	machine = StateScript.normalize_owned(machine, true)
+	# Only borrow history when a step will run. Keep the bound strips
+	# throughout, and detach the result from the machine on the way out.
+	machine = StateScript.normalize_owned(machine, true, StateScript.active_bonus_incomplete(machine))
 	var normalized_action := _normalize_bonus_action(action_id)
 	# Both families detach the bonus before editing it. The normalized
 	# pre-step state stays readable through settlement.
@@ -377,6 +377,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	var family_id := str(active_before.get("family", machine.get("type_id", "pinball")))
 	var family = _family_hook_strict(family_id)
 	if family == null:
+		machine.active_bonus = active_before.duplicate(true)
 		return {
 			"machine": machine,
 			"result": _zero_result(machine, action_id, environment, "Unknown bonus family: %s." % family_id),
