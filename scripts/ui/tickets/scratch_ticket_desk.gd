@@ -892,6 +892,7 @@ func _take_in_hand(id: String, wrapper: bool) -> bool:
 	if not host.meta_collection_service.set_home_hand(id,wrapper,true):
 		notice.text = "Could not move that copy to your hand."
 		return false
+	host.script_loader.queue_ticket_mat("scratch_tickets", wrapper)
 	shelf_selection = ""
 	notice.text = "Moved to your hand."
 	refresh()
