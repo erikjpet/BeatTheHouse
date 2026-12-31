@@ -1144,7 +1144,7 @@ func _expected_bookmaker_aftermath(slips_by_id: Dictionary) -> Dictionary:
 			continue
 		var slip: Dictionary = slips_by_id.get(str(cause.get("subject_id", "")).strip_edges(), {})
 		var venue_id := str(slip.get("venue_id", ""))
-		var memory := _dictionary(result.get(venue_id, {})).duplicate(true)
+		var memory: Dictionary = result.get_or_add(venue_id, {})
 		if bool(slip.get("detected", false)):
 			memory["suspicious"] = true
 			memory["past_post_memory"] = true
@@ -1153,10 +1153,7 @@ func _expected_bookmaker_aftermath(slips_by_id: Dictionary) -> Dictionary:
 			memory["friendly"] = true
 			memory["last_public_event"] = "winner"
 		memory["last_day"] = int(slip.get("day", 0))
-		var sequences := JsonCoerceScript._int_array(memory.get("_cause_sequences", []))
-		sequences.append(int(cause.get("sequence", 0)))
-		memory["_cause_sequences"] = sequences
-		result[venue_id] = memory
+		memory.get_or_add("_cause_sequences", []).append(int(cause.get("sequence", 0)))
 	return result
 
 
