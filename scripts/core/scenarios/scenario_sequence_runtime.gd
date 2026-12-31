@@ -11,11 +11,6 @@ const STATE_SCHEMA_VERSION := 4
 const COMMAND_SCHEMA_VERSION := 1
 const FACT_SCHEMA_VERSION := 1
 const FACT_PRODUCERS := ["game", "event", "service", "travel", "crew", "heat", "town", "sweep", "scenario"]
-const FACT_TYPES := [
-	"game_result", "event_result", "service_result", "travel_departed", "travel_arrived",
-	"crew_changed", "crew_job_changed", "heat_changed", "heat_band_changed",
-	"town_transition", "sweep_changed", "world_boundary", "scenario_command",
-]
 const FACT_TYPES_BY_PRODUCER := {
 	"game": ["game_result"],
 	"event": ["event_result"],
@@ -41,21 +36,6 @@ const FACT_REQUIRED_FIELDS := {
 	"sweep_changed": ["action_index", "node_id", "segment_index", "active"],
 	"world_boundary": ["amount", "action_index"],
 	"scenario_command": ["command_id", "receipt_id"],
-}
-const FACT_PAYLOAD_TYPES := {
-	"game_result": {"game_id": "string", "action_id": "string", "won": "bool", "ended": "bool", "bankroll_delta": "int", "chips_delta": "int", "applied_heat_delta": "int"},
-	"event_result": {"event_id": "string", "choice_id": "string", "resolution_id": "string", "resolved": "bool", "ok": "bool"},
-	"service_result": {"kind": "string", "service_id": "string", "ok": "bool", "action_id": "string"},
-	"travel_departed": {"source_id": "string", "target_id": "string", "travel_kind": "string"},
-	"travel_arrived": {"source_id": "string", "target_id": "string", "travel_kind": "string"},
-	"crew_changed": {"member_id": "string", "change": "string", "value": "dynamic"},
-	"crew_job_changed": {"job_id": "string", "status": "string", "definition_id": "string", "member_id": "string", "outcome": "string"},
-	"heat_changed": {"previous": "int", "current": "int", "applied_delta": "int", "source": "string"},
-	"heat_band_changed": {"previous_band": "string", "current_band": "string", "current": "int", "source": "string"},
-	"town_transition": {"action_index": "int", "weather": "string", "day_type": "string", "happening_ids": "string_array"},
-	"sweep_changed": {"action_index": "int", "node_id": "string", "segment_index": "int", "active": "bool"},
-	"world_boundary": {"amount": "int", "action_index": "int"},
-	"scenario_command": {"command_id": "string", "receipt_id": "string"},
 }
 const PRODUCER_ORDER := {
 	"game": 10, "event": 20, "service": 30, "travel": 40,
@@ -452,7 +432,7 @@ static func validate_fact(state: Dictionary, fact_value: Dictionary) -> Array:
 	var fact_type := str(fact_value.get("fact_type", "")) if typeof(fact_value.get("fact_type")) == TYPE_STRING else ""
 	if not FACT_PRODUCERS.has(producer):
 		errors.append("scenario fact producer is unregistered: %s" % producer)
-	if not FACT_TYPES.has(fact_type):
+	if not SequenceSchemaScript.FACT_TYPES.has(fact_type):
 		errors.append("scenario fact type is unregistered: %s" % fact_type)
 	elif FACT_TYPES_BY_PRODUCER.has(producer) and not _array(FACT_TYPES_BY_PRODUCER.get(producer, [])).has(fact_type):
 		errors.append("scenario fact type %s is not owned by producer %s" % [fact_type, producer])
@@ -468,7 +448,7 @@ static func validate_fact(state: Dictionary, fact_value: Dictionary) -> Array:
 		errors.append("scenario fact payload must be a dictionary")
 	else:
 		var payload := fact_value.get("payload", {}) as Dictionary
-		var payload_types := _dict(FACT_PAYLOAD_TYPES.get(fact_type, {}))
+		var payload_types := _dict(SequenceSchemaScript.FACT_PAYLOAD_TYPES.get(fact_type, {}))
 		for key_value in payload.keys():
 			if not payload_types.has(str(key_value)): errors.append("scenario %s fact payload contains unknown key %s" % [fact_type, str(key_value)])
 		for required_field_value in _array(FACT_REQUIRED_FIELDS.get(fact_type, [])):
@@ -1186,7 +1166,7 @@ static func _apply_fact(state: Dictionary, definition: Dictionary, fact_value: D
 		var inputs := _dict(subscription.get("inputs", {}))
 		var payload_key := str(inputs.get("value_from_payload", "")).strip_edges()
 		if not payload_key.is_empty():
-			var projection_errors := OperationRegistryScript.validate_handler_inputs(str(subscription.get("handler", "")), inputs, _dict(SequenceSchemaScript.sequence(definition).get("local_state_schema", {})), SequenceSchemaScript.reachable_outcome_ids(definition), {"source": "fact", "fact_payload_types": _dict(FACT_PAYLOAD_TYPES.get(fact_type, {})), "objective_steps": _objective_step_index(definition), "event_choices": _dict(_dict(next.get("semantic_state", {})).get("event_choices", {}))})
+			var projection_errors := OperationRegistryScript.validate_handler_inputs(str(subscription.get("handler", "")), inputs, _dict(SequenceSchemaScript.sequence(definition).get("local_state_schema", {})), SequenceSchemaScript.reachable_outcome_ids(definition), {"source": "fact", "fact_payload_types": _dict(SequenceSchemaScript.FACT_PAYLOAD_TYPES.get(fact_type, {})), "objective_steps": _objective_step_index(definition), "event_choices": _dict(_dict(next.get("semantic_state", {})).get("event_choices", {}))})
 			if not projection_errors.is_empty(): return {"ok": false, "state": state, "errors": projection_errors}
 			if not payload.has(payload_key): return {"ok": false, "state": state, "errors": ["scenario fact projection field %s is absent" % payload_key]}
 			inputs["value"] = payload.get(payload_key)
@@ -2186,7 +2166,7 @@ static func _integral_fact_fields(source: Dictionary) -> Dictionary:
 	if envelope.has("payload") and typeof(envelope.get("payload")) != TYPE_DICTIONARY:
 		return envelope
 	var payload := _dict(envelope.get("payload", {})).duplicate(true)
-	var payload_types := _dict(FACT_PAYLOAD_TYPES.get(str(envelope.get("fact_type", "")), {}))
+	var payload_types := _dict(SequenceSchemaScript.FACT_PAYLOAD_TYPES.get(str(envelope.get("fact_type", "")), {}))
 	for field_value in payload_types.keys():
 		var field := str(field_value)
 		var raw: Variant = payload.get(field)
