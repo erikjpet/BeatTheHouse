@@ -16,7 +16,7 @@ const LABEL_TWO_LINE_HEIGHT := 26.0
 const LABEL_GAP := 4.0
 const LABEL_MARGIN := 16.0
 const SLOT_SCHEMA_VERSION := 2
-const SLOT_FAMILIES := ["fixed", "event", "scenario", "exit"]
+const SLOT_FAMILIES := EnvironmentObjectManifestScript.FAMILIES
 const PRESENTATION_ROOM := "room"
 const PRESENTATION_OVERFLOW := "overflow"
 const BASE_BINDING_KEYS := ["identity", "kind", "slot_family", "presentation_mode", "slot_id", "placement_class", "slot"]
@@ -245,7 +245,7 @@ static func _base_layout_validation(
 	# errors. Check it first so a new revision can reuse the slot checks.
 	if current_records.is_empty():
 		var manifest_errors: Array = []
-		_validated_manifest_rows_by_presentation(authority_inputs, manifest_errors)
+		_validated_manifest_rows_by_presentation(authority_inputs, manifest_errors, false)
 		if manifest_errors.is_empty() and authority_inputs.get("layout") is Dictionary:
 			# No record needs the room's placement hints or category policy.
 			var layout: Dictionary = authority_inputs.layout
@@ -310,7 +310,7 @@ static func _validate_base_layout_authority_uncached(
 		return {"ok": false, "errors": errors}
 	var bindings: Dictionary = layout.slot_bindings
 	var object_rects: Dictionary = layout.object_rects
-	var manifest_rows := _validated_manifest_rows_by_presentation(environment, errors)
+	var manifest_rows := _validated_manifest_rows_by_presentation(environment, errors, not current_records.is_empty())
 	var current_records_by_id: Dictionary = {}
 	for record_value in current_records:
 		var record := _dict_view(record_value)
@@ -2039,7 +2039,7 @@ static func _room_binding(identity: String, placement_class: String, slot_family
 	}
 
 
-static func _validated_manifest_rows_by_presentation(environment: Dictionary, errors: Array) -> Dictionary:
+static func _validated_manifest_rows_by_presentation(environment: Dictionary, errors: Array, index_rows: bool) -> Dictionary:
 	var manifest_value: Variant = environment.get("object_manifest")
 	if typeof(manifest_value) != TYPE_DICTIONARY or (manifest_value as Dictionary).is_empty():
 		return {}
@@ -2058,17 +2058,15 @@ static func _validated_manifest_rows_by_presentation(environment: Dictionary, er
 		errors.append("Persisted base slot authority object manifest belongs to a different environment or layer.")
 		return {}
 	var result: Dictionary = {}
-	for row_value in _array_view(manifest.get("rows", [])):
-		var row := _dict_view(row_value)
-		if not bool(row.get("active", false)) or not bool(row.get("physical", false)):
+	# Manifest validation already checked the family and canonical IDs.
+	# Only record replay needs an index, but every path checks placement.
+	for row: Dictionary in manifest.rows:
+		if not row.active or not row.physical:
 			continue
-		var presentation_id := str(row.get("presentation_object_id", "")).strip_edges()
-		var family := str(row.get("family", ""))
-		var placement_class := str(row.get("placement_class", ""))
-		if presentation_id.is_empty() or family not in SLOT_FAMILIES or placement_class not in EnvironmentPlacementScript.CLASSES:
+		if str(row.placement_class) not in EnvironmentPlacementScript.CLASSES:
 			errors.append("Persisted base slot authority object manifest contains malformed physical placement authority.")
-			continue
-		result[presentation_id] = row
+		elif index_rows:
+			result[str(row.presentation_object_id)] = row
 	return result
 
 
