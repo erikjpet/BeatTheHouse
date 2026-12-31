@@ -36,11 +36,23 @@ const EDGE_GLOW_TICKS := 46
 const CASCADE_GAP_TICKS := 45
 const PAYOUT_DISPLAY_TICKS := 108
 const V3_RAIL_DRAG_RECT := Rect2(208, 70, 484, 44)
-const JackpotRidgeScript := preload("res://scripts/games/coin_pusher/jackpot_ridge.gd")
-const VaultDropScript := preload("res://scripts/games/coin_pusher/vault_drop.gd")
 const CoinPusherSolverScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")
 const CoinPusherLiveSessionScript := preload("res://scripts/games/coin_pusher/coin_pusher_live_session.gd")
 const V3_HEADLESS_MESSAGE := "Aim for bonus-token cups, use the stop to build pressure, and push the machine's heavy feature pieces into the win tray."
+
+# Generation selects the cabinet before it needs either variant. Quarter
+# Falls uses neither, and a restored machine can go straight to its own.
+static var JackpotRidgeScript: Script:
+	get:
+		if JackpotRidgeScript == null:
+			JackpotRidgeScript = load("res://scripts/games/coin_pusher/jackpot_ridge.gd")
+		return JackpotRidgeScript
+
+static var VaultDropScript: Script:
+	get:
+		if VaultDropScript == null:
+			VaultDropScript = load("res://scripts/games/coin_pusher/vault_drop.gd")
+		return VaultDropScript
 
 var _live_machines: Dictionary = {}
 var _live_machine_generations: Dictionary = {}
@@ -1010,7 +1022,7 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 	var base_tolerance := local_rng.randi_range(_tolerance_min(), _tolerance_max())
 	var variation_tolerance := int(variation_config.get("alarm_tolerance_bonus", variation_config.get("alarm_tolerance_delta", 0)))
 	var security_tolerance := _security_tolerance_delta(environment, run_state)
-	var item_tolerance := JackpotRidgeScript.tolerance_band_bonus(run_state, variation_config) if variation_id == "jackpot_ridge" else 0
+	var item_tolerance: int = JackpotRidgeScript.tolerance_band_bonus(run_state, variation_config) if variation_id == "jackpot_ridge" else 0
 	var tolerance := maxi(1, base_tolerance + security_tolerance + variation_tolerance + item_tolerance)
 	var node_id := _cabinet_node_id(run_state, environment)
 	var variation_state: Dictionary = {}
@@ -1158,7 +1170,7 @@ func _machine_read_requires_reconciliation(machine: Dictionary, run_state: RunSt
 			return true
 	var expected_security := _security_tolerance_delta(environment, run_state)
 	var variation_id := str(machine.get("variation_id", "quarter_falls"))
-	var expected_item := JackpotRidgeScript.tolerance_band_bonus(run_state, _variation_config(variation_id)) if variation_id == "jackpot_ridge" else 0
+	var expected_item: int = JackpotRidgeScript.tolerance_band_bonus(run_state, _variation_config(variation_id)) if variation_id == "jackpot_ridge" else 0
 	if not machine.has("applied_security_tolerance_modifier") or not machine.has("applied_item_tolerance_modifier") \
 			or int(machine.get("applied_security_tolerance_modifier", expected_security)) != expected_security \
 			or int(machine.get("applied_item_tolerance_modifier", expected_item)) != expected_item:
@@ -1169,7 +1181,7 @@ func _machine_read_requires_reconciliation(machine: Dictionary, run_state: RunSt
 func _reconcile_tolerance_modifiers(run_state: RunState, environment: Dictionary, machine: Dictionary) -> void:
 	var variation_id := str(machine.get("variation_id", "quarter_falls"))
 	var expected_security := _security_tolerance_delta(environment, run_state)
-	var expected_item := JackpotRidgeScript.tolerance_band_bonus(run_state, _variation_config(variation_id)) if variation_id == "jackpot_ridge" else 0
+	var expected_item: int = JackpotRidgeScript.tolerance_band_bonus(run_state, _variation_config(variation_id)) if variation_id == "jackpot_ridge" else 0
 	var previous_item := int(machine.get("applied_item_tolerance_modifier", 0))
 	var previous_security := int(machine.get("applied_security_tolerance_modifier", int(machine.get("tolerance_modifier", 0)) - int(machine.get("variation_tolerance_modifier", 0)) - previous_item))
 	var modifier_delta := expected_security - previous_security + expected_item - previous_item
@@ -2252,7 +2264,7 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 			var feature_id := str((event.get("metadata", {}) as Dictionary).get("feature_id", "")) if typeof(event.get("metadata", {})) == TYPE_DICTIONARY else ""
 			rider_exits[feature_id] = outcome
 		elif kind == "puck" and variation_id == "jackpot_ridge":
-			var ridge_outcome := JackpotRidgeScript.apply_physical_events(_variation_state(machine), [event], _variation_config(variation_id), int(event.get("stroke_cycle", 0)))
+			var ridge_outcome: Dictionary = JackpotRidgeScript.apply_physical_events(_variation_state(machine), [event], _variation_config(variation_id), int(event.get("stroke_cycle", 0)))
 			if bool(ridge_outcome.get("ridge_run_triggered", false)):
 				var ridge_bonus := maxi(0, int(_variation_config(variation_id).get("ridge_run_bonus_tokens", 5)))
 				var ridge_runs := maxi(1, int(ridge_outcome.get("ridge_runs_triggered", 1)))
@@ -2263,7 +2275,7 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 			var vault_config := _variation_config(variation_id)
 			var vault_state := _variation_state(machine)
 			var target := maxi(1, int(vault_config.get("key_streak_goal", 3)))
-			var vault_outcome := VaultDropScript.apply_physical_events(vault_state, [event], target)
+			var vault_outcome: Dictionary = VaultDropScript.apply_physical_events(vault_state, [event], target)
 			if vault_outcome.fragments_banked > 0:
 				var keys := int(vault_outcome.keys_earned)
 				if keys > 0:
@@ -2883,7 +2895,7 @@ func _sync_vault_meter(run_state: RunState, machine: Dictionary) -> void:
 
 
 func _select_available_door(machine: Dictionary) -> void:
-	var doors := VaultDropScript.unopened_cell_indices(_variation_state(machine))
+	var doors: Array = VaultDropScript.unopened_cell_indices(_variation_state(machine))
 	if not doors.is_empty() and not doors.has(int(machine.get("vault_selected_cell", 0))):
 		machine["vault_selected_cell"] = doors[0]
 
