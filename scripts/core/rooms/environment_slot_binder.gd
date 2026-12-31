@@ -227,13 +227,15 @@ static func _base_layout_validation(
 	var surface: Variant = context.get("surface_map")
 	if not surface is Dictionary:
 		surface = EnvironmentPlacementScript.surface_map(environment)
-	# Overrides are already applied to the slots. Keep the resolved slots
-	# and leave scenery and editor inputs out of the validation cache.
-	var slot_surface: Dictionary = surface.duplicate(false)
-	for field in ["scenario_overrides", "object_slot_positions", "scenario_object_slot_positions",
-			"developer_slot_positions", "developer_slot_layers", "developer_slot_scales", "counters"]:
-		slot_surface.erase(field)
-	context["surface_map"] = slot_surface
+	# Keep the frozen catalog entry for schema and slot checks. A detached
+	# map still needs a key by value, without scenery and editor inputs.
+	var surface_key: Variant = EnvironmentPlacementScript.surface_memo_key(surface, surface)
+	if surface_key is Dictionary:
+		surface_key = surface.duplicate(false)
+		for field in ["scenario_overrides", "object_slot_positions", "scenario_object_slot_positions",
+				"developer_slot_positions", "developer_slot_layers", "developer_slot_scales", "counters"]:
+			surface_key.erase(field)
+	context["surface_map"] = surface_key if surface_key is Dictionary else surface
 	var authority_inputs := {}
 	for key in ["id", "world_node_id", "archetype_id", "current_layer_id", "layer_id", "kind",
 			"layout", "object_manifest", "game_ids", "event_ids", "service_ids", "lender_hooks", "item_offers"]:
@@ -253,7 +255,7 @@ static func _base_layout_validation(
 					bindings[key] = layout[key]
 			authority_inputs = {"layout": bindings}
 	var memo_context := context.duplicate(false)
-	memo_context["surface_map"] = EnvironmentPlacementScript.surface_memo_key(surface, slot_surface)
+	memo_context["surface_map"] = surface_key
 	return PureValueMemo.get_value(&"base_layout_authority",
 		[authority_inputs, current_records, allow_unbound_records, memo_context],
 		_validate_base_layout_authority_uncached.bind(authority_inputs, current_records, allow_unbound_records, context))
