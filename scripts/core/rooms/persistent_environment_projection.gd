@@ -21,12 +21,11 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 		return null
 	var entry := new()
 	entry._source = environment.duplicate(true)
+	started = await _yield_if_needed(frame_boundary, started)
 	# Both views are private and fixed. The projector detaches fields it edits.
 	entry._projection = projector.call(entry._source)
 	entry._placement_revision = DeveloperPlacementStore.authority_revision()
-	# Give a large room another frame for encoding.
-	if not frame_boundary.is_null() and Time.get_ticks_usec() - started >= 6000:
-		await frame_boundary
+	started = await _yield_if_needed(frame_boundary, started)
 	entry.retained_bytes = source_bytes + var_to_bytes(entry._projection).size()
 	if entry.retained_bytes > byte_budget:
 		# The working graph is detached and will not enter the cache.
@@ -36,6 +35,7 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 	var codec: Script = load("res://scripts/core/persistence/run_save_codec.gd")
 	var encoded: Dictionary = codec._encode_value(entry._projection, {}, {}, true)
 	codec._compact_slot_game_states(encoded)
+	await _yield_if_needed(frame_boundary, started)
 	if _cacheable(encoded, true):
 		var encoded_bytes := var_to_bytes(encoded).size()
 		if entry.retained_bytes + encoded_bytes <= byte_budget:
@@ -46,6 +46,14 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 		entry._source_receipt = source_receipt
 		entry.retained_bytes += source_bytes
 	return entry
+
+
+# Count only work since the last yield, excluding time waiting for a frame.
+static func _yield_if_needed(frame_boundary: Signal, started: int) -> int:
+	if not frame_boundary.is_null() and Time.get_ticks_usec() - started >= 6000:
+		await frame_boundary
+		return Time.get_ticks_usec()
+	return started
 
 
 # Source rooms can contain native values, but no references to runtime
