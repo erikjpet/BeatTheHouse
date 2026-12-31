@@ -1202,16 +1202,30 @@ func _paint_threshold_light(hinge: Vector2, jamb: Vector2, direction: Vector2, a
 		directions.append(ray)
 		lengths.append(origin.distance_to(threshold_ray_end(origin,ray,reach,obstacles)))
 	for i in range(count):
-		for j in range(bands):
-			var d0: float = reach*float(j)/float(bands)
-			var d1: float = reach*float(j+1)/float(bands)
-			var e: float = minf(d1,minf(lengths[i],lengths[i+1]))
-			if e - d0 < 0.01:
+		var limit := minf(lengths[i], lengths[i+1])
+		var u0 := float(i)/float(count)
+		var u1 := float(i+1)/float(count)
+		var left := origins[i]
+		var right := origins[i+1]
+		var left_color := door_beam_color(u0, 0.0, aperture)
+		var right_color := door_beam_color(u1, 0.0, aperture)
+		var start := 0.0
+		for j in range(1, bands+1):
+			var end := minf(reach*float(j)/float(bands), limit)
+			if end - start < 0.01:
 				break
-			var points := PackedVector2Array([origins[i]+directions[i]*d0,origins[i+1]+directions[i+1]*d0,origins[i+1]+directions[i+1]*e,origins[i]+directions[i]*e])
-			var u0: float = float(i)/float(count)
-			var u1: float = float(i+1)/float(count)
-			paint.draw_polygon(points,PackedColorArray([door_beam_color(u0,d0/reach,aperture),door_beam_color(u1,d0/reach,aperture),door_beam_color(u1,e/reach,aperture),door_beam_color(u0,e/reach,aperture)]))
+			# Adjacent bands share both corners of the lit edge.
+			var far_left := origins[i]+directions[i]*end
+			var far_right := origins[i+1]+directions[i+1]*end
+			var far_left_color := door_beam_color(u0, end/reach, aperture)
+			var far_right_color := door_beam_color(u1, end/reach, aperture)
+			paint.draw_polygon(PackedVector2Array([left, right, far_right, far_left]),
+				PackedColorArray([left_color, right_color, far_right_color, far_left_color]))
+			start = end
+			left = far_left
+			right = far_right
+			left_color = far_left_color
+			right_color = far_right_color
 
 
 func door_beam_color(u: float, t: float, aperture: float) -> Color:
