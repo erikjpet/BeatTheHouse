@@ -34,7 +34,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
 	var animation_duration := maxi(0, int(machine.get("slot_animation_duration_msec", 0)))
 	var active_bonus: Dictionary = _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending, spin_elapsed_msec)
-	active_bonus = _with_pinball_alert_metadata(active_bonus, machine)
+	_apply_pinball_alert_metadata(active_bonus, machine)
 	var spin_channel := GameModule.surface_animation_channel(
 		"slot_spin",
 		animation_id,
@@ -182,7 +182,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 	if str(stored_active_bonus.get("family", "")) == "pinball" and bool(stored_active_bonus.get("active", false)) and not bool(stored_active_bonus.get("complete", false)) and not trigger_reveal_pending:
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state, current_surface_state)
 	var active_bonus := _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending, spin_elapsed_msec)
-	active_bonus = _with_pinball_alert_metadata(active_bonus, machine)
+	_apply_pinball_alert_metadata(active_bonus, machine)
 	if str(active_bonus.get("family", "")) == "pinball" and bool(active_bonus.get("active", false)):
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
 	var feature_active := _bonus_visible_on_surface(active_bonus)
@@ -209,7 +209,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 
 func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary, run_state: RunState, surface_time_msec: int, ui_state: Dictionary, current_surface_state: Dictionary = {}) -> Dictionary:
 	var live: Dictionary = GameModuleRegistry.pinball_family.feature_script.surface_refresh(active_bonus, surface_time_msec)
-	live = _with_pinball_alert_metadata(live, machine)
+	_apply_pinball_alert_metadata(live, machine)
 	live["pinball_launch_meter"] = _pinball_launch_meter(live, surface_time_msec)
 	var pinball_scene: Dictionary = _feature_scene(live)
 	var pinball_cues: Array = []
@@ -796,13 +796,12 @@ func _hit_cues_for(recent: Array) -> Array:
 	return cues
 
 
-func _with_pinball_alert_metadata(active_bonus: Dictionary, machine: Dictionary) -> Dictionary:
-	if str(active_bonus.get("family", "")) != "pinball":
-		return active_bonus
-	var result: Dictionary = active_bonus.duplicate(false)
-	result["slot_pending_feature_alert"] = bool(machine.get("slot_pending_feature_alert", false))
-	result["slot_pending_feature_alert_msec"] = maxi(0, int(machine.get("slot_pending_feature_alert_msec", 0)))
-	return result
+# Both the live refresh and replay already supply a fresh display dictionary.
+func _apply_pinball_alert_metadata(display: Dictionary, machine: Dictionary) -> void:
+	if str(display.get("family", "")) != "pinball":
+		return
+	display["slot_pending_feature_alert"] = bool(machine.get("slot_pending_feature_alert", false))
+	display["slot_pending_feature_alert_msec"] = maxi(0, int(machine.get("slot_pending_feature_alert_msec", 0)))
 
 
 func _pinball_bonus_alert_active(active_bonus: Dictionary) -> bool:
