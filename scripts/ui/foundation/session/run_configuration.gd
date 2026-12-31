@@ -131,7 +131,7 @@ func mandatory_tutorial_seed_locked() -> bool:
 		return false
 	app.store_saves.ensure_profile_inventory()
 	app.store_saves.ensure_meta_collection()
-	return FoundationMain.TutorialFlowScript.should_auto_start(app.profile_inventory, app.meta_collection_service.snapshot())
+	return FoundationMain.TutorialFlowScript.should_auto_start(app.profile_inventory, app.meta_collection_service.presentation_snapshot())
 
 
 func generate_menu_seed_text() -> String:
