@@ -122,13 +122,19 @@ static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still
 					spots.append(bounds_uv)
 			sealed_regions[type_id] = spots
 		var to_frame := Transform2D(0.0, fitted.size, 0.0, fitted.position)
+		# A Bingo card has a hundred square spots. Resolve the table's
+		# painter once for the whole card. Loose prints draw on a Control.
+		var painter = Finish._painter(surface)
+		if painter == null:
+			painter = surface
+		var shine := maxf(0.5, unit * 0.32)
 		for spot: Variant in sealed_regions[type_id]:
 			if spot is Ellipses:
-				spot.draw(surface, to_frame)
+				spot.draw(painter, to_frame)
 				continue
 			var coating: Rect2 = to_frame * (spot as Rect2)
-			surface.draw_rect(coating,Color("#a1a4a2"))
-			surface.draw_line(coating.position,Vector2(coating.end.x,coating.position.y),Color("#c9ccc5"),maxf(0.5,unit*0.32))
+			painter.draw_rect(coating, Color("#a1a4a2"))
+			painter.draw_line(coating.position, Vector2(coating.end.x, coating.position.y), Color("#c9ccc5"), shine)
 	return fitted
 
 
