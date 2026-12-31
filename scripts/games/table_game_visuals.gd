@@ -345,11 +345,14 @@ static func _draw_boteh(surface, center: Vector2, motif_size: float, angle: floa
 			surface.draw_circle(center + Vector2(cos(a), sin(a)) * motif_size * 0.18, maxf(0.6, motif_size * 0.06), Color(motif, 0.9))
 
 
-static func _draw_table_character(surface, style: Dictionary, foot: Vector2, scale_value: float, clock: float) -> void:
+static func _draw_table_character(canvas, style: Dictionary, foot: Vector2, scale_value: float, clock: float) -> void:
 	var cut := Wardrobe.resolve(style)
 	if cut == Wardrobe.Cut.CLOAK:
-		_draw_cloaked_character(surface, style, foot, scale_value, clock)
+		_draw_cloaked_character(canvas, style, foot, scale_value, clock)
 		return
+	# Tables forward every shape to their painter. Room portraits already
+	# pass the painter, while some controls draw straight to the canvas.
+	var surface = canvas.ink if "ink" in canvas and canvas.ink is PaintLayers else canvas
 	var accent := _style_accent(style)
 	var skin: Color = style.get("skin", Color("#c49371")) if typeof(style.get("skin", Color("#c49371"))) == TYPE_COLOR else Color("#c49371")
 	var hair: Color = style.get("hair", Color("#171022")) if typeof(style.get("hair", Color("#171022"))) == TYPE_COLOR else Color("#171022")
@@ -389,10 +392,10 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 	if not faceless:
 		_draw_character_accessories(surface, style, pos, head, scale_value, hair)
 	if bool(style.get("holding_card", false)):
-		Cards.draw_card_back(surface, Rect2(pos + Vector2(-34, -35) * scale_value, Vector2(42, 60) * 0.28 * scale_value))
+		Cards.draw_card_back(canvas, Rect2(pos + Vector2(-34, -35) * scale_value, Vector2(42, 60) * 0.28 * scale_value))
 	var name := str(style.get("name", ""))
 	if not name.is_empty():
-		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * scale_value, int(10 * scale_value), accent)
+		canvas.surface_label(name.left(10), pos + Vector2(-26, 10) * scale_value, int(10 * scale_value), accent)
 
 
 static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2, head: Rect2, scale_value: float, hair: Color) -> void:
