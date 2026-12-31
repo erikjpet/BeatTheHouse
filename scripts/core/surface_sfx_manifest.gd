@@ -73,30 +73,6 @@ static func select_profile_event(profile: Dictionary, profile_id: String, event_
 	}
 
 
-static func voice_slot_decision(active_voices: Array, profile_id: String, max_voices: int, global_cap: int = MAX_VOICES) -> Dictionary:
-	var active: Array[Dictionary] = []
-	var same_profile: Array[Dictionary] = []
-	for index in range(active_voices.size()):
-		if typeof(active_voices[index]) != TYPE_DICTIONARY:
-			continue
-		var voice := (active_voices[index] as Dictionary).duplicate(false)
-		voice["source_index"] = int(voice.get("source_index", index))
-		active.append(voice)
-		if not profile_id.is_empty() and str(voice.get("profile_id", "")) == profile_id:
-			same_profile.append(voice)
-	var by_age := func(a: Dictionary, b: Dictionary) -> bool:
-		var serial_a := int(a.get("serial", 0))
-		var serial_b := int(b.get("serial", 0))
-		return serial_a < serial_b if serial_a != serial_b else int(a.get("source_index", 0)) < int(b.get("source_index", 0))
-	if not profile_id.is_empty() and same_profile.size() >= clampi(max_voices, 1, maxi(1, global_cap)):
-		same_profile.sort_custom(by_age)
-		return {"kind": "steal_same_surface", "source_index": int(same_profile[0].get("source_index", -1))}
-	if active.size() < maxi(1, global_cap):
-		return {"kind": "allocate_idle", "source_index": -1}
-	active.sort_custom(by_age)
-	return {"kind": "steal_oldest_global", "source_index": int(active[0].get("source_index", -1))}
-
-
 static func _dict(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 

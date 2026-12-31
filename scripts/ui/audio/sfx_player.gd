@@ -1843,9 +1843,14 @@ func _publish_audio_unavailable_status() -> void:
 func _next_player(profile_id: String = "", max_voices: int = ONE_SHOT_PLAYER_COUNT) -> AudioStreamPlayer:
 	_ensure_players()
 	var first_idle: AudioStreamPlayer = null
-	var active_voices: Array = []
-	for index in range(_players.size()):
-		var player_value: Variant = _players[index]
+	var oldest: AudioStreamPlayer = null
+	var oldest_matching: AudioStreamPlayer = null
+	var oldest_serial := 0
+	var matching_serial := 0
+	var active_count := 0
+	var matching_count := 0
+	# Scan in slot order so equal serials keep the lower slot.
+	for player_value in _players:
 		if not (player_value is AudioStreamPlayer):
 			continue
 		var player := player_value as AudioStreamPlayer
@@ -1853,18 +1858,19 @@ func _next_player(profile_id: String = "", max_voices: int = ONE_SHOT_PLAYER_COU
 			if first_idle == null:
 				first_idle = player
 			continue
-		active_voices.append({
-			"source_index": index,
-			"profile_id": str(player.get_meta("surface_profile_id", "")),
-			"serial": int(player.get_meta("surface_voice_serial", 0)),
-		})
-	if _players.is_empty():
-		return null
-	var decision := SurfaceSfxManifestScript.voice_slot_decision(active_voices, profile_id, max_voices, ONE_SHOT_PLAYER_COUNT)
-	if str(decision.get("kind", "")) == "allocate_idle":
-		return first_idle
-	var source_index := int(decision.get("source_index", -1))
-	return _players[source_index] as AudioStreamPlayer if source_index >= 0 and source_index < _players.size() else null
+		active_count += 1
+		var serial := int(player.get_meta("surface_voice_serial", 0))
+		if oldest == null or serial < oldest_serial:
+			oldest = player
+			oldest_serial = serial
+		if not profile_id.is_empty() and str(player.get_meta("surface_profile_id", "")) == profile_id:
+			matching_count += 1
+			if oldest_matching == null or serial < matching_serial:
+				oldest_matching = player
+				matching_serial = serial
+	if matching_count >= clampi(max_voices, 1, ONE_SHOT_PLAYER_COUNT):
+		return oldest_matching
+	return first_idle if active_count < ONE_SHOT_PLAYER_COUNT else oldest
 
 
 func _ensure_players() -> void:
