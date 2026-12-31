@@ -177,7 +177,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_tray_count": tray.size(),
 		"sealed_dispense": machine.get("sealed_dispense", false),
 		"scratch_tray_ready": not tray.is_empty() and float(machine.get("checkout_seconds", 0.0)) <= 0.001,
-		"scratch_queue": queue,
+		# The waiting stack is drawn on the play mat only.
+		"scratch_queue": queue if inventory_mat else [],
 		"scratch_queue_count": queue.size(),
 		"scratch_result_ready": result_ready,
 		"scratch_result_summary": _ticket_result_summary(active_ticket),
