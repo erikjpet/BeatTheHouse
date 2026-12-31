@@ -630,7 +630,10 @@ func draw_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: Pac
 					draw_polygon(piece, colors)
 				return
 			if colors.size() == 1:
-				colors = PackedColorArray([colors[0], colors[0], colors[0], colors[0]]) if points.size() == 4 else PackedColorArray([colors[0], colors[0], colors[0]])
+				var color := colors[0]
+				colors = PackedColorArray()
+				colors.resize(points.size())
+				colors.fill(color)
 			RenderingServer.canvas_item_add_primitive(pen if pen.is_valid() else _leaf(), points, colors, _NO_UVS, RID())
 			return
 	if _recording:
