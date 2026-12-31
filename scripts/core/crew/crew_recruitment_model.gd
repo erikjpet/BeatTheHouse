@@ -165,8 +165,8 @@ static func encounter_public_state(state_value: Variant, member_id: String) -> D
 	var clean_member := member_id.strip_edges()
 	if state.is_empty() or not MEMBER_IDS.has(clean_member):
 		return {}
-	var meeting := _dict(_dict(state.get("meetings", {})).get(clean_member, {}))
-	var contact := _dict(_dict(state.get("contacts", {})).get(clean_member, {}))
+	var meeting: Dictionary = state.meetings.get(clean_member, {})
+	var contact: Dictionary = state.contacts.get(clean_member, {})
 	if meeting.is_empty():
 		return {"member_id": clean_member, "meeting_state": "unmet", "contact_available": false}
 	var outcome := str(meeting.get("outcome", ""))
@@ -584,9 +584,15 @@ static func _normalize_meeting_rows(value: Variant) -> Dictionary:
 				or typeof(row.get("action_index")) != TYPE_INT or int(row.get("action_index", -1)) < 0 \
 				or str(row.get("aftermath_id", "")) != "%s_%s" % [member_id, str(row.get("outcome", ""))]:
 			return {}
+		# The private row already owns its history and each fact.
+		var facts: Variant = row.get("history")
+		if facts is not Array:
+			return {}
 		var history: Array = []
-		for fact_value in _array(row.get("history", [])):
-			var fact := _dict(fact_value)
+		for fact_value in facts:
+			if fact_value is not Dictionary:
+				return {}
+			var fact: Dictionary = fact_value
 			var fact_keys: Array = fact.keys()
 			fact_keys.sort()
 			if fact_keys != ["action_index", "outcome", "path_kind"] or str(fact.get("outcome", "")) not in MEETING_OUTCOMES \
@@ -611,7 +617,7 @@ static func _normalize_contact_rows(value: Variant, meetings: Dictionary) -> Dic
 		var keys: Array = row.keys()
 		keys.sort()
 		if not MEMBER_IDS.has(member_id) or member_id != str(row.get("member_id", "")) or keys != ["action_index", "contact_state", "member_id", "standing"] \
-				or str(_dict(meetings.get(member_id, {})).get("outcome", "")) != "accepted" or str(row.get("standing", "")) not in RANKS \
+				or str(meetings.get(member_id, {}).get("outcome", "")) != "accepted" or str(row.get("standing", "")) not in RANKS \
 				or str(row.get("contact_state", "")) not in ["aggrieved", "job_out", "trusted", "familiar"] \
 				or typeof(row.get("action_index")) != TYPE_INT or int(row.get("action_index", -1)) < 0:
 			return {}
@@ -621,10 +627,6 @@ static func _normalize_contact_rows(value: Variant, meetings: Dictionary) -> Dic
 
 static func _dict(value: Variant) -> Dictionary:
 	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
-
-
-static func _array(value: Variant) -> Array:
-	return (value as Array).duplicate(true) if typeof(value) == TYPE_ARRAY else []
 
 
 static func _item_display_name(library: ContentLibrary, item_id: String) -> String:
