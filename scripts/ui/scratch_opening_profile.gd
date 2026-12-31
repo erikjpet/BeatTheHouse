@@ -27,6 +27,17 @@ var _custom_face: Texture2D
 @export var stamp_cue := "scratch_box_pop"
 @export var accent := Color("#e2c18b")
 
+# Resolving a style also happens for shelf measurements. Check the
+# default print without decoding a Roadside lid or sleeve for other sets.
+func has_artwork() -> bool:
+	if _custom_face:
+		return true
+	match seam:
+		"booster": return ResourceLoader.exists(STOCK.lid_path, "Texture2D")
+		"bundle": return ResourceLoader.exists(STOCK.sleeve_path, "Texture2D")
+		_: return STOCK.single_pack != null
+
+
 func face_for(plates: PrintSet) -> Texture2D:
 	if _custom_face: return _custom_face
 	match seam:

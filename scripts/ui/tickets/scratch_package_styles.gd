@@ -15,5 +15,5 @@ static func resolve(product: String, series := "") -> Profile:
 		var path := "res://data/scratch_openings/%s.tres" % id
 		if id.is_valid_identifier() and ResourceLoader.exists(path):
 			style = load(path) as Profile
-		profiles[id] = style if style and style.artwork else DEFAULT
+		profiles[id] = style if style and style.has_artwork() else DEFAULT
 	return profiles[id]
