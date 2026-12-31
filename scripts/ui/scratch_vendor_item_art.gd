@@ -125,7 +125,8 @@ static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still
 		var plates := STOCK.print_for(item)
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
 		if style.seam=="booster":
-			Carton.draw(surface,fitted,style,item,plates.ink,0.0,0.0,0,plates.inner_pack)
+			# The closed lid hides the tray and its packs.
+			Carton.draw(surface,fitted,style,item,plates.ink,0.0,0.0,0,null)
 			return fitted
 		if style.seam=="bundle":
 			draw_bundle(surface,style,item,fitted,fitted,int(Styles.Paper.PRODUCTS.bundle.packs),plates.ink,still)
