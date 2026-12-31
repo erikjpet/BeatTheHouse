@@ -52,26 +52,15 @@ static func job_definition(job_id: String) -> Dictionary:
 static func job_definitions_for_member(member_id: String) -> Array:
 	_ensure_job_cache()
 	var result: Array = []
-	for job_id_value in _job_cache.keys():
-		var definition_value: Variant = _job_cache.get(job_id_value, {})
-		if typeof(definition_value) != TYPE_DICTIONARY:
-			continue
-		var definition: Dictionary = definition_value
-		if str(definition.get("member_id", "")) == member_id:
+	for definition: Dictionary in _job_cache.values():
+		if definition.member_id == member_id:
 			result.append(definition.duplicate(true))
-	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.get("id", "")) < str(b.get("id", "")))
 	return result
 
 
 static func job_definitions() -> Array:
 	_ensure_job_cache()
-	var result: Array = []
-	for job_id_value in _job_cache.keys():
-		var definition_value: Variant = _job_cache.get(job_id_value, {})
-		if typeof(definition_value) == TYPE_DICTIONARY:
-			result.append((definition_value as Dictionary).duplicate(true))
-	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.get("id", "")) < str(b.get("id", "")))
-	return result
+	return _job_cache.values().duplicate(true)
 
 
 static func default_trust() -> Dictionary:
@@ -232,7 +221,9 @@ static func _ensure_job_cache() -> void:
 			continue
 		var definition := normalize_job_definition(job_value as Dictionary)
 		if not definition.is_empty():
-			_job_cache[str(definition.get("id", ""))] = definition
+			_job_cache[definition.id] = definition
+	# Both the job board and member offers use ascending definition IDs.
+	_job_cache.sort()
 
 
 static func load_catalog_rows(path: String) -> Array:
