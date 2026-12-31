@@ -619,11 +619,31 @@ func _ready_slot_key(run: RunState) -> String:
 	return ""
 
 
+# A regular Blackjack quote reads the session and only stages the table
+# ledger. Keep the full path for dealer assignments and room setup.
+func _ready_blackjack_quote(run: RunState) -> bool:
+	if run.get_script() != RunState or _foundation.current_game == null:
+		return false
+	if _foundation.current_game.get_script().resource_path != "res://scripts/games/blackjack.gd" \
+			or _foundation.action_authority_contract.get("trusted_candidate_wager_method") != &"_blackjack_wager_cost_candidate" \
+			or _sealed_action_host_state_key() != "blackjack":
+		return false
+	if run.is_tutorial_run() \
+			or run._is_grand_casino_environment(run.current_environment) \
+			or not run.current_environment.has_all(RunState.TurnTransaction.HOST_ENVIRONMENT_FIELDS) \
+			or not run.scenario_sequence_present() or not run._scenario_semantic_ready():
+		return false
+	var states: Variant = run.current_environment.get("game_states")
+	return states is Dictionary and states.get("blackjack") is Dictionary and not states.blackjack.is_empty()
+
+
 func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> int:
 	if not _foundation._current_game_uses_action_authority() or _foundation.run_state == null or action_id.is_empty():
 		return 0
 	var run: RunState = _foundation.run_state
 	var key := _ready_slot_key(run) if action_id == "spin" else ""
+	if action_id == "blackjack_place_bet" and _ready_blackjack_quote(run):
+		key = "blackjack"
 	var candidate := run.detached_host_resolution_candidate(key) if not key.is_empty() else null
 	if candidate == null:
 		candidate = _sealed_action_host_transaction_candidate(action_id)
