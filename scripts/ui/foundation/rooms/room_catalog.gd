@@ -477,10 +477,15 @@ func hover_interactable_object(object_id: String) -> bool:
 	if object_id.is_empty():
 		app.hover_target_id = ""
 		return true
-	if app._interactable_object(object_id).is_empty():
-		return false
-	app.hover_target_id = object_id
-	return true
+	# Offers and focus flags decorate existing records without changing their IDs.
+	for record in _interactable_object_catalog():
+		if record is Dictionary and str(record.get("object_id", "")) == object_id:
+			app.hover_target_id = object_id
+			return true
+	if object_id == "travel:leave" and not app.EnvironmentInteractionControllerScript.travel_leave_interactable_object(app).is_empty():
+		app.hover_target_id = object_id
+		return true
+	return false
 
 
 func focus_unlisted_exit() -> void:
@@ -678,19 +683,12 @@ func build_interactable_object_view_list() -> Array:
 
 # Borrowed for immediate reads. Use the snapshot above to retain or edit rows.
 func interactable_object_views() -> Array:
-	var catalog_key := _interactable_object_cache_key()
-	if not app.interactable_object_catalog_cache_valid or app.interactable_object_catalog_cache_key != catalog_key:
-		app.interactable_object_catalog_cache = app.EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
-			app.EnvironmentInteractionControllerScript.interactable_object_view_list(app)
-		)
-		app.interactable_object_catalog_cache_valid = true
-		app.interactable_object_catalog_cache_key = catalog_key
-		app.interactable_object_view_cache_valid = false
-	var view_key := "%s|%s|%s|%s|%d" % [catalog_key, app.hover_target_id, app.focus_target_id, app.selected_object_id, FoundationMain.CharacterOfferModelScript.interaction_cache_stamp(app.run_state)]
+	var catalog := _interactable_object_catalog()
+	var view_key := "%s|%s|%s|%s|%d" % [app.interactable_object_catalog_cache_key, app.hover_target_id, app.focus_target_id, app.selected_object_id, FoundationMain.CharacterOfferModelScript.interaction_cache_stamp(app.run_state)]
 	if app.interactable_object_view_cache_valid and app.interactable_object_view_cache_key == view_key:
 		return app.interactable_object_view_cache
 	app.interactable_object_view_cache = []
-	var offer_records: Array = app.EnvironmentInteractionControllerScript._attach_character_offers(app, app.interactable_object_catalog_cache)
+	var offer_records: Array = app.EnvironmentInteractionControllerScript._attach_character_offers(app, catalog)
 	for object_value in offer_records:
 		if typeof(object_value) != TYPE_DICTIONARY:
 			continue
@@ -703,6 +701,18 @@ func interactable_object_views() -> Array:
 	app.interactable_object_view_cache_valid = true
 	app.interactable_object_view_cache_key = view_key
 	return app.interactable_object_view_cache
+
+
+func _interactable_object_catalog() -> Array:
+	var catalog_key := _interactable_object_cache_key()
+	if not app.interactable_object_catalog_cache_valid or app.interactable_object_catalog_cache_key != catalog_key:
+		app.interactable_object_catalog_cache = app.EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(
+			app.EnvironmentInteractionControllerScript.interactable_object_view_list(app)
+		)
+		app.interactable_object_catalog_cache_valid = true
+		app.interactable_object_catalog_cache_key = catalog_key
+		app.interactable_object_view_cache_valid = false
+	return app.interactable_object_catalog_cache
 
 
 func _interactable_object_cache_key() -> String:
