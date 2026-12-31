@@ -93,12 +93,15 @@ func _queue_script_prewarm_request(requests: Dictionary, script_path: String) ->
 	requests[script_path] = true
 
 
-# Prepare both scripts during delivery. Compiling them on the main
-# thread would interrupt the dispenser on single-threaded Web.
-func queue_scratch_mat() -> void:
-	if OS.has_feature("web") or OS.has_feature("nothreads"):
+# Compile the matching mat on a worker while the tickets drop. Pull
+# Tabs inherits the window but uses the cabinet's own renderer.
+func queue_ticket_mat(game_id: String) -> void:
+	if app.ticket_desk == null or OS.has_feature("web") or OS.has_feature("nothreads"):
 		return
-	for path: String in ["res://scripts/games/scratch_tickets/scratch_mat_renderer.gd", app.ticket_desk.MAT_PATH]:
+	var paths := [app.ticket_desk.TAB_MAT_PATH] if game_id == "pull_tabs" else [
+		"res://scripts/games/scratch_tickets/scratch_mat_renderer.gd", app.ticket_desk.MAT_PATH,
+	]
+	for path: String in paths:
 		if not ResourceLoader.has_cached(path):
 			_queue_script_prewarm_request(run_ui_script_prewarm_requests, path)
 

@@ -701,6 +701,8 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	if not await _commit(settlement, false, timing):
 		app.room_runtime.refresh_runtime_environment_views()
 		return
+	if action_id in ["buy_tab", "buy_tab_set", "buy_scratch_ticket"] and result.get("ok", false):
+		app.script_loader.queue_ticket_mat(settlement.game.get_id())
 	stage = _record_stage(timing, "host_turn_and_apply", stage)
 
 	var embedded := app.surface_refresh.present_action_result(result, action_id, wager.cost, settlement.all_in, preserve_surface_ui_state)

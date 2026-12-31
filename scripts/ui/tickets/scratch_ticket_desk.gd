@@ -27,6 +27,7 @@ const Pile := preload("res://scripts/core/tickets/scratch_trade_pile.gd")
 const Stock := preload("res://scripts/core/tickets/scratch_vendor_stock.gd")
 const Display := preload("res://scripts/ui/tickets/scratch_vendor_display.gd")
 const MAT_PATH := "res://scripts/ui/tickets/portable_scratch_mat.gd"
+const TAB_MAT_PATH := "res://scripts/ui/tickets/pull_tab_mat.gd"
 var mat
 var pull_tab_mat
 const Inspection := preload("res://scripts/ui/tickets/scratch_vendor_inspection.gd")
@@ -939,7 +940,7 @@ func open_pull_tabs(origin := "") -> void:
 	if not at_machine and origin.is_empty(): return
 	if pull_tab_mat == null:
 		# The mat depends on the playable cabinet. Room inspection only loads the stock model.
-		pull_tab_mat = load("res://scripts/ui/tickets/pull_tab_mat.gd").new()
+		pull_tab_mat = host.script_loader.consume_run_ui_script_prewarm_result(TAB_MAT_PATH).new()
 		pull_tab_mat.install(host)
 	if at_machine:
 		pull_tab_mat.open_mat()
