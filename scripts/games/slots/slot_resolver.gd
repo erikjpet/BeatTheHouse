@@ -545,7 +545,9 @@ func _finalize_bonus_completion_state(machine: Dictionary, active_before: Dictio
 	completed_active["active_ball_count"] = 0
 	completed_active["launch_in_progress"] = false
 	completed_active["respins_remaining"] = 0
-	machine["last_bonus_replay"] = completed_active.duplicate(true)
+	# The final normalize_owned call detaches the cabinet replay from
+	# this private completion snapshot before the action returns.
+	machine["last_bonus_replay"] = completed_active
 	machine["last_bonus_total"] = visual_total
 	machine["last_bonus_mode"] = str(completed_active.get("mode", active_before.get("mode", "")))
 	machine["active_bonus"] = {"active": false, "complete": true}
@@ -553,7 +555,7 @@ func _finalize_bonus_completion_state(machine: Dictionary, active_before: Dictio
 	machine["slot_pending_feature_alert"] = false
 	machine.erase("slot_pending_feature_alert_msec")
 	machine.erase("slot_bonus_watchdog_since_msec")
-	step["active_bonus"] = completed_active.duplicate(true)
+	step["active_bonus"] = completed_active
 	return completed_active
 
 
