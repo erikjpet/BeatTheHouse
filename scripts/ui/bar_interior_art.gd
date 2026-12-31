@@ -988,14 +988,18 @@ func _draw_bottle_opener() -> void:
 
 
 func tap_handles() -> void:
-	var handles := ["713747","426a60","9a784d"]
+	const HANDLES := ["713747","426a60","9a784d"]
 	for i in range(3):
 		var x := 302.0 + i * 32.0
 		_art_transform(art_offset+Vector2(x,310),tap_angles[i],Vector2.ONE)
-		rect(-2,-13,4,14,"9b825d")
-		poly([Vector2(-5,-13),Vector2(-7,-29),Vector2(7,-29),Vector2(5,-13)],handles[i])
-		rect(-4,-27,8,3,"b7a17b")
-		_art_transform(art_offset,0,Vector2.ONE)
+		paint.still(["tap handle", i], null, _paint_tap_handle.bind(HANDLES[i]))
+	_art_transform(art_offset)
+
+
+func _paint_tap_handle(color: String) -> void:
+	rect(-2,-13,4,14,"9b825d")
+	poly([Vector2(-5,-13),Vector2(-7,-29),Vector2(7,-29),Vector2(5,-13)],color)
+	rect(-4,-27,8,3,"b7a17b")
 
 
 func register_drawer() -> void:
