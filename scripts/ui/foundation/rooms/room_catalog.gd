@@ -174,14 +174,14 @@ func recover_unplayable_environment() -> bool:
 	var failed_target_id := str(failure.get("target_id", "")).strip_edges()
 	if app.run_state.current_environment.is_empty() and not failed_scenario_id.is_empty() and not failed_target_id.is_empty() and suppress_failed_standard_scenario(failure):
 		app.generator = RunGenerator.new(app.library)
-		app.script_loader.publish_cached_game_module_scripts_to_generator()
+		app.script_loader.publish_cached_game_module_scripts()
 		app.generator.next_environment(app.run_state)
 		if environment_is_playable(app.run_state):
 			return true
 	if not app.run_state.has_world_map():
 		return false
 	app.generator = RunGenerator.new(app.library)
-	app.script_loader.publish_cached_game_module_scripts_to_generator()
+	app.script_loader.publish_cached_game_module_scripts()
 	var target_node_id := app.run_state.current_world_node_id()
 	app.generator.next_environment(app.run_state, target_node_id, true)
 	return environment_is_playable(app.run_state)

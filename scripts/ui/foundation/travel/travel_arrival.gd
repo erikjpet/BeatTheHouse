@@ -252,7 +252,7 @@ func _prepare_destination(trip: Trip, travel_run: RunState) -> Dictionary:
 			trip.local_room, offered_ride, trip.route, staged_clock_minutes)
 		return {"ok": true, "preparing": true}
 	var trip_generator := RunGenerator.new(app.library)
-	app.script_loader.publish_cached_game_module_scripts_to_generator(trip_generator)
+	app.script_loader.publish_cached_game_module_scripts()
 	var prepare := app._prepare_native_travel_with_modules.bind(trip_generator, travel_run, trip.target_id,
 		trip.local_room, trip.route, staged_clock_minutes)
 	app._player_map_travel_thread = Thread.new()
@@ -511,7 +511,7 @@ func _retry_travel_without_invalid_scenario(trip: Trip, deferred: bool) -> Dicti
 	if not app.room_catalog.suppress_failed_standard_scenario(failure, trip.target_id):
 		return {}
 	app.generator = RunGenerator.new(app.library)
-	app.script_loader.publish_cached_game_module_scripts_to_generator()
+	app.script_loader.publish_cached_game_module_scripts()
 	var retry_choice := trip.choice.duplicate(true)
 	retry_choice["scenario_install_retry"] = true
 	# A staged arrival runs after the caller has returned. Retry from the restored room.

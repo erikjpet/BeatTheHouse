@@ -50,7 +50,7 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 	if FirstNightDemo.enabled():
 		starting_run.game_clock_minutes = FirstNightDemo.OPENING
 	var starting_generator := RunGenerator.new(app.library)
-	app.script_loader.publish_cached_game_module_scripts_to_generator(starting_generator)
+	app.script_loader.publish_cached_game_module_scripts()
 	var generate := starting_generator.prepare_first_room.bind(starting_run)
 	if not real_run_preset.is_empty():
 		generate = starting_generator.prepare_environment_real_run.bind(starting_run, real_run_preset)
@@ -465,7 +465,7 @@ func _rebuild_run_generator() -> void:
 	app.game_module_cache.clear()
 	app.room_game_source_cache.clear()
 	app.generator = RunGenerator.new(app.library)
-	app.script_loader.publish_cached_game_module_scripts_to_generator()
+	app.script_loader.publish_cached_game_module_scripts()
 	app._request_game_module_script_prewarm()
 
 

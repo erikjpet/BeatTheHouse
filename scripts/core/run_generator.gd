@@ -45,10 +45,6 @@ func environment_install_failure_snapshot() -> Dictionary:
 	return _last_environment_install_failure.duplicate(true)
 
 
-func cache_game_module_script(module_path: String, module_script: Script) -> void:
-	GameModuleRegistryScript.cache_script(module_path, module_script)
-
-
 func _init(p_library: ContentLibrary) -> void:
 	library = p_library
 

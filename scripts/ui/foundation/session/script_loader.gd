@@ -244,16 +244,9 @@ func settle_script_prewarm_before_runtime() -> void:
 	app.game_module_script_prewarm_requests.clear()
 
 
-func publish_cached_game_module_scripts_to_generator(target: RunGenerator = null) -> void:
-	if target == null:
-		target = app.generator
-	if target == null:
-		return
-	for module_path_value in app.game_module_script_cache.keys():
-		var module_path := str(module_path_value)
-		var module_script := app.game_module_script_cache.get(module_path) as Script
-		if not module_path.is_empty() and module_script != null:
-			target.cache_game_module_script(module_path, module_script)
+func publish_cached_game_module_scripts() -> void:
+	for path: String in app.game_module_script_cache:
+		GameModuleRegistry.cache_script(path, app.game_module_script_cache[path] as Script)
 
 
 func consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
@@ -337,7 +330,7 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 					_queue_script_prewarm_request(app.game_module_script_prewarm_requests, path)
 		if app.game_module_script_cache.has(module_path):
 			if app.generator != null:
-				app.generator.cache_game_module_script(module_path, app.game_module_script_cache.get(module_path) as Script)
+				GameModuleRegistry.cache_script(module_path, app.game_module_script_cache.get(module_path) as Script)
 			continue
 		var resolved_ui_script := app.script_prewarm_terminal_results.get(module_path) as Script
 		if resolved_ui_script == null:
@@ -360,7 +353,7 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 func cache_game_module_script(module_path: String, module_script: Script) -> void:
 	app.game_module_script_cache[module_path] = module_script
 	if app.generator != null:
-		app.generator.cache_game_module_script(module_path, module_script)
+		GameModuleRegistry.cache_script(module_path, module_script)
 
 
 func run_ui_stage_scripts_ready(stage_index: int) -> bool:

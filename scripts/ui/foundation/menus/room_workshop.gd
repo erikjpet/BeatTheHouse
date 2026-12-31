@@ -769,10 +769,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	var rollback := app.ui_recovery.capture()
 	app.ui_recovery.protect_coach_attention(rollback)
 	var candidate_generator := RunGenerator.new(app.library)
-	for module_path_value in app.game_module_script_cache.keys():
-		var module_script: Variant = app.game_module_script_cache.get(module_path_value)
-		if module_script is Script:
-			candidate_generator.cache_game_module_script(str(module_path_value), module_script as Script)
+	app.script_loader.publish_cached_game_module_scripts()
 	var result := candidate_generator.environment_test_result(candidate, request)
 	if not bool(result.get("ok", false)):
 		app.ui_recovery.restore(rollback)
