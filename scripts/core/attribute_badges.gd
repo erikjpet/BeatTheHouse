@@ -535,7 +535,7 @@ static func _ensure_registry() -> void:
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
-	_registry = (parsed as Dictionary).duplicate(true)
+	_registry = parsed
 
 
 static func _glyphs() -> Dictionary:
