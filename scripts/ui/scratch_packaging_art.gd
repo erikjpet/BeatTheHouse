@@ -10,12 +10,21 @@ const UV := [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]
 @export var seal: Texture2D
 @export var lining: Texture2D
 @export var insert: Texture2D
-@export var counter: Texture2D
+@export_file var counter_path: String:
+	set(value):
+		counter_path = value
+		counter = null
 @export var foil_band: Texture2D
 @export var editions: Dictionary[String,Texture2D]
 @export var collections: Dictionary[String,Texture2D]
 @export var variants: Dictionary[String, String]
 var _loaded: Dictionary[String, PrintSet]
+
+var counter: Texture2D:
+	get:
+		if counter == null and not counter_path.is_empty():
+			counter = load(counter_path)
+		return counter
 
 
 func edition_slip(item: Dictionary) -> Texture2D:

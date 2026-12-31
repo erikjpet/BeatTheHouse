@@ -86,7 +86,6 @@ func install(app, header: HBoxContainer) -> void:
 		panel.set_content_margin(side, 15)
 	add_theme_stylebox_override("panel", panel)
 	standard_panel = panel
-	collection_panel.texture = Counter.Decision.MAT
 	collection_panel.modulate_color = Color("#b4c4b7")
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		collection_panel.set_content_margin(side, 17)
@@ -545,6 +544,8 @@ func _home_chrome() -> void:
 	var home := _at_counter()
 	borderless = home
 	dialog_close_on_escape = not show_binders
+	if home and collection_panel.texture == null:
+		collection_panel.texture = Counter.Decision.MAT
 	add_theme_stylebox_override("panel", collection_panel if home else standard_panel)
 	get_ok_button().visible = not home
 	get_ok_button().get_parent().visible = not home
