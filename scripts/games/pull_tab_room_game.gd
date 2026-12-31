@@ -804,15 +804,7 @@ func _tarot_reading_for_deal(deal: Dictionary, count: int) -> Array:
 	var result: Array = []
 	for offset in range(mini(maxi(0, count), sleeve.size())):
 		result.append(_sleeve_entry_prize_view(deal, int(sleeve[offset]), offset))
-	while result.size() < count:
-		result.append({
-			"offset": result.size(),
-			"tickets_until": result.size() + 1,
-			"payout": 0,
-			"label": "Empty",
-			"symbols": ["MISS"],
-		})
-	return result
+	return _pad_tarot_reading(result, count)
 
 
 func _sleeve_entry_prize_view(deal: Dictionary, sleeve_entry: int, offset: int) -> Dictionary:
@@ -1035,7 +1027,11 @@ func _normalize_tarot_reading(value: Variant, fill_count: int = 0) -> Array:
 			"label": str(entry.get("label", "No prize")),
 			"symbols": symbols,
 		})
-	while fill_count > 0 and result.size() < fill_count:
+	return _pad_tarot_reading(result, fill_count)
+
+
+func _pad_tarot_reading(result: Array, fill_count: int) -> Array:
+	while result.size() < fill_count:
 		result.append({
 			"offset": result.size(),
 			"tickets_until": result.size() + 1,
