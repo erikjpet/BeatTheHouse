@@ -1828,7 +1828,6 @@ func _drop_price_view(run_state: RunState, environment: Dictionary, held_count: 
 	var count := mini(requested, affordable)
 	return {
 		"coin_pusher_drop_cost": cost,
-		"coin_pusher_coin_value": _coin_value(environment),
 		"coin_pusher_drop_payable_count": count,
 		"coin_pusher_drop_payable_total": count * cost,
 	}
