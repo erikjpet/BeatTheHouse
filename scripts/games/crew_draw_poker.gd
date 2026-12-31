@@ -1771,12 +1771,10 @@ func _update_temperament_after_hand(state: Dictionary, awards: Dictionary) -> vo
 
 
 func _public_action_history(value: Variant) -> Array:
-	var result: Array = []
-	for row_value in _dict_array(value):
-		var row := (row_value as Dictionary).duplicate(true)
+	var result := _dict_array(value)
+	for row: Dictionary in result:
 		for private_key in ["intent", "equity", "draw_outs", "decision_msec"]:
 			row.erase(private_key)
-		result.append(row)
 	return result
 
 
