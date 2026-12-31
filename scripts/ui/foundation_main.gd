@@ -209,6 +209,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
 	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
+	"CrystalBallRevealScript": "res://scripts/ui/hud/crystal_ball_reveal.gd",
 	"CrystalBallServiceScript": "res://scripts/core/crystal_ball/crystal_ball_service.gd",
 	"CoachViewModelScript": "res://scripts/ui/hud/coach_view_model.gd",
 	"CoachOverlayScript": "res://scripts/ui/hud/coach_overlay.gd",
@@ -251,6 +252,7 @@ var EnvironmentHeaderScript: Script
 var WorldMapOverlayControllerScript: Script
 var TalkDockScript: Script
 var ItemFoundPopupScript: Script
+var CrystalBallRevealScript: Script
 var CrystalBallServiceScript: Script
 var CoachViewModelScript: Script
 var CoachOverlayScript: Script

@@ -2,7 +2,6 @@ extends RefCounted
 
 const Counter := preload("res://scripts/ui/home/counter.gd")
 
-const CrystalBallRevealScript := preload("res://scripts/ui/hud/crystal_ball_reveal.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
 var app: FoundationMain
@@ -19,7 +18,7 @@ func _init(scene: FoundationMain) -> void:
 
 
 func build_crystal_ball_reveal() -> void:
-	app.crystal_ball_reveal = CrystalBallRevealScript.new()
+	app.crystal_ball_reveal = app.CrystalBallRevealScript.new()
 	app.add_child(app.crystal_ball_reveal)
 	app.crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	app.crystal_ball_reveal.configure(app.CrystalBallServiceScript.data("config").get("reveal", {}))

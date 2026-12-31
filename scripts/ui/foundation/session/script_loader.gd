@@ -62,7 +62,7 @@ const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	9: ["TravelCinematicOverlayScript"],
 	10: ["MapControlsScript", "WorldMapCanvasScript", "WorldMapOverlayControllerScript", "FoundationTravelViewModelScript"],
 	11: ["ItemFoundPopupScript"],
-	12: ["CoachViewModelScript", "CoachOverlayScript", "CrystalBallServiceScript"],
+	12: ["CoachViewModelScript", "CoachOverlayScript", "CrystalBallRevealScript", "CrystalBallServiceScript"],
 }
 
 var app: FoundationMain
