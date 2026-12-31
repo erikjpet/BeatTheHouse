@@ -372,7 +372,13 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 		_draw_gutters(surface, state, geometry, face_y)
 		skin.moving_shelf(surface, top_back_left, top_back_right, top_face_left, top_face_right, face_left.y)
 	if draw_static_post:
-		_draw_delivery_pegs(surface, apparatus, geometry, colors)
+		# The retained viewport changes size throughout the entry zoom.
+		# Pegs stay fixed in cabinet space under the viewport transform.
+		var content := str(state.get("coin_pusher_static_content_key", ""))
+		if not draw_bodies and surface is GameSurfaceCanvas and not content.is_empty():
+			surface.surface_still("delivery_pegs", _draw_delivery_pegs.bind(surface, apparatus, geometry, colors), [content, _coin_height, colors.trim])
+		else:
+			_draw_delivery_pegs(surface, apparatus, geometry, colors)
 		# Show the overhang past the lip. Only the front of the chute hides a coin.
 		var apron_z := payout_ramp_rise - payout_apron_drop
 		var apron_left := _project(0, tray_lip_y, apron_z)
