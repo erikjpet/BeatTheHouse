@@ -333,11 +333,7 @@ func _vend_wrapper(run: RunState, environment: Dictionary, machine: Dictionary, 
 
 func _compact_purchase_receipt(ticket: Dictionary) -> Dictionary:
 	# Return only the durable public identity.
-	var receipt: Dictionary = {}
-	for field_value in RunState.PORTABLE_SCRATCH_RECEIPT_FIELDS:
-		var field := str(field_value)
-		if ticket.has(field):
-			receipt[field] = ticket[field]
+	var receipt := RunState.TicketPiles.compact_ticket_receipt(ticket, RunState.PORTABLE_SCRATCH_RECEIPT_FIELDS, false)
 	receipt["outcome_fixed_at_purchase"] = bool(ticket.get("outcome_fixed_at_purchase", true))
 	receipt["luck_modifier"] = int(ticket.get("luck_modifier", 0))
 	receipt["mask_compacted"] = true
