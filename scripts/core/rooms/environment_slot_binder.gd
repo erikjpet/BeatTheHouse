@@ -2260,12 +2260,16 @@ static func _same_normalized_rect(left_value: Variant, right_value: Variant) -> 
 		return false
 	var left := left_value as Dictionary
 	var right := right_value as Dictionary
-	if not _closed_dictionary(left, ["x", "y", "w", "h"]) or not _closed_dictionary(right, ["x", "y", "w", "h"]):
+	# A missing coordinate fails the number check. The size check also
+	# excludes any extra fields in the saved rectangle.
+	if left.size() != 4 or right.size() != 4:
 		return false
 	for key in ["x", "y", "w", "h"]:
-		if typeof(left.get(key)) not in [TYPE_INT, TYPE_FLOAT] or typeof(right.get(key)) not in [TYPE_INT, TYPE_FLOAT] \
-				or not is_finite(float(left.get(key))) or not is_finite(float(right.get(key))) \
-				or not is_equal_approx(float(left.get(key)), float(right.get(key))):
+		var a: Variant = left.get(key)
+		var b: Variant = right.get(key)
+		if not (a is int or a is float) or not (b is int or b is float) \
+				or not is_finite(float(a)) or not is_finite(float(b)) \
+				or not is_equal_approx(float(a), float(b)):
 			return false
 	return true
 
