@@ -1724,7 +1724,7 @@ func _finish_trade(run: RunState, offer: Dictionary, result: String) -> void:
 	var paid_prints := []
 	if purchased and offer.side == "Ask":
 		paid_prints.append(run.narrative_flags[Trade.WALLET][offer.id])
-	announce_discoveries(host._save_new_print_discoveries(paid_prints))
+	announce_discoveries(host.meta_items.save_new_print_discoveries(paid_prints))
 	_vendor_display(run)
 	if purchased:
 		host._refresh_talk_dock()

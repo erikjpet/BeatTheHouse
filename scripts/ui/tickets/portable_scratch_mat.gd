@@ -812,7 +812,7 @@ func _commit_opening() -> void:
 		host._refresh_meta_item_interaction()
 	else:
 		_save("Opened ticket wrapper.")
-		discoveries = host._save_new_print_discoveries(result.get("tickets", []))
+		discoveries = host.meta_items.save_new_print_discoveries(result.get("tickets", []))
 	for ticket: Dictionary in discoveries:
 		pending_print_discoveries[ticket.copy_id] = ticket
 	materials.accept_opening(selected_wrapper,bag,result,resolver)
@@ -1290,7 +1290,7 @@ func _apply(cmd: Dictionary) -> bool:
 		var face: Dictionary = mat.game_states.scratch_tickets.get("active_ticket",{}) if settling else {}
 		var result := game.resolve_with_context(cmd.action_id,0,run,mat,run.create_rng("portable-ticket-action"),ui)
 		status.text = str(result.get("message",""))
-		if result.has("scratch_discovered_type_id"): host._record_scratch_ticket_discovery(str(result.scratch_discovered_type_id))
+		if result.has("scratch_discovered_type_id"): host.meta_items.record_scratch_ticket_discovery(str(result.scratch_discovered_type_id))
 		if settling and not face.is_empty() and result.get("ok",false):
 			_after_file(face)
 			return true

@@ -2398,14 +2398,6 @@ func _on_portrait_hud_button_pressed(callback: Callable) -> void:
 	callback.call()
 
 
-func _save_new_print_discoveries(acquired: Array) -> Array:
-	return meta_items.save_new_print_discoveries(acquired)
-
-
-func _record_scratch_ticket_discovery(type_id: String) -> Dictionary:
-	return meta_items.record_scratch_ticket_discovery(type_id)
-
-
 func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()
