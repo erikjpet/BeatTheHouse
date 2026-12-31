@@ -491,6 +491,19 @@ func draw_rect(rect: Rect2, color: Color, filled: bool = true, width: float = NO
 	RenderingServer.canvas_item_add_rect(item, bottom, color)
 
 
+## A run of solid rectangles sharing a color and transform.
+func draw_rects(rects: Array[Rect2], color: Color) -> void:
+	if _recording:
+		for rect in rects:
+			_record_rect(rect.abs(), color)
+		return
+	if rects.is_empty():
+		return
+	var item := pen if pen.is_valid() else _leaf()
+	for rect in rects:
+		RenderingServer.canvas_item_add_rect(item, rect.abs(), color)
+
+
 func _outline(area: Rect2, color: Color, filled: bool, width: float, antialiased: bool) -> void:
 	if not filled and (width >= area.size.x or width >= area.size.y):
 		draw_rect(area.grow(width * 0.5), color, true, NO_WIDTH, antialiased)

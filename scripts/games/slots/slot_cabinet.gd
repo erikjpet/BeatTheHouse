@@ -112,8 +112,7 @@ func _arrows(s,r: Rect2) -> void:
 		var ink: PaintLayers = s.ink
 		for j in arrows.size():
 			var c := Color(main if j%3 else second,0.2+0.8*pow((1+sin(j-clock*6))*0.5,2.0))
-			for bulb: Rect2 in arrows[j]:
-				ink.draw_rect(bulb,c))
+			ink.draw_rects(arrows[j],c))
 
 
 func _tubes(s,r: Rect2) -> void:
