@@ -12,7 +12,7 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func _build_game_test_menu(_parent: Node) -> void:
+func _build_game_test_menu() -> void:
 	crt_practice_overlay = MarginContainer.new()
 	crt_practice_overlay.name = "PracticeConsoleScreen"
 	crt_practice_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -39,7 +39,7 @@ func _ensure_game_test_menu_built() -> void:
 	if not app.script_loader.ensure_scripts(["CrtPracticeMenuScript"]):
 		return
 	app.run_start.ensure_full_content_library_loaded()
-	_build_game_test_menu(app.start_menu_stack)
+	_build_game_test_menu()
 	app.scene_overlays.apply_accessibility()
 
 

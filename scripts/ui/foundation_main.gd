@@ -2618,10 +2618,6 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	return room_workshop.start_environment_test_session(room_reading_trial)
 
 
-func _game_test_spin_group(label_text: String, target_id: String) -> VBoxContainer:
-	return practice.game_test_spin_group(label_text, target_id)
-
-
 func _bind_run_state_presentation_signals() -> void:
 	status_hud.bind_run_state_presentation_signals()
 
@@ -3978,10 +3974,6 @@ func _game_test_stake_ceiling() -> int:
 	return maxi(1, int(game_test_stake_ceiling_input.value) if game_test_stake_ceiling_input != null else 200)
 
 
-func _implemented_game_ids() -> Array:
-	return GameModuleRegistry.implemented_game_ids(library)
-
-
 func _game_test_environment(game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:
 	return FoundationActionViewModelScript.game_test_environment(self, game_id, game, variant_id)
 
@@ -4466,10 +4458,6 @@ func _hud_nav_button(text: String, callback: Callable) -> Button:
 
 func _run_item_texture_for_asset_path(asset_path: String, item_id: String = "") -> Texture2D:
 	return ui_style.texture_for_image_asset_path(ItemIconArt.path(asset_path, item_id))
-
-
-func _texture_for_image_asset_path(asset_path: String) -> Texture2D:
-	return ui_style.texture_for_image_asset_path(asset_path)
 
 
 func _style_selected_button(button: Button) -> void:

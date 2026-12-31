@@ -234,7 +234,7 @@ func _build_game_select() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 7)
 	_display_root.add_child(grid)
-	for game_id_value in _host._implemented_game_ids():
+	for game_id_value in GameModuleRegistry.implemented_game_ids(_host.library):
 		var game_id := str(game_id_value)
 		var definition: Dictionary = _host.library.game(game_id)
 		var button := GameTile.new()
@@ -249,7 +249,7 @@ func _build_game_select() -> void:
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		button.clip_text = true
 		_host._set_control_font_size(button, 8)
-		button.icon = _host._texture_for_image_asset_path(str(definition.get("asset_path", "")))
+		button.icon = _host.ui_style.texture_for_image_asset_path(str(definition.get("asset_path", "")))
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", 1)
 		for state in ["normal", "hover", "pressed", "focus", "disabled"]:
@@ -384,7 +384,7 @@ func _build_generation_panel() -> void:
 	numeric_row.add_theme_constant_override("separation", 10)
 	settings.add_child(numeric_row)
 	for setting in [["Bankroll", "_game_test_bankroll"], ["Min", "_game_test_stake_floor"], ["Max", "_game_test_stake_ceiling"]]:
-		var group: VBoxContainer = _host._game_test_spin_group(str(setting[0]), str(setting[1]))
+		var group: VBoxContainer = _host.practice.game_test_spin_group(str(setting[0]), str(setting[1]))
 		numeric_row.add_child(group)
 		for child in group.get_children():
 			if child is SpinBox:
