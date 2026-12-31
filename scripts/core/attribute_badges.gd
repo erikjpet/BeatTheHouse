@@ -278,6 +278,8 @@ static func palette_token_for_badge(badge: Dictionary) -> String:
 
 
 static func _append_delta_badges(badges: Array, deltas: Dictionary) -> void:
+	if deltas.is_empty():
+		return
 	_add_delta_badge(badges, "bankroll", int(deltas.get("bankroll_delta", 0)), "Bankroll change")
 	_add_delta_badge(badges, "suspicion", int(deltas.get("suspicion_delta", deltas.get("heat_delta", 0))), "Heat change")
 	_add_delta_badge(badges, "luck", int(deltas.get("baseline_luck_delta", 0)), "Luck change")
@@ -426,6 +428,9 @@ static func _add_badge(badges: Array, badge: Dictionary) -> void:
 
 # Internal builders pass fresh dictionaries already validated by _badge.
 static func _filtered_badges(badges: Array, object_overlay: bool = false) -> Array:
+	# A lone class badge cannot repeat. Drop missing glyphs as usual.
+	if badges.size() == 1 and not object_overlay:
+		return [] if badges[0].is_empty() else badges
 	var result: Array = []
 	var seen: Dictionary = {}
 	for badge_value in badges:
