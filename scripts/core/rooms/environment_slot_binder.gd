@@ -882,8 +882,8 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	var exit_slots := _family_slots(surface_map, "exit")
 	var all_slots := scenario_slots + event_slots + exit_slots
 	var slots_by_id := _slots_by_id(all_slots)
-	var art_keys := _dict(surface_map.get("scenario_art_keys", {}))
-	var position_routes := _dict(surface_map.get("scenario_position_route_ids", {}))
+	var art_keys := _dict_view(surface_map.get("scenario_art_keys", {}))
+	var position_routes := _dict_view(surface_map.get("scenario_position_route_ids", {}))
 	var routes_by_id := _routes_by_id(_array(surface_map.get("actor_routes", [])))
 	var initial_occupancy := shared_occupancy.duplicate(true)
 	var occupied := initial_occupancy.duplicate(true)
@@ -907,8 +907,8 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	entries.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 		var left := _dict_view(left_value)
 		var right := _dict_view(right_value)
-		var left_semantic := _dict(left.get("semantic", {}))
-		var right_semantic := _dict(right.get("semantic", {}))
+		var left_semantic := _dict_view(left.get("semantic", {}))
+		var right_semantic := _dict_view(right.get("semantic", {}))
 		var left_stable := str(left.get("identity", "")).trim_prefix("scenario::")
 		var right_stable := str(right.get("identity", "")).trim_prefix("scenario::")
 		var left_route := str(left_semantic.get("route_id", "")).strip_edges()
@@ -922,7 +922,7 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 		return str(left.get("identity", "")) < str(right.get("identity", "")) if left_rank == right_rank else left_rank < right_rank
 	)
 	for entry_value in entries:
-		var entry := _dict(entry_value)
+		var entry := _dict_view(entry_value)
 		var identity := str(entry.get("identity", "")).strip_edges()
 		var semantic := _dict(entry.get("semantic", {}))
 		if identity.is_empty() or bindings.has(identity) or not bool(semantic.get("present", true)):
@@ -1021,7 +1021,7 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 
 # Attach unauthenticated actions to an existing visible object.
 static func scenario_visual_requires_room_slot(surface_map: Dictionary, entry: Dictionary) -> bool:
-	var semantic := _dict(entry.get("semantic", {}))
+	var semantic := _dict_view(entry.get("semantic", {}))
 	if _scenario_semantic_is_attached_control(semantic):
 		return false
 	if bool(entry.get("actor", false)):
@@ -1043,11 +1043,11 @@ static func _scenario_visual_has_exact_slot(surface_map: Dictionary, entry: Dict
 	if not bool(surface_map.get("scenario_layout_scoped", false)):
 		return false
 	var identity := str(entry.get("identity", "")).strip_edges()
-	var semantic := _dict(entry.get("semantic", {}))
+	var semantic := _dict_view(entry.get("semantic", {}))
 	var stable_id := str(semantic.get("stable_object_id", identity.trim_prefix("scenario::"))).strip_edges()
 	var position_key := scenario_position_key(stable_id, semantic)
 	for field in ["scenario_instance_slot_ids", "scenario_instance_object_slot_ids"]:
-		var preferences := _dict(surface_map.get(field, {}))
+		var preferences := _dict_view(surface_map.get(field, {}))
 		for key in [position_key, stable_id, identity]:
 			if not str(key).is_empty() and preferences.has(key):
 				return true
@@ -1062,14 +1062,14 @@ static func scenario_visual_art_key(surface_map: Dictionary, entry: Dictionary) 
 	if bool(entry.get("safe_exit", false)):
 		return "side_door"
 	var identity := str(entry.get("identity", "")).strip_edges()
-	var semantic := _dict(entry.get("semantic", {}))
+	var semantic := _dict_view(entry.get("semantic", {}))
 	var stable_id := str(semantic.get("stable_object_id", identity.trim_prefix("scenario::"))).strip_edges()
 	var position_key := scenario_position_key(stable_id, semantic)
-	var instance_art_keys := _dict(surface_map.get("scenario_instance_art_keys", {}))
+	var instance_art_keys := _dict_view(surface_map.get("scenario_instance_art_keys", {}))
 	var instance_art_key := str(instance_art_keys.get(position_key, "")).strip_edges()
 	if instance_art_key in CONCRETE_SCENARIO_ART_KEYS:
 		return instance_art_key
-	var art_keys := _dict(surface_map.get("scenario_art_keys", {}))
+	var art_keys := _dict_view(surface_map.get("scenario_art_keys", {}))
 	var mapped_art_key := str(art_keys.get(stable_id, art_keys.get(identity, ""))).strip_edges()
 	if mapped_art_key in CONCRETE_SCENARIO_ART_KEYS:
 		return mapped_art_key
@@ -1144,7 +1144,7 @@ static func _scenario_overflow_policy(surface_map: Dictionary, errors: Array) ->
 		return {}
 	# Validate against canonical map-wide authority.
 	var authored_visual_ids := _authored_scenario_visual_ids(surface_map)
-	var art_keys := _dict(surface_map.get("scenario_art_keys", {}))
+	var art_keys := _dict_view(surface_map.get("scenario_art_keys", {}))
 	var result: Dictionary = {}
 	for stable_id_value in value as Array:
 		if typeof(stable_id_value) != TYPE_STRING:
