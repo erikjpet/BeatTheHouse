@@ -22,6 +22,8 @@ func _run() -> void:
 		OS.set_environment("BTH_DISTRIBUTION_BUILD", "1")
 	var app := MAIN.instantiate()
 	root.add_child(app)
+	# Settings loads before the run interface builds its menu.
+	app.settings.user_settings_load_outcome = {"code": "recovered_defaults"}
 	await process_frame
 	var diagnostics_blocked: bool = app.perf_telemetry_overlay == null
 	var menu_passed := await _check_live_bar_menu(app)
@@ -61,6 +63,9 @@ func _run() -> void:
 			passed = false
 		if not passed:
 			push_error("Continue failed to restore the newly saved room and its accounting.")
+	if passed and (app.settings_menu == null or app.settings_menu.recovery_banner_message.is_empty()):
+		push_error("The Settings menu lost the startup recovery warning.")
+		passed = false
 	if passed and diagnostics_requested:
 		passed = await _check_distribution_access(app)
 	app.pending_autosave = false

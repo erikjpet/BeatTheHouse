@@ -103,8 +103,6 @@ func cancel_portrait_hud_pointer(event: InputEvent) -> void:
 
 
 func surface_user_settings_load_outcome() -> void:
-	if app.settings_menu != null and app.settings_menu.has_method("set_recovery_banner"):
-		app.settings_menu.call("set_recovery_banner", user_settings_load_outcome)
 	var code := str(user_settings_load_outcome.get("code", ""))
 	if code == "recovered_defaults":
 		app._show_message("Settings could not be read. Safe defaults were restored and the original file was preserved.")
@@ -159,6 +157,7 @@ func build_settings_overlay() -> void:
 	app.settings_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.settings_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	app.settings_menu.setup(app.user_settings, settings_panel)
+	app.settings_menu.set_recovery_banner(user_settings_load_outcome)
 	app.settings_menu.cancel_requested.connect(close_settings_menu)
 	app.settings_menu.settings_applied.connect(on_settings_applied)
 	app.settings_menu.reset_tips_requested.connect(app.coach_guidance.on_reset_coach_tips_requested)
