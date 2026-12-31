@@ -26,6 +26,7 @@ const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Pile := preload("res://scripts/core/tickets/scratch_trade_pile.gd")
 const Stock := preload("res://scripts/core/tickets/scratch_vendor_stock.gd")
 const Display := preload("res://scripts/ui/tickets/scratch_vendor_display.gd")
+const MAT_PATH := "res://scripts/ui/tickets/portable_scratch_mat.gd"
 var mat
 var pull_tab_mat
 const Inspection := preload("res://scripts/ui/tickets/scratch_vendor_inspection.gd")
@@ -960,7 +961,7 @@ func open_inventory(merchant: bool) -> void:
 		return
 	hide()
 	if mat == null:
-		mat = load("res://scripts/ui/tickets/portable_scratch_mat.gd").new()
+		mat = host.script_loader.consume_run_ui_script_prewarm_result(MAT_PATH).new()
 		mat.install(host)
 	mat.open_mat()
 

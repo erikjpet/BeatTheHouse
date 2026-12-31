@@ -126,6 +126,7 @@ func apply_scratch_discoveries(result: Dictionary) -> void:
 	if result.get("game_id") == "scratch_tickets" and result.get("action_id") == "buy_scratch_ticket":
 		var new_prints := save_new_print_discoveries(result.get("scratch_purchased_tickets", []))
 		if app.ticket_desk != null:
+			app.script_loader.queue_scratch_mat()
 			app.ticket_desk.announce_discoveries(new_prints)
 	if not result.has("scratch_discovered_type_id"):
 		return

@@ -93,6 +93,16 @@ func _queue_script_prewarm_request(requests: Dictionary, script_path: String) ->
 	requests[script_path] = true
 
 
+# Prepare both scripts during delivery. Compiling them on the main
+# thread would interrupt the dispenser on single-threaded Web.
+func queue_scratch_mat() -> void:
+	if OS.has_feature("web") or OS.has_feature("nothreads"):
+		return
+	for path: String in ["res://scripts/games/scratch_tickets/scratch_mat_renderer.gd", app.ticket_desk.MAT_PATH]:
+		if not ResourceLoader.has_cached(path):
+			_queue_script_prewarm_request(run_ui_script_prewarm_requests, path)
+
+
 func _next_script_prewarm_path() -> String:
 	if not run_ui_script_prewarm_requests.is_empty():
 		return str(run_ui_script_prewarm_requests.keys()[0])
