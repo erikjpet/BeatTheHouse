@@ -3621,32 +3621,12 @@ func _style_hud_for_recent_consequence() -> void:
 	_set_control_font_color(status_label, color)
 
 
-func _on_start_pressed(player_request: bool = false) -> bool:
-	return main_menu.on_start_pressed(player_request)
-
-
-func _cancel_new_run_start() -> void:
-	main_menu.close_new_run_confirmation()
-
-
-func _confirm_new_run_start() -> void:
-	main_menu.confirm_new_run_start()
-
-
 func start_or_continue_primary(player_request: bool = false) -> bool:
 	if player_request and current_screen == SCREEN_START and _should_stage_player_continue() and autosave_loadable_available:
 		return load_session.load_foundation_run_from_slot(true, true)
 	if _has_foundation_save():
 		return load_session.load_foundation_run_from_slot(true, player_request)
 	return main_menu.on_start_pressed(player_request)
-
-
-func request_delete_saved_run() -> void:
-	main_menu.request_delete_saved_run()
-
-
-func confirm_delete_saved_run() -> void:
-	main_menu.confirm_delete_saved_run()
 
 
 func request_tutorial_replay(player_request: bool = false) -> bool:

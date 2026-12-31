@@ -116,11 +116,11 @@ static func build_start_screen(host: Variant) -> void:
 	host.challenge_select_button.tooltip_text = "Choose an authored challenge"
 	host.challenge_select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	config_actions.add_child(host.challenge_select_button)
-	host.delete_saved_run_button = host._button("DELETE SAVED RUN", host._portrait_menu_callback(Callable(host, "request_delete_saved_run")))
+	host.delete_saved_run_button = host._button("DELETE SAVED RUN", host._portrait_menu_callback(host.main_menu.request_delete_saved_run))
 	host.delete_saved_run_button.tooltip_text = "Permanently remove the current resume slot"
 	host.delete_saved_run_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	config_actions.add_child(host.delete_saved_run_button)
-	host.run_config_start_button = host._button("START NEW RUN", host._portrait_menu_callback(host.run_start.queue_player_start.bind(Callable(host, "_on_start_pressed").bind(true))))
+	host.run_config_start_button = host._button("START NEW RUN", host._portrait_menu_callback(host.run_start.queue_player_start.bind(host.main_menu.on_start_pressed.bind(true))))
 	host.run_config_start_button.tooltip_text = "Start a new run with this seed, content, and challenge configuration"
 	host.run_config_start_button.custom_minimum_size = Vector2(0, 48)
 	host.run_config_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -177,7 +177,7 @@ static func build_start_screen(host: Variant) -> void:
 	host.save_delete_confirmation.title = "Delete saved run?"
 	host.save_delete_confirmation.dialog_text = "This permanently deletes your current saved run."
 	host.save_delete_confirmation.ok_button_text = "Delete Run"
-	host.save_delete_confirmation.confirmed.connect(host.confirm_delete_saved_run)
+	host.save_delete_confirmation.confirmed.connect(host.main_menu.confirm_delete_saved_run)
 	host.ui_style.style_confirmation_dialog(host.save_delete_confirmation, true)
 	host.add_child(host.save_delete_confirmation)
 

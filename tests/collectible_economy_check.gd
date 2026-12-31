@@ -120,7 +120,7 @@ func _run() -> void:
 			check(false, "Existing save needs an isolated QA run directory")
 			quit(1)
 			return
-		app._confirm_new_run_start()
+		app.main_menu.confirm_new_run_start()
 	var run: RunState = app.run_state
 	check(run.meta_collection_enabled_for_run() and Paper.Trade.owned(run).has(id), "Home Start Run dropped the ticket")
 	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO, {})
@@ -162,7 +162,7 @@ func _run() -> void:
 	check(live.reservations.is_empty() and not live.assets.any(func(row): return row.asset_id == absent_key), "Active inventory advertised a sold container")
 	check(app.save_service.save_run(run, app.autosave_slot_id) == OK, "Cannot save consignment")
 	app.open_meta_home()
-	app.confirm_delete_saved_run()
+	app.main_menu.confirm_delete_saved_run()
 	service.load()
 	check(service.sealed_container(pack.instance_id).is_empty() and not service.sealed_container(ordinary.instance_id).is_empty(), "Deleting or replacing lost an unsold copy or recreated a sold one")
 	check(service.ticket_shelf().leases.is_empty() and service.ticket_shelf().copies.has(id), "Delete left packed ticket stranded")

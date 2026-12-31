@@ -1095,7 +1095,7 @@ func _run_distribution_fresh_start_plan() -> void:
 		app.set("world_map_overlay", null)
 	var play_started_msec := Time.get_ticks_msec()
 	if play_ready:
-		app.call("_on_start_pressed")
+		app.main_menu.on_start_pressed()
 	await _wait_frames(12)
 	var run_state: RunState = app.get("run_state") as RunState if app != null else null
 	var after_screen: Dictionary = app.call("current_screen_snapshot") if app != null else {}

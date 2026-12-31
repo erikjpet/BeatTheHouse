@@ -921,11 +921,11 @@ func _check_environment_real_run_starts(app) -> String:
 	station.rourke_real_run_button.pressed.emit()
 	if not app.new_run_confirmation.visible or app.run_state != original:
 		return "A real-run start did not wait for the existing Resume Slot replacement confirmation."
-	app._cancel_new_run_start()
+	app.main_menu.close_new_run_confirmation()
 	if app.run_state != original or not station.visible:
 		return "Cancel did not keep the current run and return to the departures board."
 	station.rourke_real_run_button.pressed.emit()
-	app._confirm_new_run_start()
+	app.main_menu.confirm_new_run_start()
 	await process_frame
 	var run: RunState = app.run_state
 	if run == original or not run.grand_casino_duel_active() or app.current_game == null or station.visible:
@@ -980,7 +980,7 @@ func _check_environment_real_run_starts(app) -> String:
 	station.timetable_hit.pressed.emit()
 	station.real_run_tab.pressed.emit()
 	station.gold_real_run_button.pressed.emit()
-	app._confirm_new_run_start()
+	app.main_menu.confirm_new_run_start()
 	for _step in range(600):
 		if app._player_start_room_thread == null and app._player_start_presentation_stage < 0:
 			break
