@@ -56,8 +56,9 @@ func _logo(title: String) -> Texture2D:
 
 
 static func panel(s, r: Rect2, top: Color, bottom: Color) -> void:
-	s.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
-		PackedColorArray([top, top, bottom, bottom]))
+	# A rectangular panel always has the same vertical blend on both edges.
+	s.draw_primitive(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([top, top, bottom, bottom]), PackedVector2Array())
 
 
 # One shared sprite sheet for the rail, marquee and alert lights. Keep the
