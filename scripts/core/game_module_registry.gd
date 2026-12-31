@@ -49,6 +49,14 @@ const ROOM_SOURCE_DEPENDENCIES := {
 	"bar_dice": [
 		["res://scripts/games/bar_dice/salon.gd", BAR_DICE_PROP_PATH],
 	],
+	"blackjack": [
+		[
+			"res://scripts/games/blackjack/salon.gd",
+			"res://scripts/games/blackjack/duel_table.gd",
+			"res://scripts/games/cheats/shuffle.gd",
+			"res://scripts/core/casino/grand_casino_duel_ritual_projection.gd",
+		],
+	],
 	"claw_machine": [
 		# Cheat art brings in the cabinet variants, motion and prize rules.
 		["res://scripts/games/claw_machine/claw_cheat_art.gd"],
