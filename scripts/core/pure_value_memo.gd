@@ -6,7 +6,8 @@ const MAX_ENTRIES_PER_OPERATION := 16
 static var _operations: Dictionary = {}
 
 
-static func get_value(operation: StringName, input: Variant, compute: Callable) -> Variant:
+## Borrowed hits must stay local to a read-only comparison.
+static func get_value(operation: StringName, input: Variant, compute: Callable, borrow_for_comparison := false) -> Variant:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return compute.call()
 	var key := var_to_bytes(input)
@@ -23,6 +24,8 @@ static func get_value(operation: StringName, input: Variant, compute: Callable) 
 			entries.remove_at(index)
 			entries.append(cached)
 		var result: Variant = cached[2]
+		if borrow_for_comparison:
+			return result
 		return result.duplicate(true) if result is Array or result is Dictionary else result
 	var result: Variant = compute.call()
 	var detached: Variant = bytes_to_var(key)

@@ -130,15 +130,19 @@ static func _reconcile(
 	# source check, revision, digest and detached rows.
 	var surface_key: Variant = EnvironmentPlacementScript.surface_memo_key(surface_map, {})
 	var rows: Array
+	var compare_first := existing_valid and surface_key is Array
 	if surface_key is Array:
 		rows = PureValueMemo.get_value(&"inventory_rows",
 			[environment_id, active_entries, surface_key, scenario_owned, omit_saved_scenario, scenario_rows],
-			_inventory_rows.bind(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows))
+			_inventory_rows.bind(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows), compare_first)
 	else:
 		rows = _inventory_rows(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows)
 
 	if existing_valid and _manifest_matches(existing, environment, rows, source_digest):
 		return existing
+	# A replacement manifest owns its rows, even when the comparison borrowed them.
+	if compare_first:
+		rows = rows.duplicate(true)
 	var revision := 1
 	if int(existing.get("schema_version", 0)) == SCHEMA_VERSION:
 		revision = maxi(1, int(existing.get("revision", 0)) + 1)
