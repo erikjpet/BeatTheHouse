@@ -282,27 +282,23 @@ func travel_id_list_label(items: Array) -> String:
 
 
 func recent_result_snapshot() -> Dictionary:
-	if not app.last_hook_result.is_empty():
-		return app.last_hook_result.duplicate(true)
-	if not app.last_item_result.is_empty():
-		return app.last_item_result.duplicate(true)
-	if not app.last_game_result.is_empty():
-		return app.last_game_result.duplicate(true)
-	if app.current_game == null and not app.last_environment_runtime_result.is_empty():
-		return app.last_environment_runtime_result.duplicate(true)
-	return _result_from_story_log(app.run_state.story_log)
+	var live := _live_result()
+	return _result_from_story_log(app.run_state.story_log) if live.is_empty() else live.duplicate(true)
 
 
 func recent_result_readonly() -> Dictionary:
+	var live := _live_result()
+	return _result_from_story_log(app.run_state.story_log) if live.is_empty() else live
+
+
+func _live_result() -> Dictionary:
 	if not app.last_hook_result.is_empty():
 		return app.last_hook_result
 	if not app.last_item_result.is_empty():
 		return app.last_item_result
 	if not app.last_game_result.is_empty():
 		return app.last_game_result
-	if app.current_game == null and not app.last_environment_runtime_result.is_empty():
-		return app.last_environment_runtime_result
-	return _result_from_story_log(app.run_state.story_log)
+	return app.last_environment_runtime_result if app.current_game == null else {}
 
 
 func _result_from_story_log(entries: Array) -> Dictionary:
