@@ -99,8 +99,10 @@ func queue_ticket_mat(game_id: String, wrapped := false) -> void:
 	if app.ticket_desk == null or OS.has_feature("web") or OS.has_feature("nothreads"):
 		return
 	# Home can open a pack before the full game catalog has loaded.
-	if game_id == "scratch_tickets" and app.meta_session_active and not ResourceLoader.has_cached(FoundationMain.SCRATCH_TICKETS_MODULE_PATH):
-		_queue_script_prewarm_request(app.game_module_script_prewarm_requests, FoundationMain.SCRATCH_TICKETS_MODULE_PATH)
+	if game_id == "scratch_tickets" and app.meta_session_active:
+		app.run_start.start_content_worker()
+		if not ResourceLoader.has_cached(FoundationMain.SCRATCH_TICKETS_MODULE_PATH):
+			_queue_script_prewarm_request(app.game_module_script_prewarm_requests, FoundationMain.SCRATCH_TICKETS_MODULE_PATH)
 	var paths := [app.ticket_desk.TAB_MAT_PATH] if game_id == "pull_tabs" else [
 		"res://scripts/games/scratch_tickets/scratch_mat_renderer.gd", app.ticket_desk.MAT_PATH,
 	]
