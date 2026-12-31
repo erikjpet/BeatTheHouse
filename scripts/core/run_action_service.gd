@@ -1623,13 +1623,12 @@ func _apply_crew_loan_trust(definition: Dictionary) -> void:
 		run_state.crew_add_trust(str(member_id), maxi(0, marker_threshold - run_state.crew_trust(str(member_id))), "crew_loan")
 
 
-func _family_lender_deltas(definition: Dictionary, profile: Dictionary) -> Dictionary:
-	var lender_id := str(definition.get("id", "brother_in_law"))
+func _cash_loan_note(lender_id: String, profile: Dictionary, default_rate: float, default_turns: int, default_consequence: String) -> Dictionary:
 	var loan_amount := _profile_loan_amount(profile, lender_id)
-	var interest_rate := maxf(0.0, float(profile.get("interest_rate", 0.0)))
+	var interest_rate := maxf(0.0, float(profile.get("interest_rate", default_rate)))
 	var balance := maxi(loan_amount, int(ceil(float(loan_amount) * (1.0 + interest_rate))))
-	var deadline_turns := maxi(0, int(profile.get("deadline_turns", 6)))
-	var debt_change := {
+	var deadline_turns := maxi(0, int(profile.get("deadline_turns", default_turns)))
+	return {
 		"id": "%s_note" % lender_id,
 		"lender_id": lender_id,
 		"balance": balance,
@@ -1640,46 +1639,35 @@ func _family_lender_deltas(definition: Dictionary, profile: Dictionary) -> Dicti
 		"turns_remaining": deadline_turns,
 		"source_location_id": _current_lender_location_id(),
 		"interest_rate": interest_rate,
-		"default_consequence": str(profile.get("default_consequence", "family_nag")),
-		"early_repay_flag": str(profile.get("early_repay_flag", "brother_in_law_goodwill")),
-		"late_scar_flag": str(profile.get("late_scar_flag", "brother_in_law_story_scar")),
-		"nag_interval_turns": maxi(1, int(profile.get("nag_interval_turns", 3))),
+		"default_consequence": str(profile.get("default_consequence", default_consequence)),
 	}
+
+
+func _family_lender_deltas(definition: Dictionary, profile: Dictionary) -> Dictionary:
+	var lender_id := str(definition.get("id", "brother_in_law"))
+	var debt_change := _cash_loan_note(lender_id, profile, 0.0, 6, "family_nag")
+	debt_change["early_repay_flag"] = str(profile.get("early_repay_flag", "brother_in_law_goodwill"))
+	debt_change["late_scar_flag"] = str(profile.get("late_scar_flag", "brother_in_law_story_scar"))
+	debt_change["nag_interval_turns"] = maxi(1, int(profile.get("nag_interval_turns", 3)))
 	var availability := JsonCoerceScript._copy_dict(definition.get("availability", {}))
 	var single_use_flag := str(availability.get("single_use_flag", "brother_in_law_loan_used"))
 	var flags := {}
 	if not single_use_flag.is_empty():
 		flags[single_use_flag] = true
 	flags["brother_in_law_phone_ready"] = false
-	return _dynamic_lender_delta_payload(definition, loan_amount, [debt_change], flags, ["Fair money, family pressure."])
+	return _dynamic_lender_delta_payload(definition, debt_change.principal, [debt_change], flags, ["Fair money, family pressure."])
 
 
 func _cash_lender_deltas(definition: Dictionary, profile: Dictionary) -> Dictionary:
 	var lender_id := str(definition.get("id", ""))
 	if lender_id.is_empty():
 		return GameModule.empty_result_deltas()
-	var loan_amount := _profile_loan_amount(profile, lender_id)
-	var interest_rate := maxf(0.0, float(profile.get("interest_rate", 0.10)))
-	var balance := maxi(loan_amount, int(ceil(float(loan_amount) * (1.0 + interest_rate))))
-	var deadline_turns := maxi(0, int(profile.get("deadline_turns", 3)))
-	var debt_change := {
-		"id": "%s_note" % lender_id,
-		"lender_id": lender_id,
-		"balance": balance,
-		"principal": loan_amount,
-		"status": "active",
-		"debt_kind": "cash",
-		"deadline_turns": deadline_turns,
-		"turns_remaining": deadline_turns,
-		"source_location_id": _current_lender_location_id(),
-		"interest_rate": interest_rate,
-		"default_consequence": str(profile.get("default_consequence", "favor_owed")),
-	}
+	var debt_change := _cash_loan_note(lender_id, profile, 0.10, 3, "favor_owed")
 	var flags := {}
 	flags["%s_debt" % lender_id] = true
 	var base_effect := copy_result_deltas(definition.get("effect", {}))
 	var suspicion_delta := int(base_effect.get("suspicion_delta", 0))
-	return _dynamic_lender_delta_payload(definition, loan_amount, [debt_change], flags, ["Loan lands in your hand; payoff comes with interest."], suspicion_delta)
+	return _dynamic_lender_delta_payload(definition, debt_change.principal, [debt_change], flags, ["Loan lands in your hand; payoff comes with interest."], suspicion_delta)
 
 
 func _pawn_lender_deltas(definition: Dictionary, profile: Dictionary, status: Dictionary, pawn_quote: Dictionary = {}) -> Dictionary:
