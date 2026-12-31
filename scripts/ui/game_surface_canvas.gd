@@ -438,10 +438,20 @@ func _append_presentation_status(snapshot: Dictionary) -> Dictionary:
 	return snapshot
 
 
-func surface_realtime_ui_status() -> Dictionary:
+func surface_realtime_ui_status(elapsed_channel: String = "") -> Dictionary:
 	perf_runtime_status_calls += 1
+	var animations := {}
+	if elapsed_channel.is_empty():
+		animations = _surface_animation_status_snapshot()
+	else:
+		var channel := _surface_animation_channel(elapsed_channel)
+		if not channel.is_empty():
+			animations[elapsed_channel] = {
+				"active_id": str(channel.get("active_id", "")),
+				"elapsed": _surface_elapsed_for_channel(channel),
+			}
 	return {
-		"surface_animations": _surface_animation_status_snapshot(),
+		"surface_animations": animations,
 		"surface_animation_handoff_active": _surface_animation_handoff_active(),
 	}
 

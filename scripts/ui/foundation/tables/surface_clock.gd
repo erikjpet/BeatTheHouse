@@ -32,7 +32,10 @@ func _current_game_surface_realtime_ui_state(now_msec: int) -> Dictionary:
 	if not lightweight or requested_keys.has("selected_stake"):
 		ui_state["selected_stake"] = app._current_selected_stake()
 	if not lightweight or requested_keys.has("surface_runtime_status"):
-		ui_state["surface_runtime_status"] = app.game_surface_canvas.surface_realtime_ui_status() if app.game_surface_canvas != null else {}
+		# Reel updates only read the spin ID and elapsed time. Checkpoints and
+		# input still receive the full animation status through their own paths.
+		var elapsed_channel := "slot_spin" if lightweight and app.current_game.get_id() == "slot" else ""
+		ui_state["surface_runtime_status"] = app.game_surface_canvas.surface_realtime_ui_status(elapsed_channel) if app.game_surface_canvas != null else {}
 	if not lightweight or requested_keys.has("focused_talk_speaker"):
 		ui_state["focused_talk_speaker"] = app._focused_talk_speaker_snapshot()
 	return apply_game_surface_time_fields(ui_state, now_msec)
