@@ -225,9 +225,11 @@ func redraw_menu_art() -> void:
 	var moving := false
 	for i in range(26):
 		if bottle_fall[i] >= 0.0:
-			falling = falling or _fall_is_visible(i)
 			moving = true
-		elif _bottle_is_moving(i):
+			if _fall_is_visible(i):
+				falling = true
+				break
+		elif not moving and _bottle_is_moving(i):
 			moving = true
 	if moving or _shelf_was_moving or _shelf.ink.settling:
 		_shelf.queue_redraw()
@@ -406,7 +408,7 @@ func _draw_resting_bottles(from: int, to: int) -> void:
 
 func _bottle_is_moving(index: int) -> bool:
 	return absf(bottle_angles[index]) > 0.0003 or bottle_spawn_age[index] < 0.25 \
-		or mouse.distance_squared_to(bottle_center(index)) < 42.0 * 42.0
+		or (mouse != NO_POINTER and mouse.distance_squared_to(bottle_center(index)) < 42.0 * 42.0)
 
 
 func _draw_change_layer(ink: PaintLayers) -> void:
