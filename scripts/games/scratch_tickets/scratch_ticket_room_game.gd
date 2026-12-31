@@ -697,22 +697,33 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	var stored := _dict_ref(states.get(get_id()))
 	var generated := stored.is_empty()
 	var machine: Dictionary
-	var copied_from: Dictionary = {}
+	var borrowed := false
 	if generated:
 		machine = _generate_machine_state(run_state, environment, null)
 	elif persist:
 		machine = stored
 	elif _machine_state_is_current(stored):
-		copied_from = stored
-		machine = stored.duplicate(not summary_only)
+		# Visit updates only set top-level fields. Restocks detach stock
+		# before editing any slot.
+		borrowed = true
+		machine = stored.duplicate(false)
 	else:
 		machine = stored.duplicate(true)
-	if copied_from.is_empty():
+	if not borrowed:
 		_normalize_machine_state(machine, run_state)
 	_refresh_scalper_for_visit(run_state, environment, machine, reconcile_membership)
-	_advance_restock_schedule(run_state, environment, machine, reconcile_membership, summary_only and not copied_from.is_empty())
+	_advance_restock_schedule(run_state, environment, machine, reconcile_membership, borrowed)
 	if not persist:
-		_merge_portable_ticket_state_readonly(run_state, environment, machine, copied_from)
+		# Choose the current piles before copying. Actions and surfaces
+		# need a private machine, as does any upgrade of a portable ticket.
+		var portable := run_state.portable_ticket_state(get_id(), environment) if run_state != null else {}
+		if not portable.is_empty():
+			RunState._apply_portable_ticket_state_to_machine(get_id(), portable, machine)
+			borrowed = true
+		if borrowed and (not summary_only or not _machine_state_is_current(machine)):
+			machine = machine.duplicate(true)
+			if not portable.is_empty():
+				_normalize_machine_state(machine, run_state)
 		return machine
 	_sync_portable_ticket_state(run_state, environment, machine)
 	if generated:
@@ -760,27 +771,6 @@ func _sync_portable_ticket_state(run_state: RunState, environment: Dictionary, m
 	for field in ["active_ticket", "tray_stack", "pending_queue", "winner_pile", "loser_pile", "loser_archive_count", "pending_penalty", "penalty_shields_remaining", "last_settled_ticket", "last_settled_pile", "last_file_id", "file_started_msec", "last_sweep_id", "last_sweep_section", "sweep_started_msec"]:
 		if portable.has(field):
 			machine[field] = portable[field]
-	_normalize_machine_state(machine, run_state)
-
-
-func _merge_portable_ticket_state_readonly(run_state: RunState, environment: Dictionary, machine: Dictionary, copied_from: Dictionary = {}) -> void:
-	if run_state == null:
-		return
-	var portable := run_state.portable_ticket_state(get_id(), environment)
-	if portable.is_empty():
-		return
-	for field in ["active_ticket", "tray_stack", "pending_queue", "winner_pile", "loser_pile", "loser_archive_count", "pending_penalty", "penalty_shields_remaining", "last_settled_ticket", "last_settled_pile", "last_file_id", "file_started_msec", "last_sweep_id", "last_sweep_section", "sweep_started_msec"]:
-		if portable.has(field):
-			var value: Variant = portable[field]
-			# Visit and stock updates leave the projected ticket piles untouched.
-			if copied_from.has(field) and is_same(value, copied_from[field]):
-				continue
-			if typeof(value) == TYPE_DICTIONARY:
-				machine[field] = (value as Dictionary).duplicate(true)
-			elif typeof(value) == TYPE_ARRAY:
-				machine[field] = (value as Array).duplicate(true)
-			else:
-				machine[field] = value
 	_normalize_machine_state(machine, run_state)
 
 
