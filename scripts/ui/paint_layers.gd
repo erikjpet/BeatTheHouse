@@ -898,7 +898,21 @@ func _batch_for(kind: Variant, bounds: Rect2) -> Batch:
 
 
 func _record_rect(rect: Rect2, color: Color) -> void:
-	_record_shape(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]), PackedColorArray([color]), _QUAD, rect)
+	# The rectangle already supplies the bounds. Write its corners straight
+	# into the batch, including the opposite pair used for unmerged draws.
+	var batch := _shape_batch(_NO_UVS, rect)
+	var points := batch.points
+	var first := points.size()
+	points.resize(first + 4)
+	points[first] = rect.position
+	points[first + 1] = Vector2(rect.end.x, rect.position.y)
+	points[first + 2] = rect.end
+	points[first + 3] = Vector2(rect.position.x, rect.end.y)
+	var colors := batch.colors
+	colors.resize(first + 4)
+	for index in 4:
+		colors[first + index] = color
+	_append_shape_indices(batch.indices, first, _QUAD)
 
 
 func _shape_batch(points: PackedVector2Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> Batch:
@@ -910,18 +924,20 @@ func _shape_batch(points: PackedVector2Array, bounds: Rect2 = Rect2(0, 0, -1, -1
 
 
 ## Takes one colour for the whole shape, or one for each point.
-func _record_shape(points: PackedVector2Array, colors: PackedColorArray, triangles: PackedInt32Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> void:
-	var batch := _shape_batch(points, bounds)
+func _record_shape(points: PackedVector2Array, colors: PackedColorArray, triangles: PackedInt32Array) -> void:
+	var batch := _shape_batch(points)
 	var first := batch.points.size()
-	if bounds.size.x < 0.0:
-		batch.only_rects = false
+	batch.only_rects = false
 	batch.points.append_array(points)
 	if colors.size() == points.size():
 		batch.colors.append_array(colors)
 	else:
 		for index in points.size():
 			batch.colors.append(colors[0])
-	var indices := batch.indices
+	_append_shape_indices(batch.indices, first, triangles)
+
+
+static func _append_shape_indices(indices: PackedInt32Array, first: int, triangles: PackedInt32Array) -> void:
 	var offset := indices.size()
 	indices.resize(offset + triangles.size())
 	for index in triangles:
