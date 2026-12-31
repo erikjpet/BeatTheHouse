@@ -153,15 +153,32 @@ static func apply_overlay(definition: Dictionary, catalog: Dictionary = {}) -> D
 	if definition.is_empty():
 		return {}
 	var scenario_id := str(definition.get("id", definition.get("scenario_id", ""))).strip_edges()
-	var overlay := overlay_for_readonly(scenario_id, catalog)
-	if overlay.is_empty():
-		return definition.duplicate(true)
+	return _with_overlay(definition, overlay_for(scenario_id, catalog))
+
+
+# The save codec owns a long-lived copy. Decode its overlay straight into
+# that copy without evicting the last scenes used for play.
+static func save_definition(scenario_id: String) -> Dictionary:
+	var id := scenario_id.strip_edges()
+	_default_content_mutex.lock()
+	var packed: PackedByteArray = _packed_overlays.get(id, PackedByteArray())
+	var definition: Dictionary = _default_legacy_definitions.get(id, {})
+	_default_content_mutex.unlock()
+	if packed.is_empty() or definition.is_empty():
+		return legacy_definition(id)
+	return _with_overlay(definition, bytes_to_var(packed))
+
+
+# Only the base definition still needs a private copy.
+static func _with_overlay(definition: Dictionary, overlay: Dictionary) -> Dictionary:
 	var result := definition.duplicate(true)
-	result["sequence"] = _dict(overlay.get("sequence", {}))
+	if overlay.is_empty():
+		return result
+	result["sequence"] = overlay["sequence"] if overlay.get("sequence") is Dictionary else {}
 	result["sequence_package_id"] = str(overlay.get("package_id", ""))
 	result["sequence_handler_pack"] = str(overlay.get("handler_pack", ""))
 	result["sequence_renderer_id"] = str(overlay.get("renderer_id", ""))
-	result["sequence_authoring"] = _dict(overlay.get("authoring", {}))
+	result["sequence_authoring"] = overlay["authoring"] if overlay.get("authoring") is Dictionary else {}
 	return result
 
 

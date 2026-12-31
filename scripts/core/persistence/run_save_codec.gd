@@ -1052,7 +1052,7 @@ static func _catalog_scenario_definition(scenario_id: String) -> Dictionary:
 		return {}
 	_scenario_definition_cache_mutex.lock()
 	if not _scenario_definition_cache.has(scenario_id):
-		_scenario_definition_cache[scenario_id] = ScenarioSequenceCatalogScript.legacy_definition(scenario_id)
+		_scenario_definition_cache[scenario_id] = ScenarioSequenceCatalogScript.save_definition(scenario_id)
 	var value: Variant = _scenario_definition_cache.get(scenario_id, {})
 	_scenario_definition_cache_mutex.unlock()
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
