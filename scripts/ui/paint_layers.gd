@@ -222,6 +222,14 @@ func still(key: Variant, stamp: Variant, paint: Callable) -> Layer:
 	return layer
 
 
+## Place retained art relative to the current drawing, including inside live layers.
+func still_at(key: Variant, position: Vector2, stamp: Variant, paint: Callable) -> void:
+	var previous := _base * _space
+	draw_set_transform_matrix(previous.translated_local(position))
+	still(key, stamp, paint)
+	draw_set_transform_matrix(previous)
+
+
 ## Paints moving art. Inside a still it runs again on every pass.
 func live(paint: Callable) -> void:
 	if _still == null:

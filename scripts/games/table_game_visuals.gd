@@ -269,7 +269,22 @@ static func _draw_cloaked_character(surface, style: Dictionary, foot: Vector2, s
 	var accent := _style_accent(style)
 	var sway := sin(clock * float(style.get("sway_tempo", 1.2)) + float(style.get("idle_phase", 0.0))) * float(style.get("sway_amount", 1.2)) * s
 	var pos := foot + Vector2(sway, 0.0)
-	if bool(style.get("show_shadow", true)):
+	var shadow := bool(style.get("show_shadow", true))
+	var paisley := str(style.get("pattern", "paisley")) == "paisley"
+	# The entire figure moves together, including the orb and patterned cloth.
+	if surface is PaintLayers:
+		surface.still_at(&"cloak", pos, [s, skin, cloth, motif, accent, shadow, paisley],
+			_paint_cloak.bind(surface, Vector2.ZERO, s, skin, cloth, motif, accent, shadow, paisley))
+	else:
+		_paint_cloak(surface, pos, s, skin, cloth, motif, accent, shadow, paisley)
+	var name := str(style.get("name", ""))
+	if not name.is_empty():
+		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * s, int(10 * s), accent)
+
+
+static func _paint_cloak(surface, pos: Vector2, s: float, skin: Color, cloth: Color,
+		motif: Color, accent: Color, shadow: bool, paisley: bool) -> void:
+	if shadow:
 		surface.draw_rect(Rect2(pos.x - 28 * s, pos.y - 6 * s, 56 * s, 5 * s), Color(0, 0, 0, 0.34))
 	# Cloak body: hood peak, shoulders, flared hem to the ankles.
 	var outline := PackedVector2Array()
@@ -290,7 +305,7 @@ static func _draw_cloaked_character(surface, style: Dictionary, foot: Vector2, s
 	# Hood edge sits at the bridge of the nose: a trim band across the brow.
 	surface.draw_polyline(PackedVector2Array([pos + Vector2(-10, -69) * s, pos + Vector2(0, -71) * s, pos + Vector2(10, -69) * s]), motif, maxf(1.0, 2.0 * s))
 	# Paisley lattice, clipped to the cloak.
-	if str(style.get("pattern", "paisley")) == "paisley":
+	if paisley:
 		_draw_paisley_lattice(surface, outline, pos, s, motif, cloth)
 	# Hem and opening trim.
 	surface.draw_line(pos + Vector2(-31, -5) * s, pos + Vector2(31, -5) * s, motif, maxf(1.0, 2.0 * s))
@@ -302,9 +317,6 @@ static func _draw_cloaked_character(surface, style: Dictionary, foot: Vector2, s
 	surface.draw_circle(orb + Vector2(-1.5, -1.5) * s, 1.2 * s, Color(1, 1, 1, 0.8))
 	surface.draw_rect(Rect2(orb + Vector2(-9, 2) * s, Vector2(6, 4) * s), skin)
 	surface.draw_rect(Rect2(orb + Vector2(3, 2) * s, Vector2(6, 4) * s), skin)
-	var name := str(style.get("name", ""))
-	if not name.is_empty():
-		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * s, int(10 * s), accent)
 
 
 # Boteh motifs on a fixed lattice: two sizes, curled tails, dot rings.
