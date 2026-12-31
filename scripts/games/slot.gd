@@ -545,19 +545,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			})
 		if surface_time < next_msec:
 			return {"handled": false}
-		return GameModule.surface_command({
-			"handled": true,
-			"action_id": buffalo_bonus_action,
-			"action_kind": "bonus",
-			"direct_resolve": true,
-			"skip_stake_validation": true,
-			"preserve_surface_ui_state": true,
-			"ui_state": {
-				"surface_time_msec": int(ui_state.get("surface_time_msec", surface_time)),
-				"drunk_scaled_surface_time_msec": surface_time,
-			},
-			"message": "Buffalo feature auto spin.",
-		})
+		return _auto_bonus_command(buffalo_bonus_action, "Buffalo feature auto spin.", ui_state, surface_time)
 	var watchdog: Dictionary = _slot_bonus_watchdog_status(machine, ui_state)
 	if bool(watchdog.get("needs_seed", false)):
 		if surface_time <= 0:
@@ -573,19 +561,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	if bool(watchdog.get("due", false)):
 		if surface_time <= 0:
 			surface_time = Time.get_ticks_msec()
-		return GameModule.surface_command({
-			"handled": true,
-			"action_id": SLOT_BONUS_WATCHDOG_ACTION,
-			"action_kind": "bonus",
-			"direct_resolve": true,
-			"skip_stake_validation": true,
-			"preserve_surface_ui_state": true,
-			"ui_state": {
-				"surface_time_msec": int(ui_state.get("surface_time_msec", surface_time)),
-				"drunk_scaled_surface_time_msec": surface_time,
-			},
-			"message": "Bonus recovery tick.",
-		})
+		return _auto_bonus_command(SLOT_BONUS_WATCHDOG_ACTION, "Bonus recovery tick.", ui_state, surface_time)
 	if StateScript.active_bonus_incomplete(machine):
 		if not bool(machine.get("slot_autoplay_active", false)):
 			return {"handled": false}
@@ -644,6 +620,22 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 		},
 		"set_stake": StateScript.selected_credits(machine),
 		"message": "Autoplay spin.",
+	})
+
+
+func _auto_bonus_command(action_id: String, message: String, ui_state: Dictionary, surface_time: int) -> Dictionary:
+	return GameModule.surface_command({
+		"handled": true,
+		"action_id": action_id,
+		"action_kind": "bonus",
+		"direct_resolve": true,
+		"skip_stake_validation": true,
+		"preserve_surface_ui_state": true,
+		"ui_state": {
+			"surface_time_msec": int(ui_state.get("surface_time_msec", surface_time)),
+			"drunk_scaled_surface_time_msec": surface_time,
+		},
+		"message": message,
 	})
 
 
