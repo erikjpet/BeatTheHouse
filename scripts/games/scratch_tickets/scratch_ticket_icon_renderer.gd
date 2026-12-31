@@ -5,11 +5,8 @@ extends RefCounted
 const RegionModelScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
 const TIC_MARKS := ["tic_circle", "tic_star", "tic_diamond", "tic_miss"]
-static var _next_tic_mark := 0
+const TWO_FER_MARKS := ["twofer", "clover", "bell", "star"]
 static var _symbols := {
-	"clover": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_clover.png"),
-	"bell": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_bell.png"),
-	"star": preload("res://assets/art/scratch_tickets/reveal_symbols/pro_star.png"),
 	"lucky_seven": preload("res://assets/art/scratch_tickets/reveal_symbols/lucky_seven.png"),
 	"number_coin": preload("res://assets/art/scratch_tickets/reveal_symbols/number_coin.png"),
 	"bingo_ball": preload("res://assets/art/scratch_tickets/reveal_symbols/bingo_ball.png"),
@@ -151,7 +148,7 @@ static func _paint_result_icon(surface, layout: String, spot: Dictionary, rect: 
 
 static func _paint_two_fer_symbol(surface, symbol: String, rect: Rect2) -> void:
 	# A saved ticket can go straight to the mat without delivery.
-	prepare_next_mark("two_fer")
+	_load_marks(TWO_FER_MARKS)
 	var texture_id := "clover" if symbol == "CLOVER" else "bell" if symbol == "BELL" else "star" if symbol == "STAR" else "twofer"
 	_paint_symbol_texture(surface, texture_id, rect)
 
@@ -175,19 +172,25 @@ static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, _ink: Co
 # Prepare one large mark per draw during delivery or inspection. The order
 # depends only on the print, never on the hidden result.
 static func prepare_next_mark(type_id: String) -> void:
-	if type_id == "two_fer" and not _symbols.has("twofer"):
-		_symbols["twofer"] = load("res://assets/art/scratch_tickets/reveal_symbols/pro_twofer.png")
-	if type_id != "tic_tac_gold" or _next_tic_mark >= TIC_MARKS.size():
+	match type_id:
+		"two_fer": _load_marks(TWO_FER_MARKS, true)
+		"tic_tac_gold": _load_marks(TIC_MARKS, true)
+
+
+static func _load_marks(marks: Array, one_only := false) -> void:
+	if _symbols.has(marks[-1]):
 		return
-	var id: String = TIC_MARKS[_next_tic_mark]
-	_symbols[id] = load("res://assets/art/scratch_tickets/reveal_symbols/pro_" + id + ".png")
-	_next_tic_mark += 1
+	for id: String in marks:
+		if _symbols.has(id):
+			continue
+		_symbols[id] = load("res://assets/art/scratch_tickets/reveal_symbols/pro_" + id + ".png")
+		if one_only:
+			return
 
 
 static func _paint_tic_mark(surface, spot: Dictionary, rect: Rect2, ink: Color) -> void:
 	# A saved ticket can reach the mat without passing through the dispenser.
-	while _next_tic_mark < TIC_MARKS.size():
-		prepare_next_mark("tic_tac_gold")
+	_load_marks(TIC_MARKS)
 	var mark := str(spot.get("mark", "MISS"))
 	if mark == "WIN":
 		_paint_symbol_texture(surface, TIC_MARKS[posmod(int(spot.get("variant", 0)), 3)], rect)
