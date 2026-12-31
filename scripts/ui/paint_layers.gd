@@ -811,6 +811,7 @@ static var _QUAD := PackedInt32Array([0, 1, 2, 0, 2, 3])
 static var _TRIANGLE := PackedInt32Array([0, 1, 2])
 static var _font_kinds := {}
 static var _unit_disc := PackedVector2Array()
+static var _smooth_discs := {}
 static var _unit_rings: Dictionary[int, PackedVector2Array] = {}
 static var _direct_disc := DisplayServer.get_name() == "headless"
 static var _unit_disc_indices := PackedInt32Array()
@@ -1007,12 +1008,24 @@ func _record_smooth_line(from: Vector2, to: Vector2, color: Color, width: float)
 
 
 func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void:
+	# Moving signs and lights repeat the same fill and feather at new centers.
+	var key := [radius, color]
+	var disc: Array = _smooth_discs.get(key, [])
+	if disc.is_empty():
+		disc = _smooth_disc(radius, color)
+		if _smooth_discs.size() >= 16:
+			_smooth_discs.erase(_smooth_discs.keys()[0])
+		_smooth_discs[key] = disc
+	_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, center) * _disc_points(), disc[0], _disc_indices())
+	_record_strip(Transform2D(0.0, center) * (disc[1] as PackedVector2Array), disc[2])
+
+
+static func _smooth_disc(radius: float, color: Color) -> Array:
 	var feather := FEATHER * (radius if radius < 0.5 else 1.0)
 	var edge := _disc_points()
 	var fill := PackedColorArray()
 	fill.resize(edge.size())
 	fill.fill(color)
-	_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, center) * edge, fill, _disc_indices())
 	var ring := PackedVector2Array()
 	var shades := PackedColorArray()
 	var count := (edge.size() + 1) * 2
@@ -1021,8 +1034,8 @@ func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void
 	var clear := Color(color, 0.0)
 	var index := 0
 	for spoke in edge:
-		ring[index] = center + spoke * radius
-		ring[index + 1] = center + spoke * (radius + feather)
+		ring[index] = spoke * radius
+		ring[index + 1] = spoke * (radius + feather)
 		shades[index] = color
 		shades[index + 1] = clear
 		index += 2
@@ -1030,7 +1043,7 @@ func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void
 	ring[index + 1] = ring[1]
 	shades[index] = color
 	shades[index + 1] = clear
-	_record_strip(ring, shades)
+	return [fill, ring, shades]
 
 
 func _record_strip(points: PackedVector2Array, colors: PackedColorArray) -> void:
