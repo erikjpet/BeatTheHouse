@@ -2227,11 +2227,9 @@ func _normalize_store(data: Dictionary, owns_records := false) -> Dictionary:
 	normalized["meta_home"] = _normalize_meta_home(normalized.get("meta_home", {}), str(normalized.get("housing_tier", HOUSING_BACK_ALLEY)))
 	normalized["trade_up_history"] = _bounded_array(JsonCoerceScript._copy_array(normalized.get("trade_up_history", [])), META_TRANSACTION_HISTORY_LIMIT)
 	normalized["sale_history"] = _bounded_array(JsonCoerceScript._copy_array(normalized.get("sale_history", [])), META_TRANSACTION_HISTORY_LIMIT)
-	normalized["pending_sale"] = JsonCoerceScript._copy_dict(normalized.get("pending_sale", {}))
-	normalized["pending_trade_up"] = JsonCoerceScript._copy_dict(normalized.get("pending_trade_up", {}))
-	normalized["terminal_bag_claims"] = JsonCoerceScript._copy_dict(normalized.get("terminal_bag_claims", {}))
-	normalized["terminal_container_claims"] = JsonCoerceScript._copy_dict(normalized.get("terminal_container_claims", {}))
-	normalized["terminal_special_outcomes"] = JsonCoerceScript._copy_dict(normalized.get("terminal_special_outcomes", {}))
+	for key in ["pending_sale", "pending_trade_up", "terminal_bag_claims", "terminal_container_claims", "terminal_special_outcomes"]:
+		if normalized.get(key) is not Dictionary:
+			normalized[key] = {}
 	var next_receipt_id := maxi(1, int(normalized.get("next_terminal_special_receipt_id", 1)))
 	for receipt_value in normalized["terminal_special_outcomes"]:
 		var receipt := str(receipt_value)
