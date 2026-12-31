@@ -1,7 +1,5 @@
 extends RefCounted
 
-const Mask := preload("res://scripts/games/scratch_tickets/scratch_ticket_mask.gd")
-
 const TIC_LINES := [
 	[0, 1, 2], [3, 4, 5], [6, 7, 8],
 	[0, 3, 6], [1, 4, 7], [2, 5, 8],
@@ -82,7 +80,8 @@ static func roll(ticket_type: Dictionary, rng: RngStream, luck_modifier: int, pu
 	else:
 		ticket["payout"] = evaluated
 	if initialize_mask:
-		Mask.initialize(ticket, ticket_type)
+		# Stock and sealed packs only need the printed outcome.
+		load("res://scripts/games/scratch_tickets/scratch_ticket_mask.gd").initialize(ticket, ticket_type)
 	return ticket
 
 
