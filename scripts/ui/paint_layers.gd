@@ -815,6 +815,7 @@ static var _smooth_discs := {}
 static var _unit_rings: Dictionary[int, PackedVector2Array] = {}
 static var _direct_disc := DisplayServer.get_name() == "headless"
 static var _unit_disc_indices := PackedInt32Array()
+static var _disc_fans: Dictionary[int, PackedInt32Array] = {}
 static var _strip_indices := PackedInt32Array()
 
 
@@ -976,7 +977,18 @@ func _record_shape(points: PackedVector2Array, colors: PackedColorArray, triangl
 	else:
 		for index in points.size():
 			batch.colors.append(colors[0])
-	_append_shape_indices(batch.indices, first, triangles)
+	if triangles.size() > 6 and is_same(triangles, _unit_disc_indices):
+		# Repeated lamps often start at the same vertex each frame. The
+		# first index identifies the offset, so collisions just refill
+		# one slot. An odd slot count spreads evenly spaced shapes out.
+		var slot := first % 67
+		if not _disc_fans.has(slot) or _disc_fans[slot][0] != first:
+			var fan := PackedInt32Array()
+			_append_shape_indices(fan, first, triangles)
+			_disc_fans[slot] = fan
+		batch.indices.append_array(_disc_fans[slot])
+	else:
+		_append_shape_indices(batch.indices, first, triangles)
 
 
 static func _append_shape_indices(indices: PackedInt32Array, first: int, triangles: PackedInt32Array) -> void:
