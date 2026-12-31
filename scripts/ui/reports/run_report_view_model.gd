@@ -804,6 +804,45 @@ static func build_timeline(heat_entries: Array, world_map: Dictionary, final_act
 	for entry_value in _dict_array(story_log):
 		if str(entry_value.get("type", "")) == "travel":
 			travel_entries.append(entry_value)
+	var visits := _recorded_visit_timeline(
+		environment_history,
+		current_environment,
+		travel_entries,
+		nodes_by_id,
+		start_clock,
+		end_clock,
+		duration_minutes,
+		max_action
+	)
+	# Only reconstruct the trip from map and story clues if the visit log is incomplete.
+	if visits.is_empty():
+		visits = _inferred_visit_timeline(
+			world_map, transitions, travel_entries, environment_history, current_environment,
+			nodes_by_id, start_clock, end_clock, duration_minutes, max_action
+		)
+	var path: Array = visits.path
+	var keyframes: Array = visits.keyframes
+	var segments: Array = visits.segments
+	var bands: Array = []
+	for segment_value in segments:
+		var segment: Dictionary = segment_value
+		if str(segment.get("kind", "")) != "dwell":
+			continue
+		bands.append({
+			"environment_id": str(segment.get("node_id", "")),
+			"label": str(segment.get("from_label", "Venue")),
+			"start_progress": float(segment.get("start_progress", 0.0)),
+			"end_progress": float(segment.get("end_progress", 0.0)),
+			"color_index": int(segment.get("leg_index", 0)) % 6,
+		})
+	return {"max_action_index": max_action, "start_game_clock_minutes": start_clock, "end_game_clock_minutes": end_clock, "duration_minutes": end_clock - start_clock, "heat_samples": normalized_samples, "environment_bands": bands, "travel_keyframes": keyframes, "replay_segments": segments, "visited_node_ids": path, "precomputed": true}
+
+
+static func _inferred_visit_timeline(
+	world_map: Dictionary, transitions: Array, travel_entries: Array, environment_history: Array,
+	current_environment: Dictionary, nodes_by_id: Dictionary, start_clock: int, end_clock: int,
+	duration_minutes: int, max_action: int
+) -> Dictionary:
 	var path := _resolved_report_path(world_map, transitions, travel_entries, environment_history, current_environment)
 	var keyframes: Array = []
 	var segments: Array = []
@@ -843,33 +882,7 @@ static func build_timeline(heat_entries: Array, world_map: Dictionary, final_act
 		_append_replay_segment(segments, "dwell", node_id, node_id, label, label, arrival_clock, departure_clock, start_clock, duration_minutes, index)
 		_append_replay_segment(segments, "travel", node_id, next_node_id, label, next_label, departure_clock, next_arrival_clock, start_clock, duration_minutes, index)
 		arrival_clock = next_arrival_clock
-	var recorded_visit_timeline := _recorded_visit_timeline(
-		environment_history,
-		current_environment,
-		travel_entries,
-		nodes_by_id,
-		start_clock,
-		end_clock,
-		duration_minutes,
-		max_action
-	)
-	if not recorded_visit_timeline.is_empty():
-		path = JsonCoerceScript._string_array(recorded_visit_timeline.get("path", []))
-		keyframes = _dict_array(recorded_visit_timeline.get("keyframes", []))
-		segments = _dict_array(recorded_visit_timeline.get("segments", []))
-	var bands: Array = []
-	for segment_value in segments:
-		var segment: Dictionary = segment_value
-		if str(segment.get("kind", "")) != "dwell":
-			continue
-		bands.append({
-			"environment_id": str(segment.get("node_id", "")),
-			"label": str(segment.get("from_label", "Venue")),
-			"start_progress": float(segment.get("start_progress", 0.0)),
-			"end_progress": float(segment.get("end_progress", 0.0)),
-			"color_index": int(segment.get("leg_index", 0)) % 6,
-		})
-	return {"max_action_index": max_action, "start_game_clock_minutes": start_clock, "end_game_clock_minutes": end_clock, "duration_minutes": end_clock - start_clock, "heat_samples": normalized_samples, "environment_bands": bands, "travel_keyframes": keyframes, "replay_segments": segments, "visited_node_ids": path, "precomputed": true}
+	return {"path": path, "keyframes": keyframes, "segments": segments}
 
 
 static func _resolved_report_path(world_map: Dictionary, transitions: Array, travel_entries: Array, environment_history: Array = [], current_environment: Dictionary = {}) -> Array:
