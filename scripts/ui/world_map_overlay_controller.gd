@@ -597,18 +597,27 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 	var use_positions := nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("position_node_button")
 	var check_view := not use_positions and nodes_layer.has_method("node_is_in_view")
 	var focus_changed := false
+	# Camera motion reuses the bindings until child_order_changed or a resize.
+	var bound := use_positions and not refresh_labels
+	var nodes: Variant = button_ids if bound else snapshot.get("nodes", [])
 	var index := 0
-	var nodes: Variant = snapshot.get("nodes", [])
 	for node_value in (nodes as Array if nodes is Array else []):
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		var node_id := str(node.get("id", ""))
-		if node_id.is_empty():
-			continue
 		if index >= node_button_pool.size():
 			break
-		var button := _pool_button(index)
+		var node: Dictionary
+		var node_id: String
+		var button: Button
+		if bound:
+			node_id = node_value
+			button = node_button_pool[index]
+		else:
+			if typeof(node_value) != TYPE_DICTIONARY:
+				continue
+			node = node_value
+			node_id = str(node.get("id", ""))
+			if node_id.is_empty():
+				continue
+			button = _pool_button(index)
 		if button == null:
 			continue
 		if bind_nodes:
