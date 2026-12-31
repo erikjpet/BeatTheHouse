@@ -237,6 +237,10 @@ static func _can_view(run_state: RunState, library: ContentLibrary) -> bool:
 			and not bool(run_state.current_environment.get("environment_test", false))
 
 
+static func _awaiting_choice(state: Dictionary) -> bool:
+	return str(state.get("status", "")) == "available" and str(state.get("offer_id", "")).is_empty()
+
+
 # Alternate offers share a single roll and claim.
 static func _select_for_host(run_state: RunState, library: ContentLibrary, host: Dictionary, offer_eligibility: Callable = Callable()) -> void:
 	var alternatives: Array = []
@@ -247,7 +251,7 @@ static func _select_for_host(run_state: RunState, library: ContentLibrary, host:
 	for offer in alternatives:
 		var character_id := str(offer.get("character_id", ""))
 		var state := _dict(_dict(run_state.narrative_flags.get(STATE_KEY, {})).get(character_id, {}))
-		if str(state.get("status", "")) != "available" or not str(state.get("offer_id", "")).is_empty():
+		if not _awaiting_choice(state):
 			continue
 		if not _eligible(run_state, offer) or not _grant_exists(library, offer):
 			continue
@@ -451,5 +455,13 @@ static func prepare_for_hosts(run_state: RunState, library: ContentLibrary, host
 	if not _can_view(run_state, library):
 		return
 	synchronize(run_state)
-	for host in hosts:
-		_select_for_host(run_state, library, _dict(host), offer_eligibility)
+	# A minute tick can change eligibility, but only an unassigned roll
+	# needs a host search. Keep the room's order when making a choice.
+	var cycles := _dict(run_state.narrative_flags.get(STATE_KEY))
+	for offer in _venue_offers(run_state.current_environment):
+		var state := _dict(cycles.get(str(offer.get("character_id", ""))))
+		if not _awaiting_choice(state):
+			continue
+		for host in hosts:
+			_select_for_host(run_state, library, _dict(host), offer_eligibility)
+		return
