@@ -260,7 +260,10 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 		run.town_state.disable_police_sweep_for_legacy_save()
 		print("RUN_SAVE_MIGRATION town_state regenerated from seed for a pre-0.6 save.")
 	else:
-		run.town_state.restore(saved_town_value as Dictionary, run.seed_value)
+		# SaveService owns the decoded data throughout staged Continue and
+		# discards it after restore. from_dict can receive a caller's snapshot.
+		var take_seeded_definitions := not frame_boundary.is_null()
+		run.town_state.restore(saved_town_value as Dictionary, run.seed_value, {}, take_seeded_definitions)
 	run.bankroll = int(data.get("bankroll", RunState.DEFAULT_BANKROLL))
 	run.grand_casino_chips = maxi(0, int(data.get("grand_casino_chips", 0)))
 	run.economic_state = str(data.get("economic_state", "stable"))
