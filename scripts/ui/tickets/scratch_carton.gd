@@ -99,18 +99,19 @@ static func pack_origin(i: int) -> Vector2:
 
 static func _tray(c, frame: Rect2, item: Dictionary, remaining: int, pack: Texture2D, ink: Color) -> void:
 	_face(c,frame,_plane(SHELL,RIM),Color(0.8,0.8,0.8,ink.a),Profile.STOCK.base_wrap,_corners(UNIT))
+	var paperboard := Profile.STOCK.insert
 	var printed := item.merged({"inner_pack":true},true)
 	for i in 4:
 		var well := _slot(i)
 		var mouth := _plane(well,RIM-0.004)
 		var floor_quad := _plane(well.grow(-0.012),0.059)
-		_face(c,frame,mouth,Color(0.46,0.46,0.46,ink.a),Profile.STOCK.insert,_corners(UNIT))
-		_face(c,frame,floor_quad,Color(0.73,0.73,0.73,ink.a),Profile.STOCK.insert,_corners(UNIT))
+		_face(c,frame,mouth,Color(0.46,0.46,0.46,ink.a),paperboard,_corners(UNIT))
+		_face(c,frame,floor_quad,Color(0.73,0.73,0.73,ink.a),paperboard,_corners(UNIT))
 		for edge in 4:
 			var side := _side(mouth,floor_quad,edge)
 			if (side[1]-side[0]).cross(side[3]-side[0])>=0: continue
 			var value := 0.68 if edge==0 else 0.81
-			_face(c,frame,side,Color(value,value,value,ink.a),Profile.STOCK.insert,_corners(UNIT))
+			_face(c,frame,side,Color(value,value,value,ink.a),paperboard,_corners(UNIT))
 		if i>=4-remaining:
 			var face := pack_footprint(i)
 			_face(c,frame,face,ink,pack,PackedVector2Array([Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]))
@@ -129,7 +130,7 @@ static func _tray(c, frame: Rect2, item: Dictionary, remaining: int, pack: Textu
 			var b := Vector2(xs[col+1],ys[row+1])
 			var strip := Rect2(a,b-a)
 			var uv := Rect2(a/SHELL.size,strip.size/SHELL.size)
-			_face(c,frame,_plane(strip,RIM),Color(0.94,0.94,0.94,ink.a),Profile.STOCK.insert,_corners(uv))
+			_face(c,frame,_plane(strip,RIM),Color(0.94,0.94,0.94,ink.a),paperboard,_corners(uv))
 
 
 static func _cover(c, frame: Rect2, style: Profile, item: Dictionary, lift: float, ink: Color) -> void:
@@ -151,16 +152,17 @@ static func _cover(c, frame: Rect2, style: Profile, item: Dictionary, lift: floa
 		Profile.STOCK.stamp(c,"booster",item,frame,ink.a,stamp)
 	elif facing< -0.0001:
 		_face(c,frame,lip,Color(0.8,0.8,0.8,ink.a),Profile.STOCK.base_wrap,_corners(UNIT))
+		var lining := Profile.STOCK.lining
 		var inner := COVER.grow(-0.014)
 		var mouth := _lid(inner,0.0,lift)
 		var liner := _lid(inner,PAPER-0.008,lift)
-		_face(c,frame,mouth,Color(Color("#a3a5a6"),ink.a),Profile.STOCK.lining,_corners(UNIT))
-		_face(c,frame,liner,Color(Color("#e2e7eb"),ink.a),Profile.STOCK.lining,PackedVector2Array([Vector2.DOWN,Vector2.ONE,Vector2.RIGHT,Vector2.ZERO]))
+		_face(c,frame,mouth,Color(Color("#a3a5a6"),ink.a),lining,_corners(UNIT))
+		_face(c,frame,liner,Color(Color("#e2e7eb"),ink.a),lining,PackedVector2Array([Vector2.DOWN,Vector2.ONE,Vector2.RIGHT,Vector2.ZERO]))
 		for edge in 4:
 			var side := _side(mouth,liner,edge)
 			if (side[1]-side[0]).cross(side[3]-side[0])>=0: continue
 			var shade := 0.66 if edge==2 else 0.78
-			_face(c,frame,side,Color(shade,shade,shade,ink.a),Profile.STOCK.lining,_corners(UNIT))
+			_face(c,frame,side,Color(shade,shade,shade,ink.a),lining,_corners(UNIT))
 	_walls(c,frame,outside,lip,Profile.STOCK.lid_wrap,ink)
 
 

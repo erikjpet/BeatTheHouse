@@ -1,11 +1,9 @@
-[gd_resource type="Resource" load_steps=13 format=3]
+[gd_resource type="Resource" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/scratch_packaging_art.gd" id="art"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/carton_skirt.webp" id="lid_wrap"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/carton_base.webp" id="base_wrap"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/booster_tab.webp" id="seal"]
-[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/booster_liner.webp" id="lining"]
-[ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/carton_insert.webp" id="insert"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/foil_inside.svg" id="foil_band"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/edition_alternate.svg" id="Alternate"]
 [ext_resource type="Texture2D" path="res://assets/art/scratch_tickets/edition_first.svg" id="First"]
@@ -22,8 +20,8 @@ lid_path = "res://assets/art/scratch_tickets/carton_lid.webp"
 lid_wrap = ExtResource("lid_wrap")
 base_wrap = ExtResource("base_wrap")
 seal = ExtResource("seal")
-lining = ExtResource("lining")
-insert = ExtResource("insert")
+lining_path = "res://assets/art/scratch_tickets/booster_liner.webp"
+insert_path = "res://assets/art/scratch_tickets/carton_insert.webp"
 counter_path = "res://assets/art/scratch_tickets/lottery_mat.webp"
 foil_band = ExtResource("foil_band")
 editions = Dictionary[String, Texture2D]({"Alternate": ExtResource("Alternate"), "First Edition": ExtResource("First")})

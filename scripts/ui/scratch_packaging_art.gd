@@ -8,8 +8,14 @@ const UV := [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]
 @export var lid_wrap: Texture2D
 @export var base_wrap: Texture2D
 @export var seal: Texture2D
-@export var lining: Texture2D
-@export var insert: Texture2D
+@export_file var lining_path: String:
+	set(value):
+		lining_path = value
+		lining = null
+@export_file var insert_path: String:
+	set(value):
+		insert_path = value
+		insert = null
 @export_file var counter_path: String:
 	set(value):
 		counter_path = value
@@ -19,6 +25,18 @@ const UV := [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]
 @export var collections: Dictionary[String,Texture2D]
 @export var variants: Dictionary[String, String]
 var _loaded: Dictionary[String, PrintSet]
+
+var lining: Texture2D:
+	get:
+		if lining == null and not lining_path.is_empty():
+			lining = load(lining_path)
+		return lining
+
+var insert: Texture2D:
+	get:
+		if insert == null and not insert_path.is_empty():
+			insert = load(insert_path)
+		return insert
 
 var counter: Texture2D:
 	get:

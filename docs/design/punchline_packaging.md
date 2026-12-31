@@ -32,8 +32,8 @@ To preview a historical design, select it explicitly with an argument such as `n
 | `carton_skirt.webp` | 1728 × 48, opaque | Continuous strip around the moving lid. Top row meets the lid print. |
 | `carton_base.webp` | 1728 × 80, opaque | Continuous strip around the stationary carton. Top row meets the rim. |
 | `booster_tab.webp` | 128 × 104, RGBA | A single centered red paper closure with about 2 transparent pixels around the torn edges. The top 31% adheres to the lid. The rest folds over the front. |
-| `booster_liner.webp` | 512 × 320, opaque | Upright when the lid is open. Fill the canvas with quiet bookbinding paper. The model creates the recessed pastedown and lip. |
-| `carton_insert.webp` | 256 × 256, opaque | Fine, unlettered paperboard stock. The renderer samples it across the dividers, pocket walls and pocket floors. Match the grain across the edges. |
+| `booster_liner.webp` | 512 × 320, opaque | Set `lining_path` for the lid and envelope. The paper is upright when the lid is open. Fill the canvas with quiet bookbinding paper. The model creates the recessed pastedown and lip. |
+| `carton_insert.webp` | 256 × 256, opaque | Set `insert_path` for the tray. Use fine, unlettered paperboard stock. The renderer samples it across the dividers, pocket walls and pocket floors. Match the grain across the edges. |
 
 Both wrap strips use the same unfolded layout, read left to right from outside the carton. The **front** occupies columns 0–511, **right** 512–863, **back** 864–1375 and **left** 1376–1727. Keep a few pixels of uninterrupted paper at each fold. Keep the red closure on its own plate so it peels away cleanly.
 
