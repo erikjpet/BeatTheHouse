@@ -175,27 +175,17 @@ static func compact_ticket_receipt(ticket: Dictionary, fields: Array, deep_copy:
 	return receipt
 
 
-static func _compact_pull_tab_receipt(ticket: Dictionary, deep_copy: bool) -> Dictionary:
-	return compact_ticket_receipt(ticket, RunState.PORTABLE_PULL_TAB_RECEIPT_FIELDS, deep_copy)
-
-
-static func _compact_scratch_ticket_receipt_array(value: Variant, deep_copy: bool) -> Array:
+static func _compact_receipts(value: Variant, scratch: bool, deep_copy: bool) -> Array:
 	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
+	if value is not Array:
 		return result
-	for ticket_value in value as Array:
-		if typeof(ticket_value) == TYPE_DICTIONARY:
-			result.append(RunState._compact_scratch_ticket_receipt(ticket_value as Dictionary, deep_copy))
-	return result
-
-
-static func _compact_pull_tab_receipt_array(value: Variant, deep_copy: bool) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for ticket_value in value as Array:
-		if typeof(ticket_value) == TYPE_DICTIONARY:
-			result.append(_compact_pull_tab_receipt(ticket_value as Dictionary, deep_copy))
+	for ticket in value:
+		if ticket is not Dictionary:
+			continue
+		if scratch:
+			result.append(RunState._compact_scratch_ticket_receipt(ticket, deep_copy))
+		else:
+			result.append(compact_ticket_receipt(ticket, RunState.PORTABLE_PULL_TAB_RECEIPT_FIELDS, deep_copy))
 	return result
 
 
@@ -215,20 +205,17 @@ static func _bounded_loser_receipts(receipts: Array, existing_archive_count: int
 
 static func compact_state(kind: String, state: Dictionary, deep_copy: bool = false) -> Dictionary:
 	var stored := state.duplicate(true) if deep_copy else state.duplicate(false)
-	if kind == "pull_tabs":
-		stored["winner_pile"] = _compact_pull_tab_receipt_array(state.get("winner_pile", []), deep_copy)
-		var pull_losers := _compact_pull_tab_receipt_array(state.get("loser_pile", []), deep_copy)
-		var bounded_pull := _bounded_loser_receipts(pull_losers, int(state.get("loser_archive_count", 0)), RunState.PORTABLE_PULL_TAB_LOSER_RECEIPT_LIMIT)
-		stored["loser_pile"] = bounded_pull.get("receipts", [])
-		stored["loser_archive_count"] = int(bounded_pull.get("archive_count", 0))
+	var scratch := kind == "scratch_tickets"
+	if not scratch and kind != "pull_tabs":
 		return stored
-	if kind != "scratch_tickets":
+	var limit := RunState.PORTABLE_SCRATCH_TICKET_LOSER_RECEIPT_LIMIT if scratch else RunState.PORTABLE_PULL_TAB_LOSER_RECEIPT_LIMIT
+	stored["winner_pile"] = _compact_receipts(state.get("winner_pile"), scratch, deep_copy)
+	var losers := _compact_receipts(state.get("loser_pile"), scratch, deep_copy)
+	var bounded := _bounded_loser_receipts(losers, int(state.get("loser_archive_count", 0)), limit)
+	stored["loser_pile"] = bounded.receipts
+	stored["loser_archive_count"] = bounded.archive_count
+	if not scratch:
 		return stored
-	stored["winner_pile"] = _compact_scratch_ticket_receipt_array(state.get("winner_pile", []), deep_copy)
-	var scratch_losers := _compact_scratch_ticket_receipt_array(state.get("loser_pile", []), deep_copy)
-	var bounded_scratch := _bounded_loser_receipts(scratch_losers, int(state.get("loser_archive_count", 0)), RunState.PORTABLE_SCRATCH_TICKET_LOSER_RECEIPT_LIMIT)
-	stored["loser_pile"] = bounded_scratch.get("receipts", [])
-	stored["loser_archive_count"] = int(bounded_scratch.get("archive_count", 0))
 	var last_value: Variant = state.get("last_settled_ticket", {})
 	stored["last_settled_ticket"] = RunState._compact_scratch_ticket_receipt(last_value as Dictionary, deep_copy) if typeof(last_value) == TYPE_DICTIONARY and not (last_value as Dictionary).is_empty() else {}
 	return stored
