@@ -91,9 +91,10 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 		score = {"base_spending": base, "multiplier": multiplier, "score": base * multiplier}
 	var end_game_clock_minutes := maxi(RunState.GAME_CLOCK_START_MINUTE, int(run_data.get("game_clock_minutes", RunState.GAME_CLOCK_START_MINUTE)))
 	var timeline_heat_entries := _heat_entries_with_final_snapshot(run_data, end_game_clock_minutes)
+	var world_map := _readonly_dict(run_data.get("world_map"))
 	var timeline := build_timeline(
 		timeline_heat_entries,
-		JsonCoerceScript._copy_dict(run_data.get("world_map", {})),
+		world_map,
 		maxi(0, int(JsonCoerceScript._copy_dict(run_data.get("event_cadence", {})).get("action_index", 0))),
 		story_log,
 		RunState.GAME_CLOCK_START_MINUTE,
@@ -101,7 +102,7 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 		_dict_array(run_data.get("environment_history", [])),
 		JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	)
-	var report_map := build_report_map_snapshot(JsonCoerceScript._copy_dict(run_data.get("world_map", {})), timeline)
+	var report_map := build_report_map_snapshot(world_map, timeline)
 	var item_catalog := _readonly_dict(catalogs.get("items"))
 	return {
 		"outcome": outcome,
@@ -206,12 +207,12 @@ static func _world_ledger(run_data: Dictionary) -> Dictionary:
 	var scenario_by_id := {}
 	var current_environment := JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	_record_scenario(scenario_by_id, current_environment)
-	var world_map := JsonCoerceScript._copy_dict(run_data.get("world_map", {}))
+	var world_map := _readonly_dict(run_data.get("world_map"))
 	for node_value in _dict_array(world_map.get("nodes", [])):
 		var node_id := str(node_value.get("id", "")).strip_edges()
 		if not visited.has(node_id):
 			continue
-		_record_scenario(scenario_by_id, JsonCoerceScript._copy_dict(node_value.get("environment", node_value)))
+		_record_scenario(scenario_by_id, _readonly_dict(node_value.get("environment", node_value)))
 	var scenarios: Array = scenario_by_id.values()
 	scenarios.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.get("label", "")) < str(b.get("label", "")))
 	var notable_lookup := {}
@@ -339,7 +340,7 @@ static func _ledger_summary_lines(crew: Dictionary, world: Dictionary, numbers: 
 
 static func _visited_node_ids(run_data: Dictionary) -> Array:
 	var result: Array = []
-	for value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(run_data.get("world_map", {})).get("visited_path", [])):
+	for value in JsonCoerceScript._copy_array(_readonly_dict(run_data.get("world_map")).get("visited_path", [])):
 		_append_unique_string(result, str(value))
 	for entry in _dict_array(run_data.get("environment_history", [])):
 		_append_unique_string(result, str(entry.get("world_node_id", entry.get("archetype_id", entry.get("id", "")))))
@@ -849,9 +850,9 @@ static func _inferred_visit_timeline(
 	var arrival_clock := start_clock
 	for index in range(path.size()):
 		var node_id := str(path[index])
-		var node := JsonCoerceScript._copy_dict(nodes_by_id.get(node_id, {}))
+		var node := _readonly_dict(nodes_by_id.get(node_id))
 		var label := str(node.get("display_name", node.get("label", node_id.replace("_", " ").capitalize())))
-		var position := JsonCoerceScript._copy_dict(node.get("position", {}))
+		var position := _readonly_dict(node.get("position"))
 		keyframes.append({
 			"node_id": node_id,
 			"label": label,
@@ -864,7 +865,7 @@ static func _inferred_visit_timeline(
 			_append_replay_segment(segments, "dwell", node_id, node_id, label, label, arrival_clock, end_clock, start_clock, duration_minutes, index)
 			continue
 		var next_node_id := str(path[index + 1])
-		var next_node := JsonCoerceScript._copy_dict(nodes_by_id.get(next_node_id, {}))
+		var next_node := _readonly_dict(nodes_by_id.get(next_node_id))
 		var next_label := str(next_node.get("display_name", next_node.get("label", next_node_id.replace("_", " ").capitalize())))
 		var travel_entry := _travel_entry_for_report_leg(travel_entries, node_id, next_node_id, index)
 		var travel_minutes := maxi(1, int(travel_entry.get("travel_minutes", 1)))
@@ -1027,9 +1028,9 @@ static func _recorded_visit_timeline(environment_history: Array, current_environ
 			var next_entered := int(next_source.get("entered_game_clock_minutes", -1))
 			if next_entered < entered or departed > next_entered:
 				return {}
-		var node := JsonCoerceScript._copy_dict(nodes_by_id.get(node_id, {}))
+		var node := _readonly_dict(nodes_by_id.get(node_id))
 		var label := str(node.get("display_name", node.get("label", source.get("display_name", node_id.replace("_", " ").capitalize()))))
-		var position := JsonCoerceScript._copy_dict(node.get("position", {}))
+		var position := _readonly_dict(node.get("position"))
 		var visit := {
 			"node_id": node_id,
 			"label": label,
@@ -1089,6 +1090,7 @@ static func _recorded_visit_timeline(environment_history: Array, current_environ
 
 
 static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionary) -> Dictionary:
+	# Detach once before marking visited nodes and retaining the route edges.
 	var report_map := world_map.duplicate(true)
 	report_map["background_path"] = str(world_map.get("background_path", RUN_MAP_BACKGROUND_PATH))
 	report_map["background_fill_canvas"] = true
@@ -1101,10 +1103,10 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		if not visited_focus_ids.has(visited_node_id):
 			visited_focus_ids.append(visited_node_id)
 	var source_nodes_by_id: Dictionary = {}
-	for node_value in _dict_array(world_map.get("nodes", [])):
+	for node_value in _dict_array(report_map.get("nodes", [])):
 		var node_id := str(node_value.get("id", "")).strip_edges()
 		if not node_id.is_empty():
-			source_nodes_by_id[node_id] = node_value.duplicate(true)
+			source_nodes_by_id[node_id] = node_value
 	var timeline_positions_by_id := _timeline_positions_by_id(timeline)
 	var nodes: Array = []
 	var added_node_ids := {}
@@ -1112,7 +1114,7 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		var node_id := str(node_id_value).strip_edges()
 		if node_id.is_empty() or not visited_lookup.has(node_id) or added_node_ids.has(node_id):
 			continue
-		var node: Dictionary = JsonCoerceScript._copy_dict(source_nodes_by_id.get(node_id, {}))
+		var node: Dictionary = source_nodes_by_id.get(node_id, {})
 		if node.is_empty():
 			node = _synthetic_report_node(node_id, path.find(node_id), path.size(), JsonCoerceScript._copy_dict(timeline_positions_by_id.get(node_id, {})))
 		node["state"] = "visited"
@@ -1121,9 +1123,9 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		nodes.append(node)
 		added_node_ids[node_id] = true
 	var edges: Array = []
-	for edge_value in _dict_array(world_map.get("edges", [])):
+	for edge_value in _dict_array(report_map.get("edges", [])):
 		if visited_lookup.has(str(edge_value.get("a", ""))) and visited_lookup.has(str(edge_value.get("b", ""))):
-			edges.append(edge_value.duplicate(true))
+			edges.append(edge_value)
 	var edge_lookup: Dictionary = {}
 	for edge_value in edges:
 		if typeof(edge_value) != TYPE_DICTIONARY:
