@@ -553,8 +553,13 @@ static func _is_skill_action_kind(action_kind: String) -> bool:
 static func surface_command(payload: Dictionary = {}, zero_copy_transient: bool = false) -> Dictionary:
 	var command := payload.duplicate(not zero_copy_transient)
 	command["handled"] = bool(command.get("handled", true))
-	var ui_state_value: Variant = command.get("ui_state", {})
-	command["ui_state"] = (ui_state_value as Dictionary).duplicate(not zero_copy_transient) if typeof(ui_state_value) == TYPE_DICTIONARY else {}
+	# Deep commands already own the session. Transient commands still
+	# need a separate top-level dictionary for edits.
+	var ui_state: Variant = command.get("ui_state")
+	if ui_state is not Dictionary:
+		command["ui_state"] = {}
+	elif zero_copy_transient:
+		command["ui_state"] = ui_state.duplicate(false)
 	command["surface_transient"] = bool(command.get("surface_transient", zero_copy_transient))
 	command["selected_index"] = int(command.get("selected_index", -1))
 	command["action_id"] = str(command.get("action_id", ""))
