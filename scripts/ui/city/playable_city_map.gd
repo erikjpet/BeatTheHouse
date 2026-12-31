@@ -112,7 +112,8 @@ var route_screen_bounds := Rect2()
 var fit_limit_axes := Basis()
 var fit_limit_size := Vector2i.ZERO
 var fit_limit_span := 0.0
-var pan_limit_key: Array = []
+var fit_limit_footprint := Vector2.ZERO
+var pan_limit_span := -1.0
 var pan_limit_low := Vector2.ZERO
 var pan_limit_high := Vector2.ZERO
 var view_key := ""
@@ -956,7 +957,10 @@ func _span_limit(axes: Basis) -> float:
 	var viewport := Vector2(bounds)
 	var usable := viewport - Vector2.ONE * minf(72.0, viewport.y * 0.24)
 	var required := maxf(axes.x.abs().dot(extent) / usable.x, axes.y.abs().dot(extent) / usable.y)
-	var terrain_limit := _terrain_bounds.size / (_footprint_per_unit(axes) * 2.0)
+	# Panning and depth clipping use this same projection until the view changes.
+	fit_limit_footprint = _footprint_per_unit(axes)
+	pan_limit_span = -1.0
+	var terrain_limit := _terrain_bounds.size / (fit_limit_footprint * 2.0)
 	var limit := minf(required * viewport.y, minf(terrain_limit.x, terrain_limit.y))
 	fit_limit_axes = axes
 	fit_limit_size = bounds
@@ -969,14 +973,14 @@ func _rail_end_padding(axes: Basis) -> Vector2:
 
 
 func _bounded_center(at: Vector3, fitted: float, axes: Basis) -> Vector3:
-	var key := [axes, _render_size(), fitted]
-	if pan_limit_key != key:
-		pan_limit_key = key
+	var limit := _span_limit(axes)
+	if pan_limit_span != fitted:
+		pan_limit_span = fitted
 		var district := _district_bounds
 		var terrain := _terrain_bounds
-		var footprint := _footprint_per_unit(axes) * fitted
+		var footprint := fit_limit_footprint * fitted
 		var roof := _ground_at(Vector3.UP * CITY_ROOF_HEIGHT, axes)
-		var inset := district.size * 0.32 * pow(fitted / _span_limit(axes), 2.0)
+		var inset := district.size * 0.32 * pow(fitted / limit, 2.0)
 		# Keep every corner on rendered terrain. At full zoom-out keep the
 		# district in view, then release the edges as the player zooms in.
 		pan_limit_low = (district.position + inset + Vector2(roof.x, roof.z).min(Vector2.ZERO)).max(terrain.position + footprint)
@@ -1126,15 +1130,18 @@ func _update_camera() -> void:
 		var middle := _district_bounds.get_center()
 		center = _ground_at(Vector3(middle.x, CITY_ROOF_HEIGHT * 0.5, middle.y), axes)
 		span = _span_limit(axes)
+	var footprint: Vector2
 	var rendered_span := span
 	if trip_elapsed < 0 and (inspecting_venue or moving_view or orbit_drag):
 		var rect := _terrain_bounds
 		var ground := Vector2(center.x, center.z)
-		var room := (ground - rect.position).min(rect.end - ground) / _footprint_per_unit(axes)
+		footprint = _footprint_per_unit(axes)
+		var room := (ground - rect.position).min(rect.end - ground) / footprint
 		rendered_span = minf(span, minf(room.x, room.y))
 	else:
 		span = minf(span, _span_limit(axes))
 		center = _bounded_center(center,span,axes)
+		footprint = fit_limit_footprint
 		rendered_span = span
 	rendered_span = maxf(1.0, rendered_span)
 	var distance := maxf(950.0,span*.5*axes.y.y/axes.z.y+265.0)
@@ -1150,7 +1157,7 @@ func _update_camera() -> void:
 		target.transform = pose
 	if target.size != rendered_span:
 		target.size = rendered_span
-	var far := _visible_depth_limit(rendered, axes, distance, rendered_span, original_far)
+	var far := _visible_depth_limit(rendered, axes, distance, rendered_span, original_far, footprint * rendered_span)
 	if target.far != far:
 		target.far = far
 	var bias := 0.000012 * (original_far - target.near) / (far - target.near)
@@ -1181,9 +1188,8 @@ func _screen_position(world: Vector3) -> Vector2:
 
 
 func _visible_depth_limit(view_center: Vector3, axes: Basis, distance: float,
-		view_span: float, original_far: float) -> float:
+		view_span: float, original_far: float, half_footprint: Vector2) -> float:
 	var floor_center := _ground_at(view_center - Vector3.UP * GROUND_DEPTH_FLOOR, axes)
-	var half_footprint := _footprint_per_unit(axes) * view_span
 	var footprint := Rect2(Vector2(floor_center.x, floor_center.z) - half_footprint, half_footprint * 2.0)
 	if not _terrain_bounds.encloses(footprint):
 		return original_far
