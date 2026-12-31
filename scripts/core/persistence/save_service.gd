@@ -61,7 +61,8 @@ func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 			last_async_failure_outcome["drained_for"] = "save_run"
 	var clean_slot := _slot_id(slot_id)
 	# Use the same immutable environment compilations as begin_save_run.
-	var payload_result := _save_payload_result(run_state.to_save_snapshot_for_encoding(), clean_slot)
+	var source_check: Thread = null if OS.has_feature("web") or OS.has_feature("nothreads") else Thread.new()
+	var payload_result := _save_payload_result(run_state.to_save_snapshot_for_encoding(), clean_slot, source_check)
 	if not bool(payload_result.get("ok", false)):
 		trusted_primary_fingerprints.erase(clean_slot)
 		last_save_outcome = payload_result.duplicate(true)
@@ -69,9 +70,12 @@ func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	var payload: Dictionary = payload_result.get("payload", {})
 	var path := run_save_path(clean_slot)
 	var result := DurableStoreScript.write_json(
-		path, payload, Callable(self, "_payload_dictionary_loadable"), true,
+		path, payload, Callable(self, "_payload_dictionary_loadable").bind(source_check), true,
 		_trusted_primary_digest(clean_slot, path)
 	)
+	# File creation or inspection can fail before the validator runs.
+	if source_check != null and source_check.is_started():
+		source_check.wait_to_finish()
 	var install_error := int(result.get("error", FAILED))
 	if bool(result.get("ok", false)):
 		_remember_installed_save(clean_slot, path, str(result.get("validated_sha256", "")))
@@ -365,13 +369,13 @@ static func _payload_text_loadable(text: String) -> bool:
 	return _payload_dictionary_loadable(payload)
 
 
-static func _payload_dictionary_loadable(payload: Dictionary) -> bool:
+static func _payload_dictionary_loadable(payload: Dictionary, source_check: Thread = null) -> bool:
 	if payload.get("schema", "") == SAVE_SCHEMA:
 		var run_data: Variant = payload.get("run_state", {})
 		if typeof(run_data) != TYPE_DICTIONARY or not RunSaveCodecScript.storage_envelope_valid(run_data as Dictionary):
 			return false
 		# Reject damaged compressed saves during discovery.
-		return RunSaveCodecScript.storage_contents_valid(run_data as Dictionary)
+		return RunSaveCodecScript.storage_contents_valid(run_data as Dictionary, source_check)
 	return payload.has_all(["seed_text", "rng_state", "current_environment", "challenge_config", "bankroll"])
 
 
@@ -558,8 +562,8 @@ func backup_save_path(slot_id: String = "autosave") -> String:
 	return "%s.bak" % run_save_path(slot_id)
 
 
-static func _save_payload_result(runtime_snapshot: Dictionary, slot_id: String) -> Dictionary:
-	var packed_result := RunSaveCodecScript.pack_for_storage(RunSaveCodecScript.encode(runtime_snapshot))
+static func _save_payload_result(runtime_snapshot: Dictionary, slot_id: String, source_check: Thread = null) -> Dictionary:
+	var packed_result := RunSaveCodecScript.pack_for_storage(RunSaveCodecScript.encode(runtime_snapshot), source_check)
 	return _payload_from_storage_pack(packed_result, maxi(1, int(runtime_snapshot.get("act", 1))), slot_id)
 
 

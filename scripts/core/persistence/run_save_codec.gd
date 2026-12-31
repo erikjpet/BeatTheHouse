@@ -363,11 +363,18 @@ static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionar
 
 
 # The save envelope remains JSON and the codec schema remains unchanged.
-static func pack_for_storage(encoded_state: Dictionary) -> Dictionary:
+static func pack_for_storage(encoded_state: Dictionary, source_check: Thread = null) -> Dictionary:
 	# Preserve exact physics floats and signed zero.
 	var storage_limit := _storage_write_limit()
 	var source := StorageNumericJsonScript.stringify_utf8(encoded_state, storage_limit)
-	return _pack_storage_bytes(source, storage_limit)
+	var compressed := _compress_storage_source(source, storage_limit)
+	if not compressed.get("ok", false):
+		return compressed
+	# A synchronous desktop save can check the JSON while the envelope
+	# is encoded and written. Only successful packs can start a check.
+	if source_check != null:
+		source_check.start(_checked_json_source.bind(source))
+	return _storage_pack_result(source, compressed["data"], _z85_encode(compressed["data"]))
 
 
 static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
@@ -493,13 +500,6 @@ static func _storage_write_limit() -> int:
 	return debug_storage_byte_limit_override if not PersistencePathsScript.distribution_build() and debug_storage_byte_limit_override > 0 else MAX_STORAGE_BYTES
 
 
-static func _pack_storage_bytes(source: PackedByteArray, storage_limit: int) -> Dictionary:
-	var compressed := _compress_storage_source(source, storage_limit)
-	if not compressed.get("ok", false):
-		return compressed
-	return _storage_pack_result(source, compressed["data"], _z85_encode(compressed["data"]))
-
-
 static func _compress_storage_source(source: PackedByteArray, storage_limit: int) -> Dictionary:
 	if source.is_empty():
 		return {"ok": false, "error": ERR_INVALID_DATA, "error_code": PACK_ERROR_EMPTY, "packed": {}}
@@ -559,11 +559,21 @@ static func _unpack_from_storage_steps(stored_state: Dictionary, preserve_legacy
 	return parsed.data as Dictionary
 
 
-static func storage_contents_valid(stored_state: Dictionary) -> bool:
+static func _checked_json_source(source: PackedByteArray) -> PackedByteArray:
+	return source if _json_content_roots_valid(source.get_string_from_utf8()) else PackedByteArray()
+
+
+static func storage_contents_valid(stored_state: Dictionary, source_check: Thread = null) -> bool:
 	if not stored_state.has(STORAGE_MARKER_KEY):
 		return _required_content_roots(stored_state)
 	var source := _validated_storage_source(stored_state)
-	return not source.is_empty() and _json_content_roots_valid(source.get_string_from_utf8())
+	if source.is_empty():
+		return false
+	# Still decode and verify the file. Only the identical JSON can reuse
+	# the worker's parse. A different generation needs its own check.
+	if source_check != null and source_check.is_started() and source_check.wait_to_finish() == source:
+		return true
+	return _json_content_roots_valid(source.get_string_from_utf8())
 
 
 static func _json_content_roots_valid(json_text: String) -> bool:
