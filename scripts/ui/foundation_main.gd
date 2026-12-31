@@ -2612,7 +2612,8 @@ func _ensure_career_stats_screen_built() -> void:
 	if start_menu_stack == null:
 		return
 	scene_overlays.build_career_stats_screen(start_menu_stack)
-	scene_overlays.apply_accessibility()
+	if accessibility_tree_transform_active:
+		ui_style.apply_accessibility_to_node(career_stats_screen)
 
 
 func open_environment_test_menu() -> void:
