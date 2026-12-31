@@ -445,8 +445,7 @@ func draw_furniture(room: PaintLayers, plane: int) -> void:
 		FurnitureDepth.COUNTER:
 			paint.draw_texture_rect_region(atlas, Rect2(COUNTER_ORIGIN, COUNTER.size), COUNTER)
 			tap_handles()
-			for i in range(6):
-				stool_stitching(Vector2(175 + i * 110, 455), stool_motion[i])
+			paint.still("bar stools", stool_motion.duplicate(), _draw_stools)
 		FurnitureDepth.POOL:
 			Regular.draw_person(paint, _extra_regular(), Regular.ROOM_FOOT, 0.94, clock)
 			paint.draw_texture_rect_region(atlas, Rect2(POOL_ORIGIN, POOL.size), POOL)
@@ -560,13 +559,15 @@ func bottle(x:float,y:float,i:int,index:int) -> void:
 		paint.draw_string(font, Vector2(label.position.x, baseline), stamp, HORIZONTAL_ALIGNMENT_CENTER, label_width, point_size, Color("#34212b"))
 
 
-func stool_stitching(p: Vector2, shift: float) -> void:
-	_art_transform(art_offset+p+Vector2(0,8),0,Vector2(1,0.36))
-	for k in range(4):
-		var a := shift+k*TAU/4.0
-		paint.draw_line(Vector2(0,-8)+Vector2.from_angle(a)*8,Vector2(0,-8)+Vector2.from_angle(a)*32,Color("83445e"),2)
-	paint.draw_circle(Vector2(0,-8)+Vector2.from_angle(shift)*24,4,Color("f1b3ae"))
-	_art_transform(art_offset,0,Vector2.ONE)
+func _draw_stools() -> void:
+	for i in range(6):
+		var shift := stool_motion[i]
+		var p := Vector2(175 + i * 110, 455)
+		_art_transform(art_offset+p+Vector2(0,8),0,Vector2(1,0.36))
+		for k in range(4):
+			var a := shift+k*TAU/4.0
+			paint.draw_line(Vector2(0,-8)+Vector2.from_angle(a)*8,Vector2(0,-8)+Vector2.from_angle(a)*32,Color("83445e"),2)
+		paint.draw_circle(Vector2(0,-8)+Vector2.from_angle(shift)*24,4,Color("f1b3ae"))
 
 
 func pool_to_art(point: Vector2) -> Vector2:
