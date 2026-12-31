@@ -1724,8 +1724,9 @@ func _player_read_rates(state: Dictionary) -> Dictionary:
 func _observed_fold_rate(state: Dictionary) -> float:
 	var folds := 0
 	var faced_actions := 0
-	for row_value in _dict_array(state.get("action_history", [])):
-		var row: Dictionary = row_value
+	for row in _owned_array(state.get("action_history")):
+		if row is not Dictionary:
+			continue
 		var action := str(row.get("action", ""))
 		if action in ["fold", "call", "raise", "all_in"] and int(row.get("current_bet", 0)) > 0:
 			faced_actions += 1
@@ -2354,8 +2355,9 @@ func _showdown(state: Dictionary, run_state: RunState) -> Dictionary:
 		var reads: Dictionary = state.get("player_reads", {}) if typeof(state.get("player_reads", {})) == TYPE_DICTIONARY else _neutral_player_reads()
 		reads["showdowns"] = mini(200, int(reads.get("showdowns", 0)) + 1)
 		var player_aggressed := false
-		for row_value in _dict_array(state.get("action_history", [])):
-			var row: Dictionary = row_value
+		for row in _owned_array(state.get("action_history")):
+			if row is not Dictionary:
+				continue
 			if str(row.get("actor", "")) == PLAYER_ID and str(row.get("action", "")) in ["raise", "all_in"]:
 				player_aggressed = true
 		if player_aggressed and int(player_score.get("category", 0)) == 0:
@@ -2454,9 +2456,11 @@ func _update_player_tell_reputation(state: Dictionary, category: int, player_won
 
 
 func _source_action_record(state: Dictionary, member_id: String, action: String, ordinal: int) -> Dictionary:
-	var history := _dict_array(state.get("action_history", []))
+	var history := _owned_array(state.get("action_history"))
 	for index in range(history.size() - 1, -1, -1):
-		var row: Dictionary = history[index]
+		var row: Variant = history[index]
+		if row is not Dictionary:
+			continue
 		if int(row.get("ordinal", -1)) == ordinal and str(row.get("actor", "")) == member_id and str(row.get("action", "")) == action:
 			return row.duplicate(true)
 	return {}
