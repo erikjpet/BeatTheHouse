@@ -1729,6 +1729,7 @@ func _finish_trade(run: RunState, offer: Dictionary, result: String) -> void:
 	if purchased:
 		host._refresh_talk_dock()
 		host._autosave_foundation_run(result)
+		host.script_loader.queue_ticket_mat("scratch_tickets")
 	else:
 		_change_topic(run,"receipt",result)
 	host._refresh()
