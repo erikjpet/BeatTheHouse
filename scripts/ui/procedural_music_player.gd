@@ -246,7 +246,6 @@ var _music_mix_pending: Dictionary = {}
 var _music_mix_input_snapshot: Dictionary = {}
 var _authored_manifest_cache: Dictionary = {}
 var _authored_manifest_cache_order: Array[String] = []
-var _authored_manifest_entries_cache: Array = []
 var _authored_manifest_entries_by_id: Dictionary = {}
 var _authored_manifest_entries_loaded := false
 var _feature_stem_players: Dictionary = {}
@@ -392,7 +391,6 @@ func _exit_tree() -> void:
 	_pending_feature_cache_key = ""
 	_authored_manifest_cache.clear()
 	_authored_manifest_cache_order.clear()
-	_authored_manifest_entries_cache.clear()
 	_authored_manifest_entries_by_id.clear()
 	_authored_manifest_entries_loaded = false
 
@@ -729,7 +727,7 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 		_configure_music_choreography(profile, {})
 		if not str(profile.get("authored_track_id", "")).is_empty():
 			# Parse the manifest before handing off to the worker.
-			_authored_manifest_entries()
+			_ensure_authored_manifest()
 			profile["_web_authored_selection_state"] = _music_mix_input_snapshot.duplicate(true)
 		_remember_profile(cache_key, profile)
 		if cache_key == _current_cache_key and _music_is_playing() and not _current_stream_is_primer:
@@ -5790,30 +5788,26 @@ func _authored_delivery_snapshot(entry: Dictionary, selected_stems: Dictionary) 
 
 
 func _authored_track_entry(track_id: String) -> Dictionary:
-	if not _authored_manifest_entries_loaded:
-		_authored_manifest_entries()
-	return (_authored_manifest_entries_by_id.get(track_id, {}) as Dictionary).duplicate(true) if _authored_manifest_entries_by_id.has(track_id) else {}
+	_ensure_authored_manifest()
+	return (_authored_manifest_entries_by_id.get(track_id, {}) as Dictionary).duplicate(true)
 
 
-func _authored_manifest_entries() -> Array:
+func _ensure_authored_manifest() -> void:
 	if _authored_manifest_entries_loaded:
-		return _authored_manifest_entries_cache.duplicate(true)
+		return
 	_authored_manifest_entries_loaded = true
 	if not FileAccess.file_exists(MUSIC_AUTHORED_MANIFEST_PATH):
-		return []
+		return
 	var text := FileAccess.get_file_as_string(MUSIC_AUTHORED_MANIFEST_PATH)
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_ARRAY:
-		return []
-	_authored_manifest_entries_cache = (parsed as Array).duplicate(true)
-	_authored_manifest_entries_by_id = {}
-	for entry_value in _authored_manifest_entries_cache:
+		return
+	for entry_value in parsed:
 		if typeof(entry_value) == TYPE_DICTIONARY:
 			var entry: Dictionary = entry_value
 			var track_id := str(entry.get("id", "")).strip_edges()
 			if not track_id.is_empty():
 				_authored_manifest_entries_by_id[track_id] = entry
-	return _authored_manifest_entries_cache.duplicate(true)
 
 
 func _authored_track_entry_valid(entry: Dictionary) -> bool:
