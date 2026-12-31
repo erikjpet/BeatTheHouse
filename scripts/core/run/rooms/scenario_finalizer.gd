@@ -220,11 +220,13 @@ static func _authoritative_environment_for_finalization(run: RunState, definitio
 		var value: Variant = run.current_environment.get(source)
 		result[target] = value.duplicate(true) if typeof(value) in [TYPE_ARRAY, TYPE_DICTIONARY] else value
 	RoomMembership.sync_crew_heist_manifest_entries(result)
+	# Own the layout once. Reconcile its private bindings and rects before
+	# converting the final coordinates to their saved representation.
+	var layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
 	if run.current_environment.has("scenario_sequence_base_layout_object_rects"):
-		var layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
-		var baseline_rects := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_base_layout_object_rects", {}))
-		var live_rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-		var bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
+		var baseline_rects := _dict_view(run.current_environment.get("scenario_sequence_base_layout_object_rects", {}))
+		var live_rects := _dict_view(layout.get("object_rects", {}))
+		var bindings := _dict_view(layout.get("slot_bindings", {}))
 		var reconciled_rects: Dictionary = {}
 		var baseline_ids := baseline_rects.keys()
 		var sealed_crew_ids := _sealed_crew_baseline_layout_ids(run)
@@ -232,9 +234,9 @@ static func _authoritative_environment_for_finalization(run: RunState, definitio
 			if not baseline_ids.has(crew_id): baseline_ids.append(crew_id)
 		for object_id_value in baseline_ids:
 			var object_id := str(object_id_value)
-			var binding := JsonCoerceScript._copy_dict(bindings.get(object_id, {}))
+			var binding := _dict_view(bindings.get(object_id, {}))
 			if str(binding.get("presentation_mode", "")) == "room" and live_rects.has(object_id):
-				reconciled_rects[object_id] = JsonCoerceScript._copy_dict(live_rects.get(object_id, {}))
+				reconciled_rects[object_id] = _dict_view(live_rects.get(object_id, {}))
 		layout["object_rects"] = reconciled_rects
 		var baseline_event_ids := JsonCoerceScript._copy_array(result.get("event_ids", []))
 		var removed_event_binding := false
@@ -257,11 +259,10 @@ static func _authoritative_environment_for_finalization(run: RunState, definitio
 		var scratch_baseline := JsonCoerceScript._copy_dict(result.get("scenario_sequence_base_layout_object_rects", {}))
 		scratch_baseline.erase("dialogue:scratch_ticket_scalper")
 		result["scenario_sequence_base_layout_object_rects"] = scratch_baseline
-	var canonical_layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
-	var canonical_rects_value: Variant = JSON.parse_string(JSON.stringify(JsonCoerceScript._copy_dict(canonical_layout.get("object_rects", {}))))
+	var canonical_rects_value: Variant = JSON.parse_string(JSON.stringify(_dict_view(layout.get("object_rects", {}))))
 	if typeof(canonical_rects_value) == TYPE_DICTIONARY:
-		canonical_layout["object_rects"] = canonical_rects_value
-		result["layout"] = canonical_layout
+		layout["object_rects"] = canonical_rects_value
+		result["layout"] = layout
 	return result
 
 
