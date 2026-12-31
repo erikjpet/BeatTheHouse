@@ -693,6 +693,7 @@ func _settle_day(day: int) -> Array:
 	# Leaked action credits reduce the player's capped pool.
 	var pool_cap := int(floor(float(authored_pool_cap) * 100.0 / float(pile_on_multiplier)))
 	var paid_from_pool := 0
+	var updated_books := {}
 	for index in range(slips.size()):
 		var slip := _dictionary(slips[index])
 		if int(slip.get("day", -1)) != day or str(slip.get("status", "")) != "open":
@@ -714,7 +715,7 @@ func _settle_day(day: int) -> Array:
 			{"status": "settled", "won": won, "payout": payout, "detected": bool(slip.get("detected", false))},
 		)
 		slips[index] = slip
-		_record_settlement_aftermath(slip, settlement_cause)
+		_record_settlement_aftermath(slip, settlement_cause, updated_books)
 		paid_from_pool += payout
 		var event := {"type": "numbers_settlement", "day": day, "slip": slip.duplicate(true), "payout": payout}
 		if bool(slip.get("past_post", false)) and bool(slip.get("detected", false)):
@@ -727,6 +728,7 @@ func _settle_day(day: int) -> Array:
 			if int(slip.get("stake", 0)) >= int(_dictionary(config.get("leak", {})).get("qualifying_solo_stake", 10)):
 				_queue_leak(day + 1, winning_number, "solo_past_post")
 		events.append(event)
+	bookmaker_aftermath.merge(updated_books, true)
 	if str(fix_state.get("status", "")) == "payday" and int(fix_state.get("target_day", -1)) == day:
 		var cut := _fix_cut()
 		fix_state["status"] = "completed"
@@ -832,10 +834,19 @@ func _new_physical_slip_state(slip_id: String, node_id: String, holder_id: Strin
 	}
 
 
-func _record_settlement_aftermath(slip: Dictionary, cause_sequence: int) -> void:
+func _record_settlement_aftermath(slip: Dictionary, cause_sequence: int, updated: Dictionary) -> void:
 	var venue_id := str(slip.get("venue_id", ""))
 	if venue_id.is_empty(): return
-	var memory := _dictionary(bookmaker_aftermath.get(venue_id, {})).duplicate(true)
+	if not updated.has(venue_id):
+		# Detach the book once for this draw, including sequence numbers from older saves.
+		var memory := _dictionary(bookmaker_aftermath.get(venue_id, {})).duplicate(true)
+		if memory.has("_cause_sequences"):
+			memory["_cause_sequences"] = JsonCoerceScript._int_array(memory["_cause_sequences"])
+		updated[venue_id] = memory
+	_apply_settled_slip(updated[venue_id], slip, cause_sequence)
+
+
+static func _apply_settled_slip(memory: Dictionary, slip: Dictionary, cause_sequence: int) -> void:
 	if bool(slip.get("detected", false)):
 		memory["suspicious"] = true
 		memory["past_post_memory"] = true
@@ -844,10 +855,7 @@ func _record_settlement_aftermath(slip: Dictionary, cause_sequence: int) -> void
 		memory["friendly"] = true
 		memory["last_public_event"] = "winner"
 	memory["last_day"] = int(slip.get("day", 0))
-	var causes := JsonCoerceScript._int_array(memory.get("_cause_sequences", []))
-	causes.append(cause_sequence)
-	memory["_cause_sequences"] = causes
-	bookmaker_aftermath[venue_id] = memory
+	memory.get_or_add("_cause_sequences", []).append(cause_sequence)
 
 
 static func _public_bookmaker_aftermath(memory: Dictionary) -> Dictionary:
@@ -1145,15 +1153,7 @@ func _expected_bookmaker_aftermath(slips_by_id: Dictionary) -> Dictionary:
 		var slip: Dictionary = slips_by_id.get(str(cause.get("subject_id", "")).strip_edges(), {})
 		var venue_id := str(slip.get("venue_id", ""))
 		var memory: Dictionary = result.get_or_add(venue_id, {})
-		if bool(slip.get("detected", false)):
-			memory["suspicious"] = true
-			memory["past_post_memory"] = true
-			memory["last_public_event"] = "refusal"
-		elif bool(slip.get("won", false)):
-			memory["friendly"] = true
-			memory["last_public_event"] = "winner"
-		memory["last_day"] = int(slip.get("day", 0))
-		memory.get_or_add("_cause_sequences", []).append(int(cause.get("sequence", 0)))
+		_apply_settled_slip(memory, slip, int(cause.get("sequence", 0)))
 	return result
 
 
