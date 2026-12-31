@@ -2477,12 +2477,12 @@ func _bounded_array(values: Variant, limit: int) -> Array:
 
 
 func _bounded_unique_strings(values: Array, limit: int) -> Array:
-	var result: Array = []
+	var unique := {}
 	for value in values:
 		var clean := str(value).strip_edges()
-		if not clean.is_empty() and not result.has(clean):
-			result.append(clean)
-	return _bounded_array(result, limit)
+		if not clean.is_empty():
+			unique[clean] = true
+	return _bounded_array(unique.keys(), limit)
 
 
 # The caller transfers a freshly normalized store, separate from the load result.
