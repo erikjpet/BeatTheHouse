@@ -2,8 +2,6 @@ extends RefCounted
 
 const Counter := preload("res://scripts/ui/home/counter.gd")
 
-const CareerStatsScreenScript := preload("res://scripts/ui/reports/career_stats_screen.gd")
-
 var app: FoundationMain
 var run_menu_panel: Counter
 var symbol_guide: Control
@@ -421,15 +419,6 @@ func sync_world_map_overlay_controller_to_host() -> void:
 	app.selected_travel_label = str(state.get("selected_travel_label", ""))
 	app.world_map_snapshot_cache_key = str(state.get("snapshot_cache_key", app.world_map_snapshot_cache_key))
 	app.world_map_canvas_snapshot_key = str(state.get("canvas_snapshot_key", app.world_map_canvas_snapshot_key))
-
-
-func build_career_stats_screen(parent: Node) -> void:
-	app.career_stats_screen = CareerStatsScreenScript.new()
-	app.career_stats_screen.visible = false
-	app.career_stats_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.career_stats_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	app.career_stats_screen.close_requested.connect(app.close_career_stats_screen)
-	parent.add_child(app.career_stats_screen)
 
 
 func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:

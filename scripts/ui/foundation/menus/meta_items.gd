@@ -832,13 +832,24 @@ func confirm_meta_sale(token: String) -> void:
 
 
 func open_career_stats_screen() -> void:
-	app._ensure_career_stats_screen_built()
 	if app.career_stats_screen == null:
-		return
+		if app.start_menu_stack == null:
+			return
+		app.career_stats_screen = CareerStatsScreen.new()
+		app.career_stats_screen.visible = false
+		app.career_stats_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		app.career_stats_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		app.career_stats_screen.close_requested.connect(close_career_stats_screen)
+		app.start_menu_stack.add_child(app.career_stats_screen)
+		if app.accessibility_tree_transform_active:
+			app.ui_style.apply_accessibility_to_node(app.career_stats_screen)
 	app.close_content_group_config()
 	app.close_challenge_selection()
 	app.run_configuration.hide_title_for_overlay()
-	_refresh_career_stats_screen()
+	app.store_saves.ensure_profile_inventory()
+	app.career_stats_screen.set_small_screen_mode(app.ui_style.is_small_screen())
+	app.career_stats_screen.set_reduce_motion(app._reduce_motion_enabled())
+	app.career_stats_screen.set_profile(app.profile_inventory)
 	app.career_stats_screen.visible = true
 
 
@@ -846,12 +857,3 @@ func close_career_stats_screen() -> void:
 	if app.career_stats_screen != null:
 		app.career_stats_screen.visible = false
 	app.run_configuration.restore_after_overlay()
-
-
-func _refresh_career_stats_screen() -> void:
-	if app.career_stats_screen == null:
-		return
-	app.store_saves.ensure_profile_inventory()
-	app.career_stats_screen.set_small_screen_mode(app.ui_style.is_small_screen())
-	app.career_stats_screen.set_reduce_motion(app._reduce_motion_enabled())
-	app.career_stats_screen.set_profile(app.profile_inventory)

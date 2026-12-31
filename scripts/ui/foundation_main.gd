@@ -2606,16 +2606,6 @@ func _select_environment_test_layout(layout_id: String) -> bool:
 	return room_workshop.select_environment_test_layout(layout_id)
 
 
-func _ensure_career_stats_screen_built() -> void:
-	if career_stats_screen != null:
-		return
-	if start_menu_stack == null:
-		return
-	scene_overlays.build_career_stats_screen(start_menu_stack)
-	if accessibility_tree_transform_active:
-		ui_style.apply_accessibility_to_node(career_stats_screen)
-
-
 func open_environment_test_menu() -> void:
 	room_workshop.open_environment_test_menu()
 
@@ -3765,14 +3755,6 @@ func open_meta_sell_counter() -> void:
 		conversations.resume_sal_starter_offer()
 		return
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_SALE)
-
-
-func open_career_stats_screen() -> void:
-	meta_items.open_career_stats_screen()
-
-
-func close_career_stats_screen() -> void:
-	meta_items.close_career_stats_screen()
 
 
 # Home TV and the development launcher share practice.
