@@ -223,7 +223,7 @@ func _check_distribution_access(app: Node) -> bool:
 	if not app._is_meta_session() or not app.meta_item_interaction_screen.visible or collection.snapshot() != before:
 		push_error("Lobby Inventory should open Home storage without altering the collection.")
 		return false
-	app.close_meta_item_interaction()
+	app.meta_item_interaction_screen.close_requested.emit()
 	if not app._enter_meta_location(app._meta_pawn_location_id()).ok \
 			or not app.room_interaction.activate_meta_interactable_object("meta_sal:talk"):
 		push_error("Could not speak to Sal from the lobby pawn shop.")

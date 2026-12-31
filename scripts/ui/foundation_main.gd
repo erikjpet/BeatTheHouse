@@ -3818,23 +3818,6 @@ func open_meta_sell_counter() -> void:
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_SALE)
 
 
-func close_meta_item_interaction() -> void:
-	meta_items.close_meta_item_interaction()
-
-
-func _on_meta_item_selection_changed(selection_key: String) -> void:
-	selected_meta_item_key = selection_key.strip_edges()
-
-
-func _on_meta_item_action_requested(action_id: String, payload: Dictionary) -> void:
-	meta_items.on_meta_item_action_requested(action_id, payload)
-
-
-func _close_bag_open_reel() -> void:
-	if bag_open_reel != null:
-		bag_open_reel.close()
-
-
 func open_career_stats_screen() -> void:
 	meta_items.open_career_stats_screen()
 

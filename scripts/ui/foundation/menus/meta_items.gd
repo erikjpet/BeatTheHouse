@@ -210,13 +210,13 @@ func on_settings_booster_box_requested(series: String) -> void:
 func build_meta_item_interaction_overlay() -> void:
 	app.meta_item_interaction_screen = app.MetaItemInteractionScreenScript.new()
 	app.meta_item_interaction_screen.configure(Callable(app, "_run_item_texture_for_asset_path"), app.modal_focus_scope)
-	app.meta_item_interaction_screen.close_requested.connect(Callable(app, "close_meta_item_interaction"))
-	app.meta_item_interaction_screen.selection_changed.connect(Callable(app, "_on_meta_item_selection_changed"))
-	app.meta_item_interaction_screen.action_requested.connect(Callable(app, "_on_meta_item_action_requested"))
+	app.meta_item_interaction_screen.close_requested.connect(close_meta_item_interaction)
+	app.meta_item_interaction_screen.selection_changed.connect(func(key: String): app.selected_meta_item_key = key.strip_edges())
+	app.meta_item_interaction_screen.action_requested.connect(on_meta_item_action_requested)
 	app.add_child(app.meta_item_interaction_screen)
 	app.bag_open_reel = app.BagOpenReelScript.new()
 	app.bag_open_reel.configure(Callable(app, "_run_item_texture_for_asset_path"), app.modal_focus_scope)
-	app.bag_open_reel.close_requested.connect(Callable(app, "_close_bag_open_reel"))
+	app.bag_open_reel.close_requested.connect(app.bag_open_reel.close)
 	app.add_child(app.bag_open_reel)
 
 
@@ -657,7 +657,8 @@ func _sync_meta_item_selection(model: Dictionary) -> void:
 
 
 func close_meta_item_interaction() -> void:
-	app._close_bag_open_reel()
+	if app.bag_open_reel != null:
+		app.bag_open_reel.close()
 	if app.meta_item_interaction_screen != null:
 		app.meta_item_interaction_screen.close()
 	meta_item_interaction_mode = ""

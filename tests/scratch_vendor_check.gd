@@ -739,7 +739,7 @@ func _run() -> void:
 		check(not mat.wrappers.has(bundle_id),"The extracted bundle left storage before its shelf action")
 		if not mat.wrappers.has(bundle_id):
 			mat.hide()
-			app._on_meta_item_action_requested("open_bag",{"instance_id":int(bundle_id)})
+			app.meta_items.on_meta_item_action_requested("open_bag",{"instance_id":int(bundle_id)})
 			await process_frame
 			check(mat.seal.visible and not app.meta_collection_service.sealed_container(int(bundle_id)).is_empty(),"The shelf opened a bundle before the sleeve was pulled")
 			await trace_pack(mat,PackedVector2Array([Vector2(0.08,0.12),Vector2(0.74,0.12)]))

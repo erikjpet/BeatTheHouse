@@ -228,7 +228,7 @@ func open_run_inventory() -> void:
 
 func close_run_inventory() -> void:
 	if not app._is_meta_session() and app.meta_items.meta_item_interaction_mode == "meta_container":
-		app.close_meta_item_interaction()
+		app.meta_items.close_meta_item_interaction()
 	var previous_room := _inventory_inspection_room_stamp
 	var reuse_room := not previous_room.is_empty() and previous_room == read_only_room_stamp(FoundationMain.SCREEN_ENVIRONMENT) \
 		and app.run_inventory_popup_mode == "inspect" and app._run_inventory_popup_is_visible()
