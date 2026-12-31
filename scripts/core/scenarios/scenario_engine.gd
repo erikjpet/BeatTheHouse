@@ -1187,10 +1187,10 @@ static func _capture_sequence_baseline(environment: Dictionary) -> void:
 
 static func _materialize_sequence_services_games_routes(environment: Dictionary, projection: Dictionary) -> void:
 	_capture_sequence_baseline(environment)
-	var semantic := JsonCoerceScript._copy_dict(projection.get("semantic_state", {}))
+	var semantic := _dict_view(projection.get("semantic_state", {}))
 	var services := JsonCoerceScript._unique_string_array(environment.get("scenario_sequence_base_service_ids", []))
-	for value in JsonCoerceScript._copy_dict(semantic.get("services", {})).values():
-		var record := JsonCoerceScript._copy_dict(value)
+	for value in _dict_view(semantic.get("services", {})).values():
+		var record := _dict_view(value)
 		var service_id := str(record.get("id", record.get("stable_object_id", ""))).strip_edges()
 		if service_id.is_empty(): continue
 		if bool(record.get("enabled", true)):
@@ -1200,8 +1200,8 @@ static func _materialize_sequence_services_games_routes(environment: Dictionary,
 	environment["service_ids"] = services
 	var games := JsonCoerceScript._unique_string_array(environment.get("scenario_sequence_base_game_ids", []))
 	var modifiers := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_game_modifiers", {}))
-	for value in JsonCoerceScript._copy_dict(semantic.get("games", {})).values():
-		var record := JsonCoerceScript._copy_dict(value)
+	for value in _dict_view(semantic.get("games", {})).values():
+		var record := _dict_view(value)
 		var game_id := str(record.get("id", record.get("stable_object_id", ""))).strip_edges()
 		if game_id.is_empty(): continue
 		if bool(record.get("enabled", true)):
@@ -1213,8 +1213,8 @@ static func _materialize_sequence_services_games_routes(environment: Dictionary,
 	environment["game_ids"] = games
 	environment["scenario_game_modifiers"] = modifiers
 	var routes := JsonCoerceScript._unique_string_array(environment.get("scenario_sequence_base_travel_hooks", []))
-	for value in JsonCoerceScript._copy_dict(semantic.get("routes", {})).values():
-		var record := JsonCoerceScript._copy_dict(value)
+	for value in _dict_view(semantic.get("routes", {})).values():
+		var record := _dict_view(value)
 		var route_id := str(record.get("stable_object_id", "")).strip_edges()
 		var source_id := str(record.get("source_id", route_id.trim_prefix("world:"))).strip_edges()
 		if not route_id.is_empty(): routes.erase(route_id)
