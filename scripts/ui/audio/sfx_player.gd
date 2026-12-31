@@ -1149,6 +1149,17 @@ func play_baccarat_event(action: String = "") -> void:
 			_play("button", -6.0, 1.0)
 
 
+# The mixer only reads timing and cue fields. Keep ticket art and other
+# nested payloads in the published frame and preserve filtered indices.
+func _audio_event_views(value: Variant) -> Array:
+	var events: Array = []
+	if value is Array:
+		for event in value:
+			if event is Dictionary:
+				events.append(event)
+	return events
+
+
 func _prepare_dispense_audio(active_id: String, animation_active: bool) -> bool:
 	if not audio_enabled or _running_headless():
 		return false
@@ -1167,7 +1178,7 @@ func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation
 	const Spec := preload("res://scripts/games/pull_tab_machine_spec.gd")
 	if not _prepare_dispense_audio(active_id, animation_active):
 		return
-	var events := JsonCoerceScript._dictionary_array(surface_state.get("pull_tab_dispense_events", []))
+	var events := _audio_event_views(surface_state.get("pull_tab_dispense_events"))
 	for event_value in events:
 		var event: Dictionary = event_value
 		var marker := "pull_tab_thud_%s" % str(event.get("ticket_id", event.get("sequence_index", events.find(event_value))))
@@ -1180,7 +1191,7 @@ func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation
 func sync_scratch_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
 	if not _prepare_dispense_audio(active_id, animation_active):
 		return
-	var events := JsonCoerceScript._dictionary_array(surface_state.get("scratch_dispense_events", []))
+	var events := _audio_event_views(surface_state.get("scratch_dispense_events"))
 	for index in range(events.size()):
 		var event: Dictionary = events[index]
 		var key := str(event.get("ticket_id", index))
