@@ -177,7 +177,7 @@ func _write_current_store() -> Error:
 	var payload := _store.duplicate(false)
 	payload.ticket_shelf = TicketCollection.for_storage(_store.ticket_shelf)
 	# Reuse the schema check only when DurableStore verifies identical bytes.
-	var result := DurableStoreScript.write_json(store_path(), payload, Callable(self, "_meta_payload_valid"), true, _validated_primary_sha256)
+	var result := DurableStoreScript.write_json_text(store_path(), JSON.stringify(payload), Callable(self, "_meta_payload_valid"), true, _validated_primary_sha256)
 	_validated_primary_sha256 = str(result.get("validated_sha256", ""))
 	return int(result.get("error", FAILED))
 
