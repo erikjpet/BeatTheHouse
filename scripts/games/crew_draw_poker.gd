@@ -2715,9 +2715,9 @@ func _derived_dealer_member_id(state: Dictionary, environment: Dictionary) -> St
 
 func _update_environment_state(environment: Dictionary, state: Dictionary) -> void:
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	states = states.duplicate(true)
-	states[get_id()] = state.duplicate(true)
-	environment["game_states"] = states
+	states = states.duplicate(false)
+	states[get_id()] = state
+	environment["game_states"] = states.duplicate(true)
 
 
 func _result(action_id: String, environment: Dictionary, delta: int, message: String, ok: bool) -> Dictionary:
