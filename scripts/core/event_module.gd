@@ -370,7 +370,7 @@ func _choice_disabled_reason(conditions: Dictionary, run_state: RunState) -> Str
 func _collector_settlement_choice(choice_data: Dictionary, run_state: RunState) -> Dictionary:
 	if get_id() != "scenario_debt_court_office_hours" or str(choice_data.get("id", "")) != "settle_the_marker" or run_state == null:
 		return choice_data
-	var consequences := JsonCoerceScript._copy_dict(choice_data.get("consequences", {}))
+	var consequences := _readonly_dict(choice_data.get("consequences"))
 	if not consequences.has("debt_settlement_discount_percent"):
 		return choice_data
 	var preview := run_state.discounted_debt_settlement_preview(int(consequences["debt_settlement_discount_percent"]))
@@ -389,7 +389,7 @@ func _collector_settlement_choice(choice_data: Dictionary, run_state: RunState) 
 
 
 func _lender_terms_choice(choice_data: Dictionary, run_state: RunState) -> Dictionary:
-	var consequences := JsonCoerceScript._copy_dict(choice_data.get("consequences", {}))
+	var consequences := _readonly_dict(choice_data.get("consequences"))
 	var lender_id := str(consequences.get("lender_hook", "")).strip_edges()
 	if lender_id.is_empty() or run_state == null or content_library == null:
 		return choice_data
