@@ -86,9 +86,6 @@ static func begin(machine: Dictionary, machine_definition: Dictionary, seed: int
 		"presentation_current_face_y": int(simulation.get("face_y", 0)),
 		"presentation_view_serial": 0,
 		"presentation_audio_serial": 0,
-		# Reuse private presentation arrays across Web ticks.
-		"presentation_audio_scratch": [],
-		"presentation_audio_kind_scratch": [],
 		"presentation_motion": {},
 		# Assign each authority a new generation even if its seed repeats.
 		"native_cache_key": "live:%s:%s" % [seed, _native_cache_generation],

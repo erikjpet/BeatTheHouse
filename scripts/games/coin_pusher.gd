@@ -2334,11 +2334,8 @@ func _consume_live_physics_events(run_state: RunState, environment: Dictionary, 
 func _presentation_audio_events(machine: Dictionary, physics_events: Array) -> Array:
 	var session_value: Variant = machine.get("live_session")
 	var session: Dictionary = session_value if typeof(session_value) == TYPE_DICTIONARY else {}
-	var result_value: Variant = session.get("presentation_audio_scratch")
-	var result: Array = result_value if typeof(result_value) == TYPE_ARRAY else []
-	result.clear()
-	if not session.is_empty():
-		session["presentation_audio_scratch"] = result
+	# Every published batch, including a silent tick, belongs to its own patch.
+	var result: Array = []
 	if session.has("shake_intensity"):
 		result.append({"kind": "cabinet_shake", "intensity_milli": session.shake_intensity})
 		session.erase("shake_intensity")
@@ -2346,11 +2343,7 @@ func _presentation_audio_events(machine: Dictionary, physics_events: Array) -> A
 	var bad_drop_count := 0
 	var cup_count := 0
 	var feature_bank_count := 0
-	var feature_kind_value: Variant = session.get("presentation_audio_kind_scratch")
-	var feature_bank_kinds: Array = feature_kind_value if typeof(feature_kind_value) == TYPE_ARRAY else []
-	feature_bank_kinds.clear()
-	if not session.is_empty():
-		session["presentation_audio_kind_scratch"] = feature_bank_kinds
+	var feature_bank_kinds: Array = []
 	var tray_count := 0
 	var impact_count := 0
 	var strongest_impact := 0
@@ -2418,8 +2411,7 @@ func _presentation_audio_events(machine: Dictionary, physics_events: Array) -> A
 	if gutter_count > 0:
 		result.append({"kind": "gutter_loss", "intensity_milli": clampi(520 + (gutter_count - 1) * 45, 520, 880), "metadata": {"group_count": gutter_count}})
 	_append_motion_audio_events(machine, result)
-	# Retain emitted events until a newer serial is published.
-	return result.duplicate(true) if not result.is_empty() else result
+	return result
 
 
 func _append_motion_audio_events(machine: Dictionary, result: Array) -> void:
