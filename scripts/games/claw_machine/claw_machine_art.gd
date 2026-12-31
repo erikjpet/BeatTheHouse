@@ -26,6 +26,7 @@ const DESIGN := Cabinet.DESIGN
 const BED_BACK := 158.0
 const BED_FRONT := 303.0
 const STICK := Rect2(13,298,132,66)
+const STICK_MOUNT := STICK.position + STICK.size * 0.5 + Vector2(2,19)
 const PLUNGER := Rect2(326,309,75,54)
 const COIN := Rect2(22,401,74,32)
 const RELAY := Cheats.RELAY
@@ -667,6 +668,13 @@ static func control_shelf(s, kind: String, skin: Dictionary) -> void:
 	box(s,5,366,front_right.x-6,2,skin.metal if kind in [Variants.ORBIT,Variants.COUNT] else CHROME)
 	box(s,6,369,front_right.x-8,2,skin.shadow if kind in [Variants.ORBIT,Variants.COUNT] else BLUE)
 	box(s,13,371,front_right.x-21,1,skin.metal.darkened(0.33))
+	var mount := STICK_MOUNT
+	deck_oval(s,mount+Vector2(2,2),Vector2(32,11),Color("#314951"))
+	deck_oval(s,mount,Vector2(32,11),INK)
+	deck_oval(s,mount-Vector2(0,2),Vector2(30,9),CHROME)
+	deck_oval(s,mount-Vector2(0,3),Vector2(27,7),BLUE)
+	for dx in [-24,22]: rivet(s,roundi(mount.x)+dx,roundi(mount.y)-4)
+	deck_oval(s,mount-Vector2(0,4),Vector2(14,6),INK)
 
 
 static func deck_oval(s, center: Vector2, radii: Vector2, color: Color) -> void:
@@ -678,13 +686,7 @@ static func deck_oval(s, center: Vector2, radii: Vector2, color: Color) -> void:
 
 static func joystick(s, lever: Vector2, skin: Dictionary) -> void:
 	var home := STICK.get_center()
-	var mount := home + Vector2(2,19)
-	deck_oval(s,mount+Vector2(2,2),Vector2(32,11),Color("#314951"))
-	deck_oval(s,mount,Vector2(32,11),INK)
-	deck_oval(s,mount-Vector2(0,2),Vector2(30,9),CHROME)
-	deck_oval(s,mount-Vector2(0,3),Vector2(27,7),BLUE)
-	for dx in [-24,22]: rivet(s,roundi(mount.x)+dx,roundi(mount.y)-4)
-	deck_oval(s,mount-Vector2(0,4),Vector2(14,6),INK)
+	var mount := STICK_MOUNT
 	var knob := home + lever * Vector2(19,9)
 	s.draw_line(mount+Vector2(0,3),knob,INK,9)
 	s.draw_line(mount+Vector2(-1,2),knob-Vector2(1,0),CHROME,5)
@@ -701,7 +703,6 @@ static func controls(s, state: Dictionary, m: Dictionary, gripped: bool) -> void
 	var cheat: bool = not state.disabled_cheats and not pending
 	var kind := str(m.get("variant",""))
 	var skin := CabinetSkin.palette(kind)
-	joystick(s,state.get("lever",Vector2.ZERO),skin)
 	if aim and not pending and not leaning:
 		s.surface_add_drag_hit(s._design_rect_to_board(STICK),"claw_stick")
 	countdown(s,int(state.countdown_seconds))
@@ -771,9 +772,12 @@ static func draw(s, state: Dictionary) -> bool:
 	var target := mechanism(s,state,m,now)
 	s.surface_still("trim",trim.bind(s,kind))
 	s.surface_still("tag",prize_tag.bind(s,m,target),target)
-	s.surface_still("shelf",control_shelf.bind(s,kind,CabinetSkin.palette(kind)))
+	var skin := CabinetSkin.palette(kind)
+	s.surface_still("shelf",control_shelf.bind(s,kind,skin))
+	var lever: Vector2 = state.get("lever",Vector2.ZERO)
+	s.surface_still("joystick",joystick.bind(s,lever,skin),lever)
 	var gripped := Cheats.gripped(m,now) and not Cheats.relay(m).has("dead")
-	s.surface_still("controls",controls.bind(s,state,m,gripped),[gripped,Motion.relay_on(m),state.get("lever",Vector2.ZERO),state.countdown_seconds])
+	s.surface_still("controls",controls.bind(s,state,m,gripped),[gripped,Motion.relay_on(m),state.countdown_seconds])
 	s.surface_still("readout",readout.bind(s,state,m,now))
 	CheatArt.overlay(s,state,m,now)
 	return true
