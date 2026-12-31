@@ -100,8 +100,8 @@ static func _dict_view(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
 
 
-static func _membership_errors(environment: Dictionary) -> Array:
-	var errors := EnvironmentInstance.object_manifest_errors(environment)
+static func _refresh_membership_in_steps(environment: Dictionary, frame_boundary: Signal) -> Array:
+	var errors := await EnvironmentInstance.refresh_and_check_layout_in_steps(environment, frame_boundary)
 	var layout := _dict_view(environment.get("layout"))
 	for error_value in JsonCoerceScript._copy_array(layout.get("placement_errors", [])):
 		var message := str(error_value).strip_edges()
@@ -119,10 +119,7 @@ static func reconcile_in_steps(run: RunState, environment: Dictionary, publish_c
 	if is_same(environment, run.current_environment):
 		run._sync_grand_casino_showdown_event(environment)
 	sync_all_manifest_entries(run, environment)
-	environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment, null, {}, frame_boundary)
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var errors := _membership_errors(environment)
+	var errors := await _refresh_membership_in_steps(environment, frame_boundary)
 	if is_same(environment, run.current_environment):
 		if not errors.is_empty():
 			run._room_presentation_publication = null
@@ -159,9 +156,7 @@ static func publish_scenario_candidate_in_steps(run: RunState, candidate: Dictio
 				result["renderer_snapshot"] = candidate.get("scenario_render_snapshot", {}).duplicate(true)
 	if membership_errors.is_empty():
 		_resolve_terminal_scenario_action_aliases(candidate)
-		candidate["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(candidate, null, {}, frame_boundary)
-		if not frame_boundary.is_null(): await frame_boundary
-		membership_errors = _membership_errors(candidate)
+		membership_errors = await _refresh_membership_in_steps(candidate, frame_boundary)
 	if not membership_errors.is_empty():
 		var errors: Array = ["Scenario %s physical membership reconciliation failed closed." % operation_label]
 		for error_value in membership_errors:

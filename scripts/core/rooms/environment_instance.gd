@@ -618,6 +618,25 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 	reconcile_object_manifest(environment_data, library, placement_context)
 	if not frame_boundary.is_null():
 		await frame_boundary
+	return _generated_layout(environment_data, placement_context)
+
+
+static func refresh_and_check_layout_in_steps(environment_data: Dictionary, frame_boundary: Signal) -> Array:
+	if not frame_boundary.is_null() or not environment_data.get("layout", {}) is Dictionary:
+		environment_data["layout"] = await ensure_generated_layout_in_steps(environment_data, null, {}, frame_boundary)
+		if not frame_boundary.is_null():
+			await frame_boundary
+		return object_manifest_errors(environment_data)
+	# No yield here. Binding writes only generated geometry and slot data.
+	# The object list depends on authored hints, fixture counts and room state.
+	var surface := EnvironmentPlacementScript.surface_map(environment_data)
+	var context := {"surface_map": surface}
+	var entries := reconcile_object_manifest(environment_data, null, context)
+	environment_data["layout"] = _generated_layout(environment_data, context)
+	return _check_manifest(environment_data, entries, surface)
+
+
+static func _generated_layout(environment_data: Dictionary, placement_context: Dictionary) -> Dictionary:
 	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
 	# Rebuild after town modifiers add catalog objects.
 	var placement_environment := environment_data.duplicate(false)
@@ -686,7 +705,7 @@ static func scenario_action_host_ids(environment_data: Dictionary) -> Dictionary
 
 
 # Projection consumes no RNG.
-static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> void:
+static func reconcile_object_manifest(environment_data: Dictionary, library: ContentLibrary = null, placement_context: Dictionary = {}) -> Array:
 	var working := environment_data.duplicate(false)
 	var source: Variant = environment_data.get("layout")
 	var layout: Dictionary = source if source is Dictionary else {}
@@ -710,11 +729,16 @@ static func reconcile_object_manifest(environment_data: Dictionary, library: Con
 	environment_data["object_manifest"] = manifest
 	environment_data["object_manifest_digest"] = str(manifest.get("digest", ""))
 	environment_data["object_manifest_revision"] = maxi(0, int(manifest.get("revision", 0)))
+	return entries
 
 
 static func object_manifest_errors(environment_data: Dictionary, placement_context: Dictionary = {}) -> Array:
 	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(environment_data)
 	var entries := _physical_manifest_layout_entries(environment_data, surface_map)
+	return _check_manifest(environment_data, entries, surface_map)
+
+
+static func _check_manifest(environment_data: Dictionary, entries: Array, surface_map: Dictionary) -> Array:
 	var errors := EnvironmentObjectManifestScript.validate_for_environment(
 		environment_data.get("object_manifest", {}),
 		environment_data,
