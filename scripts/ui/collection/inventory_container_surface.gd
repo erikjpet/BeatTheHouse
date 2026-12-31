@@ -382,8 +382,8 @@ func _render_active_container(previous_slots: Array = []) -> void:
 			var background := _container_backgrounds[container_index] as TextureRect
 			var foreground := _container_foregrounds[container_index] as TextureRect
 			var fallback := _container_fallbacks[container_index] as Panel
-			background.texture = _texture(str(presentation.get("background_path", "")))
-			foreground.texture = _texture(str(presentation.get("foreground_path", "")))
+			background.texture = ItemIconArt.texture(_texture_provider, str(presentation.get("background_path", "")).strip_edges())
+			foreground.texture = ItemIconArt.texture(_texture_provider, str(presentation.get("foreground_path", "")).strip_edges())
 			background.visible = true
 			foreground.visible = foreground.texture != null
 			fallback.visible = background.texture == null
@@ -427,7 +427,12 @@ func _render_slots(grouped: bool, previous_slots: Array) -> void:
 		var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
 		button.disabled = not occupied
 		button.mouse_filter = Control.MOUSE_FILTER_STOP if occupied else Control.MOUSE_FILTER_IGNORE
-		(_slot_icons[index] as TextureRect).texture = _texture(ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", ""))))) if occupied else null
+		var icon := _slot_icons[index] as TextureRect
+		if occupied:
+			var icon_path := ItemIconArt.path(str(item.get("asset_path", item.get("icon_path", ""))), str(item.get("id", item.get("item_id", "")))).strip_edges()
+			icon.texture = ItemIconArt.texture(_texture_provider, icon_path)
+		else:
+			icon.texture = null
 		(_slot_markers[index] as Label).text = str(slot.get("state_marker", "")) if occupied else ""
 		if not grouped:
 			button.tooltip_text = _slot_tooltip(slot)
@@ -1285,15 +1290,3 @@ func _slot_tooltip(slot: Dictionary) -> String:
 	if not disabled_reason.is_empty():
 		text += "\n%s" % disabled_reason
 	return text
-
-
-func _texture(path: String) -> Texture2D:
-	var clean_path := path.strip_edges()
-	if clean_path.is_empty():
-		return null
-	if _texture_provider.is_valid():
-		var provided: Variant = _texture_provider.call(clean_path)
-		if provided is Texture2D:
-			return provided as Texture2D
-	var loaded: Variant = load(clean_path)
-	return loaded as Texture2D if loaded is Texture2D else null

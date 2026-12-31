@@ -517,11 +517,4 @@ func _position_popup() -> void:
 
 
 func _texture(path: String) -> Texture2D:
-	if path.is_empty():
-		return null
-	if _texture_provider.is_valid():
-		var provided: Variant = _texture_provider.call(path)
-		if provided is Texture2D:
-			return provided as Texture2D
-	var loaded: Variant = load(path)
-	return loaded as Texture2D if loaded is Texture2D else null
+	return ItemIconArt.texture(_texture_provider, path)

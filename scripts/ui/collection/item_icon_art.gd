@@ -27,6 +27,16 @@ static func asset_path_for_icon(icon_key: String) -> String:
 	return resolved
 
 
+static func texture(provider: Callable, asset_path: String) -> Texture2D:
+	if asset_path.is_empty():
+		return null
+	if provider.is_valid():
+		var provided: Variant = provider.call(asset_path)
+		if provided is Texture2D:
+			return provided
+	return load(asset_path) as Texture2D
+
+
 static func path(original: String, item_id: String = "") -> String:
 	if not enabled or original.is_empty() or original.begins_with(ALTERNATE_DIR):
 		return original

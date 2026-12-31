@@ -700,13 +700,8 @@ func _add_open_container_preview(item: Dictionary) -> void:
 	var container_type := str(item.get("id", "")).strip_edges().to_lower()
 	var presentation := InventoryContainerCatalogScript.presentation(container_type)
 	var art_path := str(presentation.get("background_path", "")).strip_edges()
-	var texture: Texture2D = null
-	if not art_path.is_empty() and _texture_provider.is_valid():
-		texture = _texture_provider.call(art_path) as Texture2D
-	if texture == null and not art_path.is_empty():
-		texture = load(art_path) as Texture2D
 	var preview := TextureRect.new()
-	preview.texture = texture
+	preview.texture = ItemIconArt.texture(_texture_provider, art_path)
 	preview.custom_minimum_size = Vector2(180, 118)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
