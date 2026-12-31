@@ -326,12 +326,16 @@ func _open_desk(mode: String, binders := false) -> void:
 	if _at_counter(): Counter.turn_page(rows, host._reduce_motion_enabled())
 
 
-func refresh() -> void:
+func refresh(reorder_tickets := false) -> void:
 	_home_chrome()
 	# While Sal's counter is open, keep unchanged sale buttons attached.
 	# Requote every bag below before reusing its action.
 	var sales := {}
+	var tickets := {}
 	for child in rows.get_children():
+		if reorder_tickets and ticket_index and child.has_meta(&"ticket_id"):
+			tickets[child.get_meta(&"ticket_id")] = child
+			continue
 		if visible and screen_mode == "Sealed stock" and child.has_meta(&"sealed_sale"):
 			var key: Array = child.get_meta(&"sealed_sale")
 			if not sales.has(key):
@@ -352,7 +356,7 @@ func refresh() -> void:
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
 			if ticket_index:
-				_all_tickets(service)
+				_all_tickets(service, tickets)
 				return
 			if show_binders:
 				var binder := MasterBinder.new()
@@ -692,8 +696,10 @@ func _claim_gold(offers: Dictionary) -> void:
 	refresh()
 
 
-func _all_tickets(service: MetaCollectionService) -> void:
+func _all_tickets(service: MetaCollectionService, tickets: Dictionary) -> void:
 	var shelf := service.ticket_shelf()
+	# Only sorting and filtering the same collection can keep the current actions.
+	var revision := service.state_revision()
 	var read_only: bool = not host.meta_session_active
 	var filters := ["All tickets"]
 	var entries := []
@@ -715,13 +721,13 @@ func _all_tickets(service: MetaCollectionService) -> void:
 	order.select(sort_by)
 	order.item_selected.connect(func(i):
 		sort_by = i
-		refresh())
+		refresh(revision == service.state_revision()))
 	var filter := OptionButton.new()
 	for name in filters: filter.add_item(name)
 	filter.select(maxi(0, filters.find(filter_by)))
 	filter.item_selected.connect(func(i):
 		filter_by = filters[i]
-		refresh())
+		refresh(revision == service.state_revision()))
 	for option in [order, filter]:
 		Counter.selector(option)
 		option.custom_minimum_size = Vector2(160, 42)
@@ -742,8 +748,13 @@ func _all_tickets(service: MetaCollectionService) -> void:
 	for row in entries:
 		if filter_by in filters and filter_by != filters[0] and filter_by not in row.fields: continue
 		var id: String = row.id
+		if tickets.has(id):
+			rows.move_child(tickets[id], rows.get_child_count() - 1)
+			tickets.erase(id)
+			continue
 		var copy: Dictionary = shelf.copies[id]
 		var slip := Counter.panel(Counter.PAPER, 7)
+		slip.set_meta(&"ticket_id", id)
 		rows.add_child(slip)
 		var line := HBoxContainer.new()
 		slip.add_child(line)
@@ -768,6 +779,9 @@ func _all_tickets(service: MetaCollectionService) -> void:
 		for target in targets:
 			if target != row.fields[3]:
 				_button(actions, "Move to " + target if target != "Packed" else "Pack", _move_copy.bind(id, target))
+	for obsolete in tickets.values():
+		rows.remove_child(obsolete)
+		obsolete.queue_free()
 
 
 func _move_copy(id: String, target: String) -> void:
