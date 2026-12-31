@@ -36,6 +36,8 @@ var _search_status_label: Label
 var _surface: InventoryContainerSurface
 var _detail_panel: PanelContainer
 var _detail_box: VBoxContainer
+var _detail_lines: Array[Label] = []
+var _next_line := 0
 var _close_button: Button
 var _focus_return_target: Control
 var modal_focus_scope: RefCounted
@@ -117,6 +119,7 @@ func close() -> void:
 		_search_input.set_block_signals(false)
 	if was_visible or had_model:
 		_surface.update_model({})
+		_detail_lines.clear()
 		FoundationWidgets.clear(_detail_box)
 	if was_visible and modal_focus_scope == null:
 		call_deferred("_restore_previous_focus")
@@ -246,7 +249,14 @@ func _build() -> void:
 
 
 func _render_detail() -> void:
-	FoundationWidgets.clear(_detail_box)
+	# Reuse the receipt's plain text until the panel closes. Buttons and
+	# the animated header still belong to the current selection only.
+	_next_line = 0
+	for child in _detail_box.get_children():
+		if child is Label and child in _detail_lines:
+			child.hide()
+		else:
+			child.queue_free()
 	var item := _surface.item_for_selection(_surface.selected_key())
 	if item.is_empty():
 		_detail_box.add_child(Counter.label(str(_model.get("empty_text", "Select an item.")), 15, Counter.INK))
@@ -382,8 +392,18 @@ func _add_detail_heading(text: String) -> void:
 
 
 func _add_detail_copy(text: String) -> void:
-	if not text.strip_edges().is_empty():
-		_detail_box.add_child(Counter.label(text, 14, Counter.INK))
+	if text.strip_edges().is_empty():
+		return
+	if _next_line == _detail_lines.size():
+		var line := Counter.label(text, 14, Counter.INK)
+		_detail_lines.append(line)
+		_detail_box.add_child(line)
+	else:
+		var line := _detail_lines[_next_line]
+		line.text = text
+		_detail_box.move_child(line, -1)
+		line.show()
+	_next_line += 1
 
 
 func _render_sale_breakdown(item: Dictionary) -> void:
