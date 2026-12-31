@@ -58,50 +58,30 @@ static func _open_minutes(minute: int, opening: int, closing: int) -> int:
 
 
 static func status_at(archetype: Dictionary, minute_of_day: int) -> Dictionary:
-	var hours := _hours_dict(archetype.get("open_hours", null))
+	var hours := _hours_dict(archetype.get("open_hours"))
+	var opening := _normalize_minute(int(hours.get("open_minute", 0)))
+	var closing := _normalize_minute(int(hours.get("close_minute", 0)))
 	var minute := _normalize_minute(minute_of_day)
-	if hours.is_empty():
-		return {
-			"open": true,
-			"always_open": true,
-			"closing_soon": false,
-			"label": "Open 24h",
-			"disabled_reason": "",
-			"opens_at": "",
-			"closes_at": "",
-			"minutes_until_open": 0,
-			"minutes_until_close": MINUTES_PER_DAY,
-		}
-	var open_minute := _normalize_minute(int(hours.get("open_minute", 0)))
-	var close_minute := _normalize_minute(int(hours.get("close_minute", open_minute)))
-	if open_minute == close_minute:
-		return status_at({}, minute)
-	var until_close := _open_minutes(minute, open_minute, close_minute)
-	if until_close > 0:
-		var soon := until_close <= CLOSING_SOON_MINUTES
-		return {
-			"open": true,
-			"always_open": false,
-			"closing_soon": soon,
-			"label": "Closing soon" if soon else "Open",
-			"disabled_reason": "",
-			"opens_at": PlayerTextScript.format_time_of_day(open_minute),
-			"closes_at": PlayerTextScript.format_time_of_day(close_minute),
-			"minutes_until_open": 0,
-			"minutes_until_close": until_close,
-		}
-	var until_open := _minutes_forward(minute, open_minute)
-	var opens_at := PlayerTextScript.format_time_of_day(open_minute)
+	var remaining := _open_minutes(minute, opening, closing)
+	var always_open := opening == closing
+	var is_open := remaining > 0
+	var soon := is_open and remaining <= CLOSING_SOON_MINUTES
+	var label := "Open 24h" if always_open else "Open"
+	if not is_open:
+		label = "Closed"
+	elif soon:
+		label = "Closing soon"
+	var opens_at := "" if always_open else PlayerTextScript.format_time_of_day(opening)
 	return {
-		"open": false,
-		"always_open": false,
-		"closing_soon": false,
-		"label": "Closed",
-		"disabled_reason": "Closed. Opens at %s." % opens_at,
+		"open": is_open,
+		"always_open": always_open,
+		"closing_soon": soon,
+		"label": label,
+		"disabled_reason": "" if is_open else "Closed. Opens at %s." % opens_at,
 		"opens_at": opens_at,
-		"closes_at": PlayerTextScript.format_time_of_day(close_minute),
-		"minutes_until_open": until_open,
-		"minutes_until_close": 0,
+		"closes_at": "" if always_open else PlayerTextScript.format_time_of_day(closing),
+		"minutes_until_open": 0 if is_open else posmod(opening - minute, MINUTES_PER_DAY),
+		"minutes_until_close": remaining,
 	}
 
 
@@ -155,15 +135,4 @@ static func _hours_dict(value: Variant) -> Dictionary:
 
 
 static func _normalize_minute(value: int) -> int:
-	var minute := value % MINUTES_PER_DAY
-	if minute < 0:
-		minute += MINUTES_PER_DAY
-	return minute
-
-
-static func _minutes_forward(from_minute: int, to_minute: int) -> int:
-	var from_value := _normalize_minute(from_minute)
-	var to_value := _normalize_minute(to_minute)
-	if to_value >= from_value:
-		return to_value - from_value
-	return MINUTES_PER_DAY - from_value + to_value
+	return posmod(value, MINUTES_PER_DAY)
