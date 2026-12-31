@@ -100,10 +100,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var machine := _room_machine_summary(run_state, environment)
 	var inventory_mat := bool(environment.get("inventory_mat", false))
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
-	# Only the active ticket changes during preparation. The inventory
-	# mat updates its live ticket, while a cabinet works on a private one.
+	# Only the mat displays the playable ticket. For cabinet totals the
+	# foil correction changes scalar fields and mask upgrades replace
+	# whole arrays, so the cabinet can read the existing mask in place.
 	if not inventory_mat:
-		active_ticket = active_ticket.duplicate(true)
+		active_ticket = active_ticket.duplicate(false)
 		machine["active_ticket"] = active_ticket
 	if not active_ticket.is_empty():
 		TicketMarket.apply_foil_prize(active_ticket)
@@ -255,8 +256,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		# Prepare the mat before the hand fans out and the player lifts a print.
 		_ensure_mat_renderer()
 	else:
-		# surface_spec already copied every other pile.
-		spec["scratch_ticket"] = active_ticket
 		spec["room_focus_size"] = MachineRendererScript.DESIGN
 		spec["surface_renderer_opaque"] = true
 		spec["surface_back_rect"] = MachineRendererScript.LEAVE_BUTTON
