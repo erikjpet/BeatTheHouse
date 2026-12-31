@@ -56,10 +56,15 @@ static func room(s) -> void:
 
 static func glints(s, pins: PackedVector2Array, faces: Array[PackedVector2Array]) -> void:
 	var clock: float = s.surface_flicker()
+	# Each inlay already has four corners. Only its color changes.
+	var colors := PackedColorArray()
+	colors.resize(4)
+	var uvs := PackedVector2Array()
 	for i in pins.size():
 		var glint := pow(maxf(0, cos(pins[i].x / 22.5 * 0.37 - clock * 0.64)), 8)
 		if glint > 0.001:
-			s.draw_polygon(faces[i], [BRASS.lerp(IVORY, 0.24 + glint * 0.66)])
+			colors.fill(BRASS.lerp(IVORY, 0.24 + glint * 0.66))
+			s.draw_primitive(faces[i], colors, uvs)
 
 
 static func tray(s) -> void:
