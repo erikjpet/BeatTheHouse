@@ -83,6 +83,8 @@ Include the in-game steps and what the player sees.
   Decide whether a quicker start is worth a longer wait for the first end-of-run recap.
 - Decide whether opening the Scratch hand faster on Web is worth a pause when
   selecting the first ticket after buying from Vince.
+- Decide whether keeping the Home TV responsive as Slots loads on Web is worth
+  waiting longer for the first practice spin.
 - After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
   are less likely to affect another.
 - Check Windows Compatibility startup on lower-end GPUs.
