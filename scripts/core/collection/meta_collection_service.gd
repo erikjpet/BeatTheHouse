@@ -1535,7 +1535,9 @@ func allocate_sal_run_receipt(seed_text: String) -> String:
 
 func sal_run_receipt_processed(receipt: String) -> bool:
 	var clean := receipt.strip_edges()
-	return not clean.is_empty() and JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(_store.get("sal_resale", {})).get("processed_run_receipts", [])).has(clean)
+	var resale: Variant = _store.get("sal_resale")
+	var receipts: Variant = resale.get("processed_run_receipts") if resale is Dictionary else null
+	return not clean.is_empty() and receipts is Array and receipts.has(clean)
 
 
 func generate_and_insert_sal_stock(run_receipt: String) -> Dictionary:
