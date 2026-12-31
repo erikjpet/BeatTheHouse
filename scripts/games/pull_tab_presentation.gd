@@ -194,7 +194,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		}),
 	})
 	# Each view already owns a detached copy of its tickets.
-	spec["pull_tab_stack"] = _ticket_stack_view(machine, ui_state)
+	spec["pull_tab_stack"] = _ticket_stack_view(machine, ui_state, true)
 	spec["pull_tab_tray_stack"] = _tray_ticket_view_list(machine)
 	return spec
 
@@ -399,7 +399,9 @@ func mat_tickets(run: RunState, environment: Dictionary, ui_state: Dictionary) -
 	return cards
 
 
-func _ticket_stack_view(machine: Dictionary, ui_state: Dictionary) -> Array:
+# The mat shows the first valid ticket. The tutorial coach also checks
+# nearby tickets for a revealed X-ray target.
+func _ticket_stack_view(machine: Dictionary, ui_state: Dictionary, first_only := false) -> Array:
 	var tickets := _array_view(machine.get("ticket_stack", []))
 	var reveals := _copy_dict(ui_state.get("pull_tab_reveals", {}))
 	var reveal_ticket_id := str(ui_state.get("pull_tab_reveal_animation_ticket_id", ""))
@@ -438,6 +440,8 @@ func _ticket_stack_view(machine: Dictionary, ui_state: Dictionary) -> Array:
 		if ticket_id == reveal_ticket_id:
 			ticket_view["reveal_animation_id"] = reveal_animation_id
 		result.append(ticket_view)
+		if first_only:
+			break
 	return result
 
 
