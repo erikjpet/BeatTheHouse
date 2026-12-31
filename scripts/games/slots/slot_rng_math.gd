@@ -71,6 +71,17 @@ static func clone_grid(grid: Array) -> Array:
 	return result
 
 
+static func grid_seed(grid: Array, reel_weight: int, row_weight: int, modulus: int) -> int:
+	var seed := 0
+	for reel_index in range(grid.size()):
+		var column: Array = grid[reel_index] if typeof(grid[reel_index]) == TYPE_ARRAY else []
+		for row_index in range(column.size()):
+			var text := str(column[row_index])
+			for char_index in range(text.length()):
+				seed = posmod(seed + text.unicode_at(char_index) + reel_index * reel_weight + row_index * row_weight, modulus)
+	return seed
+
+
 static func count_symbol(grid: Array, symbol_id: String) -> int:
 	var total := 0
 	for column_value in grid:

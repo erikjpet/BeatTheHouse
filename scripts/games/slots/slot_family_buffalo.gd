@@ -1719,14 +1719,7 @@ func _grid_symbol(grid: Array, reel_index: int, row_index: int) -> String:
 
 
 func _grid_seed(grid: Array) -> int:
-	var seed := 0
-	for reel_index in range(grid.size()):
-		var column: Array = grid[reel_index] if typeof(grid[reel_index]) == TYPE_ARRAY else []
-		for row_index in range(column.size()):
-			var text := str(column[row_index])
-			for char_index in range(text.length()):
-				seed = posmod(seed + text.unicode_at(char_index) + reel_index * 19 + row_index * 23, 7919)
-	return seed
+	return MathScript.grid_seed(grid, 19, 23, 7919)
 
 
 func _wild_multiplier(symbol: String) -> int:

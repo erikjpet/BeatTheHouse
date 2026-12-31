@@ -216,7 +216,7 @@ func _adjusted_table(table: Array, math_id: String) -> Array:
 
 
 func _fill_nonpaying_grid(grid: Array, rng: RngStream = null) -> void:
-	var seed := _grid_seed(grid)
+	var seed := MathScript.grid_seed(grid, 17, 31, 9973)
 	for reel_index in range(grid.size()):
 		if typeof(grid[reel_index]) != TYPE_ARRAY:
 			continue
@@ -413,17 +413,6 @@ func _safe_pinball_fill_symbol(reel_index: int, row_index: int, avoid_symbol: St
 func _pinball_fill_symbol(reel_index: int, row_index: int, seed: int) -> String:
 	var choices: Array = FILL_REEL_SYMBOLS[posmod(reel_index, FILL_REEL_SYMBOLS.size())]
 	return str(choices[posmod(seed + reel_index * 3 + row_index, choices.size())])
-
-
-func _grid_seed(grid: Array) -> int:
-	var seed := 0
-	for reel_index in range(grid.size()):
-		var column: Array = grid[reel_index] if typeof(grid[reel_index]) == TYPE_ARRAY else []
-		for row_index in range(column.size()):
-			var text := str(column[row_index])
-			for char_index in range(text.length()):
-				seed = posmod(seed + text.unicode_at(char_index) + reel_index * 17 + row_index * 31, 9973)
-	return seed
 
 
 func _payline_symbols(grid: Array, row_count: int, line_index: int) -> Array:
