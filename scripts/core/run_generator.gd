@@ -2063,13 +2063,13 @@ func _generated_game_states_steps(run_state: RunState, environment_data: Diction
 	var states := JsonCoerceScript._copy_dict(environment_data.get("game_states", {}))
 	var perf_games_detail: Dictionary = {}
 	for game_id in JsonCoerceScript._raw_string_array(environment_data.get("game_ids", [])):
-		if not frame_boundary.is_null():
-			await frame_boundary
 		var perf_game_started_usec := Time.get_ticks_usec() if _world_environment_timing_enabled else 0
 		var definition := library.game(game_id)
-		if game_id in ["slot", "bar_dice"] and not frame_boundary.is_null():
-			# Stage heavy table dependencies before generating the first state.
-			await GameModuleRegistryScript.prepare_room_source_in_steps(definition, frame_boundary)
+		if not frame_boundary.is_null():
+			if game_id in ["slot", "bar_dice", "coin_pusher"]:
+				await GameModuleRegistryScript.prepare_room_source_in_steps(definition, frame_boundary)
+			# Give generation its own frame after a cold load, especially the opening pile.
+			await frame_boundary
 		var game: GameModule = _create_game_module(definition)
 		if game == null:
 			continue

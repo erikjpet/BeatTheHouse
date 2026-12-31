@@ -39,6 +39,8 @@ const ROOM_SOURCE_PATHS := {
 
 # Compile these together in the step before their room source.
 const ROOM_SOURCE_DEPENDENCIES := {
+	# The live session also compiles the solver used by the opening pile.
+	"res://scripts/games/coin_pusher.gd": ["res://scripts/games/coin_pusher/coin_pusher_live_session.gd"],
 	"res://scripts/games/bar_dice.gd": ["res://scripts/games/bar_dice/salon.gd"],
 	SLOT_ROOM_SOURCE_PATH: [
 		"res://scripts/games/slots/slot_machine_generator.gd",
