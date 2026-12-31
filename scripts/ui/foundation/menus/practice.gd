@@ -41,7 +41,8 @@ func _ensure_game_test_menu_built() -> void:
 	app.run_start.ensure_full_content_library_loaded()
 	app.script_loader.settle_script_prewarm_before_runtime()
 	_build_game_test_menu()
-	app.scene_overlays.apply_accessibility()
+	if app.accessibility_tree_transform_active:
+		app.ui_style.apply_accessibility_to_node(crt_practice_overlay)
 
 
 func game_test_variants(game_id: String) -> Dictionary:

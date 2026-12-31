@@ -447,7 +447,7 @@ func _screen_button(text_value: String, node_name: String, action: Callable) -> 
 	button.add_theme_stylebox_override("pressed", VisualStyle.pixel_box(Color("#473355"), VisualStyle.YELLOW, 2))
 	button.add_theme_stylebox_override("focus", VisualStyle.pixel_box(Color("#473355"), VisualStyle.YELLOW, 3))
 	_host._set_control_font_size(button, 16)
-	# The tree-wide accessibility pass scales this base again after setup.
+	# The accessibility pass scales this base again after setup.
 	button.set_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META, 16)
 	_host._set_control_font_color(button, VisualStyle.SOFT)
 	return button
