@@ -92,6 +92,15 @@ func _read_parts(source: ArrayMesh) -> Array:
 
 func _join(parts: Array, scenery: bool) -> ArrayMesh:
 	var result := ArrayMesh.new()
+	# Non-sector batches need only a facade and lighting. The city shader
+	# uses RGB, leaving one byte per vertex for both. Keep the full field
+	# for sector membership and texture banks with more than eight layers.
+	var compact := true
+	for part_data: Array in parts:
+		var texture_tag: int = texture_tags.get(part_data[0].albedo_texture, -1)
+		if part_data.size() > 3 or texture_tag % LAYERS_PER_ARRAY >= 8:
+			compact = false
+			break
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -123,13 +132,19 @@ func _join(parts: Array, scenery: bool) -> ArrayMesh:
 		var flags := 1 if part.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED else 0
 		if part.resource_name in Palette.WINDOW_ATLASES:
 			flags = 2
-		var part_tags := PackedFloat32Array()
-		part_tags.resize(vertices.size() - offset)
-		var member: int = part_data[3] if part_data.size() > 3 else 0
-		# The atlas slot plus one occupies 8 bits, lighting 2 and sector member 9.
-		# All 19 bits fit exactly in a float32, including the untextured slot.
-		part_tags.fill((texture_tag + 1) | (flags << 8) | (member << 10))
-		tags.append_array(part_tags)
+		if compact:
+			# Each lighting mode gets 80 codes. Zero means no texture.
+			var slot := 0 if texture_tag < 0 else 1 + (texture_tag / LAYERS_PER_ARRAY) * 8 + texture_tag % 8
+			var alpha := float(flags * 80 + slot) / 255.0
+			for j in range(offset, colors.size()):
+				colors[j].a = alpha
+		else:
+			var part_tags := PackedFloat32Array()
+			part_tags.resize(vertices.size() - offset)
+			var member: int = part_data[3] if part_data.size() > 3 else 0
+			# All 19 bits fit exactly in a float32. Opaque alpha selects this format.
+			part_tags.fill((texture_tag + 1) | (flags << 8) | (member << 10))
+			tags.append_array(part_tags)
 		var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		if offset != 0:
 			triangles = triangles.duplicate()
@@ -143,10 +158,12 @@ func _join(parts: Array, scenery: bool) -> ArrayMesh:
 	joined[Mesh.ARRAY_NORMAL] = normals
 	joined[Mesh.ARRAY_COLOR] = colors
 	joined[Mesh.ARRAY_TEX_UV] = coords
-	joined[Mesh.ARRAY_CUSTOM0] = tags
 	joined[Mesh.ARRAY_INDEX] = indices
 	var lods := _scenery_lods(vertices, indices) if scenery else {}
-	var format := Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	var format := 0
+	if not compact:
+		joined[Mesh.ARRAY_CUSTOM0] = tags
+		format = Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, joined, [], lods, format)
 	result.surface_set_material(0, paint)
 	return result

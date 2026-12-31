@@ -6,7 +6,7 @@ In the Web game, select a room's **Exit**, then **Open Map** to enter the same 3
 
 Godot draws static street buildings in groups. The city importer keeps each building’s mesh and properties with its group so the map can create a separate node when that building blocks a venue. It packs finished scenery into smaller scenes so the city can assemble them between texture uploads.
 
-After changing the import scripts, reimport `assets/city/night_city.glb` in Godot to refresh an existing project cache. New meshes store the facade, lighting and sector IDs together in `CUSTOM0.x`. The city shaders still read `UV2` on older meshes. Imports from before scenery batching load the separate nodes up front.
+After changing the import scripts, reimport `assets/city/night_city.glb` in Godot to refresh an existing project cache. Meshes outside street sectors use vertex color alpha for facade and lighting IDs when their texture layers fit. Street sectors and larger layer indices use `CUSTOM0.x`. The shaders still accept older `CUSTOM0.x` and `UV2` meshes. Imports from before scenery batching load the separate nodes up front.
 
 The city mesh and street directions are checked in. To change geometry or the survey, run the following from the repository root with Python, NumPy, Pillow, Shapely 2.1 and Node.js installed.
 

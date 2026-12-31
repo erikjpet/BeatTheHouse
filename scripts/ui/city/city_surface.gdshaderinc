@@ -31,10 +31,22 @@ uniform int sector_hidden[8];
 varying flat vec2 facade_tag;
 
 void vertex() {
-	// Older city imports have separate atlas and lighting/sector values in UV2.
-	int code = int(CUSTOM0.x);
-	int tag = packed_surface_tags ? (code >> 8) : int(UV2.y);
-	float atlas = packed_surface_tags ? float((code & 255) - 1) : UV2.x;
+	int tag = int(UV2.y);
+	float atlas = UV2.x;
+	if (packed_surface_tags) {
+		// Street sectors and older imports keep their full IDs in CUSTOM0.
+		int code = int(round(COLOR.a * 255.0));
+		if (code == 255) {
+			int packed_code = int(CUSTOM0.x);
+			tag = packed_code >> 8;
+			atlas = float((packed_code & 255) - 1);
+		} else {
+			tag = code / 80;
+			int tile = code % 80 - 1;
+			// The compact code uses eight layers per bank, the sampler uses sixteen.
+			atlas = float(tile + (tile / 8) * 8);
+		}
+	}
 	facade_tag = vec2(atlas, float(tag % 4));
 	if (sector_cutaway) {
 		int member = tag / 4 - 1;
