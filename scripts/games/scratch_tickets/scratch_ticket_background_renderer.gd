@@ -41,16 +41,12 @@ static func _base_plate_path(type_id: String) -> String:
 	return str(BACKGROUND_PATHS.get(type_id, ""))
 
 
-static func plate_paths(type_id: String, edition: String) -> PackedStringArray:
-	var paths := PackedStringArray()
-	var path := _base_plate_path(type_id)
-	if not path.is_empty():
-		paths.append(path)
+static func plate_path(type_id: String, edition: String) -> String:
 	if edition == Edition.ALTERNATE:
 		var alternate_path := ALTERNATE_PLATE % type_id
 		if ResourceLoader.exists(alternate_path):
-			paths.append(alternate_path)
-	return paths
+			return alternate_path
+	return _base_plate_path(type_id)
 
 
 static func texture_for(type_id: String, edition: String = Edition.NORMAL) -> Texture2D:
@@ -69,9 +65,9 @@ static func texture_for(type_id: String, edition: String = Edition.NORMAL) -> Te
 
 
 static func _table_texture(type_id: String, edition: String) -> Texture2D:
-	var paths := plate_paths(type_id, edition)
-	if not paths.is_empty():
-		var preview := paths[-1].replace("/layers/", "/layers/table/")
+	var path := plate_path(type_id, edition)
+	if not path.is_empty():
+		var preview := path.replace("/layers/", "/layers/table/")
 		if not _backgrounds.has(preview):
 			_backgrounds[preview] = load(preview) if ResourceLoader.exists(preview) else null
 		if _backgrounds[preview] != null:

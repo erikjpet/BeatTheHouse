@@ -713,7 +713,7 @@ func _draw_mini_scratch_ticket(surface, ticket: Dictionary, rect: Rect2, alpha: 
 	var type_id := str(ticket.get("type_id",""))
 	if not type_id.is_empty():
 		rect = _ticket_art_frame(ticket,rect)
-		if BackgroundRendererScript.texture_for(type_id) != null:
+		if BackgroundRendererScript.texture_for(type_id, BackgroundRendererScript.Edition.of(ticket)) != null:
 			surface.draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color(0.0, 0.0, 0.0, 0.18 * alpha))
 			BackgroundRendererScript.draw_print(surface, ticket, rect, Color(1.0, 1.0, 1.0, alpha))
 			return
@@ -809,14 +809,13 @@ func cabinet_art_paths(run: RunState, environment: Dictionary) -> PackedStringAr
 	var paths := PackedStringArray()
 	var packaging := MachineRendererScript.StockArt.STOCK
 	for item: Dictionary in prints:
+		var path: String
 		if item.has("product"):
-			var path := str(packaging.variants.get(packaging.variant_key(item), ""))
-			if not path.is_empty() and not paths.has(path):
-				paths.append(path)
+			path = str(packaging.variants.get(packaging.variant_key(item), ""))
 		else:
-			for path in BackgroundRendererScript.plate_paths(str(item.get("type_id", "")), BackgroundRendererScript.Edition.of(item)):
-				if not paths.has(path):
-					paths.append(path)
+			path = BackgroundRendererScript.plate_path(str(item.get("type_id", "")), BackgroundRendererScript.Edition.of(item))
+		if not path.is_empty() and not paths.has(path):
+			paths.append(path)
 	return paths
 
 
