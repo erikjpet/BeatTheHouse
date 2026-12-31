@@ -389,7 +389,7 @@ func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dict
 			machine = stored.duplicate(false)
 			_normalize_ticket_piles(machine)
 		elif mode == Preview.NORMALIZE:
-			machine = _normalize_machine_state(stored)
+			machine = _normalize_machine_state(stored, read_only)
 		else:
 			# Read-only commands need a private shell for the wallet and purchase
 			# order. Only commands that publish the preview need their own stock.
@@ -411,11 +411,11 @@ func _normalize_ticket_piles(normalized: Dictionary) -> void:
 	normalized["redeemed_pile"] = _ticket_array(normalized.get("redeemed_pile", []))
 
 
-func _normalize_machine_state(machine: Dictionary) -> Dictionary:
+func _normalize_machine_state(machine: Dictionary, read_only: bool = false) -> Dictionary:
 	if machine.is_empty():
 		return {}
 	var normalized := machine.duplicate(false)
-	normalized["deals"] = _deal_array(normalized.get("deals", []))
+	normalized["deals"] = _deal_array(normalized.get("deals", []), read_only)
 	_normalize_ticket_piles(normalized)
 	normalized["environment_hooks"] = _environment_hook_array(normalized.get("environment_hooks", []))
 	normalized["tickets_sold"] = int(normalized.get("tickets_sold", 0))
@@ -1577,7 +1577,7 @@ func _legacy_ticket_sleeve_for_deal(deal: Dictionary) -> Array:
 	return _build_ticket_sleeve(prizes, remaining, _seeded_rng("pull_tabs:legacy_sleeve:%s" % serial))
 
 
-func _deal_array(value: Variant) -> Array:
+func _deal_array(value: Variant, read_only: bool = false) -> Array:
 	var result := _dictionary_array(value)
 	for deal_data: Dictionary in result:
 		deal_data["price"] = maxi(1, int(deal_data.get("price", 1)))
@@ -1589,7 +1589,9 @@ func _deal_array(value: Variant) -> Array:
 		deal_data["initial_removed_winner_count"] = maxi(0, int(deal_data.get("initial_removed_winner_count", 0)))
 		deal_data["initial_removed_payout_total"] = maxi(0, int(deal_data.get("initial_removed_payout_total", 0)))
 		deal_data["prizes"] = _normalize_prizes(_prize_view(deal_data))
-		var sleeve := _int_array(deal_data.get("ticket_sleeve", []))
+		# The preview already owns this sleeve. Its readers cast only the entries they inspect.
+		var stock: Variant = deal_data.get("ticket_sleeve")
+		var sleeve := _owned_array(stock) if read_only else _int_array(stock)
 		if sleeve.is_empty() and int(deal_data.get("remaining", 0)) > 0:
 			sleeve = _legacy_ticket_sleeve_for_deal(deal_data)
 		deal_data["ticket_sleeve"] = sleeve
