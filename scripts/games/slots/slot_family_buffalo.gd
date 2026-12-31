@@ -241,8 +241,7 @@ func apply_grid_side_effects(machine: Dictionary, grid: Array, stake: int, entry
 	if bucket.is_empty():
 		bucket = {"gold_buffalo_heads": 0, "gold_buffalo_max_seen": 0, "must_hit_meter": 100, "must_hit_ready": false, "feature_completion_count": 0}
 	var placement := _dict_view(entry.get("forced_placement"))
-	var cells: Variant = placement.get("cells")
-	var placement_cells: Array = cells if cells is Array else []
+	var placement_cells := _array_view(placement.get("cells"))
 	var side_counts := _grid_side_effect_counts(grid, placement, placement_cells)
 	var animal_count := int(side_counts.get("animal_count", 0))
 	var buffalo_count := int(side_counts.get("buffalo_count", 0))
@@ -321,7 +320,7 @@ func _grid_side_effect_counts(grid: Array, placement: Dictionary, cells: Array) 
 
 func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machine: Dictionary = {}, definition: Dictionary = {}, entry: Dictionary = {}) -> int:
 	var classification := str(entry.get("classification", ""))
-	var forced_placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
+	var forced_placement := _dict_view(entry.get("forced_placement"))
 	var payout := -1
 	if classification in ["true_win", "replay", "ldw"] and str(forced_placement.get("kind", "")) == "line":
 		payout = _forced_line_payout(grid, stake, stake_cost, definition, forced_placement)
@@ -332,7 +331,7 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 	if classification != "true_win":
 		return payout
 	var config := _buffalo_config(definition)
-	var format_scales: Dictionary = JsonCoerceScript._copy_dict(config.get("true_win_payout_percent_by_format", {}))
+	var format_scales := _dict_view(config.get("true_win_payout_percent_by_format"))
 	var format_percent := maxi(1, int(format_scales.get(str(machine.get("format_id", "classic_3_reel")), 100)))
 	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var normal_pay_scale := maxf(0.0, float(math_variant.get("normal_pay_scale", 1.0)))
@@ -340,7 +339,7 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 
 
 func _forced_line_payout(grid: Array, stake: int, stake_cost: int, definition: Dictionary, forced_placement: Dictionary) -> int:
-	var cells: Array = JsonCoerceScript._copy_array(forced_placement.get("cells", []))
+	var cells := _array_view(forced_placement.get("cells"))
 	var symbol_id := str(forced_placement.get("symbol", ""))
 	if cells.is_empty() or symbol_id.is_empty():
 		return -1
@@ -354,7 +353,7 @@ func _forced_line_payout(grid: Array, stake: int, stake_cost: int, definition: D
 
 
 func _forced_ways_payout(grid: Array, stake: int, stake_cost: int, definition: Dictionary, forced_placement: Dictionary) -> int:
-	var cells: Array = JsonCoerceScript._copy_array(forced_placement.get("cells", []))
+	var cells := _array_view(forced_placement.get("cells"))
 	var symbol_id := str(forced_placement.get("symbol", ""))
 	if cells.is_empty() or symbol_id.is_empty():
 		return -1
@@ -366,7 +365,7 @@ func _forced_ways_payout(grid: Array, stake: int, stake_cost: int, definition: D
 		return -1
 	var reel_lookup := {}
 	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
+		var cell := _dict_view(cell_value)
 		var reel_index := int(cell.get("reel", -1))
 		if reel_index >= 0 and reel_index < grid.size():
 			reel_lookup[reel_index] = true
@@ -391,7 +390,7 @@ func _forced_ways_payout(grid: Array, stake: int, stake_cost: int, definition: D
 	var consecutive := reel_lookup.size()
 	if symbol_id == "10" and consecutive == 3 and safe_stake_cost > 1:
 		return safe_stake + 1
-	var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(symbol_id, {}))
+	var symbol_def := _dict_view(symbols.get(symbol_id))
 	var pay_key := "pay%d" % mini(consecutive, 6)
 	var pay := int(symbol_def.get(pay_key, 0))
 	return safe_stake * pay * ways
@@ -410,7 +409,7 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 		if candidate == "10" and safe_stake_cost > 1:
 			best = maxi(best, safe_stake + 1)
 			continue
-		var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(candidate, {}))
+		var symbol_def := _dict_view(symbols.get(candidate))
 		var pay_key := "pay%d" % mini(rows.size(), 6)
 		var pay := int(symbol_def.get(pay_key, 0))
 		best = maxi(best, safe_stake * pay * maxi(1, int(match.get("multiplier", 1))))
@@ -453,7 +452,7 @@ func _line_payout_for_cells(grid: Array, cells: Array, candidate: String, stake:
 		return 0
 	var multiplier := 1
 	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
+		var cell := _dict_view(cell_value)
 		var symbol := _grid_symbol(grid, int(cell.get("reel", -1)), int(cell.get("row", -1)))
 		if symbol == candidate:
 			continue
@@ -463,7 +462,7 @@ func _line_payout_for_cells(grid: Array, cells: Array, candidate: String, stake:
 		return 0
 	if candidate == "10" and stake_cost > 1:
 		return stake + 1
-	var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(candidate, {}))
+	var symbol_def := _dict_view(symbols.get(candidate))
 	var pay_key := "pay%d" % mini(cells.size(), 6)
 	var pay := int(symbol_def.get(pay_key, 0))
 	return maxi(0, stake) * pay * multiplier
@@ -472,7 +471,7 @@ func _line_payout_for_cells(grid: Array, cells: Array, candidate: String, stake:
 func _actual_forced_ways_symbol(grid: Array, cells: Array, original_symbol: String, symbols: Dictionary) -> String:
 	var fallback_symbol := ""
 	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
+		var cell := _dict_view(cell_value)
 		var reel_index := int(cell.get("reel", -1))
 		var row_index := int(cell.get("row", -1))
 		if reel_index < 0 or reel_index >= grid.size() or typeof(grid[reel_index]) != TYPE_ARRAY:
@@ -565,6 +564,10 @@ func reset_grand_prize(machine: Dictionary, stake: int, bet_id: String = "bet_10
 
 
 # Writers already own a deep copy of bonus_state, including its per-bet counters.
+static func _array_view(value: Variant) -> Array:
+	return value if value is Array else []
+
+
 static func _dict_view(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
 
