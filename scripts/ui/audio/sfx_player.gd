@@ -1312,7 +1312,7 @@ func sync_baccarat_state(surface_state: Dictionary, deal_elapsed: float, deal_an
 		if deal_active_id != _baccarat_deal_id:
 			_baccarat_deal_id = deal_active_id
 			_clear_markers_with_prefix("baccarat_deal_")
-		var events := JsonCoerceScript._dictionary_array(surface_state.get("deal_animation_events", []))
+		var events := _audio_event_views(surface_state.get("deal_animation_events"))
 		for i in range(events.size()):
 			var event: Dictionary = events[i]
 			if str(event.get("type", "card")) != "card":
