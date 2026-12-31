@@ -442,6 +442,20 @@ func close_talk_without_effect(event_id: String) -> bool:
 	return true
 
 
+func _begin_venue_closing() -> String:
+	var run := app.run_state
+	var started := run.begin_closing_time(run.current_environment, run.game_minute_of_day())
+	var message := str(started.get("message", "The venue is closing."))
+	run.log_story({
+		"type": "closing_time",
+		"environment_id": str(run.current_environment.get("id", "")),
+		"environment_archetype_id": str(run.current_environment.get("archetype_id", "")),
+		"game_clock_minutes": run.game_clock_minutes,
+		"message": message,
+	})
+	return message
+
+
 func apply_closing_time_action_boundary(_source: String) -> bool:
 	if app.run_state == null or app.library == null or app.run_state.current_environment.is_empty():
 		return false
@@ -456,14 +470,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 		return false
 	if app.wager_gate.current_wager_activity_incomplete():
 		if not app.run_state.closing_time_active() or not closing_matches_current:
-			var deferred := app.run_state.begin_closing_time(app.run_state.current_environment, app.run_state.game_minute_of_day())
-			app.run_state.log_story({
-				"type": "closing_time",
-				"environment_id": str(app.run_state.current_environment.get("id", "")),
-				"environment_archetype_id": str(app.run_state.current_environment.get("archetype_id", "")),
-				"game_clock_minutes": app.run_state.game_clock_minutes,
-				"message": str(deferred.get("message", "The venue is closing.")),
-			})
+			_begin_venue_closing()
 			app._show_message("Closing time. Finish the wager already in progress.")
 		app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 		return false
@@ -478,15 +485,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 			return true
 		app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 		return false
-	var started := app.run_state.begin_closing_time(app.run_state.current_environment, app.run_state.game_minute_of_day())
-	app.run_state.log_story({
-		"type": "closing_time",
-		"environment_id": str(app.run_state.current_environment.get("id", "")),
-		"environment_archetype_id": str(app.run_state.current_environment.get("archetype_id", "")),
-		"game_clock_minutes": app.run_state.game_clock_minutes,
-		"message": str(started.get("message", "The venue is closing.")),
-	})
-	app._show_message(str(started.get("message", "The venue is closing.")))
+	app._show_message(_begin_venue_closing())
 	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	return false
 
@@ -507,18 +506,11 @@ func apply_closing_time_clock_boundary() -> bool:
 		return false
 	if app.run_state.closing_time_active() and closing_matches_current:
 		return false
-	var started := app.run_state.begin_closing_time(app.run_state.current_environment, app.run_state.game_minute_of_day())
-	app.run_state.log_story({
-		"type": "closing_time",
-		"environment_id": str(app.run_state.current_environment.get("id", "")),
-		"environment_archetype_id": str(app.run_state.current_environment.get("archetype_id", "")),
-		"game_clock_minutes": app.run_state.game_clock_minutes,
-		"message": str(started.get("message", "The venue is closing.")),
-	})
+	var message := _begin_venue_closing()
 	if app.wager_gate.current_wager_activity_incomplete():
 		app._show_message("Closing time. Finish the wager already in progress.")
 	else:
-		app._show_message(str(started.get("message", "The venue is closing.")))
+		app._show_message(message)
 	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	app.autosaves.save_run("Closing time autosaved.")
 	return true
