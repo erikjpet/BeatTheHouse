@@ -1256,7 +1256,7 @@ func _vendor_display(run: RunState) -> void:
 		else: inspection.update_item(updated,away)
 	_sync_price_screen()
 	if host.crystal_ball_service != null and host.crystal_ball_service.current().get("objective") in ["sealed_scratch", "scratch_chase"]:
-		host._request_crystal_ball_refresh()
+		host.inventory_ui.request_crystal_ball_refresh()
 
 
 func _box_attributes(row: Dictionary, box: Dictionary) -> void:

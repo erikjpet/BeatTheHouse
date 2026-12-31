@@ -52,7 +52,7 @@ func _optional_room_tip(app) -> void:
 		return
 	app._refresh()
 	await process_frame
-	app._open_crystal_ball()
+	app.inventory_ui.open_crystal_ball()
 	var lines: Dictionary = app.crystal_ball_service.current()
 	var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
 	var active: Array = reveal.rows.filter(func(row: Dictionary) -> bool: return row.state == "now")
@@ -254,7 +254,7 @@ func _settle_ending_input(app) -> void:
 
 
 func _check_ending_step(app, milestone: String, intents: Array, gaze := false, command := "") -> String:
-	app._request_crystal_ball_refresh()
+	app.inventory_ui.request_crystal_ball_refresh()
 	await process_frame
 	var lines: Dictionary = app.crystal_ball_service.current()
 	var hud: String = app.structured_hud.crystal_ball_chip.current_snapshot().tip
@@ -290,7 +290,7 @@ func _ordinary(app) -> void:
 	_check_data(context)
 	_check_checklist(app._coach_context_snapshot(false))
 	_check_reveal_curves(app.crystal_ball_reveal)
-	app._open_crystal_ball()
+	app.inventory_ui.open_crystal_ball()
 	var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
 	_check(reveal.open and reveal.phase == "idle" and reveal.rows.size() == lines.rows.size(), "Gaze did not open the reduced-motion checklist.")
 	_check(lines.goal == "gold_card" and reveal.completion_path == "gold_card", "A fresh ball did not start on the Gold Card path.")
@@ -315,7 +315,7 @@ func _ordinary(app) -> void:
 	restored.from_dict(saved)
 	_check(restored.crystal_ball_memory == run.crystal_ball_memory, "Save/load changed Crystal Ball memory.")
 	app.run_state = restored
-	app._request_crystal_ball_refresh()
+	app.inventory_ui.request_crystal_ball_refresh()
 	var loaded: Dictionary = app.crystal_ball_service.refresh_now()
 	_check(loaded.goal == "rourke_duel", "Continue did not retain the chosen ending.")
 	var row_progress := func(row: Dictionary) -> Array: return [row.id, row.state]
@@ -324,10 +324,10 @@ func _ordinary(app) -> void:
 	app.run_state = run
 	await _check_advice_retry_in_same_room(app, run)
 	run.remove_item("crystal_ball")
-	app._request_crystal_ball_refresh()
+	app.inventory_ui.request_crystal_ball_refresh()
 	_check(app._run_status_hud_model().objective_guidance.text != lines.step_hud, "An uncarried ball still owns HUD guidance.")
 	run.add_item("fortune_cookie")
-	_check(app._use_global_active_item("fortune_cookie", {}) and not run.carries_item("fortune_cookie") and not app.message_label.text.is_empty(), "The cookie did not spend itself and show a fortune.")
+	_check(app.inventory_ui.use_global_active_item("fortune_cookie", {}) and not run.carries_item("fortune_cookie") and not app.message_label.text.is_empty(), "The cookie did not spend itself and show a fortune.")
 	app.back_to_environment()
 	var trip: Dictionary = app.generator.travel_environment_result(run, "beach", true)
 	if not _check(bool(trip.get("ok", false)), "Could not reach Par's beach room: %s" % str(trip.get("errors", []))):
@@ -415,13 +415,13 @@ func _check_chaser(app, run: RunState) -> void:
 
 
 func _check_advice_retry_in_same_room(app, run: RunState) -> void:
-	app._request_crystal_ball_refresh()
+	app.inventory_ui.request_crystal_ball_refresh()
 	var prior: Dictionary = app.crystal_ball_service.refresh_now()
 	var location := run.current_world_node_id()
 	var previous_drunk := run.drunk_level
 	var chip: CrystalBallChip = app.structured_hud.crystal_ball_chip
 	app.user_settings.reduce_motion = false
-	app._render_crystal_ball_chip()
+	app.inventory_ui.render_crystal_ball_chip()
 	var pulses: Array[bool] = []
 	var on_tip := func(_lines: Dictionary) -> void:
 		pulses.append(bool(chip.current_snapshot().pulsing))
@@ -438,7 +438,7 @@ func _check_advice_retry_in_same_room(app, run: RunState) -> void:
 		app.crystal_ball_service.tip_changed.disconnect(on_tip)
 	run.drunk_level = previous_drunk
 	app.user_settings.reduce_motion = true
-	app._request_crystal_ball_refresh()
+	app.inventory_ui.request_crystal_ball_refresh()
 
 
 func _first_night(app) -> void:
@@ -471,7 +471,7 @@ func _first_night(app) -> void:
 	if _check(app.coach_overlay.active_lesson_id() == "tutorial_crystal_ball_intro", "The Crystal Ball lesson did not follow inventory."):
 		var event_id := "tutorial_guide:tutorial_crystal_ball_intro"
 		app._on_talk_dock_choice_requested(event_id, "continue")
-		app._open_crystal_ball()
+		app.inventory_ui.open_crystal_ball()
 		_check(bool(run.narrative_flags.tutorial_lessons_completed.get("tutorial_crystal_ball_intro", false)), "Gaze did not complete the introduction.")
 		var advice: Dictionary = app.crystal_ball_service.current()
 		_check(advice.get("goal") == "first_night" and advice.get("milestone") == "fn.corner" \

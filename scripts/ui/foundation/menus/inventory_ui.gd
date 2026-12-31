@@ -26,8 +26,8 @@ func build_crystal_ball_reveal() -> void:
 	app.crystal_ball_reveal.closed.connect(on_crystal_ball_closed)
 	app.popup_choices.choices_changed.connect(request_crystal_ball_refresh)
 	app.crystal_ball_reveal.ask_again_requested.connect(on_crystal_ball_ask_again)
-	app.get_window().size_changed.connect(app._render_crystal_ball_chip)
-	app.structured_hud.crystal_ball_chip.pressed.connect(app._on_portrait_hud_button_pressed.bind(app._open_crystal_ball))
+	app.get_window().size_changed.connect(render_crystal_ball_chip)
+	app.structured_hud.crystal_ball_chip.pressed.connect(app._on_portrait_hud_button_pressed.bind(open_crystal_ball))
 
 
 func select_item_offer_after_input_guard(item_id: String) -> bool:

@@ -114,7 +114,7 @@ func _refresh_deferred() -> void:
 	if host == null or not host._crystal_ball_session_active(_run):
 		return
 	refresh_now()
-	host._render_crystal_ball_chip()
+	host.inventory_ui.render_crystal_ball_chip()
 
 
 func _retry_after_settlement(host: Node) -> void:
@@ -134,7 +134,7 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	var host = _host.get_ref()
 	if host == null or not host._crystal_ball_session_active(_run):
 		return {}
-	var surface: Array = host._crystal_ball_surface_stamp()
+	var surface: Array = host.inventory_ui.crystal_ball_surface_stamp()
 	var carried := _run.carries_item("crystal_ball")
 	if bool(surface[1]):
 		_lines["carried"] = carried

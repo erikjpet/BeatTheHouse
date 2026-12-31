@@ -1812,10 +1812,6 @@ func cancel_pending_active_item_use() -> void:
 	_refresh()
 
 
-func _use_global_active_item(item_id: String, detail: Dictionary) -> bool:
-	return inventory_ui.use_global_active_item(item_id, detail)
-
-
 func talk_to_shopkeeper() -> bool:
 	if not _shopkeeper_available():
 		_show_message("No merchant is working here.")
@@ -2533,7 +2529,7 @@ func _on_challenge_selected(challenge_id: String) -> void:
 
 func _on_talk_dock_conversation_active_changed(active: bool) -> void:
 	if crystal_ball_reveal != null:
-		_request_crystal_ball_refresh.call_deferred()
+		inventory_ui.request_crystal_ball_refresh.call_deferred()
 	input_policy.sync_simulation_pause_owners()
 	coach_guidance.sync_coach_panel_for_talk_dock()
 
@@ -2559,22 +2555,6 @@ func _on_talk_dock_occupied_rect_changed(_rect: Rect2) -> void:
 
 func _crystal_ball_session_active(run: RunState) -> bool:
 	return run != null and run == run_state and not run.is_terminal() and not _is_meta_session() and current_screen != SCREEN_START
-
-
-func _request_crystal_ball_refresh() -> void:
-	inventory_ui.request_crystal_ball_refresh()
-
-
-func _crystal_ball_surface_stamp() -> Array:
-	return inventory_ui.crystal_ball_surface_stamp()
-
-
-func _render_crystal_ball_chip() -> void:
-	inventory_ui.render_crystal_ball_chip()
-
-
-func _open_crystal_ball() -> void:
-	inventory_ui.open_crystal_ball()
 
 
 func _on_item_found_display_started(_item_id: String) -> void:

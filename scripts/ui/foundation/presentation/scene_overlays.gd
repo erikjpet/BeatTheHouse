@@ -93,7 +93,7 @@ func build_talk_dock() -> void:
 	app.talk_dock.choice_requested.connect(Callable(app, "_on_talk_dock_choice_requested"))
 	app.talk_dock.occupied_rect_changed.connect(Callable(app, "_on_talk_dock_occupied_rect_changed"))
 	app.talk_dock.conversation_active_changed.connect(Callable(app, "_on_talk_dock_conversation_active_changed"))
-	app.talk_dock.body_reveal_completed.connect(app._request_crystal_ball_refresh, Object.CONNECT_DEFERRED)
+	app.talk_dock.body_reveal_completed.connect(app.inventory_ui.request_crystal_ball_refresh, Object.CONNECT_DEFERRED)
 	app.add_child(app.talk_dock)
 	app.call_deferred("_on_talk_dock_occupied_rect_changed", Rect2())
 
