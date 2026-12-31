@@ -14,6 +14,9 @@ const PINBALL_BONUS_ALERT_DURATION_MSEC := 2000
 const PINBALL_BONUS_ALERT_VOLUME_DB := -21.0
 const PINBALL_BONUS_ALERT_STINGER_VOLUME_DB := -8.5
 
+var _pinball_cue_events: Array = []
+var _pinball_hit_cues: Array = []
+
 
 func surface_state(machine: Dictionary, run_state: RunState, definition: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	machine = BonusRecoveryScript.machine_view(machine, definition)
@@ -767,9 +770,20 @@ func _pinball_feature_audio_cues(active_bonus: Dictionary, phase: String, alert_
 			cues.append({"phase": "plunger_charge", "cue_id": "pinball_plunger_charge", "time_sec": 0.22, "marker": "pinball_plunger_charge", "volume_db": PINBALL_BONUS_ALERT_STINGER_VOLUME_DB})
 		else:
 			cues.append({"phase": "table_music", "cue_id": "pinball_shot_counter", "time_sec": 0.38, "marker": "pinball_shot_counter", "volume_db": PINBALL_BONUS_ALERT_STINGER_VOLUME_DB})
-	var recent: Array = _pinball_recent_audio_events(active_bonus)
-	for index in range(mini(recent.size(), 6)):
-		var event: Dictionary = _copy_dict_shallow(recent[index])
+	# Alert cues depend on the live phase. Hit markers and pitch only
+	# change with the last six events. Keep the surface copy independent.
+	var recent := _pinball_recent_audio_events(active_bonus)
+	if recent != _pinball_cue_events:
+		_pinball_cue_events = recent.duplicate(true)
+		_pinball_hit_cues = _hit_cues_for(recent)
+	cues.append_array(_pinball_hit_cues.duplicate(true))
+	return cues
+
+
+func _hit_cues_for(recent: Array) -> Array:
+	var cues: Array = []
+	for index in recent.size():
+		var event: Dictionary = recent[index]
 		var event_type := str(event.get("element_type", ""))
 		var cue_id := _pinball_event_cue_id(event_type)
 		var award := maxi(0, int(event.get("award", 0)))
