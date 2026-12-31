@@ -1,6 +1,7 @@
 class_name EventModule
 extends RefCounted
 
+const NO_CONDITION_IDS := []
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -1240,6 +1241,11 @@ func _environment_allows_room_actor(environment: Dictionary) -> bool:
 	return true
 
 
+# Most events specify just one or two filters. All callers only read the IDs.
+static func _condition_ids(conditions: Dictionary, field: String) -> Array:
+	return JsonCoerceScript._raw_string_array(conditions[field]) if conditions.has(field) else NO_CONDITION_IDS
+
+
 func _conditions_allow(run_state: RunState, environment: Dictionary, context: Dictionary = {}) -> bool:
 	var conditions := _readonly_dict(context.get("conditions_override", definition.get("conditions", {})))
 	if conditions.is_empty():
@@ -1272,7 +1278,7 @@ func _conditions_allow(run_state: RunState, environment: Dictionary, context: Di
 		return false
 	if bool(conditions.get("requires_active_count", false)) and not bool(run_state.active_player_count_status().get("active", false)):
 		return false
-	var economy_states := JsonCoerceScript._raw_string_array(conditions.get("economy_states", []))
+	var economy_states := _condition_ids(conditions, "economy_states")
 	if not economy_states.is_empty() and not economy_states.has(run_state.economy()):
 		return false
 	var requires_flags := _readonly_dict(conditions.get("requires_flags", {}))
@@ -1280,26 +1286,26 @@ func _conditions_allow(run_state: RunState, environment: Dictionary, context: Di
 		if run_state.narrative_flags.get(str(key), null) != requires_flags[key]:
 			return false
 	var completed_tutorial_lessons := _readonly_dict(run_state.narrative_flags.get("tutorial_lessons_completed", {}))
-	for lesson_id in JsonCoerceScript._raw_string_array(conditions.get("requires_tutorial_lessons", [])):
+	for lesson_id in _condition_ids(conditions, "requires_tutorial_lessons"):
 		if not bool(completed_tutorial_lessons.get(lesson_id, false)):
 			return false
 	var requires_story_flags := _readonly_dict(conditions.get("requires_story_flags", {}))
 	for key in requires_story_flags.keys():
 		if _story_flag_value(run_state, str(key)) != requires_story_flags[key]:
 			return false
-	for flag_id in JsonCoerceScript._raw_string_array(conditions.get("blocked_by_flags", [])):
+	for flag_id in _condition_ids(conditions, "blocked_by_flags"):
 		if bool(run_state.narrative_flags.get(flag_id, false)):
 			return false
-	for flag_id in JsonCoerceScript._raw_string_array(conditions.get("missing_flags", [])):
+	for flag_id in _condition_ids(conditions, "missing_flags"):
 		if bool(run_state.narrative_flags.get(flag_id, false)):
 			return false
-	for flag_id in JsonCoerceScript._raw_string_array(conditions.get("blocked_by_story_flags", [])):
+	for flag_id in _condition_ids(conditions, "blocked_by_story_flags"):
 		if _story_flag_is_true(run_state, flag_id):
 			return false
-	for flag_id in JsonCoerceScript._raw_string_array(conditions.get("missing_story_flags", [])):
+	for flag_id in _condition_ids(conditions, "missing_story_flags"):
 		if _story_flag_is_true(run_state, flag_id):
 			return false
-	var requires_any_flags := JsonCoerceScript._raw_string_array(conditions.get("requires_any_flags", []))
+	var requires_any_flags := _condition_ids(conditions, "requires_any_flags")
 	if not requires_any_flags.is_empty():
 		var found_any_flag := false
 		for flag_id in requires_any_flags:
@@ -1308,29 +1314,29 @@ func _conditions_allow(run_state: RunState, environment: Dictionary, context: Di
 				break
 		if not found_any_flag:
 			return false
-	for item_id in JsonCoerceScript._raw_string_array(conditions.get("requires_items", [])):
+	for item_id in _condition_ids(conditions, "requires_items"):
 		if not run_state.inventory.has(item_id):
 			return false
-	for item_id in JsonCoerceScript._raw_string_array(conditions.get("blocked_by_items", [])):
+	for item_id in _condition_ids(conditions, "blocked_by_items"):
 		if run_state.inventory.has(item_id):
 			return false
 	if conditions.has("min_bankroll") and run_state.bankroll < int(conditions.get("min_bankroll", 0)):
 		return false
-	var archetype_ids := JsonCoerceScript._raw_string_array(conditions.get("archetype_ids", []))
+	var archetype_ids := _condition_ids(conditions, "archetype_ids")
 	if not archetype_ids.is_empty() and not archetype_ids.has(str(environment.get("archetype_id", ""))):
 		return false
-	for archetype_id in JsonCoerceScript._raw_string_array(conditions.get("blocked_archetype_ids", [])):
+	for archetype_id in _condition_ids(conditions, "blocked_archetype_ids"):
 		if str(environment.get("archetype_id", "")) == archetype_id:
 			return false
-	var scenario_ids := JsonCoerceScript._raw_string_array(conditions.get("scenario_ids", []))
+	var scenario_ids := _condition_ids(conditions, "scenario_ids")
 	var environment_scenario_id := str(environment.get("scenario_id", _readonly_dict(environment.get("scenario_state", {})).get("id", "")))
 	if not scenario_ids.is_empty() and not scenario_ids.has(environment_scenario_id):
 		return false
 	var environment_node_id := str(environment.get("world_node_id", environment.get("archetype_id", ""))).strip_edges()
-	for flag_id in JsonCoerceScript._raw_string_array(conditions.get("story_flag_matches_node", [])):
+	for flag_id in _condition_ids(conditions, "story_flag_matches_node"):
 		if str(_story_flag_value(run_state, flag_id)).strip_edges() != environment_node_id:
 			return false
-	for character_id in JsonCoerceScript._raw_string_array(conditions.get("requires_traveler_here", [])):
+	for character_id in _condition_ids(conditions, "requires_traveler_here"):
 		if run_state.traveler_node(character_id) != environment_node_id:
 			return false
 	var pressure_band := _readonly_dict(conditions.get("pressure_band", {}))
@@ -1341,13 +1347,13 @@ func _conditions_allow(run_state: RunState, environment: Dictionary, context: Di
 			return false
 	if bool(conditions.get("requires_available_rumor", false)) and _next_environment_rumor(environment).is_empty():
 		return false
-	for rumor_id in JsonCoerceScript._raw_string_array(conditions.get("requires_rumor_fact_ids", [])):
+	for rumor_id in _condition_ids(conditions, "requires_rumor_fact_ids"):
 		if run_state.rumor_fact(rumor_id).is_empty():
 			return false
-	var layer_ids := JsonCoerceScript._raw_string_array(conditions.get("layer_ids", []))
+	var layer_ids := _condition_ids(conditions, "layer_ids")
 	if not layer_ids.is_empty() and not layer_ids.has(str(environment.get("current_layer_id", ""))):
 		return false
-	for layer_id in JsonCoerceScript._raw_string_array(conditions.get("blocked_layer_ids", [])):
+	for layer_id in _condition_ids(conditions, "blocked_layer_ids"):
 		if str(environment.get("current_layer_id", "")) == layer_id:
 			return false
 	var minimum_crew_rank := str(conditions.get("min_crew_rank", "")).strip_edges()
@@ -1369,7 +1375,7 @@ func _conditions_allow(run_state: RunState, environment: Dictionary, context: Di
 		var ranks := CrewStateModel.RANK_IDS
 		if not CrewStateModel.MEMBER_IDS.has(member_id) or not ranks.has(minimum) or ranks.find(run_state.crew_rank(member_id)) < ranks.find(minimum):
 			return false
-	var requires_games := JsonCoerceScript._raw_string_array(conditions.get("requires_games", []))
+	var requires_games := _condition_ids(conditions, "requires_games")
 	if not requires_games.is_empty():
 		var environment_games := JsonCoerceScript._raw_string_array(environment.get("game_ids", []))
 		for game_id in requires_games:
@@ -1385,10 +1391,10 @@ func _conditions_allow(run_state: RunState, environment: Dictionary, context: Di
 			return false
 	if conditions.has("requires_overdue_debt") and bool(conditions.get("requires_overdue_debt", false)) != _has_debt_with_status(run_state, ["overdue", "favor_due"]):
 		return false
-	var lender_ids := JsonCoerceScript._raw_string_array(conditions.get("requires_lender_debt", []))
+	var lender_ids := _condition_ids(conditions, "requires_lender_debt")
 	if not lender_ids.is_empty() and not _has_lender_debt(run_state, lender_ids):
 		return false
-	var travel_ids := JsonCoerceScript._raw_string_array(conditions.get("requires_travel_targets", []))
+	var travel_ids := _condition_ids(conditions, "requires_travel_targets")
 	if not travel_ids.is_empty():
 		var available_travel := _event_travel_targets(run_state, environment)
 		for travel_id in travel_ids:
