@@ -567,8 +567,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			return {"handled": false}
 		var paused_family := _slot_active_bonus_family(machine)
 		machine = _read_machine(environment)
-		machine["slot_autoplay_active"] = false
-		machine["slot_autoplay_next_msec"] = 0
+		_stop_paid_auto(machine)
 		_write_machine(environment, machine)
 		return GameModule.surface_command({
 			"handled": true,
@@ -598,8 +597,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	var guaranteed_return := minimum_wager_return_for_context("spin", 0, wager_cost, _run_state, environment, ui_state) if wager_cost == capacity else 0
 	if wager_cost > 0 and (wager_cost > capacity or capacity - wager_cost + guaranteed_return <= 0):
 		machine = _read_machine(environment)
-		machine["slot_autoplay_active"] = false
-		machine["slot_autoplay_next_msec"] = 0
+		_stop_paid_auto(machine)
 		_write_machine(environment, machine)
 		return GameModule.surface_command({
 			"handled": true,
@@ -643,8 +641,7 @@ func surface_pause_repeating_action_for_confirmation(_ui_state: Dictionary, _run
 	var machine: Dictionary = _read_machine(environment)
 	if machine.is_empty() or not bool(machine.get("slot_autoplay_active", false)):
 		return {"handled": false}
-	machine["slot_autoplay_active"] = false
-	machine["slot_autoplay_next_msec"] = 0
+	_stop_paid_auto(machine)
 	_write_machine(environment, machine)
 	return GameModule.surface_command({
 		"handled": true,

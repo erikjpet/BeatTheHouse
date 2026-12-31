@@ -518,8 +518,7 @@ func environment_runtime_tick(run_state: RunState, environment: Dictionary, rng:
 			"audio_cue_volume_db": _slot_feature_audio_volume_db(machine),
 		}
 	if wager_cost_for_context("spin", 0, run_state, environment) > run_state.wager_capacity_for_game(get_id(), environment):
-		machine["slot_autoplay_active"] = false
-		machine["slot_autoplay_next_msec"] = 0
+		_stop_paid_auto(machine)
 		_write_machine(environment, machine)
 		return {"handled": true, "message": "Autoplay paused. Choose a smaller bet to keep playing."}
 	machine["slot_autoplay_next_msec"] = now_msec + _slot_autoplay_delay_msec(machine)
@@ -570,8 +569,7 @@ func wager_activity_incomplete(run_state: RunState, environment: Dictionary, _ui
 
 func _mark_slot_feature_pending(machine: Dictionary, now_msec: int) -> Dictionary:
 	var marked := machine.duplicate(true)
-	marked["slot_autoplay_active"] = false
-	marked["slot_autoplay_next_msec"] = 0
+	_stop_paid_auto(marked)
 	marked["slot_pending_feature_alert"] = true
 	marked["slot_pending_feature_alert_msec"] = maxi(0, now_msec)
 	return marked
