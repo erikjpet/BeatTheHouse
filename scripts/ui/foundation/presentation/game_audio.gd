@@ -501,31 +501,24 @@ func sync_surface_feature_music_state(surface_state: Dictionary) -> void:
 	_set_surface_feature_music_state(feature_music_active, should_duck)
 
 
-func _set_surface_feature_music_state(active: bool, ducking: bool) -> void:
+func _set_surface_feature_music_state(active: bool, ducking: bool, force_stop: bool = false) -> void:
 	var was_active := app.surface_feature_music_active
 	var was_ducking := app.surface_feature_music_ducking
-	if was_active == active and was_ducking == ducking:
+	if not force_stop and was_active == active and was_ducking == ducking:
 		return
 	app.surface_feature_music_active = active
 	app.surface_feature_music_ducking = ducking
-	if app.procedural_music_player != null and was_active and not active:
+	if app.procedural_music_player != null and not active and (was_active or force_stop):
 		app.procedural_music_player.stop_feature_music()
-		_schedule_surface_music_event("feature_end", "feature_end", {"marker": "feature_end"})
+		if was_active:
+			_schedule_surface_music_event("feature_end", "feature_end", {"marker": "feature_stop" if force_stop else "feature_end"})
 	if was_ducking and not ducking:
 		update_music()
 
 
 func stop_surface_feature_music() -> void:
-	var was_active := app.surface_feature_music_active
-	var was_ducking := app.surface_feature_music_ducking
-	app.surface_feature_music_active = false
-	app.surface_feature_music_ducking = false
-	if app.procedural_music_player != null:
-		app.procedural_music_player.stop_feature_music()
-		if was_active:
-			_schedule_surface_music_event("feature_end", "feature_end", {"marker": "feature_stop"})
-	if was_ducking:
-		update_music()
+	# Leaving the table clears outstanding stingers even after a natural end.
+	_set_surface_feature_music_state(false, false, true)
 
 
 func play_surface_command_audio(command: Dictionary, fallback_index: int) -> void:
