@@ -29,7 +29,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_pull_tab_glimmer_target_machine_fingerprint = ""
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var result := super.enter(run_state, environment)
-	result["message"] = "%s lays out four pull-tab deal rows for sale at the counter: sealed paper windows, posted prices, and a flare chart under glass." % _counter_staff_label(environment)
+	result["message"] = "%s lays out four pull-tab deal rows for sale at the counter: sealed paper windows, posted prices, and a flare chart under glass." % _redeemer_label(environment)
 	result["pull_tab_machine_name"] = str(machine.get("machine_name", "Pull-Tab Counter Stock"))
 	return result
 
@@ -445,7 +445,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"direct_resolve": true,
 				"set_stake": price,
 				"selected_index": index,
-				"message": "%s takes payment and slides over a %s pull tab." % [_counter_staff_label(environment), str(deal.get("display_name", "pull-tab"))],
+				"message": "%s takes payment and slides over a %s pull tab." % [_redeemer_label(environment), str(deal.get("display_name", "pull-tab"))],
 			}
 		"pull_tab_buy_all":
 			var deals := _offer_deals(machine)

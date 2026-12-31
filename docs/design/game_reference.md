@@ -85,6 +85,7 @@ links to its separate export verification scene.
 | --- | --- |
 | `scripts/games/playing_card_renderer.gd` | Shared card face, back, rank, and suit drawing used by card games and ticket art. |
 | `scripts/games/table_game_visuals.gd` | Shared room/table/dealer/patron/chip presentation and autonomous character poses for table games. |
+| `scripts/games/ticket_counter_game.gd` | Shared clerk name and redemption counter for Scratch Tickets and Pull Tabs. |
 | `scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd` | Ticket paper, panel, and authored-region backgrounds. |
 | `scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd` | Ticket symbols, numbers, cards, and mechanic-specific iconography. |
 | `scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd` | Latex/foil layer rendering. |

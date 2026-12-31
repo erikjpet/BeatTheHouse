@@ -1,4 +1,4 @@
-extends GameModule
+extends "res://scripts/games/ticket_counter_game.gd"
 
 
 enum Preview { COPY, NORMALIZE, ROOM, AUTO_OPEN }
@@ -353,7 +353,7 @@ func _machine_name_for_environment(environment: Dictionary) -> String:
 		return "Riverboat Pull-Tab Window"
 	if archetype_id == "kitty_cat_lounge":
 		return "Velvet Rope Pull-Tab Rack"
-	return "%s's Pull-Tab Counter Stock" % _counter_staff_label(environment)
+	return "%s's Pull-Tab Counter Stock" % _redeemer_label(environment)
 
 
 # Read-only projections borrow wallet piles. Copy any ticket data kept by a view.
@@ -1534,36 +1534,10 @@ func _recent_high_value_ticket_count(tickets: Array) -> int:
 	return count
 
 
-func _redeemer_label(environment: Dictionary) -> String:
-	return _counter_staff_label(environment)
-
-
-func _lottery_counter_config(environment: Dictionary) -> Dictionary:
-	var flags := _copy_dict(environment.get("local_narrative_flags", {}))
-	return _copy_dict(flags.get("lottery_counter", {}))
-
-
-func _counter_host_object_id(environment: Dictionary) -> String:
-	var counter := _lottery_counter_config(environment)
-	if not _copy_array(counter.get("service_game_ids", [])).has(get_id()):
-		return ""
-	return str(counter.get("host_object_id", "")).strip_edges()
-
-
-func _counter_staff_label(environment: Dictionary) -> String:
-	var configured := str(_lottery_counter_config(environment).get("staff_label", "")).strip_edges()
-	if not configured.is_empty():
-		return configured
-	var scene_type := str(environment.get("visual_context", {}).get("scene_type", ""))
-	if scene_type == "bar" or str(environment.get("archetype_id", "")) == "bar":
-		return "Bartender"
-	return "Counter Staff"
-
-
 func _counter_speaker_override(environment: Dictionary) -> Dictionary:
 	return {
 		"role": "staff",
-		"name": _counter_staff_label(environment),
+		"name": _redeemer_label(environment),
 		"character_id": "",
 		"character_pool_id": "",
 		"character_identity_key": _counter_host_object_id(environment),

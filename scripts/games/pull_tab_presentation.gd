@@ -98,7 +98,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"cheat_beat": Sleight.beat("penlight:%d" % int(item_surface.penlight_fx.at), str(item_surface.penlight_fx.cue)) if not item_surface.penlight_fx.is_empty() else {},
 		"pull_tab_deals": deals,
 		"pull_tab_set": _ticket_set_offer(deals, capacity),
-		"pull_tab_staff": _counter_staff_label(environment),
+		"pull_tab_staff": _redeemer_label(environment),
 		"pull_tab_cashout_heat": cashout_heat,
 		"pull_tab_collect_column": int(ui_state.get("pull_tab_collect_column", 0)),
 		"pull_tab_tray_column_counts": _tray_column_counts(machine),

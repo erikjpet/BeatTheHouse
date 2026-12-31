@@ -1,4 +1,4 @@
-extends GameModule
+extends "res://scripts/games/ticket_counter_game.gd"
 
 const TicketTrade := preload("res://scripts/core/scratch_ticket_trade.gd")
 
@@ -226,29 +226,6 @@ func environment_runtime_state(run_state: RunState, environment: Dictionary) -> 
 		"status_label": "CASH $%d" % payout if payout > 0 else "SCRATCHING" if not active.is_empty() else "TICKETS" if pending else "",
 		"status_summary": "$%d in scratched winners; %s." % [payout, "%d tickets to finish" % unresolved_count if unresolved_count > 0 else "surface clear"],
 	}
-
-
-func _redeemer_label(environment: Dictionary) -> String:
-	var counter := _lottery_counter_config(environment)
-	var configured := str(counter.get("staff_label", "")).strip_edges()
-	if not configured.is_empty():
-		return configured
-	var scene_type := str(environment.get("visual_context", {}).get("scene_type", ""))
-	if scene_type == "bar" or str(environment.get("archetype_id", "")) == "bar":
-		return "Bartender"
-	return "Counter Staff"
-
-
-func _lottery_counter_config(environment: Dictionary) -> Dictionary:
-	var flags := _copy_dict(environment.get("local_narrative_flags", {}))
-	return _copy_dict(flags.get("lottery_counter", {}))
-
-
-func _counter_host_object_id(environment: Dictionary) -> String:
-	var counter := _lottery_counter_config(environment)
-	if not _array_ref(counter.get("service_game_ids", [])).has(get_id()):
-		return ""
-	return str(counter.get("host_object_id", "")).strip_edges()
 
 
 func _is_practice_environment(environment: Dictionary) -> bool:
