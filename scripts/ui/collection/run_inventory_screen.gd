@@ -58,7 +58,6 @@ var _search_input: LineEdit
 var _filter_option: OptionButton
 var _sort_option: OptionButton
 var _filter_status_label: Label
-var _items_scroll: Control
 var _container_surface: InventoryContainerSurface
 var _detail_panel: PanelContainer
 var _detail_scroll: ScrollContainer
@@ -67,7 +66,6 @@ var _summary_label: Label
 var _detail_box: VBoxContainer
 var _effect_labels: Array[Label] = []
 var _close_button: Button
-var _empty_label: Label
 var _small_screen_mode := false
 var _reduced_motion := false
 var _focus_return_target: Control
@@ -205,9 +203,9 @@ func layout_rects() -> Dictionary:
 	var spatial := _container_surface.layout_snapshot() if _container_surface != null else {}
 	return {
 		"popup_rect": _panel.get_global_rect() if _panel != null else Rect2(),
-		"grid_rect": spatial.get("stage_rect", _items_scroll.get_global_rect() if _items_scroll != null else Rect2()),
+		"grid_rect": spatial.get("stage_rect", Rect2()),
 		"detail_rect": _detail_panel.get_global_rect() if _detail_panel != null else Rect2(),
-		"empty_text_rect": spatial.get("empty_text_rect", _empty_label.get_global_rect() if _empty_label != null else Rect2()),
+		"empty_text_rect": spatial.get("empty_text_rect", Rect2()),
 		"screen_rect": get_global_rect(),
 		"small_screen_mode": _small_screen_mode,
 		"reduced_motion": _reduced_motion,
@@ -322,17 +320,16 @@ func _build() -> void:
 	_filter_status_label.clip_text = true
 	inventory_stack.add_child(_filter_status_label)
 
-	_items_scroll = InventoryContainerSurfaceScript.new()
-	_container_surface = _items_scroll as InventoryContainerSurface
+	_container_surface = InventoryContainerSurfaceScript.new()
 	_container_surface.use_counter_style()
 	_container_surface.configure(_texture_provider, InventoryContainerCatalogScript.load_catalog())
 	_container_surface.slot_selected.connect(_on_surface_slot_selected)
 	_container_surface.slot_confirmed.connect(_on_surface_slot_selected)
-	_items_scroll.custom_minimum_size = Vector2(520, 0)
-	_items_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_items_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_items_scroll.size_flags_stretch_ratio = 1.45
-	inventory_stack.add_child(_items_scroll)
+	_container_surface.custom_minimum_size = Vector2(520, 0)
+	_container_surface.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_container_surface.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_container_surface.size_flags_stretch_ratio = 1.45
+	inventory_stack.add_child(_container_surface)
 
 	_detail_panel = Counter.panel(Marquee.NIGHT, 14)
 	_detail_panel.custom_minimum_size = Vector2(590, 260)
@@ -358,7 +355,6 @@ func _build() -> void:
 func _render(browsing := false) -> void:
 	if _container_surface == null:
 		return
-	_empty_label = null
 	var mode := _mode()
 	scratch_button.visible = mode in ["inspect","merchant_sale"]
 	scratch_button.text = "Sell untouched tickets" if mode == "merchant_sale" else "Scratch mat"
@@ -931,11 +927,9 @@ func _position_popup() -> void:
 		_inventory_hint_label.visible = not stacked_layout and popup_size.y >= 590 and _mode() in ["home_container", "place_container", "pawn_counter"]
 	var estimated_chrome_height := 138.0 if not stacked_layout else 152.0
 	var body_budget := maxf(120.0, popup_size.y - estimated_chrome_height)
-	if _items_scroll != null:
+	if _container_surface != null:
 		var inventory_surface_minimum := Vector2(0.0, minf(maxf(56.0, body_budget * 0.30), body_budget * 0.40)) if stacked_layout else Vector2(minf(420.0, maxf(260.0, popup_size.x * 0.34)), minf(360.0, maxf(100.0, body_budget - 178.0)))
-		_items_scroll.custom_minimum_size = inventory_surface_minimum
-		if _container_surface != null:
-			_container_surface.set_stage_minimum_size(inventory_surface_minimum)
+		_container_surface.set_stage_minimum_size(inventory_surface_minimum)
 	if _body != null:
 		_body.vertical = stacked_layout
 	if _inventory_panel != null:
