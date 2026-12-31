@@ -223,6 +223,8 @@ func clear_runtime_state() -> void:
 	stop_surface_audio()
 	set_game_module(null)
 	game_id = ""
+	# A hidden table may not draw again for the rest of the run.
+	ink.release()
 	state = {}
 	clip_contents = true
 	view_data = {}

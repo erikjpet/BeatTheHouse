@@ -146,11 +146,9 @@ func finish() -> void:
 ## Lets go of all kept art. Its paint calls often hold the painter, so nothing
 ## would be freed while the painter still held them.
 func release() -> void:
-	for layer: Layer in _root.named.values() + _root.parts:
-		_free_layer(layer)
-	_root.named.clear()
-	_root.parts.clear()
-	_root.children.clear()
+	_clear_layer(_root)
+	_cursors.clear()
+	_answers.clear()
 
 
 ## Repaint every still on the next pass.
@@ -417,6 +415,11 @@ func _leaf() -> RID:
 
 
 static func _free_layer(layer: Layer) -> void:
+	_clear_layer(layer)
+	RenderingServer.free_rid(layer.rid)
+
+
+static func _clear_layer(layer: Layer) -> void:
 	for child: Layer in layer.named.values():
 		_free_layer(child)
 	for part in layer.parts:
@@ -427,8 +430,9 @@ static func _free_layer(layer: Layer) -> void:
 	layer.parts.clear()
 	layer.children.clear()
 	layer.leaves.clear()
+	layer.leaf_orders.clear()
+	layer.leaf_spaces.clear()
 	layer.paint = Callable()
-	RenderingServer.free_rid(layer.rid)
 
 
 # --- Drawing calls, matching CanvasItem ------------------------------------
