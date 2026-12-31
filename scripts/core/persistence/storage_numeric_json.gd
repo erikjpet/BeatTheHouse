@@ -131,7 +131,7 @@ static func _parse_steps(text: String, frame_boundary: Signal = Signal(), split_
 			corrected = context.cache[token]
 		else:
 			var approximate := token.to_float()
-			var exact := _number(token, approximate, context)
+			var exact := _number(token, approximate, context, has_exponent)
 			if _bits(exact) != _bits(approximate):
 				corrected = exact
 			if context.cache.size() < CACHE_LIMIT:
@@ -335,10 +335,25 @@ static func _zero_shell(value: Variant, marker: String, count: Array, pending: A
 	return value
 
 
-static func _number(token: String, approximate: float, context: Dictionary) -> float:
+static func _exact_coefficient(digits: String) -> bool:
+	# The native parser cuts off after 18 digits, including leading zeros.
+	if digits.length() > 18:
+		return false
+	var coefficient := digits.to_int()
+	var shift := 0
+	while (coefficient >> shift) > EXACT_INTEGER_LIMIT:
+		shift += 1
+	return (coefficient & ((1 << shift) - 1)) == 0
+
+
+static func _number(token: String, approximate: float, context: Dictionary, has_exponent: bool) -> float:
 	var length := token.length()
 	var negative := token.begins_with("-")
 	var start := 1 if negative else 0
+	# Without an exponent, a coefficient of at most 18 digits also fits
+	# the native decimal scale. Leave syntax validation to the JSON parser.
+	if not has_exponent and length <= 20 and _exact_coefficient(token.substr(start).replace(".", "")):
+		return approximate
 	var index := start
 	if index >= length or not _digit(token.unicode_at(index)):
 		return approximate # Native extended spellings retain their old semantics.
@@ -380,16 +395,8 @@ static func _number(token: String, approximate: float, context: Dictionary) -> f
 	if fraction_start > integer_end:
 		raw_digits += token.substr(fraction_start, mantissa_end - fraction_start)
 	var raw_exponent := decimal_exponent - fractional_digits
-	# Leading/trailing digits must not trigger its 18-digit cut.
-	if raw_digits.length() <= 18 and absi(raw_exponent) <= 22:
-		var coefficient := raw_digits.to_int()
-		var reduced := coefficient
-		var shift := 0
-		while reduced > EXACT_INTEGER_LIMIT:
-			reduced >>= 1
-			shift += 1
-		if (coefficient & ((1 << shift) - 1)) == 0:
-			return approximate
+	if has_exponent and absi(raw_exponent) <= 22 and _exact_coefficient(raw_digits):
+		return approximate
 	var first := 0
 	while first < raw_digits.length() and raw_digits[first] == "0":
 		first += 1
