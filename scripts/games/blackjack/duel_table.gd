@@ -37,10 +37,12 @@ static func furniture(s) -> void:
 	s.draw_polyline(rail, GOLD, 1.5)
 	var pins := Transform2D(0.0, Vector2(0, -11)) * rail
 	var faces: Array[PackedVector2Array] = []
+	var phases := PackedFloat64Array()
 	for p in pins:
+		phases.append(p.x * 0.015)
 		diamond(s, p, Vector2(5, 4), INK)
 		faces.append(diamond(s, p, Vector2(3, 2.5), BRASS.lerp(IVORY, 0.28)))
-	s.live(_glints.bind(s, pins, faces))
+	s.live(rail_glints.bind(s, faces, phases, 0.7, 12, 0.28, 0.72))
 	rail = Transform2D(0.0, Vector2(0, 12)) * rail
 	s.draw_polyline(rail, ETCH, 1)
 	var trim := rail_path(band, 306, -9, 36)
@@ -56,14 +58,6 @@ static func furniture(s) -> void:
 	_wood(s, band, 313, 117)
 	wash(s, s.surface_table_band(316, 24), Color("#371725"), INK)
 	s.draw_rect(s.surface_table_band(340, 2), BRASS)
-
-
-static func _glints(s, pins: PackedVector2Array, faces: Array[PackedVector2Array]) -> void:
-	var clock: float = s.surface_flicker()
-	for i in pins.size():
-		var glint := pow(maxf(0, cos(pins[i].x * 0.015 - clock * 0.7)), 12)
-		if glint > 0.001:
-			s.draw_polygon(faces[i], [BRASS.lerp(IVORY, 0.28 + 0.72 * glint)])
 
 
 static func _wood(s, band: Rect2, y: float, height: float) -> void:

@@ -32,10 +32,12 @@ static func room(s) -> void:
 	var far_y := path[0].y
 	var pins := Transform2D(0.0, Vector2(0, -9)) * path
 	var faces: Array[PackedVector2Array] = []
+	var phases := PackedFloat64Array()
 	for pin in pins:
+		phases.append(pin.x / 22.5 * 0.37)
 		diamond(s, pin, Vector2(3.5, 3), Color("#3f1a15"))
 		faces.append(diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24)))
-	s.live(glints.bind(s, pins, faces))
+	s.live(rail_glints.bind(s, faces, phases, 0.64, 8, 0.24, 0.66))
 	path = Transform2D(0.0, Vector2(0, 26)) * path
 	s.draw_polyline(path, ETCH, 1)
 	rail_ends(s, far_y, 317, Color("#4d1f1d"))
@@ -52,19 +54,6 @@ static func room(s) -> void:
 	for box in [Rect2(10, 348, 279, 74), Rect2(296, 348, 271, 74), Rect2(574, 348, 316, 74)]:
 		wash(s, box, Color("#231c26"), INK)
 		rim(s, box, BRASS)
-
-
-static func glints(s, pins: PackedVector2Array, faces: Array[PackedVector2Array]) -> void:
-	var clock: float = s.surface_flicker()
-	# Each inlay already has four corners. Only its color changes.
-	var colors := PackedColorArray()
-	colors.resize(4)
-	var uvs := PackedVector2Array()
-	for i in pins.size():
-		var glint := pow(maxf(0, cos(pins[i].x / 22.5 * 0.37 - clock * 0.64)), 8)
-		if glint > 0.001:
-			colors.fill(BRASS.lerp(IVORY, 0.24 + glint * 0.66))
-			s.draw_primitive(faces[i], colors, uvs)
 
 
 static func tray(s) -> void:

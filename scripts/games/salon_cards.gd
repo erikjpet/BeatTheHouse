@@ -19,6 +19,20 @@ static func rail_path(span: Rect2, y: float, depth: float, segments: int) -> Pac
 	return path
 
 
+# The brass diamonds have fixed corners and phases. Only the light moves.
+static func rail_glints(s, faces: Array[PackedVector2Array], phases: PackedFloat64Array,
+		speed: float, power: float, base: float, strength: float) -> void:
+	var offset: float = s.surface_flicker() * speed
+	var colors := PackedColorArray()
+	colors.resize(4)
+	var uvs := PackedVector2Array()
+	for i in faces.size():
+		var glint := pow(maxf(0, cos(phases[i] - offset)), power)
+		if glint > 0.001:
+			colors.fill(BRASS.lerp(IVORY, base + glint * strength))
+			s.draw_primitive(faces[i], colors, uvs)
+
+
 # Close the exposed sides between the two rails, inside the felt's bounds.
 static func rail_ends(s, far_y: float, near_y: float, leather: Color) -> void:
 	var band: Rect2 = s.surface_table_band(far_y, near_y - far_y)
