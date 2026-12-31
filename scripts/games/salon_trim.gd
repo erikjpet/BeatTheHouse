@@ -16,10 +16,12 @@ static func wash(s, box: Rect2, top: Color, bottom: Color) -> void:
 		Vector2(box.position.x, box.end.y)], [top, top, bottom, bottom])
 
 
-static func diamond(s, center: Vector2, half: Vector2, color: Color) -> void:
+static func diamond(s, center: Vector2, half: Vector2, color: Color) -> PackedVector2Array:
 	var x := Vector2(half.x, 0)
 	var y := Vector2(0, half.y)
-	s.draw_polygon([center - x, center - y, center + x, center + y], [color])
+	var points := PackedVector2Array([center - x, center - y, center + x, center + y])
+	s.draw_polygon(points, [color])
+	return points
 
 
 static func rim(s, box: Rect2, color: Color) -> void:

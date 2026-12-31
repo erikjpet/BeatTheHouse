@@ -31,10 +31,11 @@ static func room(s) -> void:
 	s.draw_polyline(path, GOLD, 3)
 	var far_y := path[0].y
 	var pins := Transform2D(0.0, Vector2(0, -9)) * path
+	var faces: Array[PackedVector2Array] = []
 	for pin in pins:
 		diamond(s, pin, Vector2(3.5, 3), Color("#3f1a15"))
-		diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24))
-	s.live(glints.bind(s, pins))
+		faces.append(diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24)))
+	s.live(glints.bind(s, pins, faces))
 	path = Transform2D(0.0, Vector2(0, 26)) * path
 	s.draw_polyline(path, ETCH, 1)
 	rail_ends(s, far_y, 317, Color("#4d1f1d"))
@@ -53,12 +54,12 @@ static func room(s) -> void:
 		rim(s, box, BRASS)
 
 
-static func glints(s, pins: PackedVector2Array) -> void:
+static func glints(s, pins: PackedVector2Array, faces: Array[PackedVector2Array]) -> void:
 	var clock: float = s.surface_flicker()
-	for pin in pins:
-		var glint := pow(maxf(0, cos(pin.x / 22.5 * 0.37 - clock * 0.64)), 8)
+	for i in pins.size():
+		var glint := pow(maxf(0, cos(pins[i].x / 22.5 * 0.37 - clock * 0.64)), 8)
 		if glint > 0.001:
-			diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24 + glint * 0.66))
+			s.draw_polygon(faces[i], [BRASS.lerp(IVORY, 0.24 + glint * 0.66)])
 
 
 static func tray(s) -> void:
