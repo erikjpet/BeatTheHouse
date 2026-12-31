@@ -4001,34 +4001,10 @@ func _enter_tutorial_meta_home_handoff() -> void:
 	run_ending.enter_tutorial_meta_home_handoff()
 
 
-func claim_victory_collection_bag(marker_id: String) -> void:
-	run_ending.claim_victory_collection_bag(marker_id)
-
-
-func _persist_victory_bag_claim(marker_id: String, recover_only: bool = false) -> Dictionary:
-	return run_ending.persist_victory_bag_claim(marker_id, recover_only)
-
-
-func claim_victory_container_item(item_id: String) -> void:
-	run_ending.claim_victory_container_item(item_id)
-
-
-func _persist_victory_container_claim(item_id: String, recover_only: bool = false) -> Dictionary:
-	return run_ending.persist_victory_container_claim(item_id, recover_only)
-
-
-func _terminal_persistence_receipt() -> String:
-	return run_ending.terminal_persistence_receipt()
-
-
 func _terminal_reward_selection_pending() -> bool:
 	if _crt_practice_active() or dev_game_test_mode:
 		return false
 	return run_ending.victory_keepsake_unclaimed(run_state)
-
-
-func _record_profile_run_result_once(terminal_result: Dictionary = {}) -> void:
-	run_ending.record_profile_run_result_once(terminal_result)
 
 
 func _pressure_status_text(pressure: Dictionary) -> String:

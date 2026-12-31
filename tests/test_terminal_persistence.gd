@@ -518,13 +518,13 @@ func _check_container_recovery(app: FoundationMain) -> String:
 	app.meta_collection_service = CollectionWriteFailure.new()
 	var original_count := _container_count(app.meta_collection_service)
 
-	var rejected := app._persist_victory_container_claim("backpack")
+	var rejected := app.run_ending.persist_victory_container_claim("backpack")
 	if bool(rejected.get("ok", false)) or _container_count(app.meta_collection_service) != original_count \
 			or bool(app.run_state.narrative_flags.get(REPORT.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
 		return "A failed Home write kept or acknowledged an uncommitted container."
 
 	app.meta_collection_service = MetaCollectionService.new()
-	var interrupted := app._persist_victory_container_claim("backpack")
+	var interrupted := app.run_ending.persist_victory_container_claim("backpack")
 	if bool(interrupted.get("ok", false)) or _container_count(app.meta_collection_service) != original_count + 1 \
 			or bool(app.run_state.narrative_flags.get(REPORT.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
 		return "The run write did not leave one saved Home claim pending: %s" % str(interrupted)
@@ -535,7 +535,7 @@ func _check_container_recovery(app: FoundationMain) -> String:
 		return "No run was available to reconcile after the interrupted write."
 	app.meta_collection_service = MetaCollectionService.new()
 	app.meta_collection_service.load()
-	var recovered := app._persist_victory_container_claim("suitcase")
+	var recovered := app.run_ending.persist_victory_container_claim("suitcase")
 	var restored := app.save_service.load_run(app.autosave_slot_id) as RunState
 	if not bool(recovered.get("resolved", false)) or restored == null \
 			or str(restored.narrative_flags.get(REPORT.TAKE_HOME_ITEM_ID_FLAG, "")) != "backpack" \
@@ -577,7 +577,7 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 			return "Replaying the ending repeated the prize or bypassed the keepsake."
 		var offer_id := str(run.pending_bag_markers()[0].marker_id)
 		var hand_first: bool = route != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID
-		var result := app._persist_victory_container_claim("creased_luck_card") if hand_first else app._persist_victory_bag_claim(offer_id)
+		var result := app.run_ending.persist_victory_container_claim("creased_luck_card") if hand_first else app.run_ending.persist_victory_bag_claim(offer_id)
 		if not result.get("resolved") or app._terminal_reward_selection_pending():
 			return "The chosen keepsake did not settle."
 		if hand_first:
@@ -602,9 +602,9 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 		var after := meta.snapshot()
 		app.run_state = app.save_service.load_run(app.autosave_slot_id) as RunState
 		if hand_first:
-			app._persist_victory_bag_claim(offer_id)
+			app.run_ending.persist_victory_bag_claim(offer_id)
 		else:
-			app._persist_victory_container_claim("creased_luck_card")
+			app.run_ending.persist_victory_container_claim("creased_luck_card")
 		if app._terminal_reward_selection_pending() or meta.snapshot() != after:
 			return "A second reward was available after loading a settled choice."
 	# A pre-checkout save could already have settled its other profile effects.
@@ -648,7 +648,7 @@ func _check_daily_checkout(app: FoundationMain) -> String:
 	var offer := REPORT.build_take_home_item_reward(REPORT.snapshot_run(run), REPORT.catalog_by_id(app.library.items))
 	if not offer.pending or not offer.choices.any(func(item): return item.id == "ledger_pencil"):
 		return "The daily report omitted gear earned during the run."
-	if not app._persist_victory_container_claim("ledger_pencil").get("resolved", false):
+	if not app.run_ending.persist_victory_container_claim("ledger_pencil").get("resolved", false):
 		return "Could not take the daily keepsake home."
 	var claim := home.terminal_container_claim(run.narrative_flags[CollectionDropService.SAL_STOCK_RECEIPT_FLAG])
 	if CollectionItemResolver.new().resolve_run_item(claim).get("id") != "ledger_pencil":
@@ -695,12 +695,12 @@ func _check_profile_recovery(app: FoundationMain) -> String:
 	app.autosave_slot_id = "terminal-career"
 	app.save_service = SaveService.new()
 	app.profile_inventory = ProfileWriteFailure.new()
-	app._record_profile_run_result_once()
+	app.run_ending.record_profile_run_result_once()
 	if not app.profile_inventory.run_history.is_empty() or not app.profile_inventory.lifetime_stats.is_empty():
 		return "A failed profile write left a staged career result in memory."
 
 	app.profile_inventory = ProfileInventory.new()
-	app._record_profile_run_result_once()
+	app.run_ending.record_profile_run_result_once()
 	if not bool(app.run_state.narrative_flags.get("profile_run_result_recorded", false)):
 		return "The terminal career result was not recorded."
 	# The run acknowledgement in memory intentionally has not been saved.
@@ -710,7 +710,7 @@ func _check_profile_recovery(app: FoundationMain) -> String:
 		return "The test failed to restore the pre-acknowledgement generation."
 	app.profile_inventory = ProfileInventory.new()
 	app.profile_inventory.load()
-	app._record_profile_run_result_once()
+	app.run_ending.record_profile_run_result_once()
 	if app.profile_inventory.run_history.size() != 1 or int(app.profile_inventory.lifetime_stats.get("total_runs", 0)) != 1:
 		return "Cold Continue recorded a career result twice."
 	return ""
