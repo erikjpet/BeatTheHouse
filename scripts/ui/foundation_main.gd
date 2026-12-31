@@ -4615,11 +4615,3 @@ func _style_selected_button(button: Button) -> void:
 
 func _clear(container: Node) -> void:
 	FoundationWidgetsScript.clear(container)
-
-
-func _snapshot_copy_value(value: Variant) -> Variant:
-	if typeof(value) == TYPE_DICTIONARY:
-		return (value as Dictionary).duplicate(true)
-	if typeof(value) == TYPE_ARRAY:
-		return (value as Array).duplicate(true)
-	return value

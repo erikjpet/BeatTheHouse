@@ -138,8 +138,8 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		if result_key == "surface_presentation_snapshot_patch" or result_key == "surface_action_view_patch":
 			continue
 		if not snapshot.has(result_key):
-			# Canvas snapshots borrow action data read-only.
-			snapshot[result_key] = result[key] if read_only_render_result and game_id in ["slot", "coin_pusher"] else host._snapshot_copy_value(result[key])
+			# current_game_result_snapshot already detached the result or lent it read-only.
+			snapshot[result_key] = result[key]
 	var presentation_snapshot_key := str(snapshot.get("surface_presentation_snapshot_key", ""))
 	var presentation_patch: Variant = result.get("surface_presentation_snapshot_patch", {})
 	if not presentation_snapshot_key.is_empty() and typeof(presentation_patch) == TYPE_DICTIONARY \
