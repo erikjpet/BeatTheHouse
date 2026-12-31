@@ -96,7 +96,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"pull_tab_format": "Deal flare: game, form, serial, ticket count, price, prize chart. Ticket: same form/serial plus three sealed windows.",
 		"pull_tab_item_state": item_surface,
 		"cheat_beat": Sleight.beat("penlight:%d" % int(item_surface.penlight_fx.at), str(item_surface.penlight_fx.cue)) if not item_surface.penlight_fx.is_empty() else {},
-		"pull_tab_deals": deals,
+		"pull_tab_deals": [],
 		"pull_tab_set": _ticket_set_offer(deals, capacity),
 		"pull_tab_staff": _redeemer_label(environment),
 		"pull_tab_cashout_heat": cashout_heat,
@@ -193,7 +193,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
-	# Both views detach their display data from the wallet.
+	# The deal views own their prize rows. surface_spec detached the other
+	# copy of each X-ray target in pull_tab_item_state.
+	spec["pull_tab_deals"] = deals
+	# Both ticket views detach their display data from the wallet.
 	spec["pull_tab_stack"] = _ticket_stack_view(machine, ui_state, true)
 	spec["pull_tab_tray_stack"] = _tray_ticket_view_list(machine)
 	return spec
@@ -313,7 +316,7 @@ func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dic
 			"sold": int(deal.get("sold", 0)),
 			"initial_removed_count": int(deal.get("initial_removed_count", 0)),
 			"enabled": run_state != null and run_state.wager_capacity_for_game(get_id()) >= price and remaining > 0,
-			"prize_rows": _prize_rows_for_view(prizes),
+			"prize_rows": _prize_rows_for_view(prizes, true),
 			"palette": _copy_dict(deal.get("palette", {})),
 			"xray_target": xray_target,
 			"tab_detector_highlight": index == detector_highlight_index,

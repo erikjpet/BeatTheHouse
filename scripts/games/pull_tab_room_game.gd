@@ -1012,7 +1012,9 @@ func _ticket_prize_rows_for_view(ticket: Dictionary, deal: Dictionary) -> Array:
 	return _prize_rows_for_view(_array_view(deal.get("prizes", [])))
 
 
-func _prize_rows_for_view(prizes: Array) -> Array:
+# The counter preview has already normalized the symbols in its private deals.
+# A ticket can come directly from the wallet and needs a fresh symbol list.
+func _prize_rows_for_view(prizes: Array, owned_symbols := false) -> Array:
 	var result: Array = []
 	for prize in prizes:
 		if typeof(prize) != TYPE_DICTIONARY:
@@ -1020,7 +1022,7 @@ func _prize_rows_for_view(prizes: Array) -> Array:
 		var data: Dictionary = prize
 		result.append({
 			"label": str(data.get("label", "")),
-			"symbols": _string_array(data.get("symbols", [])),
+			"symbols": data["symbols"] if owned_symbols else _string_array(data.get("symbols", [])),
 			"payout": int(data.get("payout", 0)),
 			"count": int(data.get("count", 0)),
 		})
