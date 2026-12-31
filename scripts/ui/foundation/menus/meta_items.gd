@@ -356,8 +356,8 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 		return {"ok": false, "errors": ["That location requires an active session."]}
 	var rollback := app.ui_recovery.capture()
 	var built := app.meta_session().build_environment_result(location_id, app.run_state)
-	var environment: Dictionary = (built.get("environment", {}) as Dictionary).duplicate(true) if typeof(built.get("environment", {})) == TYPE_DICTIONARY else {}
-	if environment.is_empty():
+	var environment: Variant = built.get("environment")
+	if environment is not Dictionary or environment.is_empty():
 		app.ui_recovery.restore(rollback)
 		var build_error := "That location could not be prepared safely."
 		app._show_message(build_error)
@@ -369,8 +369,9 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 		var install_error := str(install_errors[0]) if not install_errors.is_empty() else "That location could not be entered safely."
 		app._show_message(install_error)
 		return {"ok": false, "errors": [install_error]}
-	if typeof(built.get("home_state", {})) == TYPE_DICTIONARY and not (built.get("home_state", {}) as Dictionary).is_empty():
-		app.run_state.home_state = (built.get("home_state", {}) as Dictionary).duplicate(true)
+	var home_state: Variant = built.get("home_state")
+	if home_state is Dictionary and not home_state.is_empty():
+		app.run_state.home_state = home_state
 	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	app._refresh_run_action_service()
 	return {"ok": true, "errors": [], "environment": app.run_state.current_environment.duplicate(true)}
