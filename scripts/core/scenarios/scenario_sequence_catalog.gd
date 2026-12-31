@@ -194,21 +194,16 @@ static func legacy_definition(scenario_id: String, path: String = LEGACY_CATALOG
 	var wanted := scenario_id.strip_edges()
 	if wanted.is_empty():
 		return {}
+	var definition: Dictionary
 	if path == LEGACY_CATALOG_PATH:
 		_default_content_mutex.lock()
 		if _default_legacy_definitions.is_empty():
 			_default_legacy_definitions = _index_legacy_definitions(_parse_dictionary(path, []))
-		var definition: Dictionary = _default_legacy_definitions.get(wanted, {})
+		definition = _default_legacy_definitions.get(wanted, {})
 		_default_content_mutex.unlock()
-		return apply_overlay(definition, catalog)
-	var failures: Array = []
-	var source := _parse_dictionary(path, failures)
-	for pool_value in source.values():
-		for definition_value in _array(pool_value):
-			var definition := _dict(definition_value)
-			if str(definition.get("id", "")) == wanted:
-				return apply_overlay(definition, catalog)
-	return {}
+	else:
+		definition = _index_legacy_definitions(_parse_dictionary(path, [])).get(wanted, {})
+	return apply_overlay(definition, catalog)
 
 
 # Keep an independent snapshot without allocating a second tree of every
@@ -385,11 +380,3 @@ static func _sort_packages(a: Dictionary, b: Dictionary) -> bool:
 
 static func _valid_id(value: String) -> bool:
 	return OperationRegistryScript.valid_id_characters(value.strip_edges())
-
-
-static func _array(value: Variant) -> Array:
-	return (value as Array).duplicate(true) if typeof(value) == TYPE_ARRAY else []
-
-
-static func _dict(value: Variant) -> Dictionary:
-	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
