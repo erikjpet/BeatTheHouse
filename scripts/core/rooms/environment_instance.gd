@@ -1259,13 +1259,13 @@ static func _count(requested_count: Variant, rng: RngStream) -> int:
 	return int(requested_count)
 
 
-static func _game_layout_entries(environment_data: Dictionary, layout: Dictionary) -> Array:
+static func _game_layout_entries(environment_data: Dictionary, layout: Dictionary, game_ids: Array) -> Array:
 	var entries: Array = []
 	var counts: Variant = layout.get("game_fixture_counts")
 	var fixture_counts: Dictionary = counts if counts is Dictionary else {}
 	var layout_index := 0
 	var counter_tabs := EnvironmentPlacementScript.gas_tabs_at_counter(environment_data)
-	for game_id in JsonCoerceScript._string_array(environment_data.get("game_ids", [])):
+	for game_id in game_ids:
 		if counter_tabs and game_id == "pull_tabs":
 			continue
 		var fixture_count := maxi(1, int(fixture_counts.get(game_id, 1)))
@@ -1283,7 +1283,8 @@ static func _game_layout_entries(environment_data: Dictionary, layout: Dictionar
 static func _active_object_layout_entries(environment_data: Dictionary, surface_map: Dictionary) -> Array:
 	var source: Variant = environment_data.get("layout")
 	var layout: Dictionary = source if source is Dictionary else {}
-	var entries := _game_layout_entries(environment_data, layout)
+	var game_ids := JsonCoerceScript._string_array(environment_data.get("game_ids", []))
+	var entries := _game_layout_entries(environment_data, layout, game_ids)
 	var resolved_event_ids: Dictionary = {}
 	for event_id_value in JsonCoerceScript._copy_array(environment_data.get("resolved_event_ids", [])):
 		var resolved_event_id := str(event_id_value).strip_edges()
@@ -1319,14 +1320,16 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	entries.append_array(_cage_gift_layout_entries(environment_data))
 	if _shopkeeper_should_exist(environment_data):
 		entries.append({"object_id": "shopkeeper:merchant", "object_type": "shopkeeper", "index": 0, "spot_field": "shopkeeper_spots"})
-	var local_flags := JsonCoerceScript._copy_dict(environment_data.get("local_narrative_flags", {}))
+	var flags: Variant = environment_data.get("local_narrative_flags")
+	var local_flags: Dictionary = flags if flags is Dictionary else {}
 	if not _travel_target_ids(environment_data).is_empty() or bool(local_flags.get("environment_test_session", false)):
 		entries.append({"object_id": "travel:leave", "object_type": "travel", "index": 0, "spot_field": "travel_spots"})
 	_append_string_layout_entries(entries, "travel", _grand_casino_local_target_ids(environment_data), "casino_door_spots")
 	_append_string_layout_entries(entries, "casino_fixture", _casino_fixture_ids(environment_data), "casino_fixture_spots")
 	_append_string_layout_entries(entries, "service", JsonCoerceScript._copy_array(environment_data.get("service_ids", [])), "service_spots")
 	_append_string_layout_entries(entries, "lender", JsonCoerceScript._copy_array(environment_data.get("lender_hooks", [])), "lender_spots")
-	entries.append_array(_game_hook_layout_entries(environment_data))
+	var counter := _lottery_counter(local_flags)
+	entries.append_array(_game_hook_layout_entries(environment_data, game_ids, counter))
 	var active_home := str(environment_data.get("kind", "")) == "home" \
 		and not bool(environment_data.get("meta_session", false)) \
 		and not bool(environment_data.get("home_lost", false))
@@ -1348,7 +1351,8 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 		entries.append(runtime_entry)
 	if prioritize_services:
 		_append_item_offer_layout_entries(entries, _item_offers(environment_data))
-	_attach_lottery_counter_manifest_actions(entries, environment_data, surface_map)
+	if not counter.is_empty():
+		_attach_lottery_counter_manifest_actions(entries, game_ids, counter, surface_map)
 	var filtered := _filter_unique_object_layout_entries(entries)
 	var hints: Variant = layout.get("object_placement_hints")
 	var placement_hints: Dictionary = hints if hints is Dictionary else {}
@@ -1475,11 +1479,11 @@ static func _is_grand_casino_archetype(environment_data: Dictionary) -> bool:
 	return archetype_id == "grand_casino" or archetype_id == "grand_casino_high_limit" or archetype_id == "grand_casino_back_room" or archetype_id == "grand_casino_cage"
 
 
-static func _game_hook_layout_entries(environment_data: Dictionary) -> Array:
+static func _game_hook_layout_entries(environment_data: Dictionary, game_ids: Array, counter: Dictionary) -> Array:
 	var result: Array = []
 	var game_states: Dictionary = environment_data.get("game_states", {}) if typeof(environment_data.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var counter_service_game_ids := _lottery_counter_game_ids(environment_data, "service_game_ids")
-	for game_id in JsonCoerceScript._string_array(environment_data.get("game_ids", [])):
+	var counter_service_game_ids := JsonCoerceScript._string_array(counter.get("service_game_ids"))
+	for game_id in game_ids:
 		var machine: Variant = game_states.get(game_id, {})
 		if typeof(machine) != TYPE_DICTIONARY:
 			continue
@@ -1520,21 +1524,16 @@ static func _game_hook_layout_entries(environment_data: Dictionary) -> Array:
 	return result
 
 
-static func _lottery_counter_game_ids(environment_data: Dictionary, field: String) -> Array:
-	var flags := JsonCoerceScript._copy_dict(environment_data.get("local_narrative_flags", {}))
-	var counter := JsonCoerceScript._copy_dict(flags.get("lottery_counter", {}))
-	if str(counter.get("host_object_id", "")).strip_edges().is_empty():
-		return []
-	return JsonCoerceScript._string_array(counter.get(field, []))
+# The clerk hooks and attached actions must agree on which counter is present.
+static func _lottery_counter(flags: Dictionary) -> Dictionary:
+	var counter: Variant = flags.get("lottery_counter")
+	if counter is not Dictionary or str(counter.get("host_object_id", "")).strip_edges().is_empty():
+		return {}
+	return counter
 
 
-static func _attach_lottery_counter_manifest_actions(entries: Array, environment_data: Dictionary, surface_map: Dictionary) -> void:
-	var flags := JsonCoerceScript._copy_dict(environment_data.get("local_narrative_flags", {}))
-	var counter := JsonCoerceScript._copy_dict(flags.get("lottery_counter", {}))
-	var host_object_id := str(counter.get("host_object_id", "")).strip_edges()
-	if host_object_id.is_empty():
-		return
-	var selected_game_ids := JsonCoerceScript._string_array(environment_data.get("game_ids", []))
+static func _attach_lottery_counter_manifest_actions(entries: Array, selected_game_ids: Array, counter: Dictionary, surface_map: Dictionary) -> void:
+	var host_object_id := str(counter["host_object_id"]).strip_edges()
 	var physical_object_ids: Dictionary = {}
 	for entry_value in entries:
 		if typeof(entry_value) != TYPE_DICTIONARY:
