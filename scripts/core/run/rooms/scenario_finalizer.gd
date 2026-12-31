@@ -1021,9 +1021,14 @@ static func _terminal_semantic_interactions(run: RunState, live_records: Array, 
 	if not _terminal_semantic_refresh(run, definition):
 		return live_records
 	var declared := _dict_view(ScenarioSequenceSchemaScript.sequence(definition).get("declared_targets"))
-	var declared_interactions: Dictionary = {}
+	var declared_events: Dictionary = {}
 	for identity_value in JsonCoerceScript._copy_array(declared.get("interactions", [])):
-		declared_interactions[str(identity_value)] = true
+		var identity := str(identity_value)
+		if identity.begins_with("event::event:"):
+			declared_events[identity] = true
+	var saved: Variant = run.current_environment.get("scenario_base_interactions")
+	if declared_events.is_empty() and (saved is not Array or saved.is_empty()):
+		return live_records
 	var sealed_inventory := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_semantic_inventory", {}))
 	var sealed_inventory_valid := EnvironmentSemanticInventoryScript.validate(sealed_inventory).is_empty() \
 		and str(sealed_inventory.get("environment_id", "")) == str(run.current_environment.get("id", "")) \
@@ -1032,7 +1037,7 @@ static func _terminal_semantic_interactions(run: RunState, live_records: Array, 
 	for record_index in range(result.size()):
 		var live_record := JsonCoerceScript._copy_dict(result[record_index])
 		var live_identity := ScenarioOperationRegistryScript.identity(str(live_record.get("owner_namespace", "")), str(live_record.get("stable_object_id", "")))
-		if not declared_interactions.has(live_identity) or not live_identity.begins_with("event::event:"):
+		if not declared_events.has(live_identity):
 			continue
 		live_record["enabled"] = false
 		live_record["interactive"] = false
@@ -1046,7 +1051,7 @@ static func _terminal_semantic_interactions(run: RunState, live_records: Array, 
 	for record_value in result:
 		var record := JsonCoerceScript._copy_dict(record_value)
 		present[ScenarioOperationRegistryScript.identity(str(record.get("owner_namespace", "")), str(record.get("stable_object_id", "")))] = true
-	for record_value in JsonCoerceScript._copy_array(run.current_environment.get("scenario_base_interactions", [])) if sealed_inventory_valid else []:
+	for record_value in JsonCoerceScript._copy_array(saved) if sealed_inventory_valid else []:
 		var record := JsonCoerceScript._copy_dict(record_value)
 		var identity := ScenarioOperationRegistryScript.identity(str(record.get("owner_namespace", "")), str(record.get("stable_object_id", "")))
 		if identity.is_empty() or present.has(identity):
@@ -1060,9 +1065,8 @@ static func _terminal_semantic_interactions(run: RunState, live_records: Array, 
 		present[identity] = true
 	var layout_rects := JsonCoerceScript._copy_dict(run.current_environment.get("scenario_sequence_base_layout_object_rects", JsonCoerceScript._copy_dict(run.current_environment.get("layout", {})).get("object_rects", {})))
 	var board := Vector2(ArtContractsScript.ENVIRONMENT_BOARD_SIZE)
-	for identity_value in JsonCoerceScript._copy_array(declared.get("interactions", [])):
-		var identity := str(identity_value)
-		if present.has(identity) or not identity.begins_with("event::event:"):
+	for identity: String in declared_events:
+		if present.has(identity):
 			continue
 		var event_id := identity.trim_prefix("event::event:")
 		var presentation_id := "event:%s" % event_id
@@ -1100,7 +1104,7 @@ static func _terminal_semantic_interactions(run: RunState, live_records: Array, 
 
 
 static func _terminal_layout_base_records(run: RunState, live_records: Array, interactions: Array, definition: Dictionary) -> Array:
-	if not _terminal_semantic_refresh(run, definition):
+	if interactions.is_empty() or not _terminal_semantic_refresh(run, definition):
 		return live_records
 	var result := live_records.duplicate(true)
 	var interactions_by_presentation: Dictionary = {}
