@@ -324,11 +324,14 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var members := _string_array(state.get("members", []))
 	var focused_speaker: Variant = ui_state.get("focused_talk_speaker", {})
 	var board := _card_array(state.get("community_cards", []))
-	var seats: Array = []
+	# Use the dealt seats before masking cards, hiding past actions and
+	# adding empty chairs for display.
+	var seats := _dict_array(state.get("seats", []))
+	var chips := _chip_layout(state, seats)
+	var actors := _ordered_ritual_actors(state, seats)
 	var marks: Array = Marks.normalized(state.get("marks", []))
 	var checked: Array = state.get("hand_lines", {}).get("checked_by_street", {}).get(phase, [])
-	for seat_value in _dict_array(state.get("seats", [])):
-		var seat := (seat_value as Dictionary).duplicate(true)
+	for seat: Dictionary in seats:
 		var member_id := str(seat.get("member_id", ""))
 		# Leave the history intact, but only call out a bet or check on this street.
 		if phase in ["flop", "turn", "river"] and seat.get("round_contribution", 0) == 0 and member_id not in checked:
@@ -344,7 +347,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		seat.erase("policy")
 		seat.erase("starting_stack")
 		seat.erase("decision_intent")
-		seats.append(seat)
 	for member_id in members:
 		var already_seated := false
 		for seat_value in seats:
@@ -497,7 +499,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"selected_raise_to": selected_raise_to,
 		"raise_panel_open": raise_panel_open,
 		"round_contributions": _poker_dict(state.get("round_contributions", {})),
-		"chip_layout": _chip_layout(state),
+		"chip_layout": chips,
 		"raise_count": int(state.get("raise_count", 0)),
 		"raise_cap": -1,
 		"player_stack": int(state.get("player_stack", 0)),
@@ -512,7 +514,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"player_contribution": int(state.get("player_contribution", 0)),
 		"action_history": _public_action_history(state.get("action_history", [])),
 		"night_scene": _night_scene_state(state),
-		"ritual_actors": _ordered_ritual_actors(state),
+		"ritual_actors": actors,
 		"ritual_scene_objects": _ordered_ritual_objects(state),
 		"hand_number": int(state.get("hand_number", 0)),
 		"hand_cap": int(tuning.get("session_hand_cap", 5)),
@@ -2823,9 +2825,8 @@ func _night_scene_state(state: Dictionary) -> Dictionary:
 			return {"task": "complete_teaching_hand", "lamp": "warm_table", "door": "private_open", "chairs": "friendly", "aftermath": "lesson_complete"}
 
 
-func _ordered_ritual_actors(state: Dictionary) -> Array:
+func _ordered_ritual_actors(state: Dictionary, seats: Array) -> Array:
 	var actors: Array = [{"id": PLAYER_ID, "anchor": "seat_south", "behavior": "acting" if str(state.get("turn_owner", "")) == PLAYER_ID else "watching", "bounds": Rect2(294, 220, 308, 94), "attention": str(state.get("turn_owner", ""))}]
-	var seats := _dict_array(state.get("seats", []))
 	var seat_count := mini(MAX_OPPONENT_SEATS, seats.size())
 	var layout_indices := _seat_layout_indices(seat_count)
 	for index in range(seat_count):
@@ -2913,14 +2914,13 @@ func _speaker_matches_member(speaker_value: Variant, member_id: String) -> bool:
 	return str(speaker.get("speaking_character_id", speaker.get("character_id", ""))) == member_id
 
 
-func _chip_layout(state: Dictionary) -> Array:
+func _chip_layout(state: Dictionary, seats: Array) -> Array:
 	var layout: Array = []
 	if state.get("phase", "") == "idle":
 		return layout
 	var rounds := _poker_dict(state.get("round_contributions", {}))
 	var player_amount := maxi(0, int(rounds.get(PLAYER_ID, 0)))
 	var current_round_total := player_amount
-	var seats := _dict_array(state.get("seats", []))
 	var seat_count := mini(MAX_OPPONENT_SEATS, seats.size())
 	var layout_indices := _seat_layout_indices(seat_count)
 	for index in range(seat_count):
