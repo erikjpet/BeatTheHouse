@@ -99,13 +99,10 @@ func _draw() -> void:
 	if ink.clock_was_read: ItemArt.Finish.keep_shining(self)
 
 
-# Decode the visible ticket faces together. Hold them through the case and
-# binder draws so the usual edition and fallback lookups find them cached.
-func _load_table_prints() -> Array[Resource]:
-	var prints: Array[Resource] = []
-	if OS.has_feature("web") or OS.has_feature("nothreads"):
-		return prints
+func _request_table_prints() -> Array[String]:
 	var requested: Array[String] = []
+	if OS.has_feature("web") or OS.has_feature("nothreads"):
+		return requested
 	var cards := glass.duplicate()
 	if not (browsing and wallet_open):
 		cards.append_array(sleeves.slice(page * BINDER_CAPACITY, (page + 1) * BINDER_CAPACITY))
@@ -116,9 +113,7 @@ func _load_table_prints() -> Array[Resource]:
 		if not path.is_empty() and not requested.has(path) and not ResourceLoader.has_cached(path) \
 				and ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
 			requested.append(path)
-	for path in requested:
-		prints.append(ResourceLoader.load_threaded_get(path))
-	return prints
+	return requested
 
 
 func _table() -> void:
@@ -136,8 +131,14 @@ func _table() -> void:
 	destinations.clear()
 	if browsing: _hit(_seat_hit(), "chair" if away else "talk", "")
 	_cloth()
-	var prints := _load_table_prints()
-	_case()
+	# Decode ticket faces while drawing packages. Keep the resources alive
+	# for the normal edition lookups in the case and the open binder.
+	var requested := _request_table_prints()
+	_case_and_boxes()
+	var prints: Array[Resource] = []
+	for path in requested:
+		prints.append(ResourceLoader.load_threaded_get(path))
+	_case_tickets_and_glass()
 	_binder()
 	prints.clear()
 	ink.live(_draw_page_turn)
@@ -202,7 +203,7 @@ func _cloth() -> void:
 	_shape([Vector2(945,398),Vector2(972,394),Vector2(947,452),Vector2(928,456)],Color("#211f2b"))
 
 
-func _case() -> void:
+func _case_and_boxes() -> void:
 	_shape([Vector2(61,169),Vector2(500,165),Vector2(537,350),Vector2(527,376),Vector2(42,383),Vector2(36,360)],Color("#332c36"))
 	_shape([Vector2(36,346),Vector2(537,336),Vector2(530,369),Vector2(40,377)],Color("#52505a"))
 	_shape([Vector2(65,155),Vector2(499,151),Vector2(534,341),Vector2(36,351)],Color("#92969a"))
@@ -210,12 +211,10 @@ func _case() -> void:
 	_shape([Vector2(75,167),Vector2(490,164),Vector2(517,330),Vector2(51,339)],Color("#25332f"))
 	ink.draw_line(Vector2(76,168),Vector2(488,164),Color("#182629"),3)
 	ink.draw_line(Vector2(73,169),Vector2(53,335),Color("#19292b"),3)
-	var index := 0
 	if sal_table:
-		for n in glass.size():
-			_item(glass[n], Rect2(100 + n * 196, 180, 165, 133))
+		return
+	var index := 0
 	for series: String in Series.SETS:
-		if sal_table: break
 		var x := 78.0 + index * 139.0
 		var y := 170.0 - index
 		var card := Rect2(x+9,y,111,16)
@@ -229,6 +228,12 @@ func _case() -> void:
 			var item_index := index * Stock.FORMATS.size() + place
 			if item_index < glass.size(): _item(glass[item_index],slots[place])
 		index += 1
+
+
+func _case_tickets_and_glass() -> void:
+	if sal_table:
+		for n in glass.size():
+			_item(glass[n], Rect2(100 + n * 196, 180, 165, 133))
 	ink.draw_line(Vector2(62,274),Vector2(507,269),Color("#48564c"),2)
 	var singles_start := Series.SETS.size() * Stock.FORMATS.size()
 	for i in glass.size()-singles_start:
