@@ -220,7 +220,9 @@ static func _base_layout_validation(
 	allow_unbound_records: bool,
 	validation_context: Dictionary
 ) -> Dictionary:
-	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+	# Replaying a full set of interaction records costs less than encoding
+	# and caching it. Only the layout checks repeat across room revisions.
+	if not current_records.is_empty() or OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return _validate_base_layout_authority_uncached(environment, current_records, allow_unbound_records, validation_context)
 	# Only the surface lookup observes mutable placement authority.
 	var context := validation_context.duplicate(false)
@@ -236,24 +238,17 @@ static func _base_layout_validation(
 				"developer_slot_positions", "developer_slot_layers", "developer_slot_scales", "counters"]:
 			surface_key.erase(field)
 	context["surface_map"] = surface_key if surface_key is Dictionary else surface
-	var authority_inputs := {}
-	for key in ["id", "world_node_id", "archetype_id", "current_layer_id", "layer_id", "kind",
-			"layout", "object_manifest", "game_ids", "event_ids", "service_ids", "lender_hooks", "item_offers"]:
-		if environment.has(key):
-			authority_inputs[key] = environment[key]
-	# Without records to replay the manifest only contributes validation
-	# errors. Check it first so a new revision can reuse the slot checks.
-	if current_records.is_empty():
-		var manifest_errors: Array = []
-		_validated_manifest_rows_by_presentation(authority_inputs, manifest_errors, false)
-		if manifest_errors.is_empty() and authority_inputs.get("layout") is Dictionary:
-			# No record needs the room's placement hints or category policy.
-			var layout: Dictionary = authority_inputs.layout
-			var bindings := {}
-			for key in BASE_LAYOUT_AUTHORITY_KEYS:
-				if layout.has(key):
-					bindings[key] = layout[key]
-			authority_inputs = {"layout": bindings}
+	# Check the manifest first so a new revision can reuse the same slot checks.
+	var manifest_errors: Array = []
+	_validated_manifest_rows_by_presentation(environment, manifest_errors, false)
+	if not manifest_errors.is_empty() or not environment.get("layout") is Dictionary:
+		return _validate_base_layout_authority_uncached(environment, current_records, allow_unbound_records, context)
+	var layout: Dictionary = environment.layout
+	var bindings := {}
+	for key in BASE_LAYOUT_AUTHORITY_KEYS:
+		if layout.has(key):
+			bindings[key] = layout[key]
+	var authority_inputs := {"layout": bindings}
 	var memo_context := context.duplicate(false)
 	memo_context["surface_map"] = surface_key
 	return PureValueMemo.get_value(&"base_layout_authority",
