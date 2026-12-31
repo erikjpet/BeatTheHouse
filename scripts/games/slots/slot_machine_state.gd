@@ -87,7 +87,7 @@ static func normalize(machine_value: Variant) -> Dictionary:
 	return normalize_owned(machine)
 
 
-static func normalize_owned(machine: Dictionary, keep_definition_strips := false, borrow_active_history := false) -> Dictionary:
+static func normalize_owned(machine: Dictionary, keep_definition_strips := false, borrow_bonus_history := false) -> Dictionary:
 	machine["schema_version"] = SCHEMA_VERSION
 	machine["format_id"] = str(machine.get("format_id", "classic_3_reel"))
 	machine["type_id"] = str(machine.get("type_id", "pinball"))
@@ -130,7 +130,7 @@ static func normalize_owned(machine: Dictionary, keep_definition_strips := false
 	machine["last_bonus_mode"] = str(machine.get("last_bonus_mode", ""))
 	machine["last_bonus_complete"] = bool(machine.get("last_bonus_complete", false))
 	var last_bonus_replay: Variant = machine.get("last_bonus_replay")
-	machine["last_bonus_replay"] = _normalize_active_bonus(last_bonus_replay) if last_bonus_replay is Dictionary and not last_bonus_replay.is_empty() else {}
+	machine["last_bonus_replay"] = _normalize_active_bonus(last_bonus_replay, borrow_bonus_history) if last_bonus_replay is Dictionary and not last_bonus_replay.is_empty() else {}
 	machine["last_tease_events"] = JsonCoerceScript._copy_array(machine.get("last_tease_events", []))
 	# Retired reel-shift offers cannot survive a save migration.
 	machine.erase("last_nudge_offer")
@@ -142,7 +142,7 @@ static func normalize_owned(machine: Dictionary, keep_definition_strips := false
 		machine["slot_animation_resume_elapsed_msec"] = maxi(0, int(machine.get("slot_animation_resume_elapsed_msec", 0)))
 	machine["slot_autoplay_active"] = bool(machine.get("slot_autoplay_active", false))
 	machine["slot_autoplay_next_msec"] = maxi(0, int(machine.get("slot_autoplay_next_msec", 0)))
-	machine["active_bonus"] = _normalize_active_bonus(machine.get("active_bonus"), borrow_active_history)
+	machine["active_bonus"] = _normalize_active_bonus(machine.get("active_bonus"), borrow_bonus_history)
 	machine["bonus_state"] = _normalize_bonus_state(machine.get("bonus_state", {}))
 	machine["bet_ladder"] = _normalize_bet_ladder(machine.get("bet_ladder", {}))
 	machine["pinball_feature_state"] = JsonCoerceScript._copy_dict(machine.get("pinball_feature_state", {}))

@@ -362,8 +362,8 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 		rejected["ok"] = false
 		rejected["host_apply_result"] = false
 		return {"machine": machine, "result": rejected}
-	# Only borrow history when a step will run. Keep the bound strips
-	# throughout, and detach the result from the machine on the way out.
+	# Neither family edits the prior replay. Borrow both histories for
+	# the step, then detach them on the way out.
 	machine = StateScript.normalize_owned(machine, true, StateScript.active_bonus_incomplete(machine))
 	var normalized_action := _normalize_bonus_action(action_id)
 	# Both families detach the bonus before editing it. The normalized
@@ -378,6 +378,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	var family = _family_hook_strict(family_id)
 	if family == null:
 		machine.active_bonus = active_before.duplicate(true)
+		machine.last_bonus_replay = machine.last_bonus_replay.duplicate(true)
 		return {
 			"machine": machine,
 			"result": _zero_result(machine, action_id, environment, "Unknown bonus family: %s." % family_id),
