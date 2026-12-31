@@ -52,8 +52,11 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 		and (landed < deliveries or int(stock[selling].get("remaining", 0)) <= 0) \
 		and elapsed - int(sale.start_msec) >= int(sale.get("lift_arrive_msec", 470))
 	surface.surface_still("gallery", _draw_stock_gallery.bind(surface, state, stock, glass, selling, lifted, landed), [selling, lifted, landed])
-	surface.surface_still("tray", _draw_output_tray.bind(surface, state, output_tray_rect(machine_rect)))
-	surface.surface_still("lift", _draw_delivery_mechanism.bind(surface, state, machine_rect, glass, stock, sale, elapsed), elapsed if selling >= 0 else -1)
+	var rail_x := glass.end.x - 11.0
+	surface.surface_still("tray", func() -> void:
+		_draw_output_tray(surface, state, output_tray_rect(machine_rect))
+		_draw_lift_rails(surface, _mechanism_bay_rect(machine_rect), glass, rail_x))
+	surface.surface_still("lift", _draw_delivery_mechanism.bind(surface, state, machine_rect, glass, rail_x, stock, sale, elapsed), elapsed if selling >= 0 else -1)
 	surface.surface_still("loader", _draw_stock_loader.bind(surface, state, glass))
 	surface.surface_still("console", func() -> void:
 		_paint_waste_basket(surface, Rect2(machine_rect.position + Vector2(279, 328), Vector2(56, 58)))
@@ -401,16 +404,18 @@ static func _draw_cash_button(surface, state: Dictionary, cash: Rect2) -> void:
 		surface.surface_add_hit(cash, "cash_in_tickets", 0)
 
 
-static func _draw_delivery_mechanism(surface, state: Dictionary, machine_rect: Rect2, glass: Rect2, stock: Array, event: Dictionary, now: int) -> void:
-	var bay := _mechanism_bay_rect(machine_rect)
+static func _draw_lift_rails(surface, bay: Rect2, glass: Rect2, rail_x: float) -> void:
 	surface.draw_rect(bay, Color("#071019"))
 	surface.draw_rect(bay, Color("#6f8794"), false, 2)
-	var rail_x := glass.end.x - 11.0
 	surface.draw_line(Vector2(rail_x, glass.position.y + 6), Vector2(rail_x, bay.end.y - 4), Color("#748a98"), 3)
 	surface.draw_line(Vector2(rail_x + 5, glass.position.y + 6), Vector2(rail_x + 5, bay.end.y - 4), Color("#263743"), 2)
 	for notch in range(12):
 		var y := glass.position.y + 9.0 + float(notch) * 21.0
 		surface.draw_line(Vector2(rail_x - 2, y), Vector2(rail_x + 8, y), Color("#9fb2bd"), 1)
+
+
+static func _draw_delivery_mechanism(surface, state: Dictionary, machine_rect: Rect2, glass: Rect2, rail_x: float, stock: Array, event: Dictionary, now: int) -> void:
+	var bay := _mechanism_bay_rect(machine_rect)
 	if event.is_empty():
 		var parked := Rect2(Vector2(glass.position.x + 5, bay.position.y + 3), Vector2(glass.size.x - 17, 7))
 		surface.draw_rect(parked, Color("#9ba8ae"))
