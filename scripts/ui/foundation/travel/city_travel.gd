@@ -151,10 +151,7 @@ func close_world_map() -> void:
 	if app.world_map_overlay_controller != null:
 		app.world_map_overlay_controller.cancel_navigation_gesture()
 	app._clear_world_map_selection(false)
-	if app.world_map_overlay != null:
-		if app.modal_focus_scope != null:
-			app.modal_focus_scope.call("pop_scope", app.world_map_overlay)
-		app.world_map_overlay.visible = false
+	_pop_and_hide_world_map()
 	app.coach_guidance.sync_coach_focus_visibility()
 	if app.current_screen == FoundationMain.SCREEN_TRAVEL:
 		app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
@@ -197,13 +194,18 @@ func refresh_world_map_focus_scope() -> void:
 	app.modal_focus_scope.call("refresh_scope", app.world_map_overlay, preferred, controls)
 
 
+func _pop_and_hide_world_map() -> void:
+	if app.world_map_overlay == null:
+		return
+	if app.modal_focus_scope != null:
+		app.modal_focus_scope.call("pop_scope", app.world_map_overlay)
+	app.world_map_overlay.visible = false
+
+
 func hide_world_map_overlay() -> void:
 	_world_map_room_stamp = PackedInt64Array()
 	app._clear_world_map_selection(false)
-	if app.world_map_overlay != null:
-		if app.modal_focus_scope != null:
-			app.modal_focus_scope.call("pop_scope", app.world_map_overlay)
-		app.world_map_overlay.visible = false
+	_pop_and_hide_world_map()
 	app.world_map_previous_focus_owner = null
 
 
@@ -356,10 +358,7 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 			refresh_world_map_overlay()
 		app.ui_recovery.restore(caller_rollback)
 		return {"ok": false, "errors": [message if not message.is_empty() else "Map travel is not available."]}
-	if app.world_map_overlay != null:
-		if app.modal_focus_scope != null:
-			app.modal_focus_scope.call("pop_scope", app.world_map_overlay)
-		app.world_map_overlay.visible = false
+	_pop_and_hide_world_map()
 	app.coach_guidance.sync_coach_focus_visibility()
 	app.ui_recovery.protect_coach_attention(caller_rollback)
 	if app.coach_overlay != null:
@@ -441,10 +440,7 @@ func _confirm_meta_world_map_travel() -> Dictionary:
 			refresh_world_map_overlay()
 		app.ui_recovery.restore(caller_rollback)
 		return {"ok": false, "errors": [message if not message.is_empty() else "Meta travel is not available."]}
-	if app.world_map_overlay != null:
-		if app.modal_focus_scope != null:
-			app.modal_focus_scope.call("pop_scope", app.world_map_overlay)
-		app.world_map_overlay.visible = false
+	_pop_and_hide_world_map()
 	var target_id := str(result.get("target_id", FoundationMain.META_LOCATION_HOME))
 	if target_id == FoundationMain.META_LOCATION_START_RUN:
 		app.start_meta_quick_run()
