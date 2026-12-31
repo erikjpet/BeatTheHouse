@@ -1184,7 +1184,8 @@ func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation
 	var events := _audio_event_views(surface_state.get("pull_tab_dispense_events"))
 	for event_value in events:
 		var event: Dictionary = event_value
-		var marker := "pull_tab_thud_%s" % str(event.get("ticket_id", event.get("sequence_index", events.find(event_value))))
+		var key := str(event.ticket_id) if event.has("ticket_id") else str(event.get("sequence_index", events.find(event_value)))
+		var marker := "pull_tab_thud_%s" % key
 		var start := int(event.start_msec)
 		var pitch := 0.96 + float(event.deal_index) * 0.035
 		_trigger("feed_" + marker, elapsed >= start / 1000.0, "paper_peek", -12.0, pitch)
