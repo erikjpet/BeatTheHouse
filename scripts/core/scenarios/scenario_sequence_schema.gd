@@ -935,6 +935,8 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 	var outcome_fingerprints: Dictionary = {}
 	var fingerprint_cache_enabled := true
 	var fingerprint_cache_bytes := 0
+	var fingerprinted_targets: Dictionary = {}
+	var terminal_fingerprint := ""
 	var path_count := 0
 	while not pending.is_empty() and path_count < 512:
 		path_count += 1
@@ -947,29 +949,29 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 			if not _contains_error(errors, "material path repeats phase %s" % phase_id): errors.append("sequence material path repeats phase %s; phase cycles are not permitted." % phase_id)
 			continue
 		visited.append(phase_id)
-		# Both projections copy each collection and record before editing it.
-		# Keep the other collections shared until the terminal paths leave here.
-		var targets: Dictionary = item.targets.duplicate(false)
+		# Sibling endings often share every target. Fork the collection map
+		# on the first edit. Both projections already detach the records they edit.
+		var targets: Dictionary = item.targets
 		for family in ["scene_ops", "interaction_ops", "actor_ops"]:
 			for operation_value in _array(phase_data.get(family, [])):
 				var operation := _dict(operation_value)
 				if not _operation_has_material_target(family, operation, targets):
 					errors.append("sequence phase %s operation %s is duplicate or targets an object that is not live on every incoming path." % [phase_id, str(operation.get("receipt_id", ""))])
 					continue
+				if is_same(targets, item.targets):
+					targets = targets.duplicate(false)
 				_apply_material_target_projection(family, operation, targets)
 		if _phase_can_request_cleanup(authored, targets):
 			_proven_cleanup_projection(authored, targets, base_targets, "phase %s request_cleanup" % phase_id, errors)
-		var terminal_fingerprint := ""
-		var terminal_fingerprint_ready := false
 		for branch_value in _array(phase_data.get("branches", [])):
 			var branch := _dict(branch_value)
 			var outcome_id := str(branch.get("outcome", ""))
 			var next_phase := str(branch.get("next_phase", ""))
 			if not outcome_id.is_empty():
 				var paths := _array(outcomes.get(outcome_id, []))
-				if not terminal_fingerprint_ready:
+				if not is_same(fingerprinted_targets, targets):
 					terminal_fingerprint = _material_fingerprint(targets)
-					terminal_fingerprint_ready = true
+					fingerprinted_targets = targets
 				var duplicate := false
 				var fingerprints: Dictionary = {}
 				var fingerprint_charge := 0
