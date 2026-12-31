@@ -496,7 +496,11 @@ func surface_uses_auto_tick() -> bool:
 
 
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
-	var machine := BonusRecoveryScript.machine_view(_peek_machine(environment), definition)
+	var machine := _peek_machine(environment)
+	# Only a live bonus can need an automatic step with paid autoplay off.
+	if not bool(machine.get("slot_autoplay_active", false)) and not StateScript.active_bonus_incomplete(machine):
+		return false
+	machine = BonusRecoveryScript.machine_view(machine, definition)
 	if BonusRecoveryScript.recovery_required(machine, definition):
 		return false
 	var buffalo_bonus_action := _buffalo_bonus_auto_action(machine)
