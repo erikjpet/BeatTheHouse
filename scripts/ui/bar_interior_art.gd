@@ -1181,6 +1181,11 @@ func draw_threshold_light(hinge: Vector2, jamb: Vector2, leaf_tip: Vector2, open
 	aperture = lerpf(aperture, 1.0, smoothstep(0.28, 0.8, opening))
 	if aperture < 0.001:
 		return
+	# Rain moves every pass. The beam only changes with the projected opening.
+	paint.still("threshold light", [hinge, jamb, aperture], _paint_threshold_light.bind(hinge, jamb, direction, aperture))
+
+
+func _paint_threshold_light(hinge: Vector2, jamb: Vector2, direction: Vector2, aperture: float) -> void:
 	var gap: Vector2 = jamb.lerp(hinge, aperture)
 	var reach: float = lerpf(125.0, 365.0, aperture)
 	var obstacles: Array[Rect2] = [Rect2(-270, 413, 41, 9), Rect2(-219, 493, 30, 15), Rect2(-170, 493, 29, 15)]
