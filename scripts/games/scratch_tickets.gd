@@ -97,8 +97,14 @@ func _surface_rows(value: Variant) -> Array:
 
 
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _room_machine_summary(run_state, environment)
+	var inventory_mat := bool(environment.get("inventory_mat", false))
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
+	# Only the active ticket changes during preparation. The inventory
+	# mat updates its live ticket, while a cabinet works on a private one.
+	if not inventory_mat:
+		active_ticket = active_ticket.duplicate(true)
+		machine["active_ticket"] = active_ticket
 	if not active_ticket.is_empty():
 		TicketMarket.apply_foil_prize(active_ticket)
 		# Commit purchase outcomes before allocating the render mask.
@@ -131,7 +137,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var cabinet_quote := {} if run_state == null or environment.get("inventory_mat", false) else TicketTrade.winner_quote(run_state)
 	var counter_ritual := _scratch_counter_ritual(machine, active_ticket, run_state, environment)
 	var spec := GameModule.surface_spec({
-		"inventory_mat": bool(environment.get("inventory_mat",false)),
+		"inventory_mat": inventory_mat,
 		"print_label": TicketTrade.label(active_ticket) if not active_ticket.is_empty() else "",
 		"surface_renderer": "scratch_tickets",
 		"surface_life": "scratch_vending_machine",
@@ -163,7 +169,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"feeder_ready": bool(machine.get("feeder_ready", false)),
 		"queue_heat": run_state.suspicion_level() if run_state != null else 0,
 		"alarm_tick_msec": _queue_alarm_time(run_state, machine),
-		"scratch_ticket": active_ticket,
+		"scratch_ticket": active_ticket if inventory_mat else {},
 		"scratch_tray_stack": tray,
 		"scratch_tray_count": tray.size(),
 		"sealed_dispense": machine.get("sealed_dispense", false),
@@ -247,6 +253,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		# Prepare the mat before the hand fans out and the player lifts a print.
 		_ensure_mat_renderer()
 	else:
+		# surface_spec already copied every other pile.
+		spec["scratch_ticket"] = active_ticket
 		spec["room_focus_size"] = MachineRendererScript.DESIGN
 		spec["surface_renderer_opaque"] = true
 		spec["surface_back_rect"] = MachineRendererScript.LEAVE_BUTTON

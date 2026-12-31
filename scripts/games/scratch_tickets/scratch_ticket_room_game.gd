@@ -675,8 +675,8 @@ func _ticket_region_upgrade_needed(ticket: Dictionary) -> bool:
 	return int(first_region.get("sample_total", 0)) <= 0
 
 
-# Read-only room checks can borrow ticket piles. Keep them out of
-# game actions, the scratch surface and saved machines.
+# These piles are borrowed for readouts. Detach them before editing
+# tickets or keeping any in a surface or saved machine.
 func _room_machine_summary(run_state: RunState, environment: Dictionary) -> Dictionary:
 	return _ensure_machine_state(run_state, environment, false, true, true)
 
