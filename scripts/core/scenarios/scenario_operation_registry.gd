@@ -1383,23 +1383,26 @@ static func _validate_bounded_variant(label: String, value: Variant, count: int,
 			return count
 		ancestors.append(value)
 		if value_type == TYPE_DICTIONARY:
-			for key_value in value as Dictionary:
+			var dictionary: Dictionary = value
+			for key_value in dictionary:
 				if typeof(key_value) != TYPE_STRING:
 					errors.append("%s contains a non-string dictionary key." % label)
 					continue
-				if str(key_value).length() > MAX_VARIANT_TEXT:
+				var key: String = key_value
+				if key.length() > MAX_VARIANT_TEXT:
 					errors.append("%s contains dictionary key exceeding %d characters." % [label, MAX_VARIANT_TEXT])
 					continue
-				count = _validate_bounded_variant(label, (value as Dictionary).get(key_value), count, ancestors, errors)
+				count = _validate_bounded_variant(label, dictionary[key], count, ancestors, errors)
 		else:
 			for nested in value as Array:
 				count = _validate_bounded_variant(label, nested, count, ancestors, errors)
 		ancestors.pop_back()
 	elif value_type == TYPE_STRING:
-		if str(value).length() > MAX_VARIANT_TEXT:
+		var text: String = value
+		if text.length() > MAX_VARIANT_TEXT:
 			errors.append("%s contains text exceeding %d characters." % [label, MAX_VARIANT_TEXT])
 	elif value_type == TYPE_FLOAT:
-		if not _finite_number(value):
+		if not is_finite(value):
 			errors.append("%s contains a non-finite number." % label)
 	elif value_type != TYPE_NIL and value_type != TYPE_BOOL and value_type != TYPE_INT:
 		errors.append("%s contains unsupported Variant type %d." % [label, value_type])
