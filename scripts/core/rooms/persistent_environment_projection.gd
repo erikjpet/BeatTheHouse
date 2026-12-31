@@ -21,10 +21,10 @@ static func compile(environment: Dictionary, projector: Callable, byte_budget: i
 		return null
 	var entry := new()
 	entry._source = environment.duplicate(true)
-	# Keep that graph separate from both the live room and the exact source receipt.
-	entry._projection = projector.call(environment.duplicate(true))
+	# Both views are private and fixed. The projector detaches fields it edits.
+	entry._projection = projector.call(entry._source)
 	entry._placement_revision = DeveloperPlacementStore.authority_revision()
-	# Both snapshots are detached. Give a large room another frame for encoding.
+	# Give a large room another frame for encoding.
 	if not frame_boundary.is_null() and Time.get_ticks_usec() - started >= 6000:
 		await frame_boundary
 	entry.retained_bytes = source_bytes + var_to_bytes(entry._projection).size()

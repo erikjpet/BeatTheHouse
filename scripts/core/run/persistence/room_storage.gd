@@ -211,7 +211,9 @@ static func _inactive_storage_projection_in_steps(run: RunState, key: String, en
 	var available := RunState.INACTIVE_STORAGE_PROJECTION_BUDGET - run._inactive_storage_projection_bytes + reclaimable
 	if available <= 0:
 		return null
-	var compiled := await PersistentEnvironmentProjectionScript.compile(environment, _project_normalized_environment, available, declined_projection, frame_boundary)
+	# The cache keeps its own source for comparison. Treat it as read-only.
+	var projector := project_in_steps.bind(false, false, {})
+	var compiled := await PersistentEnvironmentProjectionScript.compile(environment, projector, available, declined_projection, frame_boundary)
 	if compiled != null:
 		for cached in run._inactive_storage_projections.values():
 			if run._inactive_storage_projection_bytes + compiled.retained_bytes <= RunState.INACTIVE_STORAGE_PROJECTION_BUDGET:
@@ -284,8 +286,7 @@ static func owned_world_map_for_save_snapshot(run: RunState, map_data: Dictionar
 	return snapshot
 
 
-# Both WorldMap.normalize and the projection cache supply a private copy
-# of the room, including its layers and scenario state.
+# Map normalization and rollback own the room, its layers and scenario state.
 static func _project_normalized_environment(environment: Dictionary) -> Dictionary:
 	return project_in_steps.call(environment, false, false, {}, Signal(), true)
 
