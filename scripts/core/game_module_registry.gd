@@ -62,6 +62,9 @@ const ROOM_SOURCE_DEPENDENCIES := {
 		["res://scripts/games/claw_machine/claw_cheat_art.gd"],
 		["res://scripts/games/claw_machine/claw_machine_art.gd"],
 	],
+	"crew_draw_poker": [
+		["res://scripts/games/holdem/salon.gd"],
+	],
 	"slot": [
 		["res://scripts/games/slots/slot_machine_generator.gd", "res://scripts/games/slots/slot_heat.gd"],
 	],
