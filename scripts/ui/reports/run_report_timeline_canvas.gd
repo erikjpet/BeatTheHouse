@@ -18,11 +18,12 @@ var trace := PackedVector2Array()
 var changes := PackedFloat64Array()
 var replay_progress := 1.0
 var _history := Node2D.new()
+var _highlight := Node2D.new()
 var reveal := 1.0:
 	set(value):
 		if value != reveal:
 			reveal = value
-			_history.queue_redraw()
+			_highlight.queue_redraw()
 var peak_progress := 0.0
 var peak_value := 0
 var peak_sample_index := -1
@@ -31,12 +32,14 @@ var touch_id := -1
 var readout: Dictionary = {}
 
 
-# The Heat history builds up during the reveal, then stays behind the
-# moving cursor while the player watches the replay or seeks through it.
+# Only the bright line and peak change as the report opens. Keep both
+# layers behind the cursor when the player replays or seeks.
 func _init() -> void:
 	_history.show_behind_parent = true
 	_history.draw.connect(_draw_history)
 	add_child(_history)
+	_highlight.draw.connect(_draw_highlight)
+	_history.add_child(_highlight)
 
 
 func set_timeline(data: Dictionary) -> void:
@@ -81,7 +84,9 @@ func _graph_rect() -> Rect2:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_RESIZED: _rebuild()
-	if what==NOTIFICATION_THEME_CHANGED: _history.queue_redraw()
+	if what==NOTIFICATION_THEME_CHANGED:
+		_history.queue_redraw()
+		_highlight.queue_redraw()
 
 
 func _rebuild() -> void:
@@ -98,6 +103,7 @@ func _rebuild() -> void:
 		started = true
 	if started: trace.append(Vector2(g.end.x,last))
 	_history.queue_redraw()
+	_highlight.queue_redraw()
 	queue_redraw()
 
 
@@ -181,6 +187,11 @@ func _draw_history() -> void:
 			_history.draw_rect(Rect2(a,Vector2(b.x-a.x,maxf(0,g.end.y-a.y))),Color("#d19e62",0.12))
 	if trace.size()>=2:
 		_history.draw_polyline(trace,Color("#747e87"),2,true)
+
+
+func _draw_highlight() -> void:
+	var g := _graph_rect()
+	if trace.size()>=2:
 		var limit := g.position.x+g.size.x*reveal
 		var bright := PackedVector2Array()
 		for point in trace:
@@ -188,14 +199,14 @@ func _draw_history() -> void:
 				if not bright.is_empty(): bright.append(Vector2(limit,bright[-1].y))
 				break
 			bright.append(point)
-		if bright.size()>=2: _history.draw_polyline(bright,AMBER,2.5,true)
+		if bright.size()>=2: _highlight.draw_polyline(bright,AMBER,2.5,true)
 	if peak_value>0 and peak_progress<=reveal:
 		var high := Vector2(g.position.x+peak_progress*g.size.x,g.end.y-g.size.y*peak_value/100.0)
-		_history.draw_circle(high,5,Color("#151d2a"))
-		_history.draw_arc(high,4,0,TAU,18,ROSE,2,true)
+		_highlight.draw_circle(high,5,Color("#151d2a"))
+		_highlight.draw_arc(high,4,0,TAU,18,ROSE,2,true)
 		var tag_pos := Vector2(clampf(high.x-34,g.position.x+2,g.end.x-64),high.y-20 if high.y>g.position.y+19 else high.y+5)
-		_history.draw_rect(Rect2(tag_pos,Vector2(62,15)),Color("#302332",0.96))
-		_history_label("PEAK  %d" % peak_value,tag_pos+Vector2(2,12),58,ROSE,HORIZONTAL_ALIGNMENT_CENTER,10)
+		_highlight.draw_rect(Rect2(tag_pos,Vector2(62,15)),Color("#302332",0.96))
+		_highlight.draw_string(ThemeDB.fallback_font,tag_pos+Vector2(2,12),"PEAK  %d" % peak_value,HORIZONTAL_ALIGNMENT_CENTER,58,10,ROSE)
 
 
 func _draw() -> void:
