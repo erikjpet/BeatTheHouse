@@ -643,6 +643,7 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 		if bool(persisted_slot_authority.get("ok", false)):
 			return layout
 	var room_slot_occupancy: Dictionary = {}
+	# The binder owns fresh records, including copies of retained item slots.
 	var binding_result := EnvironmentSlotBinderScript.bind_base_layout(placement_environment, active_entries, room_slot_occupancy, validation_context)
 	if not bool(binding_result.get("ok", false)):
 		layout["object_rects"] = {}
@@ -651,14 +652,14 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 		layout["slot_schema_version"] = int(binding_result.get("slot_schema_version", 0))
 		layout["slot_map_digest"] = str(binding_result.get("slot_map_digest", ""))
 		layout["slot_binding_digest"] = ""
-		layout["placement_errors"] = JsonCoerceScript._copy_array(binding_result.get("errors", []))
-		layout["placement_warnings"] = JsonCoerceScript._copy_array(binding_result.get("warnings", []))
+		layout["placement_errors"] = binding_result["errors"]
+		layout["placement_warnings"] = binding_result["warnings"]
 		layout["generated_object_rect_version"] = 0
 		layout["grounding_signature"] = grounding_signature
 		return layout
-	layout["object_rects"] = JsonCoerceScript._copy_dict(binding_result.get("object_rects", {}))
-	layout["slot_bindings"] = JsonCoerceScript._copy_dict(binding_result.get("slot_bindings", {}))
-	layout["slot_overflow_ids"] = JsonCoerceScript._copy_array(binding_result.get("overflow_ids", []))
+	layout["object_rects"] = binding_result["object_rects"]
+	layout["slot_bindings"] = binding_result["slot_bindings"]
+	layout["slot_overflow_ids"] = binding_result["overflow_ids"]
 	layout["slot_schema_version"] = int(binding_result.get("slot_schema_version", 0))
 	layout["slot_map_digest"] = str(binding_result.get("slot_map_digest", ""))
 	layout["slot_binding_digest"] = str(binding_result.get("binding_digest", ""))
@@ -666,7 +667,7 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 	layout.erase("placement_classes")
 	layout.erase("placement_surfaces")
 	layout.erase("placement_errors")
-	var placement_warnings := JsonCoerceScript._copy_array(binding_result.get("warnings", []))
+	var placement_warnings: Array = binding_result["warnings"]
 	if placement_warnings.is_empty():
 		layout.erase("placement_warnings")
 	else:
