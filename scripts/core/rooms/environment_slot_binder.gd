@@ -441,8 +441,7 @@ static func _validate_base_layout_authority_uncached(
 		if not record.has("placement_class") and not record.has("object_type"):
 			closed_manifest_row = _dict_view(manifest_rows.get(object_id, {}))
 		var replay_entry := _base_layout_policy_entry(environment, object_id)
-		for replay_key in record.keys():
-			replay_entry[replay_key] = record.get(replay_key)
+		replay_entry.merge(record, true)
 		var expected_family := str(closed_manifest_row.get("family", "")) if not closed_manifest_row.is_empty() else authored_entry_slot_family(surface_map, replay_entry, object_id)
 		var expected_class := ""
 		var class_override := str(_dict_view(surface_map.get("class_overrides", {})).get(object_id, ""))
@@ -578,13 +577,10 @@ static func _base_layout_policy_entry(environment: Dictionary, object_id: String
 		object_type = "numbers_silas"
 	var entry := {"object_id": object_id, "object_type": object_type}
 	var layout := _dict_view(environment.get("layout", {}))
-	var hints := _dict(_dict_view(layout.get("object_placement_hints", {})).get(object_id, {}))
-	for key_value in hints.keys():
-		entry[key_value] = hints.get(key_value)
+	var hints := _dict_view(_dict_view(layout.get("object_placement_hints", {})).get(object_id, {}))
+	entry.merge(hints, true)
 	var source_id := object_id.trim_prefix("%s:" % str(parts[0]))
-	var address := _base_layout_category_address(environment, object_type, source_id)
-	for key_value in address.keys():
-		entry[key_value] = address.get(key_value)
+	entry.merge(_base_layout_category_address(environment, object_type, source_id), true)
 	return entry
 
 
@@ -620,8 +616,8 @@ static func _base_layout_category_address(environment: Dictionary, object_type: 
 		_:
 			return {}
 	var index := 0
-	for value in _array(environment.get(collection_key, [])):
-		var candidate_id := str(_dict(value).get("id", "")) if typeof(value) == TYPE_DICTIONARY else str(value)
+	for value in _array_view(environment.get(collection_key, [])):
+		var candidate_id := str(value.get("id", "")) if typeof(value) == TYPE_DICTIONARY else str(value)
 		if candidate_id == source_id:
 			return {"spot_field": spot_field, "index": index}
 		index += 1
@@ -763,8 +759,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			errors.append(warning)
 			continue
 		var binding_entry := _base_layout_policy_entry(environment, object_id)
-		for binding_key in record.keys():
-			binding_entry[binding_key] = record.get(binding_key)
+		binding_entry.merge(record, true)
 		var slot_family := authored_entry_slot_family(surface_map, binding_entry, object_id)
 		if slot_family.is_empty():
 			errors.append("base record binding physical object %s is missing a valid four-family slot assignment." % object_id)
