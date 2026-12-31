@@ -17,25 +17,58 @@ static var STOCK: Styles.Profile.PackagingArt:
 const FRAMES := {"pack":Vector2(330,592),"bundle":Vector2(640,567),"booster":Vector2(712,550)}
 
 
-# Adjacent latex spots share one draw. Keep all 32 points per ellipse in
-# ticket coordinates so a moving print only transforms them once per frame.
-class Ellipses:
+# Keep every spot in ticket coordinates, in print order. A Bingo card
+# has a hundred squares, each with a highlight of fixed minimum width.
+class Coating:
+	const SILVER := Color("#a1a4a2")
 	var points := PackedVector2Array()
 	var indices := PackedInt32Array()
+	var colors := PackedColorArray()
+	var highlights := PackedInt32Array()
 
-	func add(area: Rect2) -> void:
+	func _init(type_id: String) -> void:
+		for region: Dictionary in Regions.layout_template(type_id):
+			var area := Regions.rect_for(region, Rect2(0, 0, 1, 1))
+			if region.mask_shape == "ellipse":
+				_ellipse(area)
+			else:
+				_rect(area, SILVER)
+				highlights.append(points.size())
+				_rect(Rect2(area.position, Vector2(area.size.x, 0)), Color("#c9ccc5"))
+
+	func _rect(area: Rect2, color: Color) -> void:
+		var start := points.size()
+		points.append(area.position)
+		points.append(Vector2(area.end.x, area.position.y))
+		points.append(area.end)
+		points.append(Vector2(area.position.x, area.end.y))
+		for i in 4:
+			colors.append(color)
+		for index in [0, 1, 2, 0, 2, 3]:
+			indices.append(start + index)
+
+	func _ellipse(area: Rect2) -> void:
 		var start := points.size()
 		for i in 32:
 			points.append(area.get_center() + area.size * 0.5 * Vector2.from_angle(TAU * i / 32.0))
+			colors.append(SILVER)
 			if i >= 2:
 				indices.append(start)
 				indices.append(start + i - 1)
 				indices.append(start + i)
 
-	func draw(surface, transform: Transform2D) -> void:
-		var ink := Finish._painter(surface)
+	func draw(surface, transform: Transform2D, shine: float) -> void:
+		if points.is_empty():
+			return
 		var vertices := transform * points
-		var colors := PackedColorArray([Color("#a1a4a2")])
+		# Expand each top edge into its highlight after scaling the ticket.
+		var half := Vector2(0, shine * 0.5)
+		for i in highlights:
+			vertices[i] -= half
+			vertices[i + 1] -= half
+			vertices[i + 2] += half
+			vertices[i + 3] += half
+		var ink := Finish._painter(surface)
 		if ink != null:
 			ink.draw_triangles(vertices, colors, indices)
 		else:
@@ -111,30 +144,9 @@ static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still
 	Finish.ticket(surface,item,fitted,still)
 	if item.get("condition") == "Untouched":
 		if not sealed_regions.has(type_id):
-			var spots: Array = []
-			for region: Dictionary in Regions.layout_template(type_id):
-				var bounds_uv := Regions.rect_for(region, Rect2(0, 0, 1, 1))
-				if region.mask_shape == "ellipse":
-					if spots.is_empty() or not spots.back() is Ellipses:
-						spots.append(Ellipses.new())
-					spots.back().add(bounds_uv)
-				else:
-					spots.append(bounds_uv)
-			sealed_regions[type_id] = spots
+			sealed_regions[type_id] = Coating.new(type_id)
 		var to_frame := Transform2D(0.0, fitted.size, 0.0, fitted.position)
-		# A Bingo card has a hundred square spots. Resolve the table's
-		# painter once for the whole card. Loose prints draw on a Control.
-		var painter = Finish._painter(surface)
-		if painter == null:
-			painter = surface
-		var shine := maxf(0.5, unit * 0.32)
-		for spot: Variant in sealed_regions[type_id]:
-			if spot is Ellipses:
-				spot.draw(painter, to_frame)
-				continue
-			var coating: Rect2 = to_frame * (spot as Rect2)
-			painter.draw_rect(coating, Color("#a1a4a2"))
-			painter.draw_line(coating.position, Vector2(coating.end.x, coating.position.y), Color("#c9ccc5"), shine)
+		sealed_regions[type_id].draw(surface, to_frame, maxf(0.5, unit * 0.32))
 	return fitted
 
 
