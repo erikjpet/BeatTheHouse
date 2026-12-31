@@ -184,7 +184,15 @@ static func install_in_steps(run: RunState, environment_data: Dictionary, debug_
 	CasinoFloor.queue_entry_cue(run, previous_was_grand_casino)
 	BarPoolWager.depart(run)
 	run._evaluate_immediate_terminal_state()
-	run.reconcile_current_environment_object_manifest(true)
+	# Only the generator hands off a private room and immediately finalizes it.
+	# The sequence publishes its completed room after applying the visit.
+	if take_ownership and run._owned_turn_publication_depth == 0 and ScenarioSequenceSchemaScript.is_sequence(destination_definition):
+		await RunState.RoomMembership.reconcile_manifest_in_steps(run, true, Signal(), true)
+		# Publication also strips projected occupants from occupied base slots.
+		if not RunState.RoomMembership._room_base_layout_without_projected_occupants(run).is_empty():
+			run.publish_room_presentation()
+	else:
+		run.reconcile_current_environment_object_manifest(true)
 	if perf_timing_enabled:
 		debug_timing["destination_models"] = Time.get_ticks_usec() - perf_stage_started_usec
 	CharacterOfferModelScript.synchronize(run)
