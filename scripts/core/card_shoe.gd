@@ -90,12 +90,9 @@ static func hi_lo_value(rank: int) -> int:
 
 
 static func remaining_composition(shoe_value: Variant) -> Dictionary:
-	var by_rank: Dictionary = {}
-	var by_suit: Dictionary = {}
-	var by_deck: Dictionary = {}
-	var high_cards := 0
-	var low_cards := 0
-	var neutral_cards := 0
+	var ranks := {}
+	var suits := {}
+	var decks := {}
 	var total := 0
 	var cards: Array = shoe_value if shoe_value is Array else []
 	for card_value in cards:
@@ -105,20 +102,28 @@ static func remaining_composition(shoe_value: Variant) -> Dictionary:
 		var rank := int(card.get("rank", RANK_MIN))
 		var suit := int(card.get("suit", 0))
 		var deck := int(card.get("deck", 0))
-		var rank_key := rank_label(rank)
-		var suit_key := suit_label(suit)
-		var deck_key := str(deck)
-		by_rank[rank_key] = int(by_rank.get(rank_key, 0)) + 1
-		by_suit[suit_key] = int(by_suit.get(suit_key, 0)) + 1
-		by_deck[deck_key] = int(by_deck.get(deck_key, 0)) + 1
+		ranks[rank] = int(ranks.get(rank, 0)) + 1
+		suits[suit] = int(suits.get(suit, 0)) + 1
+		decks[deck] = int(decks.get(deck, 0)) + 1
+		total += 1
+	# Label each distinct value once, in first-seen order.
+	var by_rank := {}
+	var by_suit := {}
+	var by_deck := {}
+	var high_cards := 0
+	var low_cards := 0
+	for rank: int in ranks:
+		var count: int = ranks[rank]
+		by_rank[rank_label(rank)] = count
 		var value := hi_lo_value(rank)
 		if value > 0:
-			low_cards += 1
+			low_cards += count
 		elif value < 0:
-			high_cards += 1
-		else:
-			neutral_cards += 1
-		total += 1
+			high_cards += count
+	for suit: int in suits:
+		by_suit[suit_label(suit)] = suits[suit]
+	for deck: int in decks:
+		by_deck[str(deck)] = decks[deck]
 	return {
 		"total": total,
 		"by_rank": by_rank,
@@ -126,7 +131,7 @@ static func remaining_composition(shoe_value: Variant) -> Dictionary:
 		"by_deck": by_deck,
 		"high_cards": high_cards,
 		"low_cards": low_cards,
-		"neutral_cards": neutral_cards,
+		"neutral_cards": total - high_cards - low_cards,
 		"hi_lo_remaining_bias": low_cards - high_cards,
 	}
 
