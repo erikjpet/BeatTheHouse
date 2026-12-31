@@ -921,8 +921,12 @@ func _record_shape(points: PackedVector2Array, colors: PackedColorArray, triangl
 	else:
 		for index in points.size():
 			batch.colors.append(colors[0])
+	var indices := batch.indices
+	var offset := indices.size()
+	indices.resize(offset + triangles.size())
 	for index in triangles:
-		batch.indices.append(first + index)
+		indices[offset] = first + index
+		offset += 1
 
 
 ## The next four split lines and circles into the triangles the engine would,
