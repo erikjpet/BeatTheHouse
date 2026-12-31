@@ -583,10 +583,12 @@ func confirm_meta_sal_purchase(token: String) -> void:
 	var purchased_item := FoundationMain.JsonCoerceScript._copy_dict(result.get("item", {}))
 	app.selected_meta_item_key = "meta:item:%d" % int(purchased_item.get("instance_id", 0))
 	open_meta_item_interaction(app.MetaItemInteractionViewModelScript.MODE_CONTAINER, app.selected_meta_item_key)
+	# Opening Sal's dialogue already refreshes the room and the new shelf.
 	if not FoundationMain.JsonCoerceScript._copy_dict(result.get("starter_offer", {})).is_empty():
-		app.conversations.resume_sal_starter_offer()
-	else:
-		app.conversations.start_sal_routine_dialogue("purchase")
+		if app.conversations.resume_sal_starter_offer():
+			return
+	elif app.conversations.start_sal_routine_dialogue("purchase"):
+		return
 	app._refresh()
 
 
@@ -840,10 +842,10 @@ func confirm_meta_sale(token: String) -> void:
 	var result: Dictionary = app.meta_collection_service.confirm_sale(token)
 	if not _finish_counter_transaction(result, "Sell Counter", "meta_pawn_counter", "Sale"):
 		return
-	app._refresh()
 	app.popup_choices.hide_event_choice_popup()
 	refresh_meta_item_interaction()
-	app.conversations.start_sal_routine_dialogue("sale")
+	if not app.conversations.start_sal_routine_dialogue("sale"):
+		app._refresh()
 
 
 func open_career_stats_screen() -> void:
