@@ -750,21 +750,24 @@ func _ensure_slot_pool(count: int) -> void:
 		_slot_buttons.append(button)
 
 
-func _render_compact_badges(host: HBoxContainer, badges_value: Variant) -> void:
-	FoundationWidgets.clear(host)
-	if typeof(badges_value) != TYPE_ARRAY:
-		return
-	for badge_value in badges_value as Array:
-		if typeof(badge_value) != TYPE_DICTIONARY:
-			continue
-		var badge: Dictionary = badge_value
-		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(14, 14)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+func _render_compact_badges(host: HBoxContainer, badges: Array) -> void:
+	# The host belongs to a pooled slot. Reuse its icons as cards move.
+	for index in range(badges.size()):
+		var badge: Dictionary = badges[index]
+		var icon: TextureRect
+		if index < host.get_child_count():
+			icon = host.get_child(index) as TextureRect
+			icon.show()
+		else:
+			icon = TextureRect.new()
+			icon.custom_minimum_size = Vector2(14, 14)
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			host.add_child(icon)
 		icon.texture = AttributeBadgeRowScript.texture_for_badge(badge, 14, false)
 		icon.tooltip_text = str(badge.get("tooltip", ""))
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		host.add_child(icon)
+	for index in range(badges.size(), host.get_child_count()):
+		(host.get_child(index) as TextureRect).hide()
 
 
 func _on_stage_resized() -> void:
