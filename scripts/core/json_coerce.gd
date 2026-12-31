@@ -108,11 +108,7 @@ static func _int_array(value: Variant) -> Array:
 
 
 static func _stable_hash(text: String) -> int:
-	var hash_value := 2166136261
-	for index in range(text.length()):
-		hash_value = hash_value ^ text.unicode_at(index)
-		hash_value = (hash_value * 16777619) & 0x7fffffff
-	return maxi(1, hash_value)
+	return maxi(1, _stable_hash_allow_zero(text))
 
 
 static func _stable_hash_allow_zero(text: String) -> int:

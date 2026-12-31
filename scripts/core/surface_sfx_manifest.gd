@@ -56,7 +56,7 @@ static func select_profile_event(profile: Dictionary, profile_id: String, event_
 	var volume_steps := _float_array(profile.get("variation_volume_db_steps", [0.0]))
 	var step_count := maxi(1, maxi(pitch_steps.size(), volume_steps.size()))
 	var selection_key := "%d|%s|%s|%s|%d" % [selection_seed, str(profile.get("selection_seed_salt", profile_id)), profile_id, class_id, maxi(0, occurrence)]
-	var step := posmod(_stable_text_seed(selection_key), step_count)
+	var step := posmod(maxi(1, JsonCoerce._utf8_stable_hash(selection_key)), step_count)
 	if step_count > 1 and step == last_step:
 		step = (step + 1) % step_count
 	return {
@@ -95,13 +95,6 @@ static func voice_slot_decision(active_voices: Array, profile_id: String, max_vo
 		return {"kind": "allocate_idle", "source_index": -1}
 	active.sort_custom(by_age)
 	return {"kind": "steal_oldest_global", "source_index": int(active[0].get("source_index", -1))}
-
-
-static func _stable_text_seed(value: String) -> int:
-	var state := 2166136261
-	for byte in value.to_utf8_buffer():
-		state = int((state ^ int(byte)) * 16777619) & 0x7fffffff
-	return maxi(1, state)
 
 
 static func _dict(value: Variant) -> Dictionary:

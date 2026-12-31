@@ -83,7 +83,7 @@ static func _reel_sequence(options: Array, winning_card: Dictionary, item: Dicti
 			int(winning_card.get("itemdef_id", item.get("itemdef_id", -1))),
 			int(item.get("instance_id", 0)),
 		]
-	rng.configure(_text_seed("bag-open-reel:%s" % seed_text))
+	rng.configure(JsonCoerceScript._stable_hash("bag-open-reel:%s" % seed_text))
 	for index in range(CARD_COUNT):
 		if index == LANDING_INDEX:
 			sequence.append(winning_card.duplicate(true))
@@ -162,10 +162,3 @@ static func _tier_visual_weight(tier: String) -> int:
 		"gold":
 			return 2
 	return 20
-
-
-static func _text_seed(text: String) -> int:
-	var hash := 2166136261
-	for index in range(text.length()):
-		hash = int((hash ^ text.unicode_at(index)) * 16777619) & 0x7fffffff
-	return maxi(1, hash)
