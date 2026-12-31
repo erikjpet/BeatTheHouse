@@ -381,7 +381,7 @@ func _home_action(data: Dictionary) -> bool:
 		"show_item":
 			var id := int(data.visual_state.get("instance_id", 0))
 			if app._is_meta_session():
-				app.meta_items.open_meta_item_interaction("meta_container", "meta:item:%d" % id if id > 0 else "", "", int(data.source_id))
+				app.meta_items.open_meta_item_interaction("meta_container", "meta:item:%d" % id if id > 0 else "", int(data.source_id))
 			else:
 				var item := app.meta_collection_service._owned_instance(id)
 				app._show_message("Put an item here after the night." if item.is_empty() else str(CollectionItemResolver.new().resolve_run_item(item).display_name))
@@ -424,7 +424,7 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 		FoundationMain.CONTEXT_MODE_HOME_CONSOLE:
 			return app.open_practice_console()
 		FoundationMain.CONTEXT_MODE_HOME_CONTAINER:
-			app.open_meta_container(source_id)
+			app.open_meta_container()
 			return true
 		FoundationMain.CONTEXT_MODE_META_BAG:
 			app.open_meta_bag(int(source_id))

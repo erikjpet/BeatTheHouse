@@ -608,7 +608,7 @@ func _toggle_meta_item_pack(instance_id: int, should_pack: bool) -> void:
 	app._refresh()
 
 
-func open_meta_item_interaction(mode: String, focus_key: String = "", container_id: String = "", display := -1) -> void:
+func open_meta_item_interaction(mode: String, focus_key: String = "", display := -1) -> void:
 	if app.meta_collection_service == null or not _ensure_collection_controls():
 		return
 	app.popup_choices.hide_event_choice_popup()
@@ -625,12 +625,6 @@ func open_meta_item_interaction(mode: String, focus_key: String = "", container_
 		app.selected_meta_item_key = focus_key.strip_edges()
 	var model: Dictionary = _meta_item_model()
 	model["focus_explicit"] = not focus_key.strip_edges().is_empty()
-	if not container_id.strip_edges().is_empty():
-		var container_focus := _first_meta_selection_in_container(model, container_id)
-		if not container_focus.is_empty():
-			app.selected_meta_item_key = container_focus
-			model = _meta_item_model()
-			model["focus_explicit"] = true
 	_sync_meta_item_selection(model)
 	app.meta_item_interaction_screen.open(model)
 
@@ -782,19 +776,6 @@ func _open_bag_reel(open_result: Dictionary) -> void:
 	var possible_contents: Array = resolver.bag_item_options_for_bag(int(bag.get("bagdef_id", -1)))
 	var model: Dictionary = app.BagOpenReelViewModelScript.build(open_result, possible_contents, app._reduce_motion_enabled())
 	app.bag_open_reel.open(model)
-
-
-func _first_meta_selection_in_container(model: Dictionary, container_id: String) -> String:
-	var clean_id := container_id.strip_edges()
-	for container_value in FoundationMain.JsonCoerceScript._copy_array(model.get("containers", [])):
-		var container := FoundationMain.JsonCoerceScript._copy_dict(container_value)
-		if str(container.get("container_type", "")) != clean_id and str(container.get("key", "")) != clean_id:
-			continue
-		for slot_value in FoundationMain.JsonCoerceScript._copy_array(container.get("slots", [])):
-			var key := str(FoundationMain.JsonCoerceScript._copy_dict(slot_value).get("selection_key", ""))
-			if not key.is_empty():
-				return key
-	return ""
 
 
 func _arm_meta_trade_up(instance_ids: Array) -> void:

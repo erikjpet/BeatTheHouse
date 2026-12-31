@@ -3787,9 +3787,9 @@ func _meta_interactable_object_view_list() -> Array:
 	return meta_session().interactable_object_view_list(meta_session_location_id, run_state, hover_target_id, focus_target_id, selected_object_id)
 
 
-func open_meta_container(container_id: String = "") -> void:
+func open_meta_container() -> void:
 	coach_guidance.notify_player_action("open_home_container")
-	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key, container_id)
+	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key)
 	if meta_items.guide != null: meta_items.guide.advance("container")
 
 
