@@ -83,15 +83,22 @@ static func _cacheable(value: Variant, json_only: bool) -> bool:
 func matches(environment: Dictionary, exact_only := false) -> bool:
 	if exact_only and _placement_revision != DeveloperPlacementStore.authority_revision():
 		return false
-	if not (environment == _source):
+	if environment.size() != _source.size():
 		return false
-	var offered := var_to_bytes(environment)
-	# Rebuild evicted projection receipts without changing authority.
-	var receipt := _source_receipt if not _source_receipt.is_empty() else var_to_bytes(_source)
-	if not offered.is_empty() and offered == receipt:
-		return true
-	if exact_only:
+	# A retained receipt covers the whole original room, including numeric types and key order.
+	if not _source_receipt.is_empty():
+		if var_to_bytes(environment) == _source_receipt:
+			return true
+		if exact_only:
+			return false
+	if environment != _source:
 		return false
+	if _source_receipt.is_empty():
+		var offered := var_to_bytes(environment)
+		if not offered.is_empty() and offered == var_to_bytes(_source):
+			return true
+		if exact_only:
+			return false
 	var codec: Script = load("res://scripts/core/persistence/run_save_codec.gd")
 	return codec._storage_numeric_refinement(environment, _source)
 
