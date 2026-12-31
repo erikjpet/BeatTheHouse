@@ -44,8 +44,13 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 	var elapsed := int(surface.surface_elapsed(DISPENSE_CHANNEL) * 1000.0)
 	var sale := _active_dispense_event(state, elapsed) if surface.surface_animation_active(DISPENSE_CHANNEL) and not state.get("scratch_reduce_motion", false) else {}
 	var selling := -1 if sale.is_empty() else int(sale.slot)
-	var lifted := selling >= 0 and elapsed - int(sale.start_msec) >= int(sale.get("lift_arrive_msec", 470))
-	var landed := _landed_count(_loader_elapsed(surface, state), state.get("restock_slots", []).size())
+	var deliveries: int = state.get("restock_slots", []).size()
+	var landed := _landed_count(_loader_elapsed(surface, state), deliveries)
+	# The lift only changes the shelf art when it takes the last visible print.
+	# During restocking, some of the remaining copies may still be in the feeder.
+	var lifted := selling >= 0 and selling < stock.size() and stock[selling] is Dictionary \
+		and (landed < deliveries or int(stock[selling].get("remaining", 0)) <= 0) \
+		and elapsed - int(sale.start_msec) >= int(sale.get("lift_arrive_msec", 470))
 	surface.surface_still("gallery", _draw_stock_gallery.bind(surface, state, stock, glass, selling, lifted, landed), [selling, lifted, landed])
 	surface.surface_still("tray", _draw_output_tray.bind(surface, state, output_tray_rect(machine_rect)))
 	surface.surface_still("lift", _draw_delivery_mechanism.bind(surface, state, machine_rect, glass, stock, sale, elapsed), elapsed if selling >= 0 else -1)
