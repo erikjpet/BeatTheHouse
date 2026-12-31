@@ -768,9 +768,7 @@ func _sync_portable_ticket_state(run_state: RunState, environment: Dictionary, m
 			portable = run_state.portable_ticket_state(get_id(), environment)
 	if portable.is_empty():
 		return
-	for field in ["active_ticket", "tray_stack", "pending_queue", "winner_pile", "loser_pile", "loser_archive_count", "pending_penalty", "penalty_shields_remaining", "last_settled_ticket", "last_settled_pile", "last_file_id", "file_started_msec", "last_sweep_id", "last_sweep_section", "sweep_started_msec"]:
-		if portable.has(field):
-			machine[field] = portable[field]
+	RunState._apply_portable_ticket_state_to_machine("scratch_tickets", portable, machine)
 	_normalize_machine_state(machine, run_state)
 
 

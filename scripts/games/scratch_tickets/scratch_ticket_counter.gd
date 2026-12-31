@@ -322,9 +322,7 @@ func _write_machine_state(environment: Dictionary, machine: Dictionary, run_stat
 	if normalize_before_write:
 		_normalize_machine_state(machine, run_state)
 	var portable := RunState.compact_portable_ticket_state(get_id(), _portable_ticket_player_state(machine), false)
-	for field in ["active_ticket", "tray_stack", "pending_queue", "winner_pile", "loser_pile", "loser_archive_count", "pending_penalty", "penalty_shields_remaining", "last_settled_ticket", "last_settled_pile", "last_file_id", "file_started_msec", "last_sweep_id", "last_sweep_section", "sweep_started_msec"]:
-		if portable.has(field):
-			machine[field] = portable[field]
+	RunState._apply_portable_ticket_state_to_machine("scratch_tickets", portable, machine)
 	var states := _game_states_for_write(environment)
 	states[get_id()] = machine
 	environment["game_states"] = states
