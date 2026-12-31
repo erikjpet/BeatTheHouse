@@ -2261,17 +2261,19 @@ func _normalize_store(data: Dictionary, owns_records := false) -> Dictionary:
 
 
 func _normalize_sal_resale(value: Variant, root: Dictionary) -> Dictionary:
-	var resale := JsonCoerceScript._copy_dict(value)
+	# The parent store already owns these records.
+	var resale: Dictionary = value if value is Dictionary else {}
 	var initialized := bool(resale.get("initialized", false))
 	resale["schema_version"] = SAL_RESALE_SCHEMA_VERSION
 	resale["initialized"] = true
 	resale["rng_streams"] = _normalized_sal_rng_streams(resale.get("rng_streams", {}))
-	var source_slots := JsonCoerceScript._copy_array(resale.get("slots", []))
+	var source_slots: Variant = resale.get("slots")
 	var slots: Array = []
 	for index in range(SAL_SHELF_SLOT_COUNT):
 		slots.append(_empty_sal_slot(index))
-	for slot_value in source_slots:
-		var source := JsonCoerceScript._copy_dict(slot_value)
+	for source in source_slots if source_slots is Array else []:
+		if source is not Dictionary:
+			continue
 		var index := int(source.get("slot_index", -1))
 		if index < 0 or index >= SAL_SHELF_SLOT_COUNT:
 			continue
@@ -2337,8 +2339,7 @@ func _normalize_sal_provenance(value: Variant) -> Dictionary:
 	return provenance
 
 
-func _normalize_sal_slot(value: Dictionary, slot_index: int) -> Dictionary:
-	var slot := value.duplicate(true)
+func _normalize_sal_slot(slot: Dictionary, slot_index: int) -> Dictionary:
 	slot["slot_index"] = slot_index
 	var item := JsonCoerceScript._copy_dict(slot.get("item", {}))
 	var resolver: Variant = _collection_resolver()
@@ -2359,8 +2360,7 @@ func _normalize_sal_slot(value: Dictionary, slot_index: int) -> Dictionary:
 	slot["starter_tutorial_eligible"] = bool(slot.get("starter_tutorial_eligible", mode == LISTING_MODE_STARTER_DISCOUNT))
 	slot["starter_rare_channel"] = str(slot.get("starter_rare_channel", ""))
 	slot["starter_rare_value"] = clampf(float(slot.get("starter_rare_value", item.get(str(slot.get("starter_rare_channel", "")), 0.0))), 0.0, 1.0)
-	var provenance := JsonCoerceScript._copy_dict(slot.get("provenance", {}))
-	slot["virtual_bagdef_id"] = int(slot.get("virtual_bagdef_id", provenance.get("virtual_bagdef_id", -1)))
+	slot["virtual_bagdef_id"] = int(slot.get("virtual_bagdef_id", normalized_provenance.get("virtual_bagdef_id", -1)))
 	var breakdown := ordinary_collection_price_breakdown(item, mode)
 	slot["quote_basis"] = breakdown
 	slot["asking_price"] = int(breakdown.get("final_price", slot.get("asking_price", 0)))
