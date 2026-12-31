@@ -1,6 +1,6 @@
 extends RefCounted
 
-const TicketRoll := preload("res://scripts/core/tickets/scratch_ticket_roll.gd")
+const ROLL_PATH := "res://scripts/core/tickets/scratch_ticket_roll.gd"
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Edition := preload("res://scripts/core/tickets/scratch_print_edition.gd")
@@ -327,6 +327,16 @@ static func pack_foils(bag: Dictionary) -> Array[bool]:
 	return flags
 
 
+# Sealed packs and both vendors print without a luck bonus or a playable mask.
+static var _ticket_roll: Script
+
+
+static func roll_collectible(definition: Dictionary, rng: RngStream, id: String) -> Dictionary:
+	if _ticket_roll == null:
+		_ticket_roll = load(ROLL_PATH)
+	return _ticket_roll.roll(definition, rng, 0, id, false)
+
+
 static func mint_pack(bag: Dictionary) -> Array:
 	var series := str(bag.get("series",Series.LEGACY))
 	var pool := Series.titles(series).duplicate()
@@ -345,7 +355,7 @@ static func mint_pack(bag: Dictionary) -> Array:
 		if definition.is_empty(): return []
 		var rng := RngStream.new()
 		rng.configure(RunState.text_to_seed(roll + "/prize"))
-		var ticket := TicketRoll.roll(definition, rng, 0, id, false)
+		var ticket := roll_collectible(definition, rng, id)
 		ticket.merge({"copy_id": id, "edition": Edition.of(bag), "serial": 1 + (number if number > 0 else RunState.text_to_seed(seed_key) % 333) * 3 + i,
 			"series": series, "collection": Series.name_of(series), "source": wrapper_name(bag), "source_bag_instance_id": int(bag.get("instance_id",0)), "foil": foils[i]}, true)
 		if bag.has("vendor_key"): ticket.source_vendor_key = bag.vendor_key

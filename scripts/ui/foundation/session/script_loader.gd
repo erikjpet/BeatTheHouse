@@ -18,6 +18,7 @@ const WEB_UI_DEPENDENCIES := {
 	# The furniture also loads the floor shared by the Apartment layers.
 	"ApartmentInteriorScript": ["res://scripts/ui/apartment/apartment_furniture.gd"],
 	"TicketDeskScript": [
+		MetaCollectionService.TicketCollection.ROLL_PATH,
 		"res://scripts/ui/tickets/scratch_master_binder.gd",
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
 	],
@@ -252,6 +253,8 @@ func consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
 func request_run_ui_script_prewarm() -> void:
 	if OS.has_feature("web"):
 		return
+	# Home can open a sealed pack before the first Scratch cabinet loads.
+	_queue_script_prewarm_request(run_ui_script_prewarm_requests, MetaCollectionService.TicketCollection.ROLL_PATH)
 	var ordered_fields: Array = []
 	for fields: Array in RUN_UI_STAGE_SCRIPT_FIELDS.values():
 		for field_name_value in fields:

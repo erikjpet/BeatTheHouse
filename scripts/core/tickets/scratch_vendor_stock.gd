@@ -1,6 +1,5 @@
 extends RefCounted
 
-const TicketRoll := preload("res://scripts/core/tickets/scratch_ticket_roll.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Cargo := preload("res://scripts/core/collection/sealed_container_carry.gd")
@@ -27,7 +26,7 @@ static func prepare(run: RunState, definitions: Array) -> void:
 		var tier := rng.randi_range(0, mini(2,definitions.size()-1)) if i < 9 and not rare else rng.randi_range(mini(3,definitions.size()-1),definitions.size()-1)
 		var definition: Dictionary = definitions[tier]
 		var id := "%s/stand/%d" % [token,i]
-		var ticket := TicketRoll.roll(definition, run.create_rng("stand/print/%d" % i), 0, id, false)
+		var ticket := Paper.roll_collectible(definition, run.create_rng("stand/print/%d" % i), id)
 		var series := Paper.set_for_print(ticket)
 		ticket.merge({"copy_id":id,"edition":Paper.Edition.from_roll(rng.randi_range(0, 99)),"serial":rng.randi_range(1,999),
 			"foil":rare or i >= 11,"source":STAND_SOURCE,"stand_stock":true,"series":series,
