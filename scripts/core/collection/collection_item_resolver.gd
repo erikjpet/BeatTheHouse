@@ -96,6 +96,12 @@ func bag_definition(itemdef_id: int) -> Dictionary:
 	return JsonCoerceScript._copy_dict(_bags_by_itemdef_id.get(itemdef_id, {}))
 
 
+func bag_tier_index(itemdef_id: int) -> int:
+	_ensure_loaded()
+	var bag: Dictionary = _bags_by_itemdef_id.get(itemdef_id, {})
+	return -1 if bag.is_empty() else maxi(0, TIERS.find(str(bag.tier)))
+
+
 func item_definitions_for_collection_tier(collection_id: String, tier: String) -> Array:
 	_ensure_loaded()
 	var clean_collection_id := collection_id.strip_edges()

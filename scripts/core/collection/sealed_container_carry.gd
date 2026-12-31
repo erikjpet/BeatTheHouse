@@ -156,10 +156,9 @@ static func seal_broken(run: RunState, bag: Dictionary) -> bool:
 
 static func market_value(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1, print_averages := {}) -> int:
 	minute = Market.elapsed_minutes(run) if minute < 0 else mini(minute,Market.elapsed_minutes(run))
-	var pool := resolver.bag_definition(int(bag.bagdef_id))
-	if pool.is_empty(): return 0
-	var grade := CollectionItemResolver.TIERS.find(str(pool.tier))
-	var collectible := 6 * (1 << maxi(0, grade))
+	var grade := resolver.bag_tier_index(int(bag.bagdef_id))
+	if grade < 0: return 0
+	var collectible := 6 * (1 << grade)
 	var format := str(bag.get("product",""))
 	if format.is_empty(): return collectible
 	if not Paper.PRODUCTS.has(format): return 0
