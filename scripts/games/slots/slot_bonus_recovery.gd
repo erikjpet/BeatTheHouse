@@ -18,10 +18,12 @@ static func machine_view(machine: Dictionary, definition: Dictionary) -> Diction
 	if typeof(active_value) != TYPE_DICTIONARY:
 		return machine
 	var active: Dictionary = active_value as Dictionary
-	if not _incomplete(active):
+	# Only a legacy bonus can need a family filled in. recovery_required()
+	# still checks a recorded family against the mode and machine.
+	if not _incomplete(active) or not str(active.get("family", "")).is_empty():
 		return machine
 	var family := _admitted_family(machine, active, definition)
-	if family.is_empty() or str(active.get("family", "")) == family:
+	if family.is_empty():
 		return machine
 	var owned_active := active.duplicate(false)
 	owned_active["family"] = family
