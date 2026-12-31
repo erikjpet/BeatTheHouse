@@ -37,7 +37,8 @@ const WEB_UI_DEPENDENCIES := {
 	"WorldMapCanvasScript": [
 		MAP_CANVAS,
 		"res://scripts/ui/city/city_buildings.gd",
-		"res://scripts/ui/city/street_route.gd",
+		# The warmup viewport also loads the street route and its labels.
+		"res://scripts/ui/city/compatibility_warmup.gd",
 	],
 	"CrystalBallServiceScript": [
 		"res://scripts/core/run_solver/opening_policy.gd",
