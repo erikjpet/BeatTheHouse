@@ -1316,11 +1316,10 @@ func hook_result_deltas(definition: Dictionary, kind: String = "", status: Dicti
 		return _dynamic_lender_deltas(definition, status)
 	var source := {}
 	for key in ["deltas", "result_delta", "result_deltas", "effect"]:
-		var candidate: Variant = definition.get(key, {})
-		if typeof(candidate) == TYPE_DICTIONARY:
-			source = (candidate as Dictionary).duplicate(true)
-			if not source.is_empty():
-				break
+		var candidate: Variant = definition.get(key)
+		if candidate is Dictionary and not candidate.is_empty():
+			source = candidate
+			break
 	var deltas := copy_result_deltas(source)
 	if kind == "service":
 		var cost := maxi(0, int(status.get("cost", definition.get("cost", 0))))
@@ -1334,8 +1333,11 @@ func hook_result_deltas(definition: Dictionary, kind: String = "", status: Dicti
 func copy_result_deltas(value: Variant) -> Dictionary:
 	var source: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
 	var deltas := GameModule.empty_result_deltas()
-	for key in deltas.keys():
-		var current: Variant = source.get(key, deltas[key])
+	# Missing fields already have fresh defaults, including arrays and dictionaries.
+	for key in source:
+		if not deltas.has(key):
+			continue
+		var current: Variant = source[key]
 		if typeof(current) == TYPE_ARRAY:
 			deltas[key] = (current as Array).duplicate(true)
 		elif typeof(current) == TYPE_DICTIONARY:
