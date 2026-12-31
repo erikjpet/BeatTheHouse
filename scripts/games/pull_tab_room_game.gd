@@ -363,7 +363,7 @@ func _read_machine_state(run_state: RunState, environment: Dictionary, mode: Pre
 	return _machine_preview(run_state, environment, stored if stored is Dictionary else {}, mode, true)
 
 
-func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dictionary, mode: Preview, borrow_piles: bool = false) -> Dictionary:
+func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dictionary, mode: Preview, read_only: bool = false) -> Dictionary:
 	var portable := run_state.portable_ticket_state(get_id(), environment) if run_state != null else {}
 	var piles := ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]
 	var machine: Dictionary
@@ -388,12 +388,16 @@ func _machine_preview(run_state: RunState, environment: Dictionary, stored: Dict
 			# Only the stock display needs deals. It normalizes them when counting.
 			machine = stored.duplicate(false)
 			_normalize_ticket_piles(machine)
+		elif mode == Preview.NORMALIZE:
+			machine = _normalize_machine_state(stored)
 		else:
-			machine = _normalize_machine_state(stored) if mode == Preview.NORMALIZE else stored.duplicate(true)
+			# Read-only commands need a private shell for the wallet and purchase
+			# order. Only commands that publish the preview need their own stock.
+			machine = stored.duplicate(not read_only)
 	if not portable.is_empty():
 		for field in piles:
 			var value: Variant = portable.get(field, [])
-			machine[field] = value.duplicate(true) if not borrow_piles and (value is Array or value is Dictionary) else value
+			machine[field] = value.duplicate(true) if not read_only and (value is Array or value is Dictionary) else value
 		machine["loser_archive_count"] = maxi(0, int(portable.get("loser_archive_count", 0)))
 	return machine
 
@@ -449,7 +453,7 @@ func _initial_pull_tab_item_state(deals: Array, rng: RngStream) -> Dictionary:
 	return _sync_legacy_xray_fields(item_state)
 
 
-func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, borrow_piles: bool = false) -> Dictionary:
+func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool, read_only: bool = false) -> Dictionary:
 	var states_value: Variant = environment.get("game_states", {})
 	var game_states: Dictionary = states_value as Dictionary if typeof(states_value) == TYPE_DICTIONARY else {}
 	var existing_value: Variant = game_states.get(get_id(), {})
@@ -457,7 +461,7 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 	var normalize := _machine_state_needs_normalization(existing)
 	if not persist:
 		var mode := Preview.NORMALIZE if normalize else Preview.COPY
-		var preview := _machine_preview(run_state, environment, existing, mode, borrow_piles)
+		var preview := _machine_preview(run_state, environment, existing, mode, read_only)
 		_restore_purchase_order(preview)
 		return preview
 	if not existing.is_empty():
