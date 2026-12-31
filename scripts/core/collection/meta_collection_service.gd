@@ -319,8 +319,13 @@ func _append_bag(bags: Array, bagdef_id: int, rng_seed: String, metadata: Dictio
 
 
 # One durable choice per completed run, retained even after its bag is opened.
+func _terminal_bag_claims() -> Dictionary:
+	var claims: Variant = _store.get("terminal_bag_claims")
+	return claims if claims is Dictionary else {}
+
+
 func terminal_bag_claim(run_receipt: String) -> Dictionary:
-	return JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(_store.get("terminal_bag_claims", {})).get(run_receipt, {}))
+	return JsonCoerceScript._copy_dict(_terminal_bag_claims().get(run_receipt, {}))
 
 
 func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing_bag: Dictionary = {}) -> Dictionary:
@@ -329,7 +334,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 		return {"ok": false, "message": PlayerTextScript.support_message("The completed run's reward receipt is unavailable.")}
 	if not terminal_container_claim(receipt).is_empty():
 		return {"ok": false, "message": "Your carried item is already stored at home."}
-	var claims := JsonCoerceScript._copy_dict(_store.get("terminal_bag_claims", {}))
+	var claims := _terminal_bag_claims()
 	if claims.has(receipt):
 		var recorded := terminal_bag_claim(receipt)
 		if int(recorded.get("instance_id", 0)) <= 0 or str(recorded.get("marker_id", "")).is_empty():
@@ -341,6 +346,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	var bag := existing_bag.duplicate(true)
 	if bag.is_empty():
 		bag = grant_bag(int(marker.get("bagdef_id", -1)), str(marker.get("rng_seed", "")), marker)
+	claims = claims.duplicate(true)
 	claims[receipt] = bag.duplicate(true)
 	_store["terminal_bag_claims"] = claims
 	var save_error := save()
@@ -360,8 +366,9 @@ func legacy_terminal_bag_claim(run_receipt: String, markers: Array) -> Dictionar
 		marker_ids[str(marker.get("marker_id", ""))] = true
 		marker_seeds[str(marker.get("rng_seed", ""))] = true
 	var recorded_ids := {}
-	for value in JsonCoerceScript._copy_dict(_store.get("terminal_bag_claims", {})).values():
-		recorded_ids[int(JsonCoerceScript._copy_dict(value).get("instance_id", 0))] = true
+	for value in _terminal_bag_claims().values():
+		var instance_id := int(value.get("instance_id", 0)) if value is Dictionary else 0
+		recorded_ids[instance_id] = true
 	var matches: Array = []
 	for bag in unopened_bags():
 		if not recorded_ids.has(int(bag.get("instance_id", 0))) and marker_ids.has(str(bag.get("marker_id", ""))):
