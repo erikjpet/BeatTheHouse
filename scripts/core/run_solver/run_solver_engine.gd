@@ -7,11 +7,12 @@ const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
 const Gold := preload("res://scripts/core/run_solver/gold_brain.gd")
 const Rourke := preload("res://scripts/core/run_solver/rourke_brain.gd")
 const Crew := preload("res://scripts/core/run_solver/crew_brain.gd")
-const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd")
 const SealedScratch := preload("res://scripts/core/run_solver/sealed_scratch_objective.gd")
 const ScratchChase := preload("res://scripts/core/run_solver/scratch_chase_objective.gd")
 const AfterTheDraw := preload("res://scripts/core/run_solver/after_the_draw_objective.gd")
 const SOBER_UP_AT := 33
+
+static var _first_night: Script
 
 
 static func advise_path(view: Dictionary, memory: Dictionary, path: Dictionary, load_piece: Callable = Callable()) -> Dictionary:
@@ -135,7 +136,10 @@ static func decide_for_goal(view: Dictionary, memory: Dictionary, goal: String) 
 		Picker.GOLD: result = Gold.advise(public_view, memory)
 		Picker.ROURKE: result = Rourke.advise(public_view, memory)
 		Picker.CREW: result = Crew.advise(public_view, memory)
-		Picker.FIRST_NIGHT: result = FirstNight.advise(public_view, memory)
+		Picker.FIRST_NIGHT:
+			if _first_night == null:
+				_first_night = load("res://scripts/core/run_solver/first_night_brain.gd")
+			result = _first_night.advise(public_view, memory)
 		_: result = {"decision": Decision.make("", "steady"), "memory": memory.duplicate(true)}
 	var decision: Dictionary = result["decision"]
 	if restricted and (Decision.intent_of(decision) in ["peek", "lookaway", "count_cards"] \

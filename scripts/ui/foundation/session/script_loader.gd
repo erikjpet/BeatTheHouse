@@ -2,6 +2,7 @@ extends RefCounted
 
 const TRICK_SCRIPTS := ["RourkeEscortScript", "EndlessRushScript"]
 const MAP_CANVAS := "res://scripts/ui/world_map_canvas.gd"
+const FIRST_NIGHT := "res://scripts/core/run_solver/first_night_brain.gd"
 # Compile the larger dependencies on separate frames before their controls.
 const WEB_UI_DEPENDENCIES := {
 	"GameSurfaceCanvasScript": ["res://scripts/ui/audio/roadside_material_audio.gd"],
@@ -42,7 +43,7 @@ const WEB_UI_DEPENDENCIES := {
 		"res://scripts/core/run_solver/opening_policy.gd",
 		"res://scripts/core/run_solver/duel_policy.gd",
 		"res://scripts/core/run_solver/crew_brain.gd",
-		"res://scripts/core/run_solver/first_night_brain.gd",
+		FIRST_NIGHT,
 		"res://scripts/core/run_solver/rourke_brain.gd",
 		"res://scripts/core/run_solver/gold_brain.gd",
 		"res://scripts/core/run_solver/run_solver_engine.gd",
@@ -250,6 +251,10 @@ func consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
 	return loaded_resource
 
 
+func _should_prewarm_first_night() -> bool:
+	return app.profile_inventory == null or not app.profile_inventory.tutorial_completed
+
+
 func request_run_ui_script_prewarm() -> void:
 	if OS.has_feature("web"):
 		return
@@ -270,6 +275,8 @@ func request_run_ui_script_prewarm() -> void:
 				or run_ui_script_prewarm_requests.has(script_path):
 			continue
 		_queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
+	if _should_prewarm_first_night():
+		_queue_script_prewarm_request(run_ui_script_prewarm_requests, FIRST_NIGHT)
 
 
 func queue_current_room_game_scripts() -> void:
@@ -356,6 +363,9 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 			# The 2D fallback needs none of the city scripts.
 			if script_path != MAP_CANVAS and WEB_UI_DEPENDENCIES.has(field):
 				for path: String in WEB_UI_DEPENDENCIES[field]:
+					# The first lesson also warmed Blackjack for the other routes.
+					if path == FIRST_NIGHT and not _should_prewarm_first_night():
+						path = "res://scripts/core/run_solver/blackjack_policy.gd"
 					if not ResourceLoader.has_cached(path):
 						_queue_script_prewarm_request(run_ui_script_prewarm_requests, path)
 			_queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
