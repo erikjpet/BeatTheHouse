@@ -108,10 +108,7 @@ func prepare_trip(legs: Array) -> TripVisual:
 		visual.modes.append(leg[1])
 	visual.waypoints = points
 	if points.size() >= 2:
-		var strip := SurfaceTool.new()
-		strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_add_strip(strip, points)
-		visual.mesh = strip.commit()
+		visual.mesh = _strip_mesh([points])
 		visual.path.get_baked_length()
 		visual.labels = _street_label_positions(visual)
 	if _trip_visuals.size() >= ROUTE_CACHE_LIMIT:
@@ -179,17 +176,15 @@ func _build_preview_mesh(edges: Dictionary) -> Mesh:
 			adjacent[b] = []
 		adjacent[a].append(b)
 		adjacent[b].append(a)
-	var strip := SurfaceTool.new()
-	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var next_vertex := 0
+	var chains: Array[PackedVector3Array] = []
 	for endpoint: Vector2 in adjacent:
 		if adjacent[endpoint].size() != 2:
 			while not adjacent[endpoint].is_empty():
-				next_vertex = _add_strip(strip, _take_chain(adjacent, endpoint), next_vertex)
+				chains.append(_take_chain(adjacent, endpoint))
 	for endpoint: Vector2 in adjacent:
 		while not adjacent[endpoint].is_empty():
-			next_vertex = _add_strip(strip, _take_chain(adjacent, endpoint), next_vertex)
-	return strip.commit()
+			chains.append(_take_chain(adjacent, endpoint))
+	return _strip_mesh(chains)
 
 
 func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
@@ -208,37 +203,57 @@ func _take_chain(adjacent: Dictionary,start: Vector2) -> PackedVector3Array:
 	return points
 
 
-# Each waypoint has two sides with the same bearings and distance for
-# both adjoining segments. Keep each preview chain's indices separate.
-func _add_strip(strip: SurfaceTool, points: PackedVector3Array, vertex: int = 0) -> int:
-	var length := 0.0
-	var bearing := 0.0
-	for i in points.size():
-		var point := points[i]
-		# The previous segment's exit is this waypoint's entry.
-		var incoming := bearing
-		if i + 1 < points.size():
-			var segment := points[i + 1] - point
-			bearing = atan2(segment.z, segment.x)
-		if i > 0:
-			length += point.distance_to(points[i - 1])
-		else:
-			incoming = bearing
-		strip.set_uv2(Vector2(incoming, bearing))
-		strip.set_uv(Vector2(-1.0, length))
-		strip.add_vertex(point)
-		strip.set_uv(Vector2(1.0, length))
-		strip.add_vertex(point)
-		if i > 0:
-			# Connect the previous pair to this one in triangle order.
-			strip.add_index(vertex - 2)
-			strip.add_index(vertex - 1)
-			strip.add_index(vertex)
-			strip.add_index(vertex)
-			strip.add_index(vertex - 1)
-			strip.add_index(vertex + 1)
-		vertex += 2
-	return vertex
+# Keep each chain's first pair separate, with two vertices per waypoint.
+func _strip_mesh(chains: Array[PackedVector3Array]) -> Mesh:
+	var count := 0
+	for points in chains:
+		count += points.size()
+	var vertices := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var indices := PackedInt32Array()
+	vertices.resize(count * 2)
+	uv.resize(count * 2)
+	uv2.resize(count * 2)
+	indices.resize((count - chains.size()) * 6)
+	var vertex := 0
+	var index := 0
+	for points in chains:
+		var length := 0.0
+		var bearing := 0.0
+		for i in points.size():
+			var point := points[i]
+			var incoming := bearing
+			if i + 1 < points.size():
+				var segment := points[i + 1] - point
+				bearing = atan2(segment.z, segment.x)
+			if i == 0:
+				incoming = bearing
+			else:
+				length += point.distance_to(points[i - 1])
+				indices[index] = vertex - 2
+				indices[index + 1] = vertex - 1
+				indices[index + 2] = vertex
+				indices[index + 3] = vertex
+				indices[index + 4] = vertex - 1
+				indices[index + 5] = vertex + 1
+				index += 6
+			vertices[vertex] = point
+			vertices[vertex + 1] = point
+			uv[vertex] = Vector2(-1.0, length)
+			uv[vertex + 1] = Vector2(1.0, length)
+			uv2[vertex] = Vector2(incoming, bearing)
+			uv2[vertex + 1] = uv2[vertex]
+			vertex += 2
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result
 
 func _label_for_street(name_text: String) -> Label3D:
 	if not _street_labels_by_name.has(name_text):
