@@ -37,7 +37,9 @@ static func _canonical_json_in_pieces(source: Dictionary, levels: int) -> String
 		var text: String
 		if typeof(child) <= TYPE_STRING:
 			text = JSON.stringify(child)
-		elif child is Dictionary and levels > 1:
+		# The same scenario state appears at different depths in the
+		# wager, the proposal and the result. Compare it as one piece.
+		elif child is Dictionary and levels > 1 and key != "scenario_sequence_state":
 			text = _canonical_json_in_pieces(child, levels - 1)
 		else:
 			text = _canonical_json_piece(child, key)
