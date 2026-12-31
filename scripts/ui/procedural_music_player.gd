@@ -4499,6 +4499,15 @@ func _web_playback_strides(stems: Dictionary, layers: Dictionary, bars: int) -> 
 	return strides
 
 
+func cache_web_score_profiles(rooms: Array) -> void:
+	if not _web_score_profiles.is_empty():
+		return
+	for room: Dictionary in rooms:
+		var base := room.duplicate()
+		base["archetype_id"] = room.id
+		_web_score_profiles[room.id] = _music_profile_from_environment(base, 0)
+
+
 # The Web renderer bakes the archetype before the run rolls scenarios
 # or a jazz variant. Use that score for stem validation and bar cues.
 # The live room still supplies volume, ambience, state and effects.
@@ -4506,9 +4515,7 @@ func _web_score_profile(profile: Dictionary) -> Dictionary:
 	if _web_score_profiles.is_empty():
 		var rooms: Variant = JSON.parse_string(FileAccess.get_file_as_string(ContentLibrary.ENVIRONMENT_ARCHETYPES_PATH))
 		if rooms is Array:
-			for room: Dictionary in rooms:
-				room["archetype_id"] = room.id
-				_web_score_profiles[room.id] = _music_profile_from_environment(room, 0)
+			cache_web_score_profiles(rooms)
 	return _web_score_profiles.get(profile.archetype_id, profile)
 
 

@@ -497,6 +497,8 @@ func advance_web_content_warmup() -> void:
 func _install_web_start_content() -> void:
 	app.library = _web_start_content
 	_web_start_content = null
+	if app.procedural_music_player != null:
+		app.procedural_music_player.cache_web_score_profiles(app.library.environment_archetypes)
 	ScenarioSequenceCatalog.retain_default_content(app.library.environment_scenarios, app.library.scenario_sequence_catalog, _web_overlay_snapshot)
 	_web_overlay_snapshot = {}
 	_refresh_loaded_content()
