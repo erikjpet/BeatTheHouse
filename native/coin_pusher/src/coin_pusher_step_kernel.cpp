@@ -78,6 +78,9 @@ inline int64_t floor_div(int64_t v, int64_t d) {
   return v >= 0 ? v / d : -divi(-v + d - 1, d);
 }
 
+struct Peg {
+  int64_t x, z, radius;
+};
 struct Geo {
   int64_t width = 100000, lip = 4000, payout_run = 6500,
           payout_rise = 900, deck = 0, top = 3600, extended = 43000,
@@ -87,7 +90,8 @@ struct Geo {
           velocity_jitter = 0,
           join_impulse = 0,
           ceiling = 600;
-  Array pegs, targets;
+  std::vector<Peg> pegs;
+  Array targets;
 };
 Geo geometry(const Dictionary &s) {
   Geo g;
@@ -120,7 +124,12 @@ Geo geometry(const Dictionary &s) {
   g.velocity_jitter = std::max<int64_t>(0, a.get("release_velocity_jitter", 0));
   g.join_impulse = std::max<int64_t>(0, a.get("upper_row_join_impulse", 0));
   g.ceiling = clampi(d.get("ceiling", g.ceiling), 1, HARD_CEILING);
-  g.pegs = a.get("pegs", Array());
+  const Array pegs = a.get("pegs", Array());
+  g.pegs.reserve(pegs.size());
+  for (int i = 0; i < pegs.size(); ++i) {
+    const Dictionary peg = pegs[i];
+    g.pegs.push_back({peg.get("x", 0), peg.get("z", 0), peg.get("r", 1200)});
+  }
   g.targets = a.get("targets", Array());
   return g;
 }
@@ -580,12 +589,11 @@ struct Kernel {
         continue;
       }
       String previous_peg_key = q.peg_key, current_peg_key;
-      for (int i = 0; i < g.pegs.size(); ++i) {
-        Dictionary p = g.pegs[i];
+      for (int i = 0; i < int(g.pegs.size()); ++i) {
+        const Peg &p = g.pegs[i];
         int64_t pre_x = q.x, pre_z = q.z;
-        int64_t dx = q.x - int64_t(p.get("x", 0)),
-                dz = q.z - int64_t(p.get("z", 0)),
-                minimum = q.r + int64_t(p.get("r", 1200)),
+        int64_t dx = q.x - p.x, dz = q.z - p.z,
+                minimum = q.r + p.radius,
                 ds = dx * dx + dz * dz;
         if (ds >= minimum * minimum)
           continue;
@@ -688,9 +696,9 @@ struct Kernel {
           e["peg_index"] = i;
           Dictionary peg;
           // Keep event geometry integral for native and GDScript parity.
-          peg["x"] = int64_t(p.get("x", 0));
-          peg["z"] = int64_t(p.get("z", 0));
-          peg["r"] = int64_t(p.get("r", 1200));
+          peg["x"] = p.x;
+          peg["z"] = p.z;
+          peg["r"] = p.radius;
           e["peg"] = peg;
           e["pre_x"] = pre_x;
           e["pre_z"] = pre_z;
@@ -701,11 +709,11 @@ struct Kernel {
       }
       if (current_peg_key.is_empty() && !previous_peg_key.is_empty() && previous_peg_key.is_valid_int()) {
         int previous_index = int(previous_peg_key.to_int());
-        if (previous_index >= 0 && previous_index < g.pegs.size()) {
-          Dictionary previous_peg = g.pegs[previous_index];
-          int64_t hold_dx = q.x - int64_t(previous_peg.get("x", 0));
-          int64_t hold_dz = q.z - int64_t(previous_peg.get("z", 0));
-          int64_t hold_radius = q.r + int64_t(previous_peg.get("r", 1200)) + PEG_CONTACT_HYSTERESIS;
+        if (previous_index >= 0 && previous_index < int(g.pegs.size())) {
+          const Peg &previous_peg = g.pegs[previous_index];
+          int64_t hold_dx = q.x - previous_peg.x;
+          int64_t hold_dz = q.z - previous_peg.z;
+          int64_t hold_radius = q.r + previous_peg.radius + PEG_CONTACT_HYSTERESIS;
           if (hold_dx * hold_dx + hold_dz * hold_dz < hold_radius * hold_radius)
             current_peg_key = previous_peg_key;
         }
