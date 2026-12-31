@@ -595,7 +595,7 @@ func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState, envi
 	var next_heat := TAB_DETECTOR_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_heat_triggers", 0)))
 	if detector_available:
 		next_heat = int(_pull_tab_cheat_heat(next_heat, 1, run_state, environment).suspicion_delta)
-	var xray_targets := _visible_xray_targets(machine) if xray_available else []
+	var xray_targets := _visible_xray_targets(machine, item_state.xray_targets) if xray_available else []
 	var xray_target := (xray_targets[0] as Dictionary).duplicate(true) if not xray_targets.is_empty() else {}
 	return {
 		"xray_available": xray_available,
@@ -655,11 +655,9 @@ func _public_signal(machine: Dictionary, column: int) -> Dictionary:
 	return {"deal_index": column, "tickets_until": pulls, "total_cost": pulls * int(deal.price)}
 
 
-func _visible_xray_targets(machine: Dictionary) -> Array:
+func _visible_xray_targets(machine: Dictionary, targets: Array) -> Array:
 	var result: Array = []
-	var item_state := _pull_tab_item_state(machine)
-	for target_value in _dictionary_array(item_state.get("xray_targets", [])):
-		var target: Dictionary = target_value
+	for target: Dictionary in targets:
 		if bool(target.get("consumed", false)):
 			continue
 		var current_target := _current_xray_target_for_deal(machine, int(target.get("deal_index", -1)), target)
