@@ -673,9 +673,10 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		var prior_authority := _validate_base_layout_authority_uncached(candidate_environment, records, true, validation_context)
 		if not bool(prior_authority.get("ok", false)):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": _array(prior_authority.get("errors", []))}
-		# Binding edits must stay separate from the candidate layout.
-		bindings = _dict(layout.slot_bindings)
-		object_rects = _dict(layout.object_rects)
+		# The working layout is already detached. Reuse its maps here and
+		# keep the validated candidate separate from the results below.
+		bindings = layout.slot_bindings
+		object_rects = layout.object_rects
 		if not existing_bindings.is_empty() and JSON.stringify(existing_bindings) != JSON.stringify(bindings):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": ["Caller base bindings do not match the authenticated persisted authority."]}
 	# An alias replaces its original physical record.
@@ -710,7 +711,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	for binding_id_value in bindings.keys():
 		var binding_id := str(binding_id_value)
 		if not current_records_by_id.has(binding_id):
-			var dormant_binding := _dict(bindings.get(binding_id_value, {}))
+			var dormant_binding := _dict_view(bindings.get(binding_id_value, {}))
 			if _binding_reserves_consumed_item_slot(binding_id, dormant_binding):
 				retained_binding_ids[binding_id] = true
 				object_rects.erase(binding_id)
@@ -721,7 +722,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		var current_record: Dictionary = current_records_by_id[binding_id]
 		if not str(current_record.get("slot_binding_source_id", "")).strip_edges().is_empty():
 			continue
-		var existing_binding := _dict(bindings.get(binding_id_value, {}))
+		var existing_binding := _dict_view(bindings.get(binding_id_value, {}))
 		var policy_entry := _base_layout_policy_entry(environment, binding_id)
 		var policy_family := authored_entry_slot_family(surface_map, policy_entry, binding_id)
 		if not policy_family.is_empty():
