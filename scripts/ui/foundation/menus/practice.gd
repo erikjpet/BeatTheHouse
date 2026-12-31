@@ -43,6 +43,26 @@ func _ensure_game_test_menu_built() -> void:
 	app.scene_overlays.apply_accessibility()
 
 
+func game_test_variants(game_id: String) -> Dictionary:
+	app.run_start.ensure_full_content_library_loaded()
+	app.script_loader.settle_script_prewarm_before_runtime()
+	# The menu only needs labels. Launch checks the variant with the game.
+	if not OS.has_feature("nothreads") and not app.game_module_cache.has(game_id):
+		var choices := {}
+		if game_id == "blackjack":
+			choices["rourke_duel"] = "Rourke's Duel · Read the tells"
+		elif game_id == "coin_pusher":
+			var cabinets := GameModuleRegistry.create_from_script(
+					load("res://scripts/games/coin_pusher/pusher_variants.gd"), app.library.game(game_id), app.library)
+			if cabinets != null:
+				choices = cabinets.practice_variants()
+		if not choices.is_empty():
+			app.script_loader.queue_game_scripts([game_id])
+			return choices
+	var source := app._room_game_source_for_id(game_id)
+	return source.practice_variants() if source != null else {}
+
+
 func game_test_spin_group(label_text: String, target_id: String) -> VBoxContainer:
 	var group := VBoxContainer.new()
 	group.add_theme_constant_override("separation", 2)

@@ -280,14 +280,7 @@ func _build_game_select() -> void:
 	cartridge.max_lines_visible = 2
 	_display_root.add_child(cartridge)
 	_fit_cartridge_label(cartridge, Rect2(46, 407, 163, 52))
-	# The Duel has a dedicated button. A threaded build can prepare
-	# Blackjack while the player browses, then validate the variant at launch.
-	var duel_label := "Rourke's Duel · Read the tells"
-	if OS.has_feature("nothreads"):
-		duel_label = _host.game_test_variants("blackjack")["rourke_duel"]
-	else:
-		_host.script_loader.settle_script_prewarm_before_runtime()
-		_host.script_loader.queue_game_scripts(["blackjack"])
+	var duel_label: String = _host.practice.game_test_variants("blackjack")["rourke_duel"]
 	_duel_button = _screen_button(duel_label.get_slice(" · ", 0), "Launch_rourke_duel", _launch_game.bind("blackjack", "rourke_duel"))
 	_duel_button.tooltip_text = duel_label
 	_duel_button.accessibility_name = duel_label
@@ -702,7 +695,7 @@ func _build_variant_tabs() -> void:
 	for game_id in _game_order:
 		var definition: Dictionary = _host.library.game(game_id)
 		if not str(definition.get("environment_prop", "")).contains("machine"): continue
-		var variants: Dictionary = _host.game_test_variants(game_id)
+		var variants: Dictionary = _host.practice.game_test_variants(game_id)
 		if variants.is_empty(): continue
 		var page := GridContainer.new()
 		page.name = game_id
