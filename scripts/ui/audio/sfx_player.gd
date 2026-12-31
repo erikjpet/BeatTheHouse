@@ -933,8 +933,11 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 	if not _feature_music_id.is_empty():
 		_feature_music_id = ""
 
+	# Only slots without a cue stream use the bonus history for audio.
+	if not cue_stream.is_empty():
+		return
 	var bonus_steps := JsonCoerceScript._dictionary_array(slot_state.get("slot_bonus_steps", []))
-	if cue_stream.is_empty() and not bonus_steps.is_empty():
+	if not bonus_steps.is_empty():
 		_trigger("bonus_start", elapsed >= bonus_start_time, str(profile.get("bonus_start_event", "bonus_start")), -1.0, float(profile.get("bonus_pitch", 1.0)))
 		for i in range(bonus_steps.size()):
 			var step: Dictionary = bonus_steps[i]
@@ -946,7 +949,7 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 	var final_time := last_stop_time + 0.35
 	if not bonus_steps.is_empty():
 		final_time = bonus_start_time + float(bonus_steps.size()) * SLOT_BONUS_STEP_TIME + 0.22
-	if cue_stream.is_empty() and animation_active and elapsed >= final_time:
+	if animation_active and elapsed >= final_time:
 		_trigger_final(slot_state, profile)
 
 
