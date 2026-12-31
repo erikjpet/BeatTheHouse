@@ -47,6 +47,8 @@ const ROOM_SOURCE_DEPENDENCIES := {
 		"res://scripts/games/coin_pusher/coin_pusher_live_session.gd", COIN_PUSHER_PROP_PATH,
 	],
 	"res://scripts/games/bar_dice.gd": ["res://scripts/games/bar_dice/salon.gd", BAR_DICE_PROP_PATH],
+	# Cheat art brings in the cabinet variants, motion and prize rules.
+	"res://scripts/games/claw_machine.gd": ["res://scripts/games/claw_machine/claw_cheat_art.gd"],
 	SLOT_ROOM_SOURCE_PATH: [
 		"res://scripts/games/slots/slot_machine_generator.gd",
 		"res://scripts/games/slots/slot_heat.gd",
