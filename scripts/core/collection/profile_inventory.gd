@@ -48,6 +48,8 @@ func load() -> void:
 	if not bool(last_load_outcome.get("ok", false)):
 		return
 	from_dict(last_load_outcome.get("data", {}))
+	# The menu only needs recovery status once the profile owns its data.
+	last_load_outcome.erase("data")
 	loaded_from_disk = true
 
 
