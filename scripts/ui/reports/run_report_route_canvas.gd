@@ -13,6 +13,9 @@ var captions: Array[Dictionary] = []
 
 func _ready() -> void:
 	super()
+	# A replay leg only lasts a few frames. Keep its native draw commands
+	# without rebuilding them into a mesh just before the next leg.
+	ink.merge_budget = 0
 	layout_changed.connect(_place_captions)
 	tooltip_text = "Select a stop to seek. Drag to pan or scroll to zoom. Double-click the background to show the whole city."
 
@@ -37,6 +40,7 @@ func _background_destination_rect(rect: Rect2, _bounds: Rect2) -> Rect2:
 
 
 func _place_captions() -> void:
+	ink.invalidate()
 	captions.clear()
 	if size.x<8 or size.y<8: return
 	var font := ThemeDB.fallback_font
@@ -122,7 +126,29 @@ func _gui_input(event: InputEvent) -> void:
 
 func _paint_map() -> void:
 	_ensure_layout_cache()
-	var face := Rect2(Vector2.ZERO,size)
+	var face := Rect2(Vector2.ZERO, size)
+	var stamp := [_route_revision, size, map_view_bounds_cache, ThemeDB.fallback_font,
+		cursor.get("leg_index", 0), cursor.get("phase"), cursor.get("from_id", "")]
+	ink.still(&"itinerary", stamp, _paint_itinerary)
+	var from := str(cursor.get("from_id",""))
+	var to := str(cursor.get("to_id",from))
+	if cursor.get("phase") == "travel" and node_screen_position_cache.has(from) and node_screen_position_cache.has(to):
+		var at: Vector2 = node_screen_position_cache[from]
+		at = at.lerp(node_screen_position_cache[to],float(cursor.get("amount",0)))
+		_draw_cursor_ring(at, 16)
+		ink.draw_colored_polygon(PackedVector2Array([at+Vector2.UP*6,at+Vector2.RIGHT*6,at+Vector2.DOWN*6,at+Vector2.LEFT*6]),AQUA)
+	ink.draw_rect(face.grow(-0.5),Color("#507775"),false,1)
+
+
+func _draw_travel_progress(a: Vector2, b: Vector2) -> void:
+	var amount := float(cursor.get("amount", 0))
+	if amount > 0:
+		ink.draw_line(a, a.lerp(b, amount), GOLD, 3, true)
+
+
+func _paint_itinerary() -> void:
+	var face := Rect2(Vector2.ZERO, size)
+	var leg := int(cursor.get("leg_index", 0))
 	_draw_background(face)
 	for i in range(1,replay_keyframes.size()):
 		var a_id := str(replay_keyframes[i-1].get("node_id",""))
@@ -133,11 +159,11 @@ func _paint_map() -> void:
 		if a.distance_to(b)<1: continue
 		ink.draw_line(a,b,Color("#161322"),7,true)
 		ink.draw_dashed_line(a,b,Color("#e3c282"),2,7,true)
-		var amount := 0.0
-		if i<=int(cursor.get("leg_index",0)): amount = 1
-		elif i==int(cursor.get("leg_index",0))+1 and cursor.get("phase")=="travel":
-			amount = float(cursor.get("amount",0))
-		if amount>0: ink.draw_line(a,a.lerp(b,amount),GOLD,3,true)
+		if i <= leg:
+			ink.draw_line(a, a.lerp(b, 1.0), GOLD, 3, true)
+		elif i == leg + 1 and cursor.get("phase") == "travel":
+			# Keep this under the arrowheads and later legs when routes cross.
+			ink.live(_draw_travel_progress.bind(a, b))
 		if a.distance_to(b)>64:
 			var dir := a.direction_to(b)
 			var tip := a.lerp(b,0.58)
@@ -155,14 +181,6 @@ func _paint_map() -> void:
 			number = int(cursor.get("leg_index",0))+1
 			_draw_cursor_ring(at, 20)
 		_draw_stop(at, nodes_by_id_cache[id], number)
-	var from := str(cursor.get("from_id",""))
-	var to := str(cursor.get("to_id",from))
-	if cursor.get("phase") == "travel" and node_screen_position_cache.has(from) and node_screen_position_cache.has(to):
-		var at: Vector2 = node_screen_position_cache[from]
-		at = at.lerp(node_screen_position_cache[to],float(cursor.get("amount",0)))
-		_draw_cursor_ring(at, 16)
-		ink.draw_colored_polygon(PackedVector2Array([at+Vector2.UP*6,at+Vector2.RIGHT*6,at+Vector2.DOWN*6,at+Vector2.LEFT*6]),AQUA)
-	ink.draw_rect(face.grow(-0.5),Color("#507775"),false,1)
 
 
 func _draw_cursor_ring(at: Vector2, radius: float) -> void:
