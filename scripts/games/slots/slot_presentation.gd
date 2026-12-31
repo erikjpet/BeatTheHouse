@@ -206,8 +206,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 	var stored_active_bonus: Dictionary = machine.get("active_bonus", {}) if typeof(machine.get("active_bonus", {})) == TYPE_DICTIONARY else {}
 	var animation_id := str(machine.get("slot_animation_id", ""))
 	var spin_elapsed_msec := _surface_spin_elapsed_msec(ui_state, animation_id, 0)
-	var trigger_reveal_msec := _trigger_bonus_reveal_msec(machine)
-	var trigger_reveal_pending := _trigger_bonus_reveal_pending(machine, stored_active_bonus, spin_elapsed_msec, trigger_reveal_msec)
+	var trigger_reveal_pending := _trigger_bonus_reveal_pending(machine, stored_active_bonus, spin_elapsed_msec)
 	# Pinball entry replaces surface structure and hit targets.
 	if str(stored_active_bonus.get("family", "")) == "pinball" and bool(stored_active_bonus.get("active", false)) and not bool(stored_active_bonus.get("complete", false)) and not trigger_reveal_pending:
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state, current_surface_state)
@@ -515,17 +514,18 @@ func _bonus_visible_on_surface(active_bonus: Dictionary) -> bool:
 	return bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false))
 
 
-func _trigger_bonus_reveal_pending(machine: Dictionary, active_bonus: Dictionary, spin_elapsed_msec: int, reveal_msec: int) -> bool:
+func _trigger_bonus_reveal_pending(machine: Dictionary, active_bonus: Dictionary, spin_elapsed_msec: int, reveal_msec := -1) -> bool:
 	if not _bonus_visible_on_surface(active_bonus):
 		return false
 	if bool(machine.get("slot_bonus_trigger_revealed", false)):
 		return false
-	if reveal_msec <= 0:
-		return false
 	var animation_id := str(machine.get("slot_animation_id", ""))
 	if animation_id.is_empty() or animation_id.begins_with("bonus:") or animation_id.begins_with("bonus-step:"):
 		return false
-	return spin_elapsed_msec < reveal_msec
+	# A full snapshot already has the reveal time. Live frames need it only here.
+	if reveal_msec < 0:
+		reveal_msec = _trigger_bonus_reveal_msec(machine)
+	return reveal_msec > 0 and spin_elapsed_msec < reveal_msec
 
 
 func _trigger_bonus_reveal_msec(machine: Dictionary) -> int:
