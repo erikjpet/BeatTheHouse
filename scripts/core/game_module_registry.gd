@@ -40,18 +40,22 @@ const ROOM_SOURCE_PATHS := {
 const COIN_PUSHER_PROP_PATH := "res://scripts/ui/game_props/coin_pusher_room_prop.gd"
 const BAR_DICE_PROP_PATH := "res://scripts/ui/game_props/bar_dice_room_prop.gd"
 
-# Compile these together in the step before their room source.
+# Each group of cold dependencies gets a frame before its room source.
 const ROOM_SOURCE_DEPENDENCIES := {
 	# The live session also compiles the solver used by the opening pile.
 	"res://scripts/games/coin_pusher.gd": [
-		"res://scripts/games/coin_pusher/coin_pusher_live_session.gd", COIN_PUSHER_PROP_PATH,
+		["res://scripts/games/coin_pusher/coin_pusher_live_session.gd", COIN_PUSHER_PROP_PATH],
 	],
-	"res://scripts/games/bar_dice.gd": ["res://scripts/games/bar_dice/salon.gd", BAR_DICE_PROP_PATH],
-	# Cheat art brings in the cabinet variants, motion and prize rules.
-	"res://scripts/games/claw_machine.gd": ["res://scripts/games/claw_machine/claw_cheat_art.gd"],
+	"res://scripts/games/bar_dice.gd": [
+		["res://scripts/games/bar_dice/salon.gd", BAR_DICE_PROP_PATH],
+	],
+	"res://scripts/games/claw_machine.gd": [
+		# Cheat art brings in the cabinet variants, motion and prize rules.
+		["res://scripts/games/claw_machine/claw_cheat_art.gd"],
+		["res://scripts/games/claw_machine/claw_machine_art.gd"],
+	],
 	SLOT_ROOM_SOURCE_PATH: [
-		"res://scripts/games/slots/slot_machine_generator.gd",
-		"res://scripts/games/slots/slot_heat.gd",
+		["res://scripts/games/slots/slot_machine_generator.gd", "res://scripts/games/slots/slot_heat.gd"],
 	],
 }
 
@@ -123,14 +127,15 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 	if not is_game_script_path(path):
 		return
 	if not ResourceLoader.has_cached(path):
-		var started := false
-		for dependency: String in ROOM_SOURCE_DEPENDENCIES.get(path, []):
-			if ResourceLoader.has_cached(dependency):
-				continue
-			if not started:
-				await frame_boundary
-				started = true
-			_load_script(dependency)
+		for group: Array in ROOM_SOURCE_DEPENDENCIES.get(path, []):
+			var started := false
+			for dependency: String in group:
+				if ResourceLoader.has_cached(dependency):
+					continue
+				if not started:
+					await frame_boundary
+					started = true
+				_load_script(dependency)
 		await frame_boundary
 		_load_script(path)
 	if module_path != SLOT_MODULE_PATH or environment.is_empty() or ResourceLoader.has_cached(SLOT_MODULE_PATH):
