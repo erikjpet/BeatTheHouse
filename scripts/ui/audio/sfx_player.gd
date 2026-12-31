@@ -736,6 +736,7 @@ func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary
 	var serial := int(surface_state.get("coin_pusher_audio_serial", 0))
 	if serial <= _coin_pusher_live_event_serial:
 		return
+	# The serial deduplicates the whole batch, so individual cues need no saved markers.
 	_coin_pusher_live_event_serial = serial
 	var event_classes: Dictionary = _dict(profile.get("event_classes", {}))
 	var events := JsonCoerceScript._dictionary_array(surface_state.get("coin_pusher_audio_events", []))
@@ -748,7 +749,7 @@ func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary
 			continue
 		var intensity := clampf(float(int(event.get("intensity_milli", 500))) / 1000.0, 0.0, 1.0)
 		var context := _coin_pusher_event_mix(event, intensity)
-		_trigger("coin_pusher_live_%d_%d" % [serial, index], true, cue, float(context.get("volume_db", -5.0)), float(context.get("pitch", 1.0)))
+		_play_marked_cue("coin_pusher_live_%d_%d" % [serial, index], cue, float(context.get("volume_db", -5.0)), float(context.get("pitch", 1.0)))
 
 
 func _coin_pusher_event_cue(event: Dictionary, event_classes: Dictionary) -> String:
@@ -1616,6 +1617,10 @@ func _trigger(marker: String, condition: bool, event_id: String, volume_db: floa
 	if not condition or bool(_played_markers.get(marker, false)):
 		return
 	_played_markers[marker] = true
+	_play_marked_cue(marker, event_id, volume_db, pitch)
+
+
+func _play_marked_cue(marker: String, event_id: String, volume_db: float, pitch: float) -> void:
 	if _emit_music_director_cue(event_id, {"marker": marker, "volume_db": volume_db, "pitch": pitch}):
 		return
 	_play(event_id, volume_db, pitch)
