@@ -251,12 +251,16 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 	if proof.is_empty() or stored != proof.digest:
 		errors.append("Environment object manifest digest is missing or stale.")
 	if errors.is_empty() and not key.is_empty():
-		var detached: Variant = bytes_to_var(key)
+		var detached: Variant
+		# The digest already owns a private copy of the inventory. Only
+		# revision and digest are absent from its standard envelope.
+		if proof.has("input") and manifest.size() == proof.input.size() + 2:
+			detached = proof.input.duplicate(false)
+			detached["revision"] = manifest["revision"]
+			detached["digest"] = stored
+		else:
+			detached = bytes_to_var(key)
 		if detached == manifest:
-			# Both private snapshots describe the exact same rows. Neither
-			# cache exposes them or keeps references to the live room.
-			if proof.has("input"):
-				detached.rows = proof.input.rows
 			_remember(_verified_manifests, key, {"input": detached, "normalized": from_normalizer})
 	return errors
 
