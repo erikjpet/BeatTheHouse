@@ -572,13 +572,25 @@ func draw_circle(position: Vector2, radius: float, color: Color, filled: bool = 
 
 
 func draw_arc(center: Vector2, radius: float, start_angle: float, end_angle: float, point_count: int, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	var sweep := clampf(end_angle - start_angle, -TAU, TAU)
+	var points: PackedVector2Array
+	if start_angle == 0.0 and sweep == TAU and point_count >= 3 and point_count <= 128:
+		# A ring includes the sample at TAU, unlike the disc's perimeter.
+		if not _unit_rings.has(point_count):
+			_unit_rings[point_count] = _arc_points(Vector2.ZERO, 1.0, 0.0, TAU, point_count)
+		points = Transform2D(0.0, Vector2(radius, radius), 0.0, center) * _unit_rings[point_count]
+	else:
+		points = _arc_points(center, radius, start_angle, sweep, point_count)
+	draw_polyline(points, color, width, antialiased)
+
+
+static func _arc_points(center: Vector2, radius: float, start_angle: float, sweep: float, point_count: int) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	points.resize(point_count)
-	var sweep := clampf(end_angle - start_angle, -TAU, TAU)
 	for index in point_count:
 		var angle := (float(index) / (float(point_count) - 1.0)) * sweep + start_angle
 		points[index] = center + Vector2(cos(angle), sin(angle)) * radius
-	draw_polyline(points, color, width, antialiased)
+	return points
 
 
 func draw_polyline(points: PackedVector2Array, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
@@ -792,6 +804,7 @@ static var _QUAD := PackedInt32Array([0, 1, 2, 0, 2, 3])
 static var _TRIANGLE := PackedInt32Array([0, 1, 2])
 static var _font_kinds := {}
 static var _unit_disc := PackedVector2Array()
+static var _unit_rings: Dictionary[int, PackedVector2Array] = {}
 static var _direct_disc := DisplayServer.get_name() == "headless"
 static var _unit_disc_indices := PackedInt32Array()
 static var _strip_indices := PackedInt32Array()
