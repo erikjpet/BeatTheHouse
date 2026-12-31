@@ -54,6 +54,7 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 		_extend_to_now()
 		_update_chart()
 		return
+	var extended := same_item and _append_print_quote(item, now)
 	if not same_item: _prices.clear()
 	_run = run
 	item_id = id
@@ -63,14 +64,15 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 	closed = market_closed
 	minute = now
 	title = str(item.get("name", ""))
-	caption = ""
-	samples.clear()
-	reference.clear()
+	if not extended:
+		caption = ""
+		samples.clear()
+		reference.clear()
 	if item.is_empty():
 		title = "Global market index"
 		caption = "Open 100 · all formats"
 		_sample_index()
-	else:
+	elif not extended:
 		if item.get("box", false):
 			var product: Dictionary = Cargo.Paper.PRODUCTS.get(item.get("product", ""), {})
 			if not product.is_empty():
@@ -107,6 +109,24 @@ func show_market(run: RunState, item: Dictionary, resolver: CollectionItemResolv
 		accessibility_description = "%s %s. Run price history. Current price $%d." % [title, caption, int(samples[-1].y)]
 	if not reference.is_empty(): accessibility_description += " The earlier trace shows the title price before this copy was issued."
 	_update_chart()
+
+
+# With the same market revision there were no orders between auctions.
+# A live print only needs the new five-minute mark, never the trailing
+# point drawn by _extend_to_now between quotes.
+func _append_print_quote(item: Dictionary, now: int) -> bool:
+	if closed or item_id.is_empty() or item.get("box", false) or _history_count == 0: return false
+	if Market.Exchange.start(_run) != 0 or Market.Factors.start(_run) != 0: return false
+	var interval := Market.Exchange.INDICATION
+	if now / interval != minute / interval + 1: return false
+	var record: Dictionary = _run.narrative_flags.get(Market.PRINTS, {}).get(item_id, {})
+	if record.is_empty() or record.has("opened"): return false
+	var tick := now / interval * interval
+	var definition := Cargo.Paper.Series.definition(item.type_id)
+	var price := Market.print_price(_run, record, Market.quote_at(_run, definition, tick), tick)
+	samples.resize(_history_count)
+	if samples[-1].y != price: samples.append(Vector2(tick, price))
+	return true
 
 
 func _update_chart() -> void:
