@@ -12,19 +12,26 @@ static var _schedules: Dictionary = {}
 
 
 # Character offers and courier appointments need only the authored opening hours.
+static func cache_authored_schedules(archetypes: Array) -> void:
+	if not _schedules.is_empty():
+		return
+	var schedules := {}
+	for row in archetypes:
+		if row is Dictionary:
+			# The menu keeps its own mutable definitions.
+			var hours := _hours_dict(row.get("open_hours")).duplicate(true)
+			hours.make_read_only()
+			var schedule := {"open_hours": hours}
+			schedule.make_read_only()
+			schedules[str(row.get("id", ""))] = schedule
+	_schedules = schedules
+
+
 static func authored_schedule(archetype_id: String) -> Dictionary:
 	if _schedules.is_empty():
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ARCHETYPES_PATH))
 		if parsed is Array:
-			var schedules := {}
-			for row in parsed:
-				if row is Dictionary:
-					var hours := _hours_dict(row.get("open_hours"))
-					hours.make_read_only()
-					var schedule := {"open_hours": hours}
-					schedule.make_read_only()
-					schedules[str(row.get("id", ""))] = schedule
-			_schedules = schedules
+			cache_authored_schedules(parsed)
 	return _schedules.get(archetype_id, {})
 
 

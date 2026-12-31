@@ -445,6 +445,7 @@ func initialize_foundation() -> void:
 	app.library = ContentLibrary.new()
 	app._mark_boot_event("content_library_load_start")
 	app.library.load_start_menu()
+	EnvironmentHours.cache_authored_schedules(app.library.environment_archetypes)
 	_web_start_content_frame = Engine.get_process_frames() + 1
 	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
