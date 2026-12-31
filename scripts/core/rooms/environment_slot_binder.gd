@@ -202,7 +202,23 @@ static func validate_base_layout_authority(
 	environment: Dictionary,
 	current_records: Array = [],
 	allow_unbound_records: bool = false,
-	validation_context: Dictionary = {}
+	validation_context: Dictionary = {},
+	include_geometry: bool = true
+) -> Dictionary:
+	var result := _base_layout_validation(environment, current_records, allow_unbound_records, validation_context)
+	if include_geometry and result.get("ok", false):
+		# Only the caller owns these copies. The cache already holds the layout in its input.
+		var layout: Dictionary = environment.layout
+		result["slot_bindings"] = _dict(layout.slot_bindings)
+		result["object_rects"] = _dict(layout.object_rects)
+	return result
+
+
+static func _base_layout_validation(
+	environment: Dictionary,
+	current_records: Array,
+	allow_unbound_records: bool,
+	validation_context: Dictionary
 ) -> Dictionary:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return _validate_base_layout_authority_uncached(environment, current_records, allow_unbound_records, validation_context)
@@ -290,8 +306,8 @@ static func _validate_base_layout_authority_uncached(
 		errors.append("Persisted base slot authority binding digest must be a string.")
 	if not errors.is_empty():
 		return {"ok": false, "errors": errors}
-	var bindings := _dict(layout.get("slot_bindings", {}))
-	var object_rects := _dict(layout.get("object_rects", {}))
+	var bindings: Dictionary = layout.slot_bindings
+	var object_rects: Dictionary = layout.object_rects
 	var manifest_rows := _validated_manifest_rows_by_presentation(environment, errors)
 	var current_records_by_id: Dictionary = {}
 	for record_value in current_records:
@@ -477,9 +493,9 @@ static func _validate_base_layout_authority_uncached(
 		errors.append("Persisted base room slot %s is claimed by multiple live identities: %s." % [str(slot_id_value), JSON.stringify(identities)])
 	return {
 		"ok": errors.is_empty(),
-		"slot_bindings": bindings if errors.is_empty() else {},
+		"slot_bindings": {},
 		"overflow_ids": overflow_ids if errors.is_empty() else [],
-		"object_rects": object_rects if errors.is_empty() else {},
+		"object_rects": {},
 		"slot_map_digest": expected_map_digest,
 		"binding_digest": stored_digest,
 		"errors": errors,
@@ -655,9 +671,9 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		var prior_authority := _validate_base_layout_authority_uncached(candidate_environment, records, true, validation_context)
 		if not bool(prior_authority.get("ok", false)):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": _array(prior_authority.get("errors", []))}
-		# Validation returns its own copies, separate from the candidate layout.
-		bindings = prior_authority.slot_bindings
-		object_rects = prior_authority.object_rects
+		# Binding edits must stay separate from the candidate layout.
+		bindings = _dict(layout.slot_bindings)
+		object_rects = _dict(layout.object_rects)
 		if not existing_bindings.is_empty() and JSON.stringify(existing_bindings) != JSON.stringify(bindings):
 			return {"ok": false, "records": records.duplicate(true), "slot_bindings": {}, "overflow_ids": [], "object_rects": {}, "errors": ["Caller base bindings do not match the authenticated persisted authority."]}
 	# An alias replaces its original physical record.

@@ -643,7 +643,7 @@ static func ensure_generated_layout_in_steps(environment_data: Dictionary, libra
 			and str(layout.get("grounding_signature", "")) == grounding_signature \
 			and int(layout.get("slot_schema_version", 0)) == EnvironmentSlotBinderScript.SLOT_SCHEMA_VERSION \
 			and str(layout.get("slot_map_digest", "")) == current_slot_map_digest:
-		var persisted_slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(placement_environment, [], false, validation_context)
+		var persisted_slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(placement_environment, [], false, validation_context, false)
 		if bool(persisted_slot_authority.get("ok", false)):
 			return layout
 	var room_slot_occupancy: Dictionary = {}
