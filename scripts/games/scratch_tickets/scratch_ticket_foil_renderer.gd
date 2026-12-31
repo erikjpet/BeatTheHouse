@@ -19,6 +19,8 @@ var _palette: Dictionary = {}
 var _base := Color.WHITE
 var _glint := Color.WHITE
 var _row_batches: Dictionary = {}
+var _region_batches: Dictionary = {}
+var _sweeping := false
 
 
 func draw(surface, ticket: Dictionary, art_frame: Rect2, state: Dictionary) -> void:
@@ -42,12 +44,16 @@ func draw(surface, ticket: Dictionary, art_frame: Rect2, state: Dictionary) -> v
 	var layout_changed: bool = not is_same(regions, _regions) or peeks != _peeks or _art_frame != art_frame \
 		or _dimensions != dimensions or _type_id != type_id or _palette != palette
 	if layout_changed:
+		_region_batches.clear()
 		_row_batches.clear()
 	if _batch == null or layout_changed or not is_same(mask, _mask) or _mask_revision != revision:
 		# Several strokes can land between draws. Only the immediately
 		# following revision can use the last stroke's bounds.
 		var changed := Rect2i(Vector2i.ZERO, dimensions)
-		if state.get("scratch_sweeping", false) and is_same(mask, _mask) and revision == _mask_revision + 1:
+		_sweeping = state.get("scratch_sweeping", false)
+		if not _sweeping:
+			_region_batches.clear()
+		elif is_same(mask, _mask) and revision == _mask_revision + 1:
 			changed = ticket.get("sweep_bounds", changed)
 		_mask = mask
 		_regions = regions
@@ -111,6 +117,7 @@ func clear() -> void:
 	_mask = []
 	_regions = []
 	_peeks = []
+	_region_batches.clear()
 	_row_batches.clear()
 
 
@@ -170,6 +177,13 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color,
 	var column_end := clampi(ceili((float(values[0]) + float(values[2])) * columns - 0.5), column_start, columns)
 	var row_start := clampi(ceili(float(values[1]) * rows - 0.5), 0, rows)
 	var row_end := clampi(ceili((float(values[1]) + float(values[3])) * rows - 0.5), row_start, rows)
+	# A coin pass usually misses most spots. Keep their rows together
+	# in print order until a stroke or reveal reaches them.
+	var bounds := Rect2i(column_start, row_start, column_end - column_start, row_end - row_start)
+	if not bounds.intersects(changed) and _region_batches.has(bounds):
+		buffer.append_array(_region_batches[bounds])
+		return
+	var start := buffer.size()
 	var sample_size := Vector2(art_frame.size.x / float(columns), art_frame.size.y / float(rows))
 	# Let the original print show through without scratching the physical ticket.
 	var opacity := 1.0
@@ -208,6 +222,8 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color,
 			_append_run(row_buffer, run_rect, row, alpha, dark)
 		_row_batches[key] = [samples, row_buffer]
 		buffer.append_array(row_buffer)
+	if _sweeping:
+		_region_batches[bounds] = buffer.slice(start)
 
 
 func _append_run(buffer: PackedFloat32Array, rect: Rect2, row: int, alpha: float, dark: Color) -> void:
