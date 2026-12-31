@@ -366,7 +366,9 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	# both arrays, so neither normalization needs to rebuild them.
 	machine = StateScript.normalize_owned(machine, true)
 	var normalized_action := _normalize_bonus_action(action_id)
-	var active_before: Dictionary = JsonCoerceScript._copy_dict(machine.get("active_bonus", {}))
+	# Both families detach the bonus before editing it. The normalized
+	# pre-step state stays readable through settlement.
+	var active_before: Dictionary = machine.active_bonus
 	if active_before.is_empty() or not bool(active_before.get("active", false)):
 		return {
 			"machine": machine,
