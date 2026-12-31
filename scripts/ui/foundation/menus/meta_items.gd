@@ -596,21 +596,6 @@ func confirm_meta_sal_purchase(token: String) -> void:
 	app._refresh()
 
 
-func _toggle_meta_item_pack(instance_id: int, should_pack: bool) -> void:
-	var result: Dictionary = app.meta_collection_service.pack_instance(instance_id) if should_pack else app.meta_collection_service.unpack_instance(instance_id)
-	if bool(result.get("ok", false)):
-		app.store_saves.save(app.meta_collection_service, "Packing", true)
-		if not bool(apply_meta_environment(app.meta_session_location_id).get("ok", false)):
-			app._refresh()
-			return
-	app.meta_last_panel_message = str(result.get("message", "Packing unchanged."))
-	if app.store_saves.collection_pending():
-		app.meta_last_panel_message += "\n" + STORE_SAVE_PENDING_MESSAGE
-	app.selected_meta_item_key = "meta:item:%d" % instance_id
-	refresh_meta_item_interaction()
-	app._refresh()
-
-
 func open_meta_item_interaction(mode: String, focus_key: String = "", display := -1) -> void:
 	if app.meta_collection_service == null or not _ensure_collection_controls():
 		return
@@ -668,10 +653,6 @@ func on_meta_item_action_requested(action_id: String, payload: Dictionary) -> vo
 		_storage_action(action_id, payload)
 		return
 	match action_id:
-		"pack":
-			_toggle_meta_item_pack(int(payload.get("instance_id", 0)), true)
-		"unpack":
-			_toggle_meta_item_pack(int(payload.get("instance_id", 0)), false)
 		"open_bag":
 			open_selected_meta_bag(int(payload.get("instance_id", 0)))
 		"repair":

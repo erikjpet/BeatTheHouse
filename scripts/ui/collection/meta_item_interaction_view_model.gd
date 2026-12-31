@@ -171,7 +171,6 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				presentation_definition = definition.duplicate(false)
 				presentation_definition["tier"] = earned_tier
 		var packed := carried_lookup.has(instance_id)
-		var packable := bool(definition.get("loadout_eligible", true))
 		var trade_compatible := trade_visible
 		var trade_reason := ""
 		if mode == MODE_TRADE and not first_trade_definition.is_empty():
@@ -183,9 +182,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				trade_reason = "Choose the same collection and tier as the first trade item."
 		var selection_key := "meta:item:%d" % instance_id
 		var actions: Array = []
-		if mode == MODE_CONTAINER and packable:
-			actions.append({"id": "unpack" if packed else "pack", "label": "Unpack" if packed else "Pack", "payload": {"instance_id": instance_id}})
-		elif mode == MODE_SALE:
+		if mode == MODE_SALE:
 			actions.append({"id": "arm_sale", "label": "Sell for %d gold" % int(quote.get("price", 0)), "payload": {"kind": MetaCollectionServiceScript.SALE_KIND_ITEM, "instance_id": instance_id}, "permanent": true})
 		elif mode == MODE_TRADE:
 			var trade_selected := trade_position_by_id.has(instance_id)
@@ -202,8 +199,6 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 		var exact_effect: Dictionary = resolver.resolved_effect(definition, instance)
 		var words := _item_words(presentation_definition, exact_effect, int(quote.get("price", 0)))
 		var item_disabled_reason := trade_reason
-		if mode == MODE_CONTAINER and not packable:
-			item_disabled_reason = "This item stays at Home."
 		if away:
 			actions.clear()
 			trade_compatible = false
@@ -237,7 +232,6 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"asset_path": str(definition.asset_path) if definition.has("asset_path") else ItemIconArt.asset_path_for_icon(str(definition.get("icon_key", ""))),
 			"storage_source": MetaCollectionServiceScript.AWAY_MESSAGE if away else ("carried" if packed else "stored"),
 			"packed": packed,
-			"packable": packable,
 			"condition_band": str(band.get("display_name", band.get("id", "Unknown"))),
 			"floats": {
 				"potency": clampf(float(instance.get("potency", 0.0)), 0.0, 1.0),
