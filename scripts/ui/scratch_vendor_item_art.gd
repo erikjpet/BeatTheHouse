@@ -7,6 +7,7 @@ const Finish := preload("res://scripts/ui/scratch_foil_finish.gd")
 const Styles := preload("res://scripts/ui/tickets/scratch_package_styles.gd")
 const Carton := preload("res://scripts/ui/tickets/scratch_carton.gd")
 static var sealed_regions := {}
+static var _pull_tab_paper: Script
 
 const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}
 const TICKET_LONG_EDGE := 73.0
@@ -50,7 +51,10 @@ static func physical_size(item: Dictionary) -> Vector2:
 
 static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still: bool, cast_shadow := true) -> Rect2:
 	if item.get("pull_tab", false):
-		preload("res://scripts/games/pull_tab_paper.gd").hand_print(surface, bounds, item)
+		# Pull Tabs already loads the paper with its cabinet renderer.
+		if _pull_tab_paper == null:
+			_pull_tab_paper = load("res://scripts/games/pull_tab_paper.gd")
+		_pull_tab_paper.hand_print(surface, bounds, item)
 		return bounds
 	var boxed := bool(item.get("box", false))
 	var dimensions := physical_size(item)
