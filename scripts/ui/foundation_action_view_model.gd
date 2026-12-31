@@ -78,7 +78,7 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		if typeof(module_surface_state) != TYPE_DICTIONARY:
 			module_surface_state = {}
 		# Slots and Coin Pusher lend read-only views. The others listed here own their display data.
-		elif game_id not in ["slot", "coin_pusher", "scratch_tickets", "pull_tabs", "bar_dice", "crew_draw_poker"]:
+		elif game_id not in ["slot", "coin_pusher", "scratch_tickets", "pull_tabs", "bar_dice", "crew_draw_poker", "roulette"]:
 			module_surface_state = module_surface_state.duplicate(true)
 		host.game_audio.sync_surface_feature_music_state(module_surface_state)
 		if module_surface_state.has("surface_renderer"):
