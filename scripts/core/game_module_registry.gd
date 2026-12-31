@@ -43,18 +43,18 @@ const BAR_DICE_PROP_PATH := "res://scripts/ui/game_props/bar_dice_room_prop.gd"
 # Each group of cold dependencies gets a frame before its room source.
 const ROOM_SOURCE_DEPENDENCIES := {
 	# The live session also compiles the solver used by the opening pile.
-	"res://scripts/games/coin_pusher.gd": [
+	"coin_pusher": [
 		["res://scripts/games/coin_pusher/coin_pusher_live_session.gd", COIN_PUSHER_PROP_PATH],
 	],
-	"res://scripts/games/bar_dice.gd": [
+	"bar_dice": [
 		["res://scripts/games/bar_dice/salon.gd", BAR_DICE_PROP_PATH],
 	],
-	"res://scripts/games/claw_machine.gd": [
+	"claw_machine": [
 		# Cheat art brings in the cabinet variants, motion and prize rules.
 		["res://scripts/games/claw_machine/claw_cheat_art.gd"],
 		["res://scripts/games/claw_machine/claw_machine_art.gd"],
 	],
-	SLOT_ROOM_SOURCE_PATH: [
+	"slot": [
 		["res://scripts/games/slots/slot_machine_generator.gd", "res://scripts/games/slots/slot_heat.gd"],
 	],
 }
@@ -127,7 +127,7 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 	if not is_game_script_path(path):
 		return
 	if not ResourceLoader.has_cached(path):
-		for group: Array in ROOM_SOURCE_DEPENDENCIES.get(path, []):
+		for group: Array in ROOM_SOURCE_DEPENDENCIES.get(definition.get("id", ""), []):
 			var started := false
 			for dependency: String in group:
 				if ResourceLoader.has_cached(dependency):
