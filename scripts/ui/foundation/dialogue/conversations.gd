@@ -63,6 +63,13 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 		speaker[override_key] = speaker_override[override_key]
 	speaker = app._resolve_character_speaker(app.talk_queue.normalized_talk_speaker(speaker), clean_id, str(speaker.get("voice_line_key", "")))
 	var start_node := str(source_data.get("start_node", dialogue.get("start", ""))).strip_edges()
+	# Room dialogue only queues speech. The scalper can also change the machine.
+	var room_revision := 0
+	if manual_room_request and source_data.get("object_type") == FoundationMain.CONTEXT_MODE_DIALOGUE \
+			and clean_id != "scratch_ticket_scalper_knows" \
+			and not app.inventory_ui.read_only_room_stamp(app.current_screen).is_empty() \
+			and not app.room_catalog.environment_canvas_snapshot_is_stale():
+		room_revision = app.run_state.room_presentation_revision()
 	var queue_source := "event_object" if manual_room_request else "dialogue"
 	if not app.run_state.enqueue_dialogue(clean_id, event_id, speaker, start_node, queue_source, context):
 		app._show_message("Conversation is already queued.")
@@ -86,7 +93,7 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 			and not app.room_catalog.environment_canvas_snapshot_is_stale():
 		app._refresh_over_room()
 	else:
-		app._refresh()
+		app._refresh_foundation(room_revision)
 	return true
 
 
