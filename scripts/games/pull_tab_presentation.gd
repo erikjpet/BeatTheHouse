@@ -461,7 +461,8 @@ func _tray_ticket_view_list(machine: Dictionary) -> Array:
 		if ticket.is_empty():
 			continue
 		var deal := _deal_for_ticket(machine, ticket)
-		var ticket_view := _ticket_display_payload(ticket, deal)
+		var previous_rows: Array = [] if column_tickets.is_empty() else column_tickets.back().prize_rows
+		var ticket_view := _ticket_display_payload(ticket, deal, previous_rows)
 		ticket_view["deal_index"] = deal_index
 		ticket_view["tray_index"] = index
 		ticket_view["revealed_count"] = 0
