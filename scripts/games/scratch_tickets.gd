@@ -298,6 +298,12 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 	return true
 
 
+func release_surface_host(surface) -> void:
+	# The cabinet and the mat share this game. Only the mat draws foil.
+	if surface.state.get("inventory_mat", false):
+		_foil_renderer.clear()
+
+
 func surface_moving_state() -> PackedStringArray:
 	return ["scratch_ticket", "scratch_last_pointer", "scratch_drag_origin", "scratch_crumbs", "scratch_spray", "scratch_discard_drag_progress",
 		"scratch_celebration", "scratch_filing_progress", "queue_heat", "alarm_tick_msec", "counter_attention", "counter_ritual"]
