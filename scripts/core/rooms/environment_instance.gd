@@ -905,7 +905,14 @@ static func _grounding_signature(source: Dictionary) -> String:
 	var parts := JSON.stringify(fields).rsplit('"surface_map":null', true, 1)
 	if parts.size() != 2:
 		return JSON.stringify(source).sha256_text()
-	return (parts[0] + '"surface_map":' + encoded.get_string_from_utf8() + parts[1]).sha256_text()
+	# Stream the cached bytes directly, without decoding and re-encoding the map.
+	var digest := HashingContext.new()
+	if digest.start(HashingContext.HASH_SHA256) != OK:
+		return JSON.stringify(source).sha256_text()
+	digest.update((parts[0] + '"surface_map":').to_utf8_buffer())
+	digest.update(encoded)
+	digest.update(parts[1].to_utf8_buffer())
+	return digest.finish().hex_encode()
 
 
 static func _build_name(archetype: Dictionary, rng: RngStream) -> String:
