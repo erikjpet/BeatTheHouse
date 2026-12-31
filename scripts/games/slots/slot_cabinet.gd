@@ -205,12 +205,16 @@ func _crown(s, playing: bool) -> void:
 			panel(s,r,rim,DARK)
 			s.draw_rect(r.grow(-4),Color("#210c05"))
 			s.draw_rect(r.grow(-6),main,false,1)
+			var pairs: Array[Array] = []
+			for i in 61:
+				var x := 113+i*12
+				var pair: Array[Rect2] = [Rect2(x,12,5,3), Rect2(x,67,5,3)]
+				pairs.append(pair)
 			s.live(func() -> void:
 				var ink: PaintLayers = s.ink
-				for i in 61:
+				for i in pairs.size():
 					var c := Color(main,0.6+0.4*sin(i+clock*5))
-					ink.draw_rect(Rect2(113+i*12,12,5,3),c)
-					ink.draw_rect(Rect2(113+i*12,67,5,3),c))
+					ink.draw_rects(pairs[i],c))
 		2:
 			var cut := PackedVector2Array([Vector2(67,71),Vector2(121,12),Vector2(263,12),Vector2(296,4),Vector2(645,4),Vector2(667,12),Vector2(833,12),Vector2(887,71)])
 			s.draw_colored_polygon(cut,DARK)
