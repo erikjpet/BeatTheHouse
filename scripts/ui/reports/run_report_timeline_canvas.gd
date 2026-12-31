@@ -17,13 +17,26 @@ var environment_bands: Array = []
 var trace := PackedVector2Array()
 var changes := PackedFloat64Array()
 var replay_progress := 1.0
-var reveal := 1.0
+var _history := Node2D.new()
+var reveal := 1.0:
+	set(value):
+		if value != reveal:
+			reveal = value
+			_history.queue_redraw()
 var peak_progress := 0.0
 var peak_value := 0
 var peak_sample_index := -1
 var dragging := false
 var touch_id := -1
 var readout: Dictionary = {}
+
+
+# The Heat history builds up during the reveal, then stays behind the
+# moving cursor while the player watches the replay or seeks through it.
+func _init() -> void:
+	_history.show_behind_parent = true
+	_history.draw.connect(_draw_history)
+	add_child(_history)
 
 
 func set_timeline(data: Dictionary) -> void:
@@ -68,6 +81,7 @@ func _graph_rect() -> Rect2:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_RESIZED: _rebuild()
+	if what==NOTIFICATION_THEME_CHANGED: _history.queue_redraw()
 
 
 func _rebuild() -> void:
@@ -83,6 +97,7 @@ func _rebuild() -> void:
 		last = y
 		started = true
 	if started: trace.append(Vector2(g.end.x,last))
+	_history.queue_redraw()
 	queue_redraw()
 
 
@@ -131,41 +146,41 @@ func _get_tooltip(at: Vector2) -> String:
 	return "%s   ·   %s\n%s" % [Model.format_game_clock(cursor.game_clock_minutes),reading,cursor.label]
 
 
-func _label(s: String, pos: Vector2, w: float, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, points := 12) -> void:
-	draw_string(ThemeDB.fallback_font,pos,s,align,w,points,color)
+func _history_label(s: String, pos: Vector2, w: float, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, points := 12) -> void:
+	_history.draw_string(ThemeDB.fallback_font,pos,s,align,w,points,color)
 
 
-func _draw() -> void:
+func _draw_history() -> void:
 	var g := _graph_rect()
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#101b28"))
+	_history.draw_rect(Rect2(Vector2.ZERO,size),Color("#101b28"))
 	for level: int in [0,25,50,75,100]:
 		var y := g.end.y-g.size.y*level/100.0
 		var tone := ROSE if level==100 else Color("#40515c")
-		draw_dashed_line(Vector2(g.position.x,y),Vector2(g.end.x,y),tone,1,5)
-		if level%50==0: _label(str(level),Vector2(1,y+4),29,ROSE if level==100 else FAINT,HORIZONTAL_ALIGNMENT_RIGHT,11)
+		_history.draw_dashed_line(Vector2(g.position.x,y),Vector2(g.end.x,y),tone,1,5)
+		if level%50==0: _history_label(str(level),Vector2(1,y+4),29,ROSE if level==100 else FAINT,HORIZONTAL_ALIGNMENT_RIGHT,11)
 	var bands_y := g.end.y+5
 	for leg in transit:
 		var x := g.position.x+float(leg.get("start_progress",0))*g.size.x
 		var span := g.size.x*(float(leg.get("end_progress",1))-float(leg.get("start_progress",0)))
-		draw_rect(Rect2(x,bands_y,maxf(1,span-1),16),Color("#32434d"))
+		_history.draw_rect(Rect2(x,bands_y,maxf(1,span-1),16),Color("#32434d"))
 		var destination := str(leg.get("to_label", ""))
 		if span > 58 and not destination.is_empty():
-			_label("To " + destination, Vector2(x + 4, bands_y + 12), span - 7, AMBER, HORIZONTAL_ALIGNMENT_LEFT, 11)
+			_history_label("To " + destination, Vector2(x + 4, bands_y + 12), span - 7, AMBER, HORIZONTAL_ALIGNMENT_LEFT, 11)
 	for band: Dictionary in environment_bands:
 		var start := clampf(float(band.get("start_progress",0)),0,1)
 		var end := clampf(float(band.get("end_progress",1)),start,1)
 		var rect := Rect2(g.position.x+g.size.x*start,bands_y,maxf(1,g.size.x*(end-start)-1),16)
-		draw_rect(rect,BAND_COLORS[posmod(int(band.get("color_index",0)),BAND_COLORS.size())])
-		if start>0: draw_dashed_line(Vector2(rect.position.x,g.position.y+2),Vector2(rect.position.x,g.end.y),Color("#738591",0.6),1,4)
+		_history.draw_rect(rect,BAND_COLORS[posmod(int(band.get("color_index",0)),BAND_COLORS.size())])
+		if start>0: _history.draw_dashed_line(Vector2(rect.position.x,g.position.y+2),Vector2(rect.position.x,g.end.y),Color("#738591",0.6),1,4)
 		if rect.size.x>32:
-			_label(str(band.get("label","Venue")),rect.position+Vector2(4,12),rect.size.x-7,TEXT,HORIZONTAL_ALIGNMENT_LEFT,11)
+			_history_label(str(band.get("label","Venue")),rect.position+Vector2(4,12),rect.size.x-7,TEXT,HORIZONTAL_ALIGNMENT_LEFT,11)
 	for i in range(0,trace.size()-1):
 		var a := trace[i]
 		var b := trace[i+1]
 		if is_equal_approx(a.y,b.y) and b.x>a.x:
-			draw_rect(Rect2(a,Vector2(b.x-a.x,maxf(0,g.end.y-a.y))),Color("#d19e62",0.12))
+			_history.draw_rect(Rect2(a,Vector2(b.x-a.x,maxf(0,g.end.y-a.y))),Color("#d19e62",0.12))
 	if trace.size()>=2:
-		draw_polyline(trace,Color("#747e87"),2,true)
+		_history.draw_polyline(trace,Color("#747e87"),2,true)
 		var limit := g.position.x+g.size.x*reveal
 		var bright := PackedVector2Array()
 		for point in trace:
@@ -173,14 +188,19 @@ func _draw() -> void:
 				if not bright.is_empty(): bright.append(Vector2(limit,bright[-1].y))
 				break
 			bright.append(point)
-		if bright.size()>=2: draw_polyline(bright,AMBER,2.5,true)
+		if bright.size()>=2: _history.draw_polyline(bright,AMBER,2.5,true)
 	if peak_value>0 and peak_progress<=reveal:
 		var high := Vector2(g.position.x+peak_progress*g.size.x,g.end.y-g.size.y*peak_value/100.0)
-		draw_circle(high,5,Color("#151d2a"))
-		draw_arc(high,4,0,TAU,18,ROSE,2,true)
+		_history.draw_circle(high,5,Color("#151d2a"))
+		_history.draw_arc(high,4,0,TAU,18,ROSE,2,true)
 		var tag_pos := Vector2(clampf(high.x-34,g.position.x+2,g.end.x-64),high.y-20 if high.y>g.position.y+19 else high.y+5)
-		draw_rect(Rect2(tag_pos,Vector2(62,15)),Color("#302332",0.96))
-		_label("PEAK  %d" % peak_value,tag_pos+Vector2(2,12),58,ROSE,HORIZONTAL_ALIGNMENT_CENTER,10)
+		_history.draw_rect(Rect2(tag_pos,Vector2(62,15)),Color("#302332",0.96))
+		_history_label("PEAK  %d" % peak_value,tag_pos+Vector2(2,12),58,ROSE,HORIZONTAL_ALIGNMENT_CENTER,10)
+
+
+func _draw() -> void:
+	var g := _graph_rect()
+	var bands_y := g.end.y+5
 	var cursor_x := g.position.x+g.size.x*replay_progress
 	var cursor_y := g.end.y-g.size.y*clampf(float(readout.get("heat",0))/100,0,1)
 	draw_line(Vector2(cursor_x,g.position.y),Vector2(cursor_x,bands_y+16),MINT,1.6)
@@ -197,5 +217,5 @@ func _draw() -> void:
 		var align := HORIZONTAL_ALIGNMENT_CENTER
 		if i==0: align=HORIZONTAL_ALIGNMENT_LEFT
 		elif i==ticks-1: align=HORIZONTAL_ALIGNMENT_RIGHT
-		_label(clock,Vector2(pos_x,size.y-3),140,FAINT,align,11)
+		draw_string(ThemeDB.fallback_font,Vector2(pos_x,size.y-3),clock,align,140,11,FAINT)
 	if has_focus(): draw_rect(Rect2(Vector2.ZERO,size).grow(-1),MINT,false,1.5)
