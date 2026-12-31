@@ -94,7 +94,6 @@ func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	var save_in_frames := OS.has_feature("web") and OS.has_feature("nothreads")
 	var projection := run_state.capture_autosave_projection()
 	var path := run_save_path(clean_slot)
-	var backup_path := backup_save_path(clean_slot)
 	# Reuse proof only for the exact installed generation.
 	var primary_digest := _trusted_primary_digest(clean_slot, path)
 	if save_in_frames:
@@ -102,7 +101,7 @@ func begin_save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	async_result_box = {"error": ERR_BUSY, "slot_id": clean_slot}
 	async_slot_id = clean_slot
 	async_task_id = WorkerThreadPool.add_task(
-		Callable(self, "_async_save_worker").bind(projection, clean_slot, path, backup_path, primary_digest, async_result_box),
+		Callable(self, "_async_save_worker").bind(projection, clean_slot, path, primary_digest, async_result_box),
 		false,
 		"Beat the House autosave"
 	)
@@ -320,28 +319,17 @@ func wait_for_async_save() -> Error:
 	return int(result.get("error", FAILED))
 
 
-func _async_save_worker(projection: Dictionary, slot_id: String, path: String, backup_path: String, primary_digest: String, result_box: Dictionary) -> void:
+func _async_save_worker(projection: Dictionary, slot_id: String, path: String, primary_digest: String, result_box: Dictionary) -> void:
 	RunState.advance_autosave_projection(projection)
-	var runtime_snapshot: Dictionary = projection["snapshot"]
-	var payload_result := _save_payload_result(runtime_snapshot, slot_id)
+	var payload_result := _save_payload_result(projection["snapshot"], slot_id)
 	if not bool(payload_result.get("ok", false)):
 		for key in payload_result.keys():
 			result_box[key] = payload_result[key]
 		return
-	var payload := {
-		"schema": SAVE_SCHEMA,
-		"version": SAVE_VERSION,
-		"act": maxi(1, int(runtime_snapshot.get("act", 1))),
-		"slot_id": slot_id,
-		"run_state": (payload_result.get("payload", {}) as Dictionary).get("run_state", {}),
-	}
+	var text := JSON.stringify(payload_result["payload"], "\t")
 	io_mutex.lock()
-	result_box["error"] = _write_payload_atomic(payload, path, backup_path, primary_digest, result_box)
+	result_box["error"] = _install_payload_text(text, path, primary_digest, result_box, {})
 	io_mutex.unlock()
-
-
-func _write_payload_atomic(payload: Dictionary, path: String, _backup_path: String, primary_digest: String = "", result_box: Dictionary = {}, verified_storage: Dictionary = {}) -> Error:
-	return _install_payload_text(JSON.stringify(payload, "\t"), path, primary_digest, result_box, verified_storage)
 
 
 func _install_payload_text(text: String, path: String, primary_digest: String, result_box: Dictionary, verified_storage: Dictionary) -> Error:

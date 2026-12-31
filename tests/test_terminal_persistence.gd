@@ -24,9 +24,9 @@ class RunAcknowledgementFailure extends SaveService:
 class PausedAutosave extends SaveService:
 	var resume_encoding := Semaphore.new()
 
-	func _async_save_worker(snapshot: Dictionary, slot: String, path: String, backup: String, digest: String, result: Dictionary) -> void:
+	func _async_save_worker(snapshot: Dictionary, slot: String, path: String, digest: String, result: Dictionary) -> void:
 		resume_encoding.wait()
-		super._async_save_worker(snapshot, slot, path, backup, digest, result)
+		super._async_save_worker(snapshot, slot, path, digest, result)
 
 
 func _initialize() -> void:
