@@ -468,7 +468,7 @@ func _seal_visible() -> bool:
 
 
 func _install_opening() -> void:
-	seal = load("res://scripts/ui/tickets/scratch_wrapper_seal.gd").new()
+	seal = host.script_loader.consume_run_ui_script_prewarm_result(host.ticket_desk.SEAL_PATH).new()
 	materials.bind_wrapper(seal)
 	inspection.add_child(seal)
 	inspection.move_child(seal, opening_scroll.get_index())
@@ -479,7 +479,7 @@ func _install_opening() -> void:
 	seal.instructions_changed.connect(func(): status.text = seal.instructions())
 	seal.put_back.connect(_return_to_hand)
 	focus_exited.connect(seal.release_grip)
-	opening = load("res://scripts/ui/tickets/scratch_product_opening.gd").new()
+	opening = host.script_loader.consume_run_ui_script_prewarm_result(host.ticket_desk.OPENING_PATH).new()
 	opening.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opening.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	opening_scroll.add_child(opening)

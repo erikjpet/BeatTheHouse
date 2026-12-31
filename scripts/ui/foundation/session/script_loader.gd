@@ -95,7 +95,7 @@ func _queue_script_prewarm_request(requests: Dictionary, script_path: String) ->
 
 # Prepare the mat during delivery or while browsing a purchase. Pull
 # Tabs inherits the window but uses the cabinet's own renderer.
-func queue_ticket_mat(game_id: String) -> void:
+func queue_ticket_mat(game_id: String, wrapped := false) -> void:
 	if app.ticket_desk == null or OS.has_feature("web") or OS.has_feature("nothreads"):
 		return
 	# Home can open a pack before the full game catalog has loaded.
@@ -104,6 +104,8 @@ func queue_ticket_mat(game_id: String) -> void:
 	var paths := [app.ticket_desk.TAB_MAT_PATH] if game_id == "pull_tabs" else [
 		"res://scripts/games/scratch_tickets/scratch_mat_renderer.gd", app.ticket_desk.MAT_PATH,
 	]
+	if wrapped:
+		paths.append_array([app.ticket_desk.SEAL_PATH, app.ticket_desk.OPENING_PATH])
 	for path: String in paths:
 		if not ResourceLoader.has_cached(path):
 			_queue_script_prewarm_request(run_ui_script_prewarm_requests, path)

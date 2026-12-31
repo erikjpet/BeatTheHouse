@@ -28,6 +28,8 @@ const Stock := preload("res://scripts/core/tickets/scratch_vendor_stock.gd")
 const Display := preload("res://scripts/ui/tickets/scratch_vendor_display.gd")
 const MAT_PATH := "res://scripts/ui/tickets/portable_scratch_mat.gd"
 const TAB_MAT_PATH := "res://scripts/ui/tickets/pull_tab_mat.gd"
+const SEAL_PATH := "res://scripts/ui/tickets/scratch_wrapper_seal.gd"
+const OPENING_PATH := "res://scripts/ui/tickets/scratch_product_opening.gd"
 var mat
 var pull_tab_mat
 const Inspection := preload("res://scripts/ui/tickets/scratch_vendor_inspection.gd")
@@ -1729,7 +1731,7 @@ func _finish_trade(run: RunState, offer: Dictionary, result: String) -> void:
 	if purchased:
 		host._refresh_talk_dock()
 		host._autosave_foundation_run(result)
-		host.script_loader.queue_ticket_mat("scratch_tickets")
+		host.script_loader.queue_ticket_mat("scratch_tickets", offer.side == "Box")
 	else:
 		_change_topic(run,"receipt",result)
 	host._refresh()
