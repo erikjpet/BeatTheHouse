@@ -326,15 +326,15 @@ func _open_desk(mode: String, binders := false) -> void:
 	if _at_counter(): Counter.turn_page(rows, host._reduce_motion_enabled())
 
 
-func refresh(reorder_tickets := false) -> void:
+func refresh(reuse_tickets := false) -> void:
 	_home_chrome()
 	# While Sal's counter is open, keep unchanged sale buttons attached.
 	# Requote every bag below before reusing its action.
 	var sales := {}
 	var tickets := {}
 	for child in rows.get_children():
-		if reorder_tickets and ticket_index and child.has_meta(&"ticket_id"):
-			tickets[child.get_meta(&"ticket_id")] = child
+		if reuse_tickets and ticket_index and child.has_meta(&"ticket_row"):
+			tickets[child.get_meta(&"ticket_row")] = child
 			continue
 		if visible and screen_mode == "Sealed stock" and child.has_meta(&"sealed_sale"):
 			var key: Array = child.get_meta(&"sealed_sale")
@@ -695,8 +695,8 @@ func _claim_gold(offers: Dictionary) -> void:
 
 func _all_tickets(service: MetaCollectionService, tickets: Dictionary) -> void:
 	var shelf := service.ticket_shelf()
-	# Only sorting and filtering the same collection can keep the current actions.
 	var revision := service.state_revision()
+	var reduced: bool = host._reduce_motion_enabled()
 	var read_only: bool = not host.meta_session_active
 	var filters := ["All tickets"]
 	var entries := []
@@ -745,20 +745,28 @@ func _all_tickets(service: MetaCollectionService, tickets: Dictionary) -> void:
 	for row in entries:
 		if filter_by in filters and filter_by != filters[0] and filter_by not in row.fields: continue
 		var id: String = row.id
-		if tickets.has(id):
-			rows.move_child(tickets[id], rows.get_child_count() - 1)
-			tickets.erase(id)
-			continue
 		var copy: Dictionary = shelf.copies[id]
+		var key := [id, row.fields, read_only, reduced, retire_id == "ticket/" + id]
+		if tickets.has(key):
+			# Saving a move normalizes the entire shelf. Keep the actions only
+			# for identical prints in the same place and follow the new record.
+			var existing: PanelContainer = tickets[key]
+			var print_mount: Mount = existing.get_meta(&"print_mount")
+			if print_mount.ticket == copy:
+				print_mount.ticket = copy
+				rows.move_child(existing, rows.get_child_count() - 1)
+				tickets.erase(key)
+				continue
 		var slip := Counter.panel(Counter.PAPER, 7)
-		slip.set_meta(&"ticket_id", id)
+		slip.set_meta(&"ticket_row", key)
 		rows.add_child(slip)
 		var line := HBoxContainer.new()
 		slip.add_child(line)
 		var mount := Mount.new()
 		mount.custom_minimum_size = Vector2(76, 70)
 		line.add_child(mount)
-		mount.configure(copy, true, true, false, host._reduce_motion_enabled())
+		mount.configure(copy, true, true, false, reduced)
+		slip.set_meta(&"print_mount", mount)
 		var body := VBoxContainer.new()
 		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(body)
@@ -786,7 +794,7 @@ func _move_copy(id: String, target: String) -> void:
 	notice.text = host.meta_collection_service.move_ticket(id, target)
 	play_paper(false)
 	sync_entry()
-	refresh()
+	refresh(true)
 
 
 func _clear_finished(confirm: bool) -> void:
