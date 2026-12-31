@@ -739,9 +739,15 @@ func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary
 	# The serial deduplicates the whole batch, so individual cues need no saved markers.
 	_coin_pusher_live_event_serial = serial
 	var event_classes: Dictionary = _dict(profile.get("event_classes", {}))
-	var events := JsonCoerceScript._dictionary_array(surface_state.get("coin_pusher_audio_events", []))
-	for index in range(events.size()):
-		var event: Dictionary = events[index]
+	var events: Variant = surface_state.get("coin_pusher_audio_events")
+	if not events is Array:
+		return
+	var index := -1
+	for value in events:
+		if not value is Dictionary:
+			continue
+		index += 1
+		var event: Dictionary = value
 		if not _coin_pusher_event_is_audio_primary(event):
 			continue
 		var cue := _coin_pusher_event_cue(event, event_classes)
