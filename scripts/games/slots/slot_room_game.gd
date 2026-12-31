@@ -79,17 +79,29 @@ static func _needs_bonus_authority(machine: Dictionary) -> bool:
 
 
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
+	var stakes := presentation_stake_view(run_state, environment)
+	var result := {
+		"ok": true,
+		"type": "game_actions",
+		"game_id": get_id(),
+		"legal_actions": legal_actions(run_state, environment),
+		"cheat_actions": cheat_actions(run_state, environment),
+	}
+	result.merge(stakes)
+	return result
+
+
+func presentation_stake_view(run: RunState, environment: Dictionary) -> Dictionary:
+	return _presentation_value("slot_stakes", run, environment, _slot_stakes.bind(run, environment))
+
+
+func _slot_stakes(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var rng := run_state.create_rng("slot_actions") if run_state != null else null
 	var machine := _peek_current_machine(environment)
 	if machine.is_empty():
 		machine = _ensure_machine_state(run_state, environment, rng)
 	var ceiling := run_state.wager_stake_ceiling(maxi(20, run_state.wager_capacity_for_game(get_id(), environment))) if run_state != null else 20
 	return {
-		"ok": true,
-		"type": "game_actions",
-		"game_id": get_id(),
-		"legal_actions": legal_actions(run_state, environment),
-		"cheat_actions": cheat_actions(run_state, environment),
 		"stake_floor": 2,
 		"stake_ceiling": maxi(2, ceiling),
 		"base_stake_ceiling": maxi(2, ceiling),
