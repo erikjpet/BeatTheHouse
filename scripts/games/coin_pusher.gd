@@ -3275,6 +3275,8 @@ func _drop_coin_label(environment: Dictionary) -> String:
 
 
 func _cabinet_price(environment: Dictionary, key: String, fallback: int) -> int:
+	if environment.is_empty():
+		return maxi(1, fallback)
 	# Never mutate its shared tuning.
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var state_key := _cabinet_state_key(environment)
