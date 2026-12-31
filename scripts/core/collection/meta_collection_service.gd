@@ -504,15 +504,26 @@ func sealed_container(id: int) -> Dictionary:
 	return JsonCoerceScript._copy_dict(_unopened_bag_index.get(id, {}))
 
 
+# These edits change shelf membership only. Save normalizes a private store.
+# On failure, detach the restored records from any outstanding shelf views.
+func _shelf_rollback(fields: Array) -> Dictionary:
+	var before := presentation_snapshot()
+	var shelf: Dictionary = before.ticket_shelf.duplicate(false)
+	for field in fields:
+		shelf[field] = shelf[field].duplicate(false)
+	before.ticket_shelf = shelf
+	return before
+
+
 # Save before the renderer may disclose a private finish.
 func break_wrapper_seal(bag: Dictionary) -> bool:
 	var key := TicketCollection.wrapper_key(bag)
 	if key.is_empty() or not TicketCollection.PRODUCTS.has(bag.get("product","")): return false
 	if ticket_shelf().broken_seals.has(key): return true
-	var previous := snapshot()
+	var previous := _shelf_rollback(["broken_seals"])
 	ticket_shelf().broken_seals[key] = true
 	if save() == OK: return true
-	_replace_store(previous)
+	_replace_store(previous.duplicate(true))
 	return false
 
 
@@ -590,7 +601,7 @@ func move_ticket(id: String, target: String) -> String:
 	if target == "Frame" and shelf.frames.size() >= TicketCollection.FRAME_CAPACITY: return "All six frames are full."
 	if target == "Packed" and shelf.packed.size() >= available_ticket_slots(): return "Your bag is full."
 	if target == "Binder" and shelf.binder_slots.has(slot): return "That space is taken. Choose a replacement in the binder."
-	var before := snapshot()
+	var before := snapshot() if target == "Binder" else _shelf_rollback(["frames", "packed", "hand_tickets", "binder_slots"])
 	shelf.frames.erase(id)
 	shelf.packed.erase(id)
 	shelf.hand_tickets.erase(id)
@@ -600,7 +611,7 @@ func move_ticket(id: String, target: String) -> String:
 		"Packed": shelf.packed.append(id)
 		"Hand":
 			if not TicketCollection.available_for_home_hand(shelf, id):
-				_replace_store(before)
+				_replace_store(before.duplicate(true))
 				return "That ticket is finished."
 			shelf.hand_tickets[id] = true
 		"Binder":
@@ -608,7 +619,7 @@ func move_ticket(id: String, target: String) -> String:
 			if ticket_shelf().binder_slots.get(slot) != id: _replace_store(before)
 			return message
 	if save() != OK:
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return "Couldn’t save. The ticket stayed where it was."
 	return "Moved to " + target.to_lower() + "."
 
@@ -621,12 +632,12 @@ func dead_tickets() -> Array:
 
 
 func clear_dead_tickets(ids: Array) -> String:
-	var before := snapshot()
+	var before := _shelf_rollback(["copies"])
 	var current := dead_tickets()
 	for id in ids:
 		if current.has(id): ticket_shelf().copies.erase(id)
 	if save() != OK:
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return "Couldn’t save. No tickets cleared."
 	return "Cleared finished tickets. Your discoveries are safe."
 
