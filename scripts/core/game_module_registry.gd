@@ -2,6 +2,7 @@ class_name GameModuleRegistry
 extends RefCounted
 
 const SCRIPT_CACHE_MAX_ENTRIES := 32
+const SCRATCH_MACHINE_RENDERER_PATH := "res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd"
 const SLOT_MODULE_PATH := "res://scripts/games/slot.gd"
 const SLOT_ROOM_SOURCE_PATH := "res://scripts/games/slots/slot_room_game.gd"
 const PINBALL_FEATURE_PATH := "res://scripts/games/slots/pinball/pinball_feature.gd"

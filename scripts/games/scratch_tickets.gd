@@ -6,7 +6,6 @@ const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const BackgroundRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd")
 const IconRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd")
 const FoilRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd")
-const MachineRendererScript := preload("res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd")
 const SURFACE_DESIGN_SIZE := Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
@@ -25,6 +24,7 @@ const SWEEP_DURATION_MSEC := 220
 const SCRATCH_AUDIO_LOOP := "scratch_paper_foley_loop"
 const SCRATCH_POP_CUE := "scratch_box_pop"
 const MACHINE_RECT := Rect2(18, 13, 278, 404)
+const WASTE_BASKET := Rect2(MACHINE_RECT.position + Vector2(205, 319), Vector2(57, 72))
 const PLAY_SURFACE_RECT := Rect2(306, 48, 586, 370)
 const DEFAULT_TICKET_RECT := Rect2(422, 54, 354, 356)
 const STATUS_HUD_RECT := Rect2(306, 8, 460, 34)
@@ -36,6 +36,11 @@ const DISCARD_ARM_DISTANCE := 120.0
 const DISCARD_DROP_DISTANCE := 190.0
 const QUEUE_HEAT_PULSE_SEC := 1.5
 
+static var machine_renderer: Script:
+	get:
+		if machine_renderer == null:
+			machine_renderer = load(GameModuleRegistry.SCRATCH_MACHINE_RENDERER_PATH) as Script
+		return machine_renderer
 static var mat_renderer: Script
 var _foil_renderer := FoilRendererScript.new()
 var active_ticket_rect := DEFAULT_TICKET_RECT
@@ -257,10 +262,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		# Prepare the mat before the hand fans out and the player lifts a print.
 		_ensure_mat_renderer()
 	else:
-		spec["room_focus_size"] = MachineRendererScript.DESIGN
+		spec["room_focus_size"] = machine_renderer.DESIGN
 		spec["surface_renderer_opaque"] = true
-		spec["surface_back_rect"] = MachineRendererScript.LEAVE_BUTTON
-		var cabinet := MachineRendererScript.CASE
+		spec["surface_back_rect"] = machine_renderer.LEAVE_BUTTON
+		var cabinet: Rect2 = machine_renderer.CASE
 		spec["surface_ui_protected_regions"] = [{"x": cabinet.position.x, "y": cabinet.position.y, "w": cabinet.size.x, "h": cabinet.size.y}]
 	return spec
 
@@ -275,7 +280,7 @@ func draw_surface(surface, state: Dictionary, render_context: Dictionary = {}) -
 	if not state.get("inventory_mat",false):
 		var watching := not str(state.get("line", "")).is_empty()
 		var glow := queue_heat_glow(bool(state.get("scratch_reduce_motion", false))) if watching else 0.0
-		MachineRendererScript.draw(surface, state, glow)
+		machine_renderer.draw(surface, state, glow)
 		return true
 	_ensure_mat_renderer()
 	surface.surface_begin_design_space(SURFACE_DESIGN_SIZE)
@@ -543,7 +548,7 @@ func _scratch_pointer_surface_command(machine: Dictionary, ui_state: Dictionary,
 
 
 func _discard_target(state: Dictionary) -> Rect2:
-	var rect := MachineRendererScript.waste_basket_drop_rect(MACHINE_RECT)
+	var rect := Rect2(WASTE_BASKET.position + Vector2(7, 9), WASTE_BASKET.size - Vector2(14, 18))
 	if state.get("scratch_single_focus", false): rect.position.x = 36
 	return rect
 
@@ -783,8 +788,7 @@ func _draw_file_animation(surface, state: Dictionary) -> void:
 	var progress := _ease_in_out_cubic(surface.surface_animation_progress(FILE_CHANNEL))
 	var discarded := bool(ticket.get("discarded_unfinished", false))
 	var winner := str(state.get("scratch_last_settled_pile", "")) == "winner_pile"
-	var basket := MachineRendererScript.waste_basket_rect(MACHINE_RECT)
-	var target := basket.get_center() if discarded else WIN_PILE_RECT.get_center() if winner else LOSS_PILE_RECT.get_center()
+	var target := WASTE_BASKET.get_center() if discarded else WIN_PILE_RECT.get_center() if winner else LOSS_PILE_RECT.get_center()
 	var source := active_ticket_rect.get_center()
 	var position := source.lerp(target, progress)
 	var size := active_ticket_rect.size.lerp(Vector2(54, 38), progress)
@@ -815,7 +819,7 @@ func cabinet_art_paths(run: RunState, environment: Dictionary) -> PackedStringAr
 	prints.append(portable.get("active_ticket", machine.get("active_ticket", {})))
 	prints.append_array(portable.get("tray_stack", machine.get("tray_stack", [])))
 	var paths := PackedStringArray()
-	var packaging := MachineRendererScript.StockArt.STOCK
+	var packaging: Resource = machine_renderer.StockArt.STOCK
 	for item: Dictionary in prints:
 		var path: String
 		if item.has("product"):

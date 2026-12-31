@@ -608,15 +608,6 @@ static func output_tray_rect(machine_rect: Rect2) -> Rect2:
 	return Rect2(machine_rect.position + Vector2(14, 352), Vector2(242, 39))
 
 
-static func waste_basket_rect(machine_rect: Rect2) -> Rect2:
-	return Rect2(machine_rect.position + Vector2(205, 319), Vector2(57, 72))
-
-
-static func waste_basket_drop_rect(machine_rect: Rect2) -> Rect2:
-	var basket := waste_basket_rect(machine_rect)
-	return Rect2(basket.position + Vector2(7, 9), Vector2(basket.size.x - 14, basket.size.y - 18))
-
-
 static func _marquee_rect(machine_rect: Rect2) -> Rect2:
 	return Rect2(machine_rect.position + Vector2(11, 7), Vector2(machine_rect.size.x - 22, 51))
 

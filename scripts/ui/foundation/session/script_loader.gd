@@ -335,6 +335,11 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 			for path: String in GameModuleRegistry.slot_family_paths(room):
 				if not ResourceLoader.has_cached(path):
 					_queue_script_prewarm_request(app.game_module_script_prewarm_requests, path)
+		# The portable mat can load Scratch without its vending machine.
+		# Cold Web cabinets already queue this in dependency order below.
+		if module_path == FoundationMain.SCRATCH_TICKETS_MODULE_PATH and (not OS.has_feature("web") or app.game_module_script_cache.has(module_path)):
+			if not ResourceLoader.has_cached(GameModuleRegistry.SCRATCH_MACHINE_RENDERER_PATH):
+				_queue_script_prewarm_request(app.game_module_script_prewarm_requests, GameModuleRegistry.SCRATCH_MACHINE_RENDERER_PATH)
 		if app.game_module_script_cache.has(module_path):
 			if app.generator != null:
 				GameModuleRegistry.cache_script(module_path, app.game_module_script_cache.get(module_path) as Script)
