@@ -698,6 +698,17 @@ func _feature_item_texture(asset_path: String) -> Texture2D:
 	return texture
 
 
+func _cabinet_layer_state(state: Dictionary) -> Dictionary:
+	# Only the live playfield draws the coins. The controls and background
+	# can outlive many pairs of solver updates, on desktop and Web.
+	var snapshot := state.duplicate(false)
+	snapshot.erase("coin_pusher_bodies")
+	snapshot.erase("coin_pusher_previous_bodies")
+	snapshot.erase("coin_pusher_current_packed")
+	snapshot.erase("coin_pusher_previous_packed")
+	return snapshot
+
+
 func draw_static_cache_layer(surface, state: Dictionary, layer_index: int) -> void:
 	_configure_projection(state)
 	var cabinet := _cabinet(state)
@@ -768,7 +779,7 @@ func _prepare_hardware_cache(surface, state: Dictionary, consume_prepared: bool 
 	_hardware_cache_canvas.visible = true
 	if key != _hardware_cache_key or _hardware_cache_canvas.size != surface.size:
 		_hardware_cache_key = key
-		var hardware_state := state.duplicate(false)
+		var hardware_state := _cabinet_layer_state(state)
 		hardware_state["coin_pusher_hardware_hover_action"] = hover_action
 		_hardware_cache_canvas.size = surface.size
 		_hardware_cache_canvas.set("hardware_renderer", self)
@@ -911,7 +922,7 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 			viewport.size = cache_pixel_size
 			canvas.size = Vector2(cache_pixel_size)
 			canvas.theme = _static_cache_theme_for_font(effective_font)
-			canvas.set("static_state", state.duplicate(false))
+			canvas.set("static_state", _cabinet_layer_state(state))
 			canvas.queue_redraw()
 			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if _static_cache_pending:
