@@ -72,6 +72,7 @@ var _reduced_motion := false
 var _focus_return_target: Control
 var modal_focus_scope: RefCounted
 var _search_query := ""
+var _search_text: Dictionary = {}
 var _filter_mode := "all"
 var _sort_mode := "name"
 var _display_model: Dictionary = {}
@@ -130,6 +131,7 @@ func open(model: Dictionary) -> void:
 
 
 func update_model(model: Dictionary) -> void:
+	_search_text.clear()
 	_model = model.duplicate(true)
 	var selected: Dictionary = _model.get("selected", {}) if typeof(_model.get("selected", {})) == TYPE_DICTIONARY else {}
 	_selected_item_id = str(selected.get("id", "")).strip_edges()
@@ -161,6 +163,7 @@ func close() -> void:
 	_selected_item_selection_key = ""
 	_model = {}
 	_display_model = {}
+	_search_text.clear()
 	_search_query = ""
 	_filter_mode = "all"
 	_sort_mode = "name"
@@ -495,6 +498,12 @@ func _item_matches_browser(item: Dictionary) -> bool:
 	var query := _search_query.strip_edges().to_lower()
 	if query.is_empty():
 		return true
+	# The screen owns each item until the next inventory snapshot.
+	# Check identity too, as legacy entries can share a key.
+	var key := str(item.get("selection_key", ""))
+	var cached: Dictionary = _search_text.get(key, {})
+	if is_same(cached.get("item"), item):
+		return cached.text.contains(query)
 	var search_parts: Array[String] = [
 		str(item.get("display_name", "")),
 		str(item.get("description", "")),
@@ -509,7 +518,9 @@ func _item_matches_browser(item: Dictionary) -> bool:
 		search_parts.append(str(effect_line))
 	for synergy_line in JsonCoerceScript._copy_array(item.get("synergy_lines", [])):
 		search_parts.append(str(synergy_line))
-	return " ".join(search_parts).to_lower().contains(query)
+	var text := " ".join(search_parts).to_lower()
+	_search_text[key] = {"item": item, "text": text}
+	return text.contains(query)
 
 
 func _item_sort_key(item: Dictionary) -> String:
