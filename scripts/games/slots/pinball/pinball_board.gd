@@ -3,20 +3,23 @@ extends RefCounted
 
 # Compiles immutable PinballSim board geometry.
 
-const SENSOR_SKILL := 1
-const SENSOR_SLINGSHOT := 2
-const SENSOR_LAUNCHER := 3
-const SENSOR_MULTIPLIER := 4
-const SENSOR_TARGET := 5
-const SENSOR_GATE := 6
-const SENSOR_JACKPOT := 7
-const SENSOR_SUPER_JACKPOT := 8
-const SENSOR_SPAWNER := 9
-
-const RECT_DRAIN := 1
-const RECT_POCKET := 2
-const RECT_JACKPOT := 3
-const RECT_SUPER_JACKPOT := 4
+const SENSOR_TYPES := {
+	"skill": PinballSim.SENSOR_SKILL,
+	"slingshot": PinballSim.SENSOR_SLINGSHOT,
+	"launcher": PinballSim.SENSOR_LAUNCHER,
+	"multiplier": PinballSim.SENSOR_MULTIPLIER,
+	"target": PinballSim.SENSOR_TARGET,
+	"gate": PinballSim.SENSOR_GATE,
+	"jackpot": PinballSim.SENSOR_JACKPOT,
+	"super_jackpot": PinballSim.SENSOR_SUPER_JACKPOT,
+	"spawner": PinballSim.SENSOR_SPAWNER,
+}
+const RECT_TYPES := {
+	"drain": PinballSim.RECT_DRAIN,
+	"pocket": PinballSim.RECT_POCKET,
+	"jackpot": PinballSim.RECT_JACKPOT,
+	"super_jackpot": PinballSim.RECT_SUPER_JACKPOT,
+}
 
 
 func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
@@ -70,7 +73,7 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 		sensor_ids.append(str(sensor.get("id", "sensor_%d" % sensor_positions.size())))
 		sensor_positions.append(_vector2(sensor.get("position", Vector2.ZERO), Vector2.ZERO))
 		sensor_radii.append(maxf(0.001, float(sensor.get("radius", 0.040))))
-		sensor_types.append(_sensor_type_id(str(sensor.get("type", ""))))
+		sensor_types.append(SENSOR_TYPES.get(str(sensor.get("type", "")), 0))
 		sensor_awards.append(maxi(0, int(sensor.get("award", 0))))
 		sensor_kicks.append(_vector2(sensor.get("kick", Vector2.ZERO), Vector2.ZERO))
 		sensor_cooldowns.append(maxi(1, int(sensor.get("cooldown_ticks", 12))))
@@ -89,7 +92,7 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 		rect_ids.append(rect_id if not rect_id.is_empty() else "slot_%d" % rect_positions.size())
 		rect_positions.append(rect.position)
 		rect_sizes.append(rect.size)
-		rect_types.append(_rect_type_id(str(rect_element.get("type", ""))))
+		rect_types.append(RECT_TYPES.get(str(rect_element.get("type", "")), 0))
 		rect_awards.append(maxi(0, int(rect_element.get("award", 0))))
 
 	var flipper_positions := PackedVector2Array()
@@ -175,44 +178,6 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 		"rect_count": rect_positions.size(),
 		"flipper_count": flipper_positions.size(),
 	}
-
-
-static func _sensor_type_id(sensor_type: String) -> int:
-	match sensor_type:
-		"skill":
-			return SENSOR_SKILL
-		"slingshot":
-			return SENSOR_SLINGSHOT
-		"launcher":
-			return SENSOR_LAUNCHER
-		"multiplier":
-			return SENSOR_MULTIPLIER
-		"target":
-			return SENSOR_TARGET
-		"gate":
-			return SENSOR_GATE
-		"jackpot":
-			return SENSOR_JACKPOT
-		"super_jackpot":
-			return SENSOR_SUPER_JACKPOT
-		"spawner":
-			return SENSOR_SPAWNER
-		_:
-			return 0
-
-
-static func _rect_type_id(rect_type: String) -> int:
-	match rect_type:
-		"drain":
-			return RECT_DRAIN
-		"pocket":
-			return RECT_POCKET
-		"jackpot":
-			return RECT_JACKPOT
-		"super_jackpot":
-			return RECT_SUPER_JACKPOT
-		_:
-			return 0
 
 
 static func _array(value: Variant) -> Array:
