@@ -261,8 +261,9 @@ func _set_lever(m: Dictionary, direction: Vector2, now: int) -> Dictionary:
 	_advance_hook(m, now)
 	lever = direction
 	_advance_hook(m, now)
+	# Aiming changes only motion. Keep the cabinet's detached prize snapshot.
 	return {"handled":true, "surface_state_patch":{"lever":lever, "gantry":Vector2(m.x,m.y),
-		"swing":_swing(m,now), "surface_realtime_state_refresh":true, "claw":m.duplicate(true)}}
+		"swing":_swing(m,now), "surface_realtime_state_refresh":true}}
 
 
 func surface_pointer_command(action: String, _index: int, phase: String, point: Vector2, ui: Dictionary, _run: RunState, env: Dictionary) -> Dictionary:
