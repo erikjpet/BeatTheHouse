@@ -892,6 +892,12 @@ func preview_stream_for_environment(environment: Dictionary, heat_level: int):
 
 
 func update_feature_music_state(feature_state: Dictionary) -> void:
+	# Ordinary table updates explicitly disable feature music. A cue that
+	# ended before its first bar still needs to cancel its pending start.
+	if feature_state.has("active") and not bool(feature_state.active) and _feature_mix_target == _neutral_feature_mix_vector():
+		_feature_mix_pending = {}
+		_current_feature_music_id = ""
+		return
 	var input := _normalize_feature_music_input(feature_state)
 	var next_target := _feature_mix_vector_from_input(input)
 	_schedule_or_apply_feature_mix_target(next_target, _director_playback_position())
