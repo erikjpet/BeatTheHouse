@@ -380,15 +380,13 @@ static func environment_turn_snapshot(run: RunState, immediate_restore: bool = f
 	for room_id_value in active_room_alias_ids:
 		transaction_rooms[room_id_value] = {} # Rebind the active alias after detaching once.
 	var collection_graph: Dictionary = {}
-	var detached_shallow_caches: Dictionary = {}
-	var detached_history_lists: Dictionary = {}
 	for field_name in RunState.TURN_TRANSACTION_COLLECTION_FIELDS:
 		if field_name in RunState.TURN_TRANSACTION_SHALLOW_CACHE_FIELDS:
 			var cache_value: Variant = run.get(field_name)
-			detached_shallow_caches[field_name] = cache_value.duplicate(false) if typeof(cache_value) in [TYPE_DICTIONARY, TYPE_ARRAY] else cache_value
+			snapshot[field_name] = cache_value.duplicate(false) if typeof(cache_value) in [TYPE_DICTIONARY, TYPE_ARRAY] else cache_value
 		elif field_name in RunState.TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
 			var history_value: Variant = run.get(field_name)
-			detached_history_lists[field_name] = history_value.duplicate(false) if typeof(history_value) == TYPE_ARRAY else []
+			snapshot[field_name] = history_value.duplicate(false) if typeof(history_value) == TYPE_ARRAY else []
 		elif field_name == "current_environment":
 			collection_graph[field_name] = transaction_environment
 		elif field_name == "grand_casino_room_states":
@@ -407,13 +405,7 @@ static func environment_turn_snapshot(run: RunState, immediate_restore: bool = f
 		detached_environment["game_states"] = game_states_value
 	for room_id_value in active_room_alias_ids:
 		detached_rooms[room_id_value] = detached_environment
-	for field_name in RunState.TURN_TRANSACTION_COLLECTION_FIELDS:
-		if field_name in RunState.TURN_TRANSACTION_SHALLOW_CACHE_FIELDS:
-			snapshot[field_name] = detached_shallow_caches.get(field_name)
-		elif field_name in RunState.TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
-			snapshot[field_name] = detached_history_lists.get(field_name, [])
-		else:
-			snapshot[field_name] = detached_collection_graph.get(field_name)
+	snapshot.merge(detached_collection_graph)
 	snapshot["town_state_object"] = {
 		"present": run.town_state != null,
 		"state": run.town_state.snapshot(false, immediate_restore) if run.town_state != null else {},
