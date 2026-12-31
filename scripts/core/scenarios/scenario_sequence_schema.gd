@@ -1005,10 +1005,16 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 	for cleanup_value in _array(_dict(authored.get("cleanup", {})).get("operations", [])):
 		var cleanup := _dict(cleanup_value)
 		var family := str(cleanup.get("family", ""))
-		for paths_value in outcomes.values():
-			for path_value in _array(paths_value):
+		# One live target establishes the obligation. Each path still checks
+		# the operation against its own targets before applying it.
+		var receipt_id := str(cleanup.get("receipt_id", ""))
+		for paths: Array in outcomes.values():
+			for path_value in paths:
 				if _cleanup_operation_has_obligation(family, cleanup, path_value, base_targets):
-					terminal_obligations[str(cleanup.get("receipt_id", ""))] = true
+					terminal_obligations[receipt_id] = true
+					break
+			if terminal_obligations.has(receipt_id):
+				break
 	var cleaned_outcomes: Dictionary = {}
 	for outcome_value in outcomes.keys():
 		var cleaned_paths: Array = []
