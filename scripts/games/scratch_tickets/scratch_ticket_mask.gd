@@ -200,12 +200,15 @@ static func scratch(ticket: Dictionary, from: Vector2, to: Vector2, ticket_rect:
 		regions[region_index] = region
 	ticket["latex_mask"] = mask
 	ticket["scratch_regions"] = regions
-	# Auto scratch paints a private copy after filing. Only the changing foil
-	# and the number of samples erased feed that animation.
 	if not animation_only:
 		ticket["sections"] = sections_from_regions(regions)
 	ticket["mask_revision"] = int(ticket.get("mask_revision", 0)) + 1
 	if animation_only:
+		# This face belongs to the sweep, never the saved ticket. A reveal
+		# can clear a whole spot beyond the coin's path.
+		for region: Dictionary in swept_regions:
+			stroke = stroke.merge(_region_ranges(region))
+		ticket["sweep_bounds"] = stroke
 		return {"erased_samples": erased_samples}
 	var complete := ticket_complete(ticket)
 	ticket["result_ready"] = complete

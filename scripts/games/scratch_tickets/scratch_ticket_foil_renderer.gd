@@ -44,6 +44,11 @@ func draw(surface, ticket: Dictionary, art_frame: Rect2, state: Dictionary) -> v
 	if layout_changed:
 		_row_batches.clear()
 	if _batch == null or layout_changed or not is_same(mask, _mask) or _mask_revision != revision:
+		# Several strokes can land between draws. Only the immediately
+		# following revision can use the last stroke's bounds.
+		var changed := Rect2i(Vector2i.ZERO, dimensions)
+		if state.get("scratch_sweeping", false) and is_same(mask, _mask) and revision == _mask_revision + 1:
+			changed = ticket.get("sweep_bounds", changed)
 		_mask = mask
 		_regions = regions
 		_peeks = peeks
@@ -52,7 +57,7 @@ func draw(surface, ticket: Dictionary, art_frame: Rect2, state: Dictionary) -> v
 		_mask_revision = revision
 		_type_id = type_id
 		_palette = palette.duplicate(false)
-		_build_batch()
+		_build_batch(changed)
 	if _batch.instance_count > 0:
 		surface.draw_multimesh(_batch, _white_texture)
 	if state.get("scratch_drag_active",false) or state.get("scratch_sweeping",false):
@@ -109,7 +114,7 @@ func clear() -> void:
 	_row_batches.clear()
 
 
-func _build_batch() -> void:
+func _build_batch(changed: Rect2i) -> void:
 	var colors := _foil_colors(_palette)
 	_base = colors[0]
 	var dark: Color = colors[1]
@@ -117,7 +122,7 @@ func _build_batch() -> void:
 	var buffer := PackedFloat32Array()
 	for region_value in _regions:
 		if region_value is Dictionary:
-			_append_region(buffer, region_value, dark)
+			_append_region(buffer, region_value, dark, changed)
 	if _batch == null:
 		_batch = MultiMesh.new()
 		_batch.transform_format = MultiMesh.TRANSFORM_2D
@@ -154,7 +159,7 @@ static func _make_unit_quad() -> ArrayMesh:
 	return mesh
 
 
-func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color) -> void:
+func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color, changed: Rect2i) -> void:
 	var columns := _dimensions.x
 	var rows := _dimensions.y
 	var art_frame := _art_frame
@@ -172,11 +177,15 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color)
 		if int(peek.get("index", -1)) == int(region.spot_index):
 			opacity = 0.42
 			break
+	var outside := column_start >= changed.end.x or column_end <= changed.position.x
 	for row in range(row_start, row_end):
-		var offset := row * columns
 		var key := Vector3i(column_start, column_end, row)
-		var samples := _mask.slice(offset + column_start, offset + column_end)
 		var cached: Array = _row_batches.get(key, [])
+		if not cached.is_empty() and (outside or row < changed.position.y or row >= changed.end.y):
+			buffer.append_array(cached[1])
+			continue
+		var offset := row * columns
+		var samples := _mask.slice(offset + column_start, offset + column_end)
 		if not cached.is_empty() and cached[0] == samples:
 			buffer.append_array(cached[1])
 			continue
