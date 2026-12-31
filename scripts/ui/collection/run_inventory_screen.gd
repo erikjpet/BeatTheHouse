@@ -65,6 +65,7 @@ var _detail_scroll: ScrollContainer
 var _title_label: Label
 var _summary_label: Label
 var _detail_box: VBoxContainer
+var _effect_labels: Array[Label] = []
 var _close_button: Button
 var _empty_label: Label
 var _small_screen_mode := false
@@ -154,6 +155,7 @@ func close() -> void:
 	if _container_surface != null and (was_visible or not _display_model.is_empty()):
 		_container_surface.update_model({})
 		FoundationWidgets.clear(_detail_box)
+		_effect_labels.clear()
 	if _panel != null:
 		_panel.position = Vector2.ZERO
 		_panel.custom_minimum_size = RUN_INVENTORY_POPUP_SIZE
@@ -599,7 +601,13 @@ func _action_tab(caption: String, callback: Callable, disabled := false, primary
 func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 	if _detail_box == null:
 		return
-	FoundationWidgets.clear(_detail_box)
+	# Effect and usage lines share a style. Keep those labels in the tree
+	# while browsing, but replace item-specific actions and badge controls.
+	for child in _detail_box.get_children():
+		if child is Label and child in _effect_labels:
+			child.hide()
+		else:
+			child.queue_free()
 	if item.is_empty():
 		_add_section_header("No Item Selected")
 		var empty_message := "No items match the current search or filter." if not _search_query.is_empty() or _filter_mode != "all" else "Select an item to see exactly what it changes, when it works, and how to use it."
@@ -610,11 +618,6 @@ func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 		_add_open_container_preview(item)
 	_add_section_header("Effect")
 	_add_item_effect_copy(item)
-	var use_copy := str(item.get("use_instructions", item.get("behavior_summary", ""))).strip_edges()
-	var use_label := FoundationWidgets.label(use_copy if not use_copy.is_empty() else _action_summary_for_item(item), 13)
-	use_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	FoundationWidgets.set_control_font_color(use_label, Counter.CREAM)
-	_detail_box.add_child(use_label)
 	if _item_is_portable_ticket_pile(item):
 		_render_ticket_pile_summary(item)
 		if _mode() == "pawn_counter":
@@ -658,11 +661,23 @@ func _add_item_effect_copy(item: Dictionary) -> void:
 			effect_lines.append(summary)
 	if effect_lines.is_empty():
 		effect_lines.append("This item carries state or enables an action; it has no automatic numeric modifier.")
-	for line_value in effect_lines:
-		var line := FoundationWidgets.label("• %s" % str(line_value), 13)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for i in effect_lines.size():
+		_show_effect_line(i, "• %s" % str(effect_lines[i]))
+	var use_copy := str(item.get("use_instructions", item.get("behavior_summary", ""))).strip_edges()
+	_show_effect_line(effect_lines.size(), use_copy if not use_copy.is_empty() else _action_summary_for_item(item))
+
+
+func _show_effect_line(index: int, text: String) -> void:
+	if index == _effect_labels.size():
+		var line := FoundationWidgets.label(text, 13)
 		FoundationWidgets.set_control_font_color(line, Counter.CREAM)
+		_effect_labels.append(line)
 		_detail_box.add_child(line)
+	else:
+		var line := _effect_labels[index]
+		line.text = text
+		_detail_box.move_child(line, -1)
+		line.show()
 
 
 func _add_item_reference_details(item: Dictionary) -> void:
