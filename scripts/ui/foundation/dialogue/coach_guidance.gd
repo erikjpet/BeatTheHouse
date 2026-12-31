@@ -342,7 +342,7 @@ func refresh_at_boundary(surface_transition_wait_satisfied: bool = false) -> voi
 			and app.game_surface_canvas.surface_transition_animation_active():
 		schedule_game_coach_refresh_after_draw()
 		return
-	app.coach_overlay.evaluate_at_boundary(context_snapshot())
+	app.coach_overlay.evaluate_at_boundary(context_snapshot(true, true))
 	_reconcile_tutorial_guardrail_dialogue()
 	_focus_grand_casino_tutorial_table_lesson()
 	_focus_tutorial_meta_home_card_lesson()
@@ -705,10 +705,19 @@ func _game_surface_talk_protected_rects() -> Array:
 	return protected
 
 
-func context_snapshot(include_anchors := true) -> Dictionary:
+func context_snapshot(include_anchors := true, for_boundary := false) -> Dictionary:
 	var environment := app.run_state.current_environment if app.run_state != null else {}
 	var archetype_id := str(environment.get("archetype_id", ""))
 	var archetype := app.library.environment_archetype(archetype_id) if app.library != null else {}
+	var surface := {
+		"screen": _coach_visible_surface_screen(),
+		"environment_kind": str(environment.get("kind", archetype.get("kind", ""))),
+		"environment_archetype": archetype_id,
+		"game_id": app.current_game.get_id() if app.current_game != null else "",
+	}
+	# Action notifications reuse this surface until the next refresh.
+	if for_boundary and not app.run_state.is_tutorial_run() and not app.coach_overlay.needs_normal_tip_context(surface):
+		return surface
 	var objective := app.run_state.demo_objective_status() if app.run_state != null else {}
 	var starter_card_count := count_starter_cards() if include_anchors else 0
 	var result_type := str(app.last_item_result.get("type", ""))
@@ -738,11 +747,7 @@ func context_snapshot(include_anchors := true) -> Dictionary:
 			var receipt_game := app._game_module_for_id(str(game_id))
 			if receipt_game != null:
 				game_coach_state.merge(receipt_game.environment_coach_state(app.run_state, environment))
-	return {
-		"screen": _coach_visible_surface_screen(),
-		"environment_kind": str(environment.get("kind", archetype.get("kind", ""))),
-		"environment_archetype": archetype_id,
-		"game_id": app.current_game.get_id() if app.current_game != null else "",
+	surface.merge({
 		"run": {
 			"challenge_id": str(app.run_state.challenge_config.get("id", "")) if app.run_state != null else "",
 			"tutorial": app.run_state.is_tutorial_run() if app.run_state != null else false,
@@ -787,7 +792,8 @@ func context_snapshot(include_anchors := true) -> Dictionary:
 		"anchor_rects": _coach_anchor_rects(game_coach_state) if include_anchors else {},
 		"reduce_motion": app._reduce_motion_enabled(),
 		"small_screen": app.ui_style.is_small_screen(),
-	}
+	})
+	return surface
 
 
 func _tutorial_inventory_predicate(predicate_name: String) -> bool:

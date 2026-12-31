@@ -231,7 +231,7 @@ func notify_action(action_id: String) -> bool:
 			return true
 		return false
 	if active_lesson.is_empty():
-		if CoachViewModelScript._path_value(latest_context, "run.tutorial") != true and _has_normal_action_boundary_candidate():
+		if tips_enabled and CoachViewModelScript._path_value(latest_context, "run.tutorial") != true and needs_normal_tip_context(latest_context):
 			_evaluate_normal_action_boundary(action_id)
 		return false
 	if not CoachViewModelScript.completion_matches(active_lesson, action_id):
@@ -240,17 +240,15 @@ func notify_action(action_id: String) -> bool:
 	return true
 
 
-func _has_normal_action_boundary_candidate() -> bool:
-	if not tips_enabled:
-		return false
-	if not queued_lessons.is_empty():
+func needs_normal_tip_context(surface: Dictionary) -> bool:
+	if not active_lesson.is_empty() or not queued_lessons.is_empty():
 		return true
 	for lesson in _normal_tips:
 		var lesson_id := str(lesson.get("id", "")).strip_edges()
 		if lesson_id.is_empty() or bool(seen.get(lesson_id, false)) or bool(queued_ids.get(lesson_id, false)):
 			continue
 		var trigger := _dict(lesson.get("trigger", {}))
-		if not trigger.is_empty() and CoachViewModelScript.trigger_surface_matches(trigger, latest_context):
+		if not trigger.is_empty() and CoachViewModelScript.trigger_surface_matches(trigger, surface):
 			return true
 	return false
 
