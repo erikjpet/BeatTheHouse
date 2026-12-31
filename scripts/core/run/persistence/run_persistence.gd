@@ -254,16 +254,16 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run._crew_heist_host_capability = RefCounted.new()
 	run.town_state = TownStateScript.new()
 	run.town_state.bind_host_capability(run._world1_host_capability)
+	# Staged Continue discards its private payload after restore. The decoder
+	# detaches even repeated room references. from_dict accepts shared snapshots.
+	var owns_payload := not frame_boundary.is_null()
 	var saved_town_value: Variant = data.get("town_state", {})
 	if typeof(saved_town_value) != TYPE_DICTIONARY or (saved_town_value as Dictionary).is_empty():
 		run.town_state.generate(run.seed_value)
 		run.town_state.disable_police_sweep_for_legacy_save()
 		print("RUN_SAVE_MIGRATION town_state regenerated from seed for a pre-0.6 save.")
 	else:
-		# SaveService owns the decoded data throughout staged Continue and
-		# discards it after restore. from_dict can receive a caller's snapshot.
-		var take_seeded_definitions := not frame_boundary.is_null()
-		run.town_state.restore(saved_town_value as Dictionary, run.seed_value, {}, take_seeded_definitions)
+		run.town_state.restore(saved_town_value as Dictionary, run.seed_value, {}, owns_payload)
 	run.bankroll = int(data.get("bankroll", RunState.DEFAULT_BANKROLL))
 	run.grand_casino_chips = maxi(0, int(data.get("grand_casino_chips", 0)))
 	run.economic_state = str(data.get("economic_state", "stable"))
@@ -286,7 +286,10 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var saved_environment: Variant = data.get("current_environment", {})
-	run.current_environment = SaveNormalization.normalize_environment(saved_environment as Dictionary if saved_environment is Dictionary else {})
+	if owns_payload and saved_environment is Dictionary and not saved_environment.is_empty():
+		run.current_environment = SaveNormalization.normalize_owned_environment(saved_environment)
+	else:
+		run.current_environment = SaveNormalization.normalize_environment(saved_environment as Dictionary if saved_environment is Dictionary else {})
 	run._reconcile_blackjack_authority_restore()
 	RoomStorage.mark_scenario_restore_pending_trusted_rebuild(run.current_environment)
 	run.scenario_host_transaction_ledger = JsonCoerceScript._copy_dict(data.get("scenario_host_transaction_ledger", {}))
@@ -297,7 +300,10 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var saved_world_map: Variant = data.get("world_map", {})
-	var normalized_map := WorldMap.normalize(saved_world_map as Dictionary if saved_world_map is Dictionary else {})
+	var take_room := Callable()
+	if owns_payload:
+		take_room = func(_id: String, room: Dictionary) -> Dictionary: return room
+	var normalized_map := WorldMap.normalize(saved_world_map as Dictionary if saved_world_map is Dictionary else {}, take_room)
 	run.world_map = await RoomStorage.normalize_world_map_environment_snapshots(normalized_map, frame_boundary)
 	run.configure_town_world(run.world_map, false)
 	run.scenario_recent_by_archetype = SaveNormalization.normalize_scenario_recent(JsonCoerceScript._copy_dict(data.get("scenario_recent_by_archetype", {})))
