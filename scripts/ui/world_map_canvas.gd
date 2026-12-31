@@ -40,6 +40,7 @@ var _marker_selection := ""
 var _route_revision := 0
 var _city_pins := false
 var _destination_font: Font
+var _current_label_size := Vector2.ZERO
 var node_screen_position_cache: Dictionary = {}
 var map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
 var target_map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
@@ -313,7 +314,7 @@ func node_is_in_view(node_id: String) -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED:
-		_destination_labels.clear()
+		_clear_destination_labels()
 	if what == NOTIFICATION_RESIZED:
 		_rebuild_layout_cache()
 		if size.x > 0.0 and size.y > 0.0:
@@ -649,15 +650,20 @@ func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) 
 	ink.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - DESTINATION_LABEL_PADDING.x * 2.0, DESTINATION_LABEL_FONT_SIZE, Color("#ffffff", 0.92))
 
 
-# Cache the natural size per stop. Clamp and position it for the current view.
-func _destination_node_label(node: Dictionary) -> Dictionary:
+func _label_font() -> Font:
 	var font := ThemeDB.fallback_font
 	if _destination_font != font:
 		if _destination_font:
 			_destination_font.changed.disconnect(_clear_destination_labels)
 		_destination_font = font
 		_destination_font.changed.connect(_clear_destination_labels)
-		_destination_labels.clear()
+		_clear_destination_labels()
+	return font
+
+
+# Cache the natural size per stop. Clamp and position it for the current view.
+func _destination_node_label(node: Dictionary) -> Dictionary:
+	var font := _label_font()
 	var id := str(node.get("id", ""))
 	if _destination_labels.has(id):
 		return _destination_labels[id]
@@ -676,6 +682,7 @@ func _destination_node_label(node: Dictionary) -> Dictionary:
 
 func _clear_destination_labels() -> void:
 	_destination_labels.clear()
+	_current_label_size = Vector2.ZERO
 
 
 func _destination_node_label_rect(pos: Vector2, label_size: Vector2) -> Rect2:
@@ -715,10 +722,11 @@ func _draw_current_node_label(pos: Vector2, node_label: String) -> void:
 
 
 func _current_node_label_rect(pos: Vector2) -> Rect2:
-	var label := "YOU ARE HERE"
-	var font := ThemeDB.fallback_font
-	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, CURRENT_MARKER_LABEL_FONT_SIZE)
-	var label_size := Vector2(maxf(112.0, text_size.x + 18.0), 38.0)
+	var font := _label_font()
+	if _current_label_size == Vector2.ZERO:
+		var text_size := font.get_string_size("YOU ARE HERE", HORIZONTAL_ALIGNMENT_LEFT, -1.0, CURRENT_MARKER_LABEL_FONT_SIZE)
+		_current_label_size = Vector2(maxf(112.0, text_size.x + 18.0), 38.0)
+	var label_size := _current_label_size
 	var label_pos := pos + Vector2(18.0, -MARKER_RADIUS - 19.0)
 	if label_pos.x + label_size.x > size.x - 8.0:
 		label_pos.x = pos.x - label_size.x - 18.0
