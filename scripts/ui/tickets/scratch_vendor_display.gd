@@ -99,6 +99,28 @@ func _draw() -> void:
 	if ink.clock_was_read: ItemArt.Finish.keep_shining(self)
 
 
+# Decode the visible ticket faces together. Hold them through the case and
+# binder draws so the usual edition and fallback lookups find them cached.
+func _load_table_prints() -> Array[Resource]:
+	var prints: Array[Resource] = []
+	if OS.has_feature("web") or OS.has_feature("nothreads"):
+		return prints
+	var requested: Array[String] = []
+	var cards := glass.duplicate()
+	if not (browsing and wallet_open):
+		cards.append_array(sleeves.slice(page * BINDER_CAPACITY, (page + 1) * BINDER_CAPACITY))
+	for item: Dictionary in cards:
+		if not item.has("type_id") or placement_queue.has(item.id):
+			continue
+		var path := ItemArt.Background.plate_path(item.type_id, ItemArt.Background.Edition.of(item))
+		if not path.is_empty() and not requested.has(path) and not ResourceLoader.has_cached(path) \
+				and ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
+			requested.append(path)
+	for path in requested:
+		prints.append(ResourceLoader.load_threaded_get(path))
+	return prints
+
+
 func _table() -> void:
 	ink.draw_set_transform(_origin, 0, Vector2.ONE * _scale)
 	hits.clear()
@@ -114,8 +136,10 @@ func _table() -> void:
 	destinations.clear()
 	if browsing: _hit(_seat_hit(), "chair" if away else "talk", "")
 	_cloth()
+	var prints := _load_table_prints()
 	_case()
 	_binder()
+	prints.clear()
 	ink.live(_draw_page_turn)
 	_wallet()
 	_trade_pile()
