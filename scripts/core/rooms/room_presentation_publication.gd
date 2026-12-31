@@ -97,9 +97,20 @@ func capture_live_reuse_proof(environment: Dictionary) -> void:
 
 
 func snapshot() -> Dictionary:
-	# The catalog reads both views of this snapshot. Detach the room once
-	# and take the finalized fields from that same private copy.
-	var environment := _environment.duplicate(true)
+	# The interaction catalog uses the verified projection. Placement still
+	# needs the fallback scenario ID and the manifest checks the renderer.
+	var source := _environment.duplicate(false)
+	if _proof.get("ok", false):
+		source.erase("scenario_semantic_inventory")
+		if source.get("scenario_sequence_state") is Dictionary:
+			var state: Dictionary = source.scenario_sequence_state
+			source.scenario_sequence_state = {"scenario_id": state.get("scenario_id", "")}
+		if source.get("scenario_render_snapshot") is Dictionary:
+			var renderer: Dictionary = source.scenario_render_snapshot.duplicate(false)
+			renderer.erase("layout_authority")
+			renderer.erase("interaction_overlays")
+			source.scenario_render_snapshot = renderer
+	var environment := source.duplicate(true)
 	var projection := _dict(environment.get("scenario_sequence_projection", {}))
 	return {
 		"environment": environment,
@@ -108,7 +119,6 @@ func snapshot() -> Dictionary:
 			"ok": true,
 			"inactive": projection.is_empty(),
 			"records": _presentation_base_records(environment),
-			"state": _dict(environment.get("scenario_sequence_state", {})),
 			"projection": projection,
 			"layout_authority": _dict(environment.get("scenario_layout_authority", {})),
 			"layout_authority_digest": str(environment.get("scenario_layout_authority_digest", "")),
