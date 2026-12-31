@@ -81,6 +81,8 @@ Include the in-game steps and what the player sees.
 
 - Shorten the Web pause after Skip Tutorial while a new Apartment run loads.
   Decide whether a quicker start is worth a longer wait for the first end-of-run recap.
+- Decide whether opening the Scratch hand faster on Web is worth a pause when
+  selecting the first ticket after buying from Vince.
 - After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
   are less likely to affect another.
 - Check Windows Compatibility startup on lower-end GPUs.
