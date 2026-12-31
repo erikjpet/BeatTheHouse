@@ -825,7 +825,7 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 	entry_source.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		return left.object_id < right.object_id
 	)
-	return _fingerprint({
+	var source := {
 		"schema_version": SCHEMA_VERSION,
 		"environment_id": str(environment.get("id", "")),
 		"archetype_id": str(environment.get("archetype_id", "")),
@@ -843,6 +843,20 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 		"home_container_ids": container_ids,
 		"home_lost": bool(environment.get("home_lost", false)),
 		"active_entries": entry_source,
+		"scenario": scenario_source,
+	}
+	# A frozen catalog surface is identified by its placement revision and
+	# map key. Detached maps still participate in the comparison by value.
+	var surface_key: Variant = EnvironmentPlacementScript.surface_memo_key(surface_map, {})
+	if surface_key is Array:
+		source["surface_key"] = surface_key
+		return _fingerprint(source, surface_map).digest
+	source.merge(_surface_fields(surface_map))
+	return _fingerprint(source).digest
+
+
+static func _surface_fields(surface_map: Dictionary) -> Dictionary:
+	return {
 		"fixed_objects": _fixed_declarations(surface_map),
 		"object_family_ids": _dict(surface_map.get("object_family_ids", {})),
 		"fixed_object_slot_ids": _dict(surface_map.get("fixed_object_slot_ids", {})),
@@ -853,8 +867,7 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 		"scenario_category_slot_ids": _dict(surface_map.get("scenario_category_slot_ids", {})),
 		"exit_object_slot_ids": _dict(surface_map.get("exit_object_slot_ids", {})),
 		"exit_category_slot_ids": _dict(surface_map.get("exit_category_slot_ids", {})),
-		"scenario": scenario_source,
-	}).digest
+	}
 
 
 static func _manifest_matches(existing: Dictionary, environment: Dictionary, rows: Array, source_digest: String) -> bool:
@@ -889,14 +902,21 @@ static func _has_plain_metadata(rows: Array) -> bool:
 	return true
 
 
-static func _fingerprint(value: Dictionary) -> Dictionary:
+static func _fingerprint(value: Dictionary, frozen_surface: Variant = null) -> Dictionary:
 	var key := _memo_key(value)
 	if not key.is_empty():
 		var cached: Variant = _fingerprints.get(key)
 		if cached != null and cached.input == value:
 			return cached
+	# Expand the full authored fields only on a miss. The stored digest
+	# must be identical for a catalog map and its detached copy.
+	var body := value
+	if frozen_surface != null:
+		body = value.duplicate(false)
+		body.erase("surface_key")
+		body.merge(_surface_fields(frozen_surface))
 	# Restore can turn integer counts into floats.
-	var digest_text := JSON.stringify(value if JsonCoerceScript.can_encode_directly(value, false) else _canonical(value)).sha256_text()
+	var digest_text := JSON.stringify(body if JsonCoerceScript.can_encode_directly(body, false) else _canonical(body)).sha256_text()
 	var entry := {"digest": digest_text}
 	if not key.is_empty():
 		var detached: Variant = bytes_to_var(key)
