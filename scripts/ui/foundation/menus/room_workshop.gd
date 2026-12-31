@@ -1,5 +1,7 @@
 extends RefCounted
 
+const PlacementWriter := preload("res://scripts/core/rooms/developer_placement_writer.gd")
+
 const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
 
 var app: FoundationMain
@@ -803,7 +805,7 @@ func on_developer_placement_lock_requested(request: Dictionary) -> void:
 		environment,
 		"Move %s" % str(request.get("slot_id", "placement"))
 	)
-	var result := FoundationMain.DeveloperPlacementStoreScript.save_position(
+	var result := PlacementWriter.save_position(
 		environment,
 		str(request.get("field", "slot_positions")),
 		str(request.get("slot_id", "")),
@@ -833,7 +835,7 @@ func on_developer_placement_reset_requested(request: Dictionary) -> void:
 		environment,
 		"Reset %s" % str(request.get("slot_id", "placement"))
 	)
-	var result := FoundationMain.DeveloperPlacementStoreScript.clear_position(
+	var result := PlacementWriter.clear_position(
 		environment,
 		str(request.get("field", "slot_positions")),
 		str(request.get("slot_id", ""))
@@ -859,7 +861,7 @@ func on_developer_slot_layer_requested(request: Dictionary) -> void:
 		environment,
 		"Change %s layer" % str(request.get("slot_id", "placement"))
 	)
-	var result := FoundationMain.DeveloperPlacementStoreScript.save_slot_layer(
+	var result := PlacementWriter.save_slot_layer(
 		environment,
 		str(request.get("slot_id", "")),
 		int(request.get("layer", 0))
@@ -886,7 +888,7 @@ func on_developer_slot_scale_requested(request: Dictionary) -> void:
 		environment,
 		"Resize %s" % str(request.get("slot_id", "placement"))
 	)
-	var result := FoundationMain.DeveloperPlacementStoreScript.save_slot_scale(
+	var result := PlacementWriter.save_slot_scale(
 		environment,
 		str(request.get("slot_id", "")),
 		float(request.get("scale", 1.0))
@@ -905,7 +907,7 @@ func on_developer_slot_scale_requested(request: Dictionary) -> void:
 
 
 func _developer_placement_undo_record(environment: Dictionary, label: String) -> Dictionary:
-	var state := FoundationMain.DeveloperPlacementStoreScript.capture_user_room_state(environment)
+	var state := PlacementWriter.capture_user_room_state(environment)
 	if state.is_empty():
 		return {}
 	return {
@@ -919,7 +921,7 @@ func on_developer_placement_undo_requested(request: Dictionary) -> void:
 	request["_placement_undo_persisted"] = false
 	var record := FoundationMain.JsonCoerceScript._copy_dict(request.get("undo_record", {}))
 	var state := FoundationMain.JsonCoerceScript._copy_dict(record.get("state", {}))
-	var result := FoundationMain.DeveloperPlacementStoreScript.restore_user_room_state(state)
+	var result := PlacementWriter.restore_user_room_state(state)
 	if not bool(result.get("ok", false)):
 		app._show_message(str(result.get("error", "Could not undo that placement change.")))
 		return
@@ -932,7 +934,7 @@ func on_developer_placement_undo_requested(request: Dictionary) -> void:
 
 
 func on_developer_placement_promote_requested() -> void:
-	var result := FoundationMain.DeveloperPlacementStoreScript.promote_user_overrides()
+	var result := PlacementWriter.promote_user_overrides()
 	if not bool(result.get("ok", false)):
 		var promote_error := str(result.get("error", "Could not save placements to the project."))
 		var recovery_refresh := refresh_developer_authored_environment()
@@ -960,7 +962,7 @@ func on_developer_layout_save_requested(request: Dictionary) -> void:
 		"Save %s" % FoundationMain.DeveloperPlacementStoreScript.layout_id(environment)
 	)
 	var positions := FoundationMain.JsonCoerceScript._copy_dict(request.get("full_positions", {}))
-	var result := FoundationMain.DeveloperPlacementStoreScript.save_layout(
+	var result := PlacementWriter.save_layout(
 		environment,
 		positions,
 		str(request.get("field", "slot_positions"))
@@ -1016,7 +1018,7 @@ func on_developer_placement_export_requested(pending_request: Dictionary) -> voi
 			environment,
 			"Move %s" % str(pending_request.get("slot_id", "placement"))
 		)
-		var save_result := FoundationMain.DeveloperPlacementStoreScript.save_position(
+		var save_result := PlacementWriter.save_position(
 			environment,
 			str(pending_request.get("field", "slot_positions")),
 			str(pending_request.get("slot_id", "")),
@@ -1036,7 +1038,7 @@ func on_developer_placement_export_requested(pending_request: Dictionary) -> voi
 				app.environment_canvas.call("_apply_authoring_slot_positions_to_scene_objects")
 			else:
 				app.environment_canvas.call("_apply_saved_developer_placement", pending_request)
-	var result := FoundationMain.DeveloperPlacementStoreScript.export_user_overrides()
+	var result := PlacementWriter.export_user_overrides()
 	if not bool(result.get("ok", false)):
 		app._show_message(str(result.get("error", "Could not export the placement report.")))
 		return
