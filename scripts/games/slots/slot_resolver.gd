@@ -415,8 +415,10 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	if pinball_momentum_bonus > 0:
 		award += pinball_momentum_bonus
 		step["award"] = award
-	if complete:
+	# Pinball momentum can pay cash before the last ball drains.
+	if award > 0:
 		machine["coin_out"] = maxi(0, int(machine.get("coin_out", 0))) + award
+	if complete:
 		machine["last_bonus_complete"] = true
 		machine["last_payout"] = award
 		machine["last_net"] = award

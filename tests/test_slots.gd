@@ -22,6 +22,7 @@ func _initialize() -> void:
 	for layout in [PinballBoards.bumper_alley(), PinballBoards.lock_cascade(), PinballBoards.jackpot_works()]:
 		_check_pinball(layout)
 	_check_buffalo_auto()
+	_check_pinball_coin_out()
 	quit(1 if failed else 0)
 
 
@@ -129,6 +130,25 @@ func _check_feature_limit(machine: Dictionary) -> void:
 	var next := _spin(SlotMachineState.normalize(machine))
 	_require(next.result.slot_feature_triggered, "A paid spin exceeded the Buffalo dry streak limit.")
 	_require(SlotFamilyBuffalo.spins_left(next.machine) == SlotFamilyBuffalo.FEATURE_LIMIT, "Bonus failed to reset its streak.")
+
+
+func _check_pinball_coin_out() -> void:
+	var stream := RngStream.new()
+	stream.configure(40197)
+	var machine := SlotMachineGenerator.new().build_machine_from_ids(game, {"type_id":"pinball", "format_id":"line_5x3"}, stream)
+	machine.active_bonus = resolver.pinball.open_feature(machine, 2, stream, game)
+	machine.active_bonus.headless = true
+	var paid := 0
+	var early := false
+	for ball in 12:
+		var step := resolver.resolve_bonus_action_owned(machine, "slot_bonus_launch", stream, game)
+		machine = step.machine
+		paid += int(step.result.deltas.bankroll_delta)
+		_require(machine.coin_out == paid, "Pinball coin out must include each cash award once.")
+		if step.result.slot_bonus_complete:
+			break
+		early = early or paid > 0
+	_require(early and not SlotMachineState.active_bonus_incomplete(machine), "Expected momentum before the last ball.")
 
 
 func _check_pinball(layout: Dictionary) -> void:
