@@ -400,8 +400,11 @@ static func _draw_table_character(canvas, style: Dictionary, foot: Vector2, scal
 
 static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2, head: Rect2, scale_value: float, hair: Color) -> void:
 	# Layer equipment without replacing character identity.
-	var kinds: Array = [str(style.get("silhouette", ""))]
-	var extra_value: Variant = style.get("accessories", [])
+	var silhouette := str(style.get("silhouette", ""))
+	var extra_value: Variant = style.get("accessories")
+	if (silhouette.is_empty() or silhouette == "coat") and not extra_value is Array:
+		return
+	var kinds := [silhouette]
 	if typeof(extra_value) == TYPE_ARRAY:
 		for value in extra_value:
 			var kind := str(value)
