@@ -78,12 +78,11 @@ func home_summary_view() -> Dictionary:
 func interactable_object_view_list(location_id: String, run_state: RunState, hover_target_id: String, focus_target_id: String, selected_object_id: String) -> Array:
 	var objects := _pawn_interactable_objects(run_state, hover_target_id, focus_target_id, selected_object_id) if location_id == pawn_location_id() else _home_interactable_objects(run_state, hover_target_id, focus_target_id, selected_object_id)
 	if run_state != null and location_id == pawn_location_id():
-		var environment := JsonCoerceScript._copy_dict(run_state.current_environment)
-		var layout := _current_environment_layout(run_state)
-		environment["layout"] = layout
-		var room_slot_occupancy: Dictionary = {}
-		var binding := EnvironmentSlotBinderScript.bind_base_records(environment, objects, JsonCoerceScript._copy_dict(layout.get("slot_bindings", {})), room_slot_occupancy)
-		objects = JsonCoerceScript._copy_array(binding.get("records", [])) if bool(binding.get("ok", false)) else []
+		# The binder validates a private copy of the layout and returns detached records.
+		var environment := run_state.current_environment.duplicate(false)
+		environment["layout"] = _current_environment_layout(run_state)
+		var binding := EnvironmentSlotBinderScript.bind_base_records(environment, objects)
+		objects = binding.records if binding.ok else []
 	return objects
 
 
