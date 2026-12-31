@@ -423,6 +423,8 @@ static func _row_from_declaration(declaration: Dictionary, surface_map: Dictiona
 static func _scenario_rows(environment: Dictionary) -> Array:
 	var snapshot := _dict(environment.get("scenario_render_snapshot", {}))
 	var action_ids_by_presentation := _scenario_action_ids(snapshot, environment)
+	var scenario_id := str(snapshot.get("scenario_id", environment.get("scenario_id", "")))
+	var phase_id := str(snapshot.get("phase_id", _dict(environment.get("scenario_sequence_state", {})).get("phase_id", "")))
 	var result: Array = []
 	for visual_value in _array(snapshot.get("visual_objects", [])):
 		var visual := _dict(visual_value)
@@ -439,8 +441,8 @@ static func _scenario_rows(environment: Dictionary) -> Array:
 			"semantic_identity": str(visual.get("semantic_identity", "")),
 			"role": str(visual.get("role", "")),
 			"state": str(visual.get("state", "")),
-			"scenario_id": str(snapshot.get("scenario_id", environment.get("scenario_id", ""))),
-			"phase_id": str(snapshot.get("phase_id", _dict(environment.get("scenario_sequence_state", {})).get("phase_id", ""))),
+			"scenario_id": scenario_id,
+			"phase_id": phase_id,
 		}
 		result.append({
 			"instance_object_id": presentation_id,
@@ -459,7 +461,7 @@ static func _scenario_rows(environment: Dictionary) -> Array:
 			"physical": true,
 			"render_key": str(visual.get("render_key", visual.get("icon_key", visual.get("visual_type", object_type)))).strip_edges(),
 			"exact_slot_id": str(visual.get("slot_id", "")).strip_edges(),
-			"action_ids": _strings(action_ids_by_presentation.get(presentation_id, [])),
+			"action_ids": action_ids_by_presentation.get(presentation_id, []),
 			"index": result.size(),
 			"spot_field": "%s_slots" % slot_family,
 			"metadata": metadata,
@@ -482,12 +484,11 @@ static func _scenario_action_ids(snapshot: Dictionary, environment: Dictionary) 
 				presentation_id = "%s::%s" % [owner, stable_id]
 		if presentation_id.is_empty():
 			continue
-		var action_ids := _strings(result.get(presentation_id, []))
+		var action_ids: Array = result.get_or_add(presentation_id, [])
 		for action_value in _array(interaction.get("available_actions", [])):
 			var action_id := str(_dict(action_value).get("id", "")).strip_edges()
 			if not action_id.is_empty() and not action_ids.has(action_id):
 				action_ids.append(action_id)
-		result[presentation_id] = action_ids
 	return result
 
 
