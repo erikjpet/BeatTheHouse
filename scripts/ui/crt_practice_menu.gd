@@ -376,14 +376,9 @@ func _build_generation_panel() -> void:
 	var numeric_row := HBoxContainer.new()
 	numeric_row.add_theme_constant_override("separation", 10)
 	settings.add_child(numeric_row)
-	for setting in [["Bankroll", "_game_test_bankroll"], ["Min", "_game_test_stake_floor"], ["Max", "_game_test_stake_ceiling"]]:
-		var group: VBoxContainer = _host.practice.game_test_spin_group(str(setting[0]), str(setting[1]))
-		numeric_row.add_child(group)
-		for child in group.get_children():
-			if child is SpinBox:
-				(child as SpinBox).custom_minimum_size.y = 42
-			elif child is Label:
-				(child as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+	_host.game_test_bankroll_input = _add_numeric_setting(numeric_row, "Bankroll", 1, 999999, 100000)
+	_host.game_test_stake_floor_input = _add_numeric_setting(numeric_row, "Min", 0, 10000, 1)
+	_host.game_test_stake_ceiling_input = _add_numeric_setting(numeric_row, "Max", 1, 100000, 200)
 	_security = OptionButton.new()
 	_security.name = "PracticeSecurity"
 	_security.custom_minimum_size = Vector2(104, 42)
@@ -410,6 +405,27 @@ func _build_generation_panel() -> void:
 	var hint := _label("Seed and setup stay selected when you Leave a game.", 12, VisualStyle.SOFT)
 	hint.clip_text = true
 	settings.add_child(hint)
+
+
+func _add_numeric_setting(row: HBoxContainer, title: String, minimum: int, maximum: int, initial: int) -> SpinBox:
+	var group := VBoxContainer.new()
+	group.add_theme_constant_override("separation", 2)
+	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var label: Label = _host._label(title, 10)
+	_host._set_control_font_color(label, VisualStyle.CYAN_2)
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	group.add_child(label)
+	var spin := SpinBox.new()
+	spin.custom_minimum_size.y = 42
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spin.rounded = true
+	spin.min_value = minimum
+	spin.max_value = maximum
+	spin.step = 1
+	spin.value = initial
+	group.add_child(spin)
+	row.add_child(group)
+	return spin
 
 
 func _label(text_value: String, font_size: int, color: Color) -> Label:

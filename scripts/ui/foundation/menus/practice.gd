@@ -66,40 +66,6 @@ func game_test_variants(game_id: String) -> Dictionary:
 	return source.practice_variants() if source != null else {}
 
 
-func game_test_spin_group(label_text: String, target_id: String) -> VBoxContainer:
-	var group := VBoxContainer.new()
-	group.add_theme_constant_override("separation", 2)
-	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var label := app._label(label_text, 10)
-	app._set_control_font_color(label, VisualStyle.CYAN_2)
-	group.add_child(label)
-	var spin := SpinBox.new()
-	spin.custom_minimum_size = Vector2(0, 26)
-	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spin.rounded = true
-	match target_id:
-		"_game_test_bankroll":
-			spin.min_value = 1
-			spin.max_value = 999999
-			spin.step = 1
-			spin.value = 100000
-			app.game_test_bankroll_input = spin
-		"_game_test_stake_floor":
-			spin.min_value = 0
-			spin.max_value = 10000
-			spin.step = 1
-			spin.value = 1
-			app.game_test_stake_floor_input = spin
-		"_game_test_stake_ceiling":
-			spin.min_value = 1
-			spin.max_value = 100000
-			spin.step = 1
-			spin.value = 200
-			app.game_test_stake_ceiling_input = spin
-	group.add_child(spin)
-	return group
-
-
 func _begin_crt_entry_wait() -> void:
 	app._crt_entry_wait_run = app.run_state
 	_crt_entry_wait_simulation_msec = app._environment_simulation_time_msec()
