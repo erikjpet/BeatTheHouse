@@ -159,7 +159,7 @@ func build_settings_overlay() -> void:
 	app.settings_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.settings_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	app.settings_menu.setup(app.user_settings, settings_panel)
-	app.settings_menu.cancel_requested.connect(app.close_settings_menu)
+	app.settings_menu.cancel_requested.connect(close_settings_menu)
 	app.settings_menu.settings_applied.connect(on_settings_applied)
 	app.settings_menu.reset_tips_requested.connect(app.coach_guidance.on_reset_coach_tips_requested)
 	app.settings_menu.copy_diagnostics_requested.connect(copy_diagnostics)
@@ -167,7 +167,7 @@ func build_settings_overlay() -> void:
 	if not FoundationMain.PersistencePathsScript.distribution_build():
 		app.settings_menu.game_library_requested.connect(on_settings_game_library_requested)
 		app.settings_menu.environment_library_requested.connect(app.room_workshop.on_settings_environment_library_requested)
-		app.settings_menu.booster_box_requested.connect(app._on_settings_booster_box_requested)
+		app.settings_menu.booster_box_requested.connect(app.meta_items.on_settings_booster_box_requested)
 	settings_panel.add_child(app.settings_menu)
 	app.settings_overlay.visibility_changed.connect(func():
 		if app.settings_overlay.visible:

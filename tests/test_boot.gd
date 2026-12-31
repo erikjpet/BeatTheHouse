@@ -143,7 +143,7 @@ func _check_distribution_access(app: Node) -> bool:
 			or not settings.alternate_item_icons:
 		push_error("Player settings must ignore old developer flags and retain the icon preference.")
 		return false
-	app.open_settings_menu()
+	app.settings.open_settings_menu()
 	var menu: SettingsMenu = app.settings_menu
 	if app.game_library_button != null or app.environment_library_button != null or menu.game_library != null \
 			or menu.environment_library != null or menu.add_booster_box != null or menu.crystal_ball_debug != null \
@@ -154,11 +154,11 @@ func _check_distribution_access(app: Node) -> bool:
 		return false
 	var collection: MetaCollectionService = app.meta_collection_service
 	var before := collection.snapshot()
-	app._on_settings_booster_box_requested("roadside")
+	app.meta_items.on_settings_booster_box_requested("roadside")
 	if collection.grant_developer_booster("roadside").ok or collection.snapshot() != before:
 		push_error("A developer booster request changed the player collection.")
 		return false
-	app.close_settings_menu()
+	app.settings.close_settings_menu()
 	var shortcut := InputEventKey.new()
 	shortcut.keycode = KEY_F1
 	shortcut.pressed = true

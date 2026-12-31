@@ -233,7 +233,7 @@ static func _build_room_actions(host: Variant) -> void:
 	host.career_button = room.add_action("career", "Career", "View your run records", "View Records",
 		host._portrait_menu_callback(Callable(host, "open_career_stats_screen")))
 	host.settings_button = room.add_action("settings", "Settings", "Adjust audio, video and controls.", "Open Settings",
-		host._portrait_menu_callback(Callable(host, "open_settings_menu")))
+		host._portrait_menu_callback(host.settings.open_settings_menu))
 	host.exit_game_button = room.add_action("exit", "Exit Game", "Close the game", "Exit Game",
 		host._portrait_menu_callback(Callable(host, "exit_game")))
 	if host.show_game_library_launcher:
@@ -548,7 +548,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.top_menu_button = host._hud_nav_button("Menu", Callable(host, "open_run_menu"))
 	host.top_menu_button.custom_minimum_size = Vector2(86, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	hud_row.add_child(host.top_menu_button)
-	host.top_settings_button = host._hud_nav_button("Settings", Callable(host, "open_settings_menu"))
+	host.top_settings_button = host._hud_nav_button("Settings", host.settings.open_settings_menu)
 	host.top_settings_button.custom_minimum_size = Vector2(100, host.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	hud_row.add_child(host.top_settings_button)
 	host.top_inventory_button = host._hud_nav_button("Inventory", Callable(host, "open_run_inventory"))

@@ -259,7 +259,7 @@ func _check_scratched_pockets(app, service: MetaCollectionService) -> void:
 
 
 func _check_developer_boxes(app, service: MetaCollectionService) -> void:
-	app.open_settings_menu()
+	app.settings.open_settings_menu()
 	var menu: SettingsMenu = app.settings_menu
 	var picker := menu.booster_collection
 	var balance := int(service.presentation_snapshot().gold_balance)
@@ -280,7 +280,7 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 	menu.add_booster_box.pressed.emit()
 	var repeat: Dictionary = service.unopened_bags().back()
 	check(int(repeat.instance_id) != granted[str(picker.get_selected_metadata())], "Repeat grant reused a box")
-	app.close_settings_menu()
+	app.settings.close_settings_menu()
 	service.load()
 	check(int(service.presentation_snapshot().gold_balance) == balance, "A developer grant spent gold")
 	var saved_stock: Dictionary = service.ticket_shelf().sal

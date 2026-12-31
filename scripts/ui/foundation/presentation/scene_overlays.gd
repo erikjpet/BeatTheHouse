@@ -493,7 +493,7 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	scroll_stack.add_child(grid)
 	app.run_menu_journal_button = _add_run_menu_button(grid, "Journal", app.open_run_journal)
-	app.run_menu_settings_button = _add_run_menu_button(grid, "Settings", app.open_settings_menu)
+	app.run_menu_settings_button = _add_run_menu_button(grid, "Settings", app.settings.open_settings_menu)
 	symbol_toggle = _add_run_menu_button(grid, "Item symbols", _toggle_symbols)
 	app.run_menu_main_menu_button = _add_run_menu_button(grid, "Main Menu", app.return_to_main_menu)
 	symbol_guide = _attribute_glyph_legend_panel()

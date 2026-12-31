@@ -3699,18 +3699,6 @@ func support_diagnostics_text() -> String:
 	return JSON.stringify(SupportDiagnosticsScript.snapshot(saved, loaded, autosave_last_error_code), "  ")
 
 
-func open_settings_menu() -> void:
-	settings.open_settings_menu()
-
-
-func close_settings_menu() -> void:
-	settings.close_settings_menu()
-
-
-func _on_settings_booster_box_requested(series: String) -> void:
-	meta_items.on_settings_booster_box_requested(series)
-
-
 func _is_environment_test_session() -> bool:
 	return dev_environment_test_mode and run_state != null
 
