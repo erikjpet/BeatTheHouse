@@ -253,10 +253,9 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"metadata": {"mode": str(live.get("mode", ""))},
 	}
 	var result_message := "Bonus active: %s." % str(live.get("mode", "feature")).replace("_", " ").capitalize()
-	var bet_ladder: Dictionary = machine.get("bet_ladder", {}) if typeof(machine.get("bet_ladder", {})) == TYPE_DICTIONARY else {}
-	var selected_bet: Dictionary = machine.get("selected_bet", {}) if typeof(machine.get("selected_bet", {})) == TYPE_DICTIONARY else {}
-	var selected_bet_id := str(selected_bet.get("id", bet_ladder.get("selected_id", "bet_2")))
-	var selected_bet_total := int(selected_bet.get("total_credits", 2))
+	var selected_bet := StateScript.selected_bet(machine)
+	var selected_bet_id := str(selected_bet.id)
+	var selected_bet_total := int(selected_bet.total_credits)
 	return {
 		"surface_renderer": "slot_machine",
 		"surface_life": "reel_machine",

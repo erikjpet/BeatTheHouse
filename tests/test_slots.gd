@@ -23,6 +23,7 @@ func _initialize() -> void:
 		_check_pinball(layout)
 	_check_buffalo_auto()
 	_check_pinball_coin_out()
+	_check_pinball_stake()
 	quit(1 if failed else 0)
 
 
@@ -149,6 +150,19 @@ func _check_pinball_coin_out() -> void:
 			break
 		early = early or paid > 0
 	_require(early and not SlotMachineState.active_bonus_incomplete(machine), "Expected momentum before the last ball.")
+
+
+func _check_pinball_stake() -> void:
+	var stream := RngStream.new()
+	stream.configure(40197)
+	var machine := SlotMachineGenerator.new().build_machine_from_ids(game, {"type_id":"pinball", "format_id":"line_5x3"}, stream)
+	machine = SlotMachineState.set_selected_bet(machine, "bet_5")
+	machine.active_bonus = resolver.pinball.open_feature(machine, 5, stream, game)
+	var presentation := SlotPresentation.new()
+	var board := presentation.surface_state(machine, null, game)
+	var reveal := presentation.realtime_state_patch(machine, null, {}, {}, game)
+	_require(board.slot_selected_bet == 5 and reveal.selected_bet_total_credits == 5,
+		"Entering Pinball must keep the selected wager on the board.")
 
 
 func _check_pinball(layout: Dictionary) -> void:
