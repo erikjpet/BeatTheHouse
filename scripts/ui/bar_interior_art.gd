@@ -352,8 +352,7 @@ func _draw_moving_art(ink: PaintLayers) -> void:
 	_art_transform(art_offset)
 	if exit_open * HOVER_OPEN > 0.002:
 		entrance_wall(true)
-		broken_beer_bottle()
-		entrance_atm()
+		paint.still("entrance props", ThemeDB.fallback_font, _draw_entrance_props)
 	arcade_road()
 	clock_hand()
 	opener()
@@ -1246,6 +1245,11 @@ static func exit_door_bounds() -> Rect2:
 
 func is_exit_door(point: Vector2) -> bool:
 	return Geometry2D.is_point_in_polygon(point, _exit_door)
+
+
+func _draw_entrance_props() -> void:
+	broken_beer_bottle()
+	entrance_atm()
 
 
 func entrance_atm() -> void:
