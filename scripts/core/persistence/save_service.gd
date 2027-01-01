@@ -389,17 +389,31 @@ func load_run(slot_id: String = "autosave") -> Variant:
 	return _load_run_steps.call(slot_id)
 
 
-# Home only needs to know which gear is out on a run. A write replaces
-# the fingerprint, and an external edit must pass a fresh restore.
-func load_home_gear(slot_id: String) -> Dictionary:
+# Only a full restore records Home gear and terminal status. A write
+# replaces the fingerprint, and an external edit requires a fresh restore.
+func _verified_loaded_primary(slot_id: String) -> Dictionary:
 	if async_save_in_flight():
 		wait_for_async_save()
 	var clean_slot := _slot_id(slot_id)
 	var entry: Dictionary = trusted_primary_fingerprints.get(clean_slot, {})
 	if entry.has("home_gear") and _primary_digest_is_trusted(clean_slot, run_save_path(clean_slot)):
 		last_load_outcome = _primary_load_outcome(clean_slot)
+		return entry
+	return {}
+
+
+func load_home_gear(slot_id: String) -> Dictionary:
+	var entry := _verified_loaded_primary(slot_id)
+	if not entry.is_empty():
 		return entry.home_gear.duplicate(true)
-	return _home_gear(load_run(clean_slot))
+	return _home_gear(load_run(slot_id))
+
+
+func load_terminal_run(slot_id: String) -> RunState:
+	if not _verified_loaded_primary(slot_id).get("terminal", true):
+		return null
+	var saved: RunState = load_run(slot_id)
+	return saved if saved != null and saved.is_terminal() else null
 
 
 static func _home_gear(saved: RunState) -> Dictionary:
@@ -426,7 +440,9 @@ func _load_run_steps(slot_id: String, frame_boundary: Signal = Signal()) -> Vari
 		# The next save still hashes the actual file before trusting this proof.
 		_remember_primary_digest(clean_slot, run_save_path(clean_slot), str(primary.get("validated_sha256", "")))
 		if trusted_primary_fingerprints.has(clean_slot):
-			trusted_primary_fingerprints[clean_slot].home_gear = _home_gear(primary.run_state).duplicate(true)
+			var entry: Dictionary = trusted_primary_fingerprints[clean_slot]
+			entry.home_gear = _home_gear(primary.run_state).duplicate(true)
+			entry.terminal = primary.run_state.is_terminal()
 		last_load_outcome = _primary_load_outcome(clean_slot)
 		return primary.get("run_state")
 	var backup := await _read_run_state_from_path(backup_save_path(clean_slot), frame_boundary)

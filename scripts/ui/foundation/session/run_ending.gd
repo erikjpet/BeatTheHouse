@@ -528,11 +528,11 @@ func settle_terminal_meta_before_replacement(replacing_run: bool = false) -> boo
 		app._show_message(app.save_status_message)
 		return false
 	if app.save_service != null:
-		var saved: Variant = app.save_service.load_run(app.autosave_slot_id)
-		if replacing_run and saved is RunState and victory_keepsake_unclaimed(saved):
+		var saved := app.save_service.load_terminal_run(app.autosave_slot_id)
+		if replacing_run and victory_keepsake_unclaimed(saved):
 			app.load_foundation_run()
 			return false
-		if saved is RunState and saved.is_terminal() and not settle_terminal_meta_outcome(saved):
+		if saved != null and not settle_terminal_meta_outcome(saved):
 			app._show_message(app.save_status_message)
 			return false
 	return true
