@@ -586,7 +586,11 @@ static func _replay_causal_records(initial: Dictionary, definition: Dictionary, 
 				if batch_fact_index >= expected_receipt_keys.size() or str(fact_record.get("receipt_key", "")) != str(expected_receipt_keys[batch_fact_index]) or int(fact_record.get("flush_boundary_serial", -1)) != target_boundary:
 					return {"ok": false, "state": initial, "errors": ["scenario causal fact batch contains conflicting flush boundaries"]}
 				var envelope := JsonCoerceScript._copy_dict(fact_record.get("envelope", {}))
-				var queued := SequenceRuntimeScript.enqueue_fact(state, definition, envelope)
+				# The first enqueue and the flush normalize the entire state.
+				# Between them only the checked queue and its serial grow.
+				var reuse_state := batch_fact_index > 0 \
+						and OperationRegistryScript.validate_bounded_variant("scenario runtime state", state).is_empty()
+				var queued := SequenceRuntimeScript.enqueue_fact(state, definition, envelope, reuse_state)
 				if not bool(queued.get("ok", false)) or bool(queued.get("duplicate", false)):
 					return {"ok": false, "state": initial, "errors": ["scenario causal replay rejected a journaled fact: %s" % JSON.stringify(queued.get("errors", []))]}
 				# Replay owns the state returned by both queue operations.
