@@ -454,7 +454,12 @@ static func empty_result_deltas() -> Dictionary:
 
 
 static func surface_spec(payload: Dictionary = {}) -> Dictionary:
-	var spec := payload.duplicate(true)
+	return owned_surface_spec(payload.duplicate(true))
+
+
+# Takes ownership of the entire payload. Detach any borrowed or shared
+# collections before passing a freshly built view here.
+static func owned_surface_spec(spec: Dictionary) -> Dictionary:
 	spec["surface_renderer"] = str(spec.get("surface_renderer", spec.get("renderer", "result")))
 	spec["surface_life"] = str(spec.get("surface_life", spec.get("surface_renderer", "result")))
 	spec["surface_cast"] = str(spec.get("surface_cast", "none"))

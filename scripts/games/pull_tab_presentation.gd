@@ -69,7 +69,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		var winners := _array_view(machine.get("winner_pile", []))
 		var risk := _redemption_context(machine, winners, run_state, environment, maxi(1, _ticket_cost_total(winners)))
 		cashout_heat = int(risk.heat)
-	var spec := GameModule.surface_spec({
+	# The counter shortcuts and the X-ray marks on deals must stay
+	# independent from the ritual and item views.
+	var spec := GameModule.owned_surface_spec({
 		"surface_renderer": "pull_tab_machine",
 		"room_focus_size": RendererScript.DESIGN,
 		"surface_renderer_opaque": true,
@@ -78,9 +80,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_cast": "counter_staff_and_stock",
 		"counter_ritual": counter_ritual,
 		"counter_phase": str(counter_ritual.get("phase", "selection")),
-		"counter_actors": counter_ritual.get("actors", []),
-		"counter_objects": counter_ritual.get("objects", []),
-		"counter_attention": counter_ritual.get("attention", {}),
+		"counter_actors": counter_ritual.actors.duplicate(true),
+		"counter_objects": counter_ritual.objects.duplicate(true),
+		"counter_attention": counter_ritual.attention.duplicate(true),
 		"surface_controls_native": true,
 		"surface_fixed_price_actions": true,
 		"surface_stake_controls_required": false,
@@ -88,15 +90,15 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_presentation_time_msec": presentation_time_msec,
 		"surface_animates_idle": true,
 		"surface_embeds_outcomes": true,
-		"surface_ui_preference_keys": PULL_TAB_GLIMMER_UI_STATE_KEYS,
+		"surface_ui_preference_keys": PULL_TAB_GLIMMER_UI_STATE_KEYS.duplicate(),
 		"reduce_motion": bool(ui_state.get("reduce_motion", false)),
 		"machine_name": str(machine.get("machine_name", "Pull-Tab Counter Stock")),
 		"wager_currency": wager_currency,
 		"pull_tab_rules": "Buy a ticket, then peel its three windows top to bottom. Match three symbols on a row to win.",
 		"pull_tab_format": "Deal flare: game, form, serial, ticket count, price, prize chart. Ticket: same form/serial plus three sealed windows.",
-		"pull_tab_item_state": item_surface,
+		"pull_tab_item_state": item_surface.duplicate(true),
 		"cheat_beat": Sleight.beat("penlight:%d" % int(item_surface.penlight_fx.at), str(item_surface.penlight_fx.cue)) if not item_surface.penlight_fx.is_empty() else {},
-		"pull_tab_deals": [],
+		"pull_tab_deals": deals,
 		"pull_tab_set": _ticket_set_offer(deals, capacity),
 		"pull_tab_staff": _redeemer_label(environment),
 		"pull_tab_cashout_heat": cashout_heat,
@@ -193,9 +195,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
-	# The deal views own their prize rows. surface_spec detached the other
-	# copy of each X-ray target in pull_tab_item_state.
-	spec["pull_tab_deals"] = deals
 	# Both ticket views detach their display data from the wallet.
 	spec["pull_tab_stack"] = _ticket_stack_view(machine, ui_state, true)
 	spec["pull_tab_tray_stack"] = _tray_ticket_view_list(machine)
