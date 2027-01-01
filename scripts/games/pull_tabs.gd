@@ -19,7 +19,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_pull_tab_glimmer_session_ordinal += 1
 	_pull_tab_glimmer_target = {}
 	_pull_tab_glimmer_target_machine_fingerprint = ""
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _ensure_machine_state(run_state, environment, false, true)
 	var result := super.enter(run_state, environment)
 	result["message"] = "%s lays out four pull-tab deal rows for sale at the counter: sealed paper windows, posted prices, and a flare chart under glass." % _redeemer_label(environment)
 	result["pull_tab_machine_name"] = str(machine.get("machine_name", "Pull-Tab Counter Stock"))
@@ -708,7 +708,7 @@ func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, 
 		return maxi(0, stake)
 	if action_id != "buy_tab":
 		return 0
-	var machine := _ensure_machine_state(run_state, environment, false)
+	var machine := _ensure_machine_state(run_state, environment, false, true)
 	var deals := _array_view(machine.get("deals", []))
 	if deals.is_empty():
 		return 0
