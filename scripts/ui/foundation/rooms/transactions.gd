@@ -345,11 +345,11 @@ func clear_selected_item_offer() -> void:
 
 
 func service_hook(service_id: String) -> Dictionary:
-	return app._refresh_run_action_service().service_hook(service_id, app.selected_service_hook_id)
+	return app._refresh_run_action_service().room_hook("service", service_id, app.selected_service_hook_id)
 
 
 func lender_hook(lender_id: String) -> Dictionary:
-	return app._refresh_run_action_service().lender_hook(lender_id, app.selected_lender_hook_id)
+	return app._refresh_run_action_service().room_hook("lender", lender_id, app.selected_lender_hook_id)
 
 
 func lender_is_pawn_counter(lender_id: String) -> bool:

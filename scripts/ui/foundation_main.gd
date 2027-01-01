@@ -4239,7 +4239,7 @@ func _label_from_id(id: String) -> String:
 
 
 func _service_hook_view_list() -> Array:
-	return _refresh_run_action_service().service_hook_view_list(selected_service_hook_id)
+	return _refresh_run_action_service().room_hook_view_list("service", selected_service_hook_id)
 
 
 ## Await this to wait for a new picture. A still screen skips drawing, so it
@@ -4250,7 +4250,7 @@ func drawn_frame() -> Signal:
 
 
 func _lender_hook_view_list() -> Array:
-	return _refresh_run_action_service().lender_hook_view_list(selected_lender_hook_id)
+	return _refresh_run_action_service().room_hook_view_list("lender", selected_lender_hook_id)
 
 
 func _present_web_city_selection(quoted_choice: Dictionary) -> void:

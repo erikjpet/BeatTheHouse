@@ -663,7 +663,7 @@ func _commit_pawn_transaction(item_id: String, lender_id: String, definition: Di
 		return _service_error("The pawn transaction could not create a safe state snapshot.")
 	var candidate_service := get_script().new() as RunActionService
 	candidate_service.setup(library, candidate)
-	if not candidate_service._hook_present_in_current_environment("lender", lender_id):
+	if lender_id not in candidate_service._room_hook_ids("lender"):
 		return _service_error("The pawn counter changed before the transaction could commit.")
 	var portable := RunState.is_portable_ticket_pile_item(item_id)
 	var surrendered: Dictionary = {}
@@ -677,7 +677,7 @@ func _commit_pawn_transaction(item_id: String, lender_id: String, definition: Di
 	candidate.evaluate_immediate_terminal_state(false)
 	if candidate.is_terminal() or candidate.closing_time_forced_travel_required():
 		return _service_error("The pawn transaction was cancelled because its action boundary ended the run.")
-	if not candidate_service._hook_present_in_current_environment("lender", lender_id):
+	if lender_id not in candidate_service._room_hook_ids("lender"):
 		return _service_error("The pawn counter changed before the transaction could commit.")
 	var result: Dictionary = {}
 	if portable:
@@ -902,41 +902,32 @@ func sell_inventory_item(item_id: String) -> Dictionary:
 	return _service_success(result)
 
 
-func service_hook_view_list(selected_service_id: String = "") -> Array:
+func _room_hook_ids(kind: String) -> Array:
 	if run_state == null:
 		return []
+	if kind == "lender":
+		return JsonCoerceScript._string_array(run_state.current_environment.get("lender_hooks", []))
+	if kind != "service":
+		return []
+	var ids := JsonCoerceScript._string_array(run_state.current_environment.get("service_ids", []))
+	if run_state.inventory.has(JAZZ_DRUMMER_GLASSES_ITEM_ID) and not ids.has(JAZZ_SHOW_GLASSES_SERVICE_ID):
+		ids.append(JAZZ_SHOW_GLASSES_SERVICE_ID)
+	return ids
+
+
+func room_hook_view_list(kind: String, selected_hook_id: String = "") -> Array:
 	var options: Array = []
-	var service_ids := JsonCoerceScript._string_array(run_state.current_environment.get("service_ids", []))
-	if _jazz_glasses_service_visible() and not service_ids.has(JAZZ_SHOW_GLASSES_SERVICE_ID):
-		service_ids.append(JAZZ_SHOW_GLASSES_SERVICE_ID)
-	for service_id in service_ids:
-		var option := _visible_hook_option("service", service_id, selected_service_id)
+	for hook_id in _room_hook_ids(kind):
+		var option := _visible_hook_option(kind, hook_id, selected_hook_id)
 		if not option.is_empty():
 			options.append(option)
 	return options
 
 
-func lender_hook_view_list(selected_lender_id: String = "") -> Array:
-	if run_state == null:
-		return []
-	var options: Array = []
-	for lender_id in JsonCoerceScript._string_array(run_state.current_environment.get("lender_hooks", [])):
-		var option := _visible_hook_option("lender", lender_id, selected_lender_id)
-		if not option.is_empty():
-			options.append(option)
-	return options
-
-
-func service_hook(service_id: String, selected_service_id: String = "") -> Dictionary:
-	if not _hook_present_in_current_environment("service", service_id):
+func room_hook(kind: String, hook_id: String, selected_hook_id: String = "") -> Dictionary:
+	if hook_id not in _room_hook_ids(kind):
 		return {}
-	return _visible_hook_option("service", service_id, selected_service_id).duplicate(true)
-
-
-func lender_hook(lender_id: String, selected_lender_id: String = "") -> Dictionary:
-	if not _hook_present_in_current_environment("lender", lender_id):
-		return {}
-	return _visible_hook_option("lender", lender_id, selected_lender_id).duplicate(true)
+	return _visible_hook_option(kind, hook_id, selected_hook_id).duplicate(true)
 
 
 func _visible_hook_option(kind: String, hook_id: String, selected_hook_id: String) -> Dictionary:
@@ -1018,7 +1009,7 @@ func _hook_availability_class(kind: String, hook_id: String, definition: Diction
 func use_hook(kind: String, hook_id: String) -> Dictionary:
 	if not is_ready():
 		return _service_error("That contact is not available.")
-	if not _hook_present_in_current_environment(kind, hook_id):
+	if hook_id not in _room_hook_ids(kind):
 		return _service_error("That %s is not available here." % kind)
 	var option := hook_option(kind, hook_id)
 	if option.is_empty():
@@ -1030,18 +1021,6 @@ func use_hook(kind: String, hook_id: String) -> Dictionary:
 	var definition := hook_definition(kind, hook_id)
 	var transaction_price := maxi(0, int(option.get("cost", definition.get("cost", 0)))) if kind == "service" else 0
 	return _commit_money_transaction(transaction_price, kind, hook_id, definition)
-
-
-func _hook_present_in_current_environment(kind: String, hook_id: String) -> bool:
-	if run_state == null or hook_id.is_empty():
-		return false
-	if kind == "service":
-		if JsonCoerceScript._string_array(run_state.current_environment.get("service_ids", [])).has(hook_id):
-			return true
-		return hook_id == JAZZ_SHOW_GLASSES_SERVICE_ID and _jazz_glasses_service_visible()
-	if kind == "lender":
-		return JsonCoerceScript._string_array(run_state.current_environment.get("lender_hooks", [])).has(hook_id)
-	return false
 
 
 # Reserve cash before the turn or timed service, then recheck the offer
@@ -1121,7 +1100,7 @@ func _settle_item_purchase(source_id: String, quoted_price: int) -> Dictionary:
 
 
 func _settle_hook_transaction(transaction_kind: String, source_id: String, quoted_price: int, definition: Dictionary) -> Dictionary:
-	if not _hook_present_in_current_environment(transaction_kind, source_id):
+	if source_id not in _room_hook_ids(transaction_kind):
 		return _service_error("The service location changed before the transaction could commit.")
 	var live_option := hook_option(transaction_kind, source_id, "", quoted_price)
 	if live_option.is_empty() or not bool(live_option.get("enabled", false)) or int(live_option.get("cost", -1)) != quoted_price:
@@ -1843,10 +1822,6 @@ func _is_jazz_custom_service(service_id: String) -> bool:
 		JAZZ_LISTEN_SERVICE_ID,
 		JAZZ_SHOW_GLASSES_SERVICE_ID,
 	].has(service_id)
-
-
-func _jazz_glasses_service_visible() -> bool:
-	return run_state != null and run_state.inventory.has(JAZZ_DRUMMER_GLASSES_ITEM_ID)
 
 
 func _jazz_comped_house_drink_applies(service_id: String) -> bool:
