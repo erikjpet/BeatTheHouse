@@ -232,12 +232,18 @@ func start_meta_quick_run_confirmed() -> bool:
 	return false
 
 
-func on_run_report_new_run_requested() -> void:
-	if app._crt_practice_active():
+func _can_leave_run_report(redirect_practice := true) -> bool:
+	if redirect_practice and app._crt_practice_active():
 		app.practice.return_to_crt_selector()
-		return
+		return false
 	if app._terminal_reward_selection_pending():
 		app._show_message("Choose one keepsake to bring home.")
+		return false
+	return true
+
+
+func on_run_report_new_run_requested() -> void:
+	if not _can_leave_run_report():
 		return
 	if not _save_before_leaving("Completed run saved."):
 		return
@@ -248,11 +254,7 @@ func on_run_report_new_run_requested() -> void:
 
 
 func on_run_report_home_requested() -> void:
-	if app._crt_practice_active():
-		app.practice.return_to_crt_selector()
-		return
-	if app._terminal_reward_selection_pending():
-		app._show_message("Choose one keepsake to bring home.")
+	if not _can_leave_run_report():
 		return
 	if app.run_state != null and app.run_state.is_tutorial_run() and app.run_state.run_status == RunState.RUN_STATUS_FAILED:
 		if not _save_before_leaving("Lesson completion saved."):
@@ -264,10 +266,9 @@ func on_run_report_home_requested() -> void:
 
 
 func on_run_report_main_menu_requested() -> void:
-	if app._terminal_reward_selection_pending():
-		app._show_message("Choose one keepsake to bring home.")
-		return
-	return_to_main_menu()
+	# The menu handles its own practice navigation.
+	if _can_leave_run_report(false):
+		return_to_main_menu()
 
 
 func on_run_report_copy_seed_requested(seed: String) -> void:
