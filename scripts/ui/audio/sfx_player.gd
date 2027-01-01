@@ -1480,32 +1480,16 @@ func _sync_feature_scene_cues(scene: Dictionary, profile: Dictionary, elapsed: f
 	if scene_id != _feature_scene_audio_id:
 		_feature_scene_audio_id = scene_id
 		_clear_markers_with_prefix("feature_scene_")
-	var stages: Array = scene.get("stages", []) if typeof(scene.get("stages", [])) == TYPE_ARRAY else []
-	var start_times: Array = []
-	var cursor := 0.0
-	for stage_value in stages:
-		start_times.append(cursor)
-		if typeof(stage_value) == TYPE_DICTIONARY:
-			cursor += float(maxi(1, int((stage_value as Dictionary).get("duration_msec", 1)))) / 1000.0
 	var cues: Variant = scene.get("audio_cues")
 	if not cues is Array:
 		return
 	for cue in cues:
-		if not cue is Dictionary:
+		if not cue is Dictionary or not (elapsed >= float(cue.time_sec)):
 			continue
 		var marker := _cue_marker(_animation_id, cue)
 		if _played_markers.has(marker):
 			continue
-		var stage_index := int(cue.get("stage_index", 0))
-		var cue_time := 0.0
-		if cue.has("time_sec") or cue.has("cue_time"):
-			cue_time = _cue_time(cue, 0.0)
-		elif stage_index >= 0 and stage_index < start_times.size():
-			cue_time = float(start_times[stage_index])
-		var cue_id := str(cue.get("cue_id", cue.get("id", "")))
-		var pitch := float(profile.get("bonus_pitch", 1.0)) + float(maxi(0, stage_index % 4)) * 0.035
-		var volume_db := float(cue.get("volume_db", -2.5))
-		_trigger(marker, elapsed >= cue_time, cue_id, volume_db, pitch)
+		_trigger(marker, true, cue.cue_id, float(cue.get("volume_db", -2.5)), float(profile.get("bonus_pitch", 1.0)))
 
 
 func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, pitch: float = 1.0) -> void:
