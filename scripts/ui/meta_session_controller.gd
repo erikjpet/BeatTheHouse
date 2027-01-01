@@ -251,6 +251,26 @@ func world_map_detail_view(location_id: String, selected_node_id: String) -> Dic
 	return {"text": "\n".join(lines), "confirm_enabled": selected_node_id != location_id}
 
 
+# Keep the venue's appearance but replace in-run activities and exits.
+func _meta_room_data(archetype: Dictionary, rng: RngStream, location_id: String, exits: Array) -> Dictionary:
+	var instance := EnvironmentInstance.from_archetype(archetype, 1, rng, library, {})
+	var data: Dictionary = instance.to_dict()
+	data["world_node_id"] = location_id
+	data["world_map_travel"] = true
+	data["kind"] = location_id
+	data["game_ids"] = []
+	data["game_states"] = {}
+	data["event_ids"] = []
+	data["service_ids"] = []
+	data["lender_hooks"] = []
+	data["object_fixtures"] = []
+	data["travel_hooks"] = exits
+	data["next_archetypes"] = exits.duplicate()
+	data["meta_session"] = true
+	data["meta_location"] = location_id
+	return data
+
+
 func _build_home_environment(run_state: RunState) -> Dictionary:
 	var definition: Dictionary = meta_collection_service.housing_definition()
 	var archetype_id := str(definition.get("archetype_id", MetaCollectionServiceScript.HOUSING_BACK_ALLEY)).strip_edges()
@@ -260,30 +280,16 @@ func _build_home_environment(run_state: RunState) -> Dictionary:
 	if archetype.is_empty():
 		return {}
 	var rng := run_state.create_rng("meta_home:%s" % archetype_id)
-	var instance := EnvironmentInstance.from_archetype(archetype, 1, rng, library, {})
-	var data: Dictionary = instance.to_dict()
+	var data := _meta_room_data(archetype, rng, META_LOCATION_HOME, [META_LOCATION_START_RUN, pawn_location_id()])
 	data["id"] = "meta_home_%s" % archetype_id
 	data["archetype_id"] = archetype_id
-	data["world_node_id"] = META_LOCATION_HOME
-	data["world_map_travel"] = true
-	data["kind"] = "home"
 	data["display_name"] = str(definition.get("display_name", data.get("display_name", "Home")))
 	data["objective_hint"] = "Use room props to manage storage, bags, upgrades, and travel."
-	data["game_ids"] = []
-	data["game_states"] = {}
-	data["event_ids"] = []
 	data["item_offers"] = []
-	data["service_ids"] = []
-	data["lender_hooks"] = []
-	data["object_fixtures"] = []
-	data["travel_hooks"] = [META_LOCATION_START_RUN, pawn_location_id()]
-	data["next_archetypes"] = [META_LOCATION_START_RUN, pawn_location_id()]
 	data["home_profile"] = JsonCoerceScript._copy_dict(archetype.get("home_profile", {}))
 	data["home_containers"] = _container_rows()
-	data["home_container_index"] = JsonCoerceScript._copy_array(data.get("home_containers", [])).size()
+	data["home_container_index"] = data["home_containers"].size()
 	data["home_lost"] = false
-	data["meta_session"] = true
-	data["meta_location"] = META_LOCATION_HOME
 	data["layout"] = EnvironmentInstance.ensure_generated_layout(data)
 	return data
 
@@ -294,26 +300,12 @@ func _build_pawn_environment(run_state: RunState) -> Dictionary:
 	if archetype.is_empty():
 		return {}
 	var rng := run_state.create_rng("meta_pawn_shop")
-	var instance := EnvironmentInstance.from_archetype(archetype, 1, rng, library, {})
-	var data: Dictionary = instance.to_dict()
+	var data := _meta_room_data(archetype, rng, pawn_location, [META_LOCATION_HOME, META_LOCATION_START_RUN])
 	data["id"] = "meta_pawn_shop"
-	data["world_node_id"] = pawn_location
-	data["world_map_travel"] = true
-	data["kind"] = "pawn" + "_shop"
 	data["display_name"] = "Sal's Pawn Shop"
 	data["objective_hint"] = "Trade prints at Sal's table, check the ticket machine, or visit the pawn counter."
-	data["game_ids"] = []
-	data["game_states"] = {}
-	data["event_ids"] = []
 	data["item_offers"] = _sal_layout_item_offers()
-	data["service_ids"] = []
-	data["lender_hooks"] = []
-	data["object_fixtures"] = []
-	data["travel_hooks"] = [META_LOCATION_HOME, META_LOCATION_START_RUN]
-	data["next_archetypes"] = [META_LOCATION_HOME, META_LOCATION_START_RUN]
 	data["home_containers"] = []
-	data["meta_session"] = true
-	data["meta_location"] = pawn_location
 	var fixtures := []
 	for shop: String in SalPrints.LABELS:
 		fixtures.append({"object_id": shop, "object_type": shop, "visual_prop": shop, "slot_family": "fixed",
