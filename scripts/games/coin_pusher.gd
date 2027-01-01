@@ -218,20 +218,17 @@ func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 
 
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var capacity := run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0
-	return {
+	var stakes := _surface_action_stake_view(run_state, environment)
+	var result := {
 		"ok": true,
 		"type": "game_actions",
 		"game_id": get_id(),
 		"legal_actions": legal_actions(run_state, environment),
 		"cheat_actions": cheat_actions(run_state, environment),
-		"stake_floor": _drop_cost(environment),
-		"stake_ceiling": maxi(_drop_cost(environment), capacity),
-		"base_stake_ceiling": maxi(_drop_cost(environment), capacity),
-		"economy_stake_ceiling": maxi(_drop_cost(environment), capacity),
-		"economy_state": run_state.economy() if run_state != null else {},
-		"economy_pressure_applied": false,
+		"economy_stake_ceiling": stakes["stake_ceiling"],
 	}
+	result.merge(stakes)
+	return result
 
 
 func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
@@ -438,7 +435,7 @@ func surface_action_command(surface_action: String, _index: int, _confirm_reques
 	match surface_action:
 		"coin_pusher_drop":
 			if _drop_refused(machine):
-				return GameModule.surface_command({"handled": true, "message": "The coin slot refuses the %s; nothing was charged." % _drop_coin_label(environment)}, true)
+				return GameModule.surface_command({"handled": true, "message": "The coin slot refuses the %s; nothing was charged." % _drop_coin_label(_drop_cost(environment))}, true)
 			if debug_action_timing:
 				_last_action_timing_usec["command_dispatch"] = Time.get_ticks_usec() - debug_action_stage_started_usec
 				_last_action_timing_usec["command_total"] = Time.get_ticks_usec() - debug_action_started_usec
@@ -535,7 +532,7 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 			var stake := int(price["coin_pusher_drop_payable_total"])
 			var released := {"coin_pusher_drop_charge_count": 0}.merged(_drop_price_view(run_state, environment))
 			if stake <= 0:
-				return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true, "message": "The slot needs another %s." % _drop_coin_label(environment), "surface_state_patch": released}, true)
+				return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true, "message": "The slot needs another %s." % _drop_coin_label(price["coin_pusher_drop_cost"]), "surface_state_patch": released}, true)
 			return GameModule.surface_command({"handled": true, "ui_state": next_state, "direct_resolve": true, "action_id": DROP_ACTION, "action_kind": "legal", "set_stake": stake, "skip_stake_validation": true, "preserve_surface_ui_state": true, "surface_state_patch": released}, true)
 		return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true}, true)
 	if phase == "begin":
@@ -723,7 +720,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		return _empty_pusher_result(action_id, environment, "Red light. This cabinet stays dead tonight; the rest of the room is open.")
 	if action_id == DROP_ACTION:
 		if _drop_refused(machine):
-			var refused_result := _empty_pusher_result(action_id, environment, "The coin slot refuses the %s; nothing was charged." % _drop_coin_label(environment))
+			var refused_result := _empty_pusher_result(action_id, environment, "The coin slot refuses the %s; nothing was charged." % _drop_coin_label(_drop_cost(environment)))
 			refused_result["surface_action_view_patch"] = _surface_action_view_patch(machine, run_state, environment, _ui_state)
 			refused_result["preserve_surface_ui_state"] = true
 			return refused_result
@@ -739,10 +736,11 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		var density := maxi(_cold_density(), int(machine.get("cold_quarters_density_armed", 0))) if bool(machine.get("cold_quarters_armed", false)) else 1
 		machine["cold_quarters_armed"] = false
 		machine["cold_quarters_density_armed"] = 0
-		var requested_count := maxi(1, _stake / maxi(1, _drop_cost(environment)))
+		var unit_cost := _drop_cost(environment)
+		var requested_count := maxi(1, _stake / unit_cost)
 		var nozzle_id := _selected_nozzle_id(machine, simulation)
 		# Ridge value is sampled when the physical coin crosses the tray lip.
-		var queued_count := CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": density, "provenance": {}, "chain_depth": 0, "bonus_origin": false, "unit_cost": _drop_cost(environment)}, requested_count)
+		var queued_count := CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": density, "provenance": {}, "chain_depth": 0, "bonus_origin": false, "unit_cost": unit_cost}, requested_count)
 		if queued_count > 0:
 			machine["paid_drop_pending"] = true
 			var settlement_session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
@@ -750,10 +748,10 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		if debug_action_timing:
 			_last_action_timing_usec["resolve_enqueue_drops"] = Time.get_ticks_usec() - debug_resolve_stage_started_usec
 			debug_resolve_stage_started_usec = Time.get_ticks_usec()
-		var total_cost := queued_count * _drop_cost(environment)
+		var total_cost := queued_count * unit_cost
 		machine["action_count"] = int(machine.get("action_count", 0)) + queued_count
 		machine["total_cost"] = int(machine.get("total_cost", 0)) + total_cost
-		machine["last_message"] = "%d %s%s queued through %s. The nozzle can move while they feed." % [queued_count, _drop_coin_label(environment), "" if queued_count == 1 else "s", nozzle_id]
+		machine["last_message"] = "%d %s%s queued through %s. The nozzle can move while they feed." % [queued_count, _drop_coin_label(unit_cost), "" if queued_count == 1 else "s", nozzle_id]
 		_write_live_durable(run_state, environment, machine, false, DROP_DURABLE_KEYS)
 		if debug_action_timing:
 			_last_action_timing_usec["resolve_write_durable"] = Time.get_ticks_usec() - debug_resolve_stage_started_usec
@@ -858,7 +856,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 	if settled_empty_drop_count > 0:
 		patch["coin_pusher_settlement_outcome"] = "no_payout"
 		patch["coin_pusher_settled_drop_count"] = settled_empty_drop_count
-		patch["outcome_message"] = "%d %s%s settle. Nothing reaches the tray." % [settled_empty_drop_count, _drop_coin_label(environment), "" if settled_empty_drop_count == 1 else "s"]
+		patch["outcome_message"] = "%d %s%s settle. Nothing reaches the tray." % [settled_empty_drop_count, _drop_coin_label(_drop_cost(environment)), "" if settled_empty_drop_count == 1 else "s"]
 	return patch
 
 
@@ -1727,9 +1725,10 @@ func _machine_goal_state(machine: Dictionary, simulation: Dictionary) -> Diction
 
 func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, tray: Array, run_state: RunState = null, environment: Dictionary = {}) -> Dictionary:
 	var drop_refused := _drop_refused(machine)
+	var drop_label := "DROP $%d" % _drop_cost(environment)
 	var result := {
-		"coin_pusher_drop": {"label": "DROP $%d" % _drop_cost(environment), "enabled": not drop_refused},
-		DROP_CHARGE_ACTION: {"label": "DROP $%d" % _drop_cost(environment), "enabled": not drop_refused},
+		"coin_pusher_drop": {"label": drop_label, "enabled": not drop_refused},
+		DROP_CHARGE_ACTION: {"label": drop_label, "enabled": not drop_refused},
 		SKILL_STOP_ACTION: {"label": "RELEASE" if bool(simulation.get("skill_stop_engaged", false)) else "SKILL STOP", "enabled": true, "lit": bool(simulation.get("skill_stop_engaged", false))},
 		COLLECT_ACTION: {"label": "COLLECT", "enabled": not tray.is_empty()},
 		"coin_pusher_nudge": {"label": "NUDGE", "enabled": run_state != null and not run_state.challenge_cheat_actions_disabled()},
@@ -1843,10 +1842,12 @@ func _drop_price_view(run_state: RunState, environment: Dictionary, held_count: 
 
 func _surface_action_stake_view(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var capacity := run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0
+	var cost := _drop_cost(environment)
+	var ceiling := maxi(cost, capacity)
 	return {
-		"stake_floor": _drop_cost(environment),
-		"stake_ceiling": maxi(_drop_cost(environment), capacity),
-		"base_stake_ceiling": maxi(_drop_cost(environment), capacity),
+		"stake_floor": cost,
+		"stake_ceiling": ceiling,
+		"base_stake_ceiling": ceiling,
 		"economy_state": run_state.economy() if run_state != null else {},
 		"economy_pressure_applied": false,
 	}
@@ -3271,8 +3272,7 @@ func _coin_value(environment: Dictionary = {}) -> int:
 	return _cabinet_price(environment, "coin_value", _int_tuning("coin_value", 1))
 
 
-func _drop_coin_label(environment: Dictionary) -> String:
-	var cost := _drop_cost(environment)
+func _drop_coin_label(cost: int) -> String:
 	return "$%d coin" % cost if cost > 1 else "quarter"
 
 
