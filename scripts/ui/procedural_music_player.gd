@@ -209,10 +209,7 @@ var _web_score_profiles: Dictionary = {}
 var _crt_title_master_thread: Thread
 var _crt_title_preparation_cancelled := false
 var _thread_cache_key: String = ""
-var _queued_generation_profile: Dictionary = {}
-var _queued_generation_cache_key: String = ""
-var _queued_generation_token: int = 0
-var _queued_generation_stage: String = ""
+var _queued_generation := {}
 var _music_fx_target: Dictionary = {}
 var _music_fx_live: Dictionary = {}
 var _music_fx_input_snapshot: Dictionary = {}
@@ -544,7 +541,7 @@ func _pcm_cache_entry_map_total(entries: Dictionary) -> int:
 
 func _pcm_cache_protected_keys() -> Dictionary:
 	var protected: Dictionary = {}
-	for key in [_current_cache_key, _current_web_music_bed_cache_key, _current_feature_cache_key, _pending_feature_cache_key, _pending_cache_key, _transition_target_cache_key, _deferred_transition_cache_key, _thread_cache_key, _queued_generation_cache_key]:
+	for key in [_current_cache_key, _current_web_music_bed_cache_key, _current_feature_cache_key, _pending_feature_cache_key, _pending_cache_key, _transition_target_cache_key, _deferred_transition_cache_key, _thread_cache_key, _queued_generation.get("cache_key", "")]:
 		if not str(key).is_empty():
 			protected[str(key)] = true
 			protected[str(key) + STATE_LAYER_SUFFIX] = true
@@ -786,7 +783,7 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 	var token := _advance_generation_token()
 	if not _ambient_primer_cache.has(cache_key):
 		_play_instant_stem_bed(profile, cache_key)
-	_request_ambient_generation(profile, cache_key, token)
+	_start_ambient_generation(profile, cache_key, token)
 
 
 # A gesture resumes the browser's audio context. Only bootstrap a missing
@@ -825,10 +822,7 @@ func stop() -> void:
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_advance_generation_token()
-	_queued_generation_profile = {}
-	_queued_generation_cache_key = ""
-	_queued_generation_token = 0
-	_queued_generation_stage = ""
+	_queued_generation = {}
 	for player_value in _stem_players.values():
 		if player_value is AudioStreamPlayer:
 			var player := player_value as AudioStreamPlayer
@@ -3412,30 +3406,22 @@ func _ambient_music_stream(profile: Dictionary) -> AudioStreamWAV:
 	return _ambient_stream_from_data(data, frames)
 
 
-func _request_ambient_generation(profile: Dictionary, cache_key: String, token: int) -> void:
+func _start_ambient_generation(profile: Dictionary, cache_key: String, token: int, stage: String = "") -> void:
 	_remember_profile(cache_key, profile)
-	if _generation_thread != null:
+	if stage.is_empty():
+		stage = AMBIENT_STAGE_PRIMER
 		if _ambient_primer_cache.has(cache_key):
 			_play_primer_stem_set(cache_key, _ambient_primer_cache[cache_key])
-		_queued_generation_profile = profile.duplicate(true)
-		_queued_generation_cache_key = cache_key
-		_queued_generation_token = token
-		_queued_generation_stage = ""
-		return
-	if _ambient_primer_cache.has(cache_key):
-		_play_primer_stem_set(cache_key, _ambient_primer_cache[cache_key])
-		_start_ambient_generation(profile, cache_key, token, AMBIENT_STAGE_FULL)
-		return
-	_start_ambient_generation(profile, cache_key, token, AMBIENT_STAGE_PRIMER)
-
-
-func _start_ambient_generation(profile: Dictionary, cache_key: String, token: int, stage: String) -> void:
-	_remember_profile(cache_key, profile)
+			stage = AMBIENT_STAGE_FULL
 	if _generation_thread != null:
-		_queued_generation_profile = profile.duplicate(true)
-		_queued_generation_cache_key = cache_key
-		_queued_generation_token = token
-		_queued_generation_stage = stage
+		# Keep only the latest destination. Recheck the native caches when
+		# the worker is free, since the current render may fill them.
+		_queued_generation = {
+			"profile": profile.duplicate(true),
+			"cache_key": cache_key,
+			"token": token,
+			"web": stage == AMBIENT_STAGE_WEB,
+		}
 		return
 	_thread_cache_key = cache_key
 	_generation_thread = Thread.new()
@@ -3530,19 +3516,16 @@ func _join_generation_thread() -> void:
 
 
 func _start_queued_generation() -> void:
-	if _queued_generation_cache_key.is_empty() or _queued_generation_profile.is_empty():
+	if _queued_generation.is_empty():
 		return
-	var profile := _queued_generation_profile.duplicate(true)
-	var cache_key := _queued_generation_cache_key
-	var token := _queued_generation_token
-	var stage := _queued_generation_stage
-	_queued_generation_profile = {}
-	_queued_generation_cache_key = ""
-	_queued_generation_token = 0
-	_queued_generation_stage = ""
-	if token != _current_generation_token() or cache_key != _pending_cache_key:
+	var request := _queued_generation
+	_queued_generation = {}
+	var profile: Dictionary = request.profile
+	var cache_key: String = request.cache_key
+	var token: int = request.token
+	if cache_key.is_empty() or profile.is_empty() or token != _current_generation_token() or cache_key != _pending_cache_key:
 		return
-	if stage == AMBIENT_STAGE_WEB:
+	if request.web:
 		if _web_music_bed_cache.has(cache_key):
 			_play_web_full_bed(profile, cache_key)
 			return
@@ -3551,7 +3534,7 @@ func _start_queued_generation() -> void:
 	if _ambient_stream_cache.has(cache_key):
 		_accept_full_stem_set(cache_key, _ambient_stream_cache[cache_key])
 		return
-	_request_ambient_generation(profile, cache_key, token)
+	_start_ambient_generation(profile, cache_key, token)
 
 
 func _apply_generated_ambient_data(result: Dictionary) -> void:
@@ -4507,10 +4490,7 @@ func _play_web_full_bed(profile: Dictionary, cache_key: String, prepared: Dictio
 		_request_web_music_bed_generation(profile, cache_key)
 		return
 	_pending_cache_key = ""
-	_queued_generation_profile = {}
-	_queued_generation_cache_key = ""
-	_queued_generation_token = 0
-	_queued_generation_stage = ""
+	_queued_generation = {}
 	_advance_generation_token()
 	var stem_set: Dictionary = _web_music_bed_cache.get(cache_key, {}) as Dictionary
 	if not _stem_set_contract_valid(stem_set):
