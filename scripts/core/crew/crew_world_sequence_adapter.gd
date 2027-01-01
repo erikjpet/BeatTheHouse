@@ -367,10 +367,9 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 
 static func definition_claims(definition: Dictionary) -> Array:
 	var result: Array = []
-	var authored := SequenceSchemaScript.sequence(definition)
+	var blocks := _operation_blocks(definition)
 	for family in ["scene_ops", "interaction_ops", "actor_ops"]:
-		for operation_value in _all_operations(authored, family):
-			var operation := _dict(operation_value)
+		for operation in _all_operations(blocks, family):
 			var owner := str(operation.get("target_owner_namespace", operation.get("owner_namespace", "")))
 			var stable_id := str(operation.get("target_stable_object_id", operation.get("stable_object_id", "")))
 			if owner.is_empty() or stable_id.is_empty():
@@ -583,22 +582,36 @@ static func _durable_state(value: Variant) -> Dictionary:
 	return state
 
 
-static func _all_operations(authored: Dictionary, family: String) -> Array:
-	var result: Array = []
-	for phase_value in _array(_dict(authored.get("phase_graph", {})).get("phases", [])):
-		result.append_array(_array(_dict(phase_value).get(family, [])))
-	for aftermath_value in _dict(authored.get("aftermath", {})).values():
-		result.append_array(_array(_dict(aftermath_value).get(family, [])))
-	result.append_array(_array(_dict(authored.get("cleanup", {})).get(family, [])))
+# Claims and ownership checks only read these records. Keep authored
+# order and gather the blocks once for all the operation families.
+static func _operation_blocks(definition: Dictionary) -> Array:
+	var authored := SequenceSchemaScript.sequence(definition)
+	var blocks: Array = []
+	var graph: Variant = authored.get("phase_graph")
+	if graph is Dictionary and graph.get("phases") is Array:
+		blocks.append_array(graph.phases)
+	var aftermath: Variant = authored.get("aftermath")
+	if aftermath is Dictionary:
+		blocks.append_array(aftermath.values())
+	blocks.append(authored.get("cleanup"))
+	return blocks
+
+
+static func _all_operations(blocks: Array, family: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for block in blocks:
+		if block is Dictionary and block.get(family) is Array:
+			for operation in block[family]:
+				if operation is Dictionary:
+					result.append(operation)
 	return result
 
 
 static func _definition_creation_owner_namespaces(definition: Dictionary) -> Array:
 	var result: Array = []
-	var authored := SequenceSchemaScript.sequence(definition)
+	var blocks := _operation_blocks(definition)
 	for family in ["scene_ops", "interaction_ops", "actor_ops", "service_ops", "game_ops"]:
-		for operation_value in _all_operations(authored, family):
-			var operation := _dict(operation_value)
+		for operation in _all_operations(blocks, family):
 			var op_id := str(operation.get("op", ""))
 			var creates: bool = family == "scene_ops" and op_id == "spawn" or family == "interaction_ops" and op_id == "add" or family == "actor_ops" and op_id == "spawn" or family in ["service_ops", "game_ops"] and op_id == "add"
 			var owner := str(operation.get("owner_namespace", ""))
