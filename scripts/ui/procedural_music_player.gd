@@ -3633,6 +3633,54 @@ func _web_music_bed_pcm_data(context: Dictionary, frames: int, sample_rate: int,
 	return _render_ambient_mix(context, 0, frames, maxi(1, sample_rate), token, true)
 
 
+# One score step spans thousands of samples. Keep this local to each
+# render range so workers can start anywhere in the loop.
+class AmbientStep:
+	var index := -1
+	var phrase_index: int
+	var beat_step: int
+	var chord_root: int
+	var chord_voicing: Array = []
+	var energy: float
+	var fill: float
+	var bass_freq := -1.0
+	var lead_freq := -1.0
+	var lead_velocity: float
+	var hat_velocity: float
+
+
+func _ambient_step(context: Dictionary, index: int, phrase_steps: int, phrase_count: int, root_midi: int, variation_seed: int) -> AmbientStep:
+	var danger := float(context.get("danger", 0.5))
+	var scale: Array = context.get("scale", SCALE_MINOR)
+	var progression_degrees: Array = context.get("progression_degrees", DEFAULT_PROGRESSION)
+	var chord_roots: Array = context.get("chord_roots", [0])
+	var chord_voicings: Array = context.get("chord_voicings", [])
+	var motif: Array = context.get("motif", DEFAULT_MOTIF)
+	var answer_transform := str(context.get("answer_transform", "inversion"))
+	var bridge_phrase_index := int(context.get("bridge_phrase_index", 2))
+	var humanize_seed := int(context.get("humanize_seed", variation_seed))
+	var step := AmbientStep.new()
+	step.index = index
+	step.phrase_index = int(index / phrase_steps) % maxi(1, phrase_count)
+	var phrase_step := index % phrase_steps
+	var bar_index := int(phrase_step / STEPS_PER_BAR) % maxi(1, chord_roots.size())
+	step.beat_step = phrase_step % STEPS_PER_BAR
+	step.chord_root = root_midi + int(chord_roots[bar_index])
+	if not chord_voicings.is_empty():
+		step.chord_voicing = chord_voicings[bar_index % chord_voicings.size()] as Array
+	step.energy = _phrase_energy(step.phrase_index, phrase_count, danger)
+	step.fill = _phrase_fill_amount(phrase_step, step.phrase_index, phrase_count, step.energy)
+	var bass_offset := _bass_offset_for_step(scale, progression_degrees, chord_roots, bar_index, step.beat_step, step.phrase_index, phrase_count, variation_seed)
+	if bass_offset > -900:
+		step.bass_freq = _midi_freq(root_midi + bass_offset)
+	var lead_offset := _lead_offset_for_step(scale, progression_degrees, motif, bar_index, phrase_step, step.phrase_index, phrase_count, variation_seed, answer_transform, bridge_phrase_index)
+	if lead_offset > -900:
+		step.lead_freq = _midi_freq(root_midi + lead_offset)
+		step.lead_velocity = _step_humanization(humanize_seed, phrase_step, step.phrase_index, 0.08)
+	step.hat_velocity = _step_humanization(humanize_seed + 29, phrase_step, step.phrase_index, 0.10)
+	return step
+
+
 func _render_ambient_mix(context: Dictionary, start_frame: int, frames: int, sample_rate: int, token: int, web: bool) -> PackedByteArray:
 	var end_frame := start_frame + frames
 	var data := _empty_pcm(frames)
@@ -3652,7 +3700,6 @@ func _render_ambient_mix(context: Dictionary, start_frame: int, frames: int, sam
 		total_steps = int(context.get("total_steps", 32))
 		duration = float(context.get("duration", step_period * float(total_steps)))
 	var root_midi := int(context.get("root_midi", 45))
-	var danger := float(context.get("danger", 0.5))
 	var volume := float(context.get("volume", 0.22))
 	var pad_gain := float(context.get("pad_gain", 0.38))
 	var bass_gain := float(context.get("bass_gain", 0.20))
@@ -3667,21 +3714,14 @@ func _render_ambient_mix(context: Dictionary, start_frame: int, frames: int, sam
 		lead_gain *= 0.72
 		drum_gain *= 0.58
 		texture_gain *= 0.68
-	var scale: Array = context.get("scale", SCALE_MINOR)
-	var progression_degrees: Array = context.get("progression_degrees", DEFAULT_PROGRESSION)
-	var chord_roots: Array = context.get("chord_roots", [0])
-	var chord_voicings: Array = context.get("chord_voicings", [])
-	var motif: Array = context.get("motif", DEFAULT_MOTIF)
 	var palette: Dictionary = context.get("instrument_palette", {}) as Dictionary
 	var swing_amount := float(context.get("swing_amount", 0.0))
-	var answer_transform := str(context.get("answer_transform", "inversion"))
-	var bridge_phrase_index := int(context.get("bridge_phrase_index", 2))
 	var texture_kind := str(context.get("texture_kind", "fluorescent"))
 	var texture_rate := float(context.get("texture_rate", 0.33))
 	var texture_seed := int(context.get("texture_seed", 0))
 	var variation_seed := int(context.get("variation_seed", texture_seed))
-	var humanize_seed := int(context.get("humanize_seed", variation_seed))
 	var i := start_frame
+	var step := AmbientStep.new()
 	while i < end_frame:
 		if token > 0 and i % GENERATION_CANCEL_CHECK_FRAMES == 0 and _generation_was_cancelled(token):
 			return PackedByteArray()
@@ -3692,30 +3732,20 @@ func _render_ambient_mix(context: Dictionary, start_frame: int, frames: int, sam
 		var t := float(i) / float(sample_rate)
 		var step_index := int(t / step_period) % total_steps
 		var step_local := fposmod(t, step_period)
-		var phrase_index := int(step_index / phrase_steps) % maxi(1, phrase_count)
-		var phrase_step := step_index % phrase_steps
-		var bar_index := int(phrase_step / STEPS_PER_BAR) % maxi(1, chord_roots.size())
-		var beat_step := phrase_step % STEPS_PER_BAR
-		var chord_root := root_midi + int(chord_roots[bar_index])
-		var chord_voicing: Array = []
-		if not chord_voicings.is_empty():
-			chord_voicing = chord_voicings[bar_index % chord_voicings.size()] as Array
-		var phrase_energy := _phrase_energy(phrase_index, phrase_count, danger)
-		var fill_amount := _phrase_fill_amount(phrase_step, phrase_index, phrase_count, phrase_energy)
-		if web:
-			fill_amount *= 0.5
-		var pad := _music_pad_voiced(root_midi, chord_voicing, chord_root, t, palette) * pad_gain * lerpf(0.94, 1.06, phrase_energy)
+		if step_index != step.index:
+			step = _ambient_step(context, step_index, phrase_steps, phrase_count, root_midi, variation_seed)
+			if web:
+				step.fill *= 0.5
+		var pad := _music_pad_voiced(root_midi, step.chord_voicing, step.chord_root, t, palette) * pad_gain * lerpf(0.94, 1.06, step.energy)
 		var bass := 0.0
-		var bass_offset := _bass_offset_for_step(scale, progression_degrees, chord_roots, bar_index, beat_step, phrase_index, phrase_count, variation_seed)
-		if bass_offset > -900:
-			bass = _music_bass(_midi_freq(root_midi + bass_offset), step_local) * bass_gain * lerpf(0.92, 1.13, phrase_energy) * _palette_value(palette, "bass_weight", 1.0)
+		if step.bass_freq >= 0.0:
+			bass = _music_bass(step.bass_freq, step_local) * bass_gain * lerpf(0.92, 1.13, step.energy) * _palette_value(palette, "bass_weight", 1.0)
 		var lead := 0.0
-		var lead_offset := _lead_offset_for_step(scale, progression_degrees, motif, bar_index, phrase_step, phrase_index, phrase_count, variation_seed, answer_transform, bridge_phrase_index)
-		if lead_offset > -900:
-			var lead_local := _swing_step_local(beat_step, step_local, step_period, swing_amount)
-			lead = _music_lead(_midi_freq(root_midi + lead_offset), lead_local, palette) * lead_gain * lerpf(0.70, 1.28, phrase_energy) * _step_humanization(humanize_seed, phrase_step, phrase_index, 0.08)
-		var drum_local := _swing_step_local(beat_step, step_local, step_period, swing_amount)
-		var drums := _music_drums(beat_step, drum_local, step_period, i + texture_seed, phrase_index, phrase_count, variation_seed, fill_amount, palette) * drum_gain * _step_humanization(humanize_seed + 29, phrase_step, phrase_index, 0.10)
+		if step.lead_freq >= 0.0:
+			var lead_local := _swing_step_local(step.beat_step, step_local, step_period, swing_amount)
+			lead = _music_lead(step.lead_freq, lead_local, palette) * lead_gain * lerpf(0.70, 1.28, step.energy) * step.lead_velocity
+		var drum_local := _swing_step_local(step.beat_step, step_local, step_period, swing_amount)
+		var drums := _music_drums(step.beat_step, drum_local, step_period, i + texture_seed, step.phrase_index, phrase_count, variation_seed, step.fill, palette) * drum_gain * step.hat_velocity
 		var heartbeat := _heartbeat_shape(fposmod(t, beat_period), beat_period) * heartbeat_gain
 		var texture := _ambient_texture_sample(texture_kind, texture_rate, t, i, texture_seed) * texture_gain
 		var siren := _music_siren(t) * siren_gain
@@ -4059,7 +4089,6 @@ func _ambient_stem_pcm_data(context: Dictionary, token: int = -1) -> Dictionary:
 	var total_steps := int(context.get("total_steps", 32))
 	var duration := float(context.get("duration", step_period * float(total_steps)))
 	var root_midi := int(context.get("root_midi", 45))
-	var danger := float(context.get("danger", 0.5))
 	var volume := float(context.get("volume", 0.22))
 	var pad_gain := float(context.get("pad_gain", 0.38))
 	var bass_gain := float(context.get("bass_gain", 0.20))
@@ -4068,62 +4097,44 @@ func _ambient_stem_pcm_data(context: Dictionary, token: int = -1) -> Dictionary:
 	var texture_gain := float(context.get("texture_gain", 0.45))
 	var heartbeat_gain := float(context.get("heartbeat_gain", 0.02))
 	var siren_gain := float(context.get("siren_gain", 0.0))
-	var scale: Array = context.get("scale", SCALE_MINOR)
-	var progression_degrees: Array = context.get("progression_degrees", DEFAULT_PROGRESSION)
-	var chord_roots: Array = context.get("chord_roots", [0])
-	var chord_voicings: Array = context.get("chord_voicings", [])
-	var motif: Array = context.get("motif", DEFAULT_MOTIF)
 	var palette: Dictionary = context.get("instrument_palette", {}) as Dictionary
 	var swing_amount := float(context.get("swing_amount", 0.0))
-	var answer_transform := str(context.get("answer_transform", "inversion"))
-	var bridge_phrase_index := int(context.get("bridge_phrase_index", 2))
 	var texture_kind := str(context.get("texture_kind", "fluorescent"))
 	var texture_rate := float(context.get("texture_rate", 0.33))
 	var texture_seed := int(context.get("texture_seed", 0))
 	var variation_seed := int(context.get("variation_seed", texture_seed))
-	var humanize_seed := int(context.get("humanize_seed", variation_seed))
 	var render_stride := maxi(1, AMBIENT_RENDER_STRIDE_FRAMES)
 	var i := 0
+	var active_palette := palette
+	var step := AmbientStep.new()
 	while i < frames:
 		if token > 0 and i % GENERATION_CANCEL_CHECK_FRAMES == 0 and _generation_was_cancelled(token):
 			return {}
 		var t := float(i) / float(SAMPLE_RATE)
 		var step_index := int(t / step_period) % total_steps
 		var step_local := fposmod(t, step_period)
-		var phrase_index := int(step_index / phrase_steps) % maxi(1, phrase_count)
-		var active_palette := _menu_tour_palette_for_phrase(phrase_index) if texture_kind == "menu_tour" else palette
-		var phrase_step := step_index % phrase_steps
-		var bar_index := int(phrase_step / STEPS_PER_BAR) % maxi(1, chord_roots.size())
-		var beat_step := phrase_step % STEPS_PER_BAR
-		var chord_root := root_midi + int(chord_roots[bar_index])
-		var chord_voicing: Array = []
-		if not chord_voicings.is_empty():
-			chord_voicing = chord_voicings[bar_index % chord_voicings.size()] as Array
-		var phrase_energy := _phrase_energy(phrase_index, phrase_count, danger)
-		var fill_amount := _phrase_fill_amount(phrase_step, phrase_index, phrase_count, phrase_energy)
+		if step_index != step.index:
+			step = _ambient_step(context, step_index, phrase_steps, phrase_count, root_midi, variation_seed)
+			if texture_kind == "menu_tour":
+				active_palette = _menu_tour_palette_for_phrase(step.phrase_index)
 		var loop_edge := _loop_edge_envelope(t, duration)
 		var stem_scale := volume * loop_edge
-		var pad := _music_pad_voiced(root_midi, chord_voicing, chord_root, t, active_palette) * pad_gain * lerpf(0.94, 1.06, phrase_energy) * stem_scale
+		var pad := _music_pad_voiced(root_midi, step.chord_voicing, step.chord_root, t, active_palette) * pad_gain * lerpf(0.94, 1.06, step.energy) * stem_scale
 		var bass := 0.0
 		var bass_dark := 0.0
-		var bass_offset := _bass_offset_for_step(scale, progression_degrees, chord_roots, bar_index, beat_step, phrase_index, phrase_count, variation_seed)
-		if bass_offset > -900:
-			var bass_freq := _midi_freq(root_midi + bass_offset)
-			var bass_note := _music_bass(bass_freq, step_local) * bass_gain * lerpf(0.92, 1.13, phrase_energy) * _palette_value(active_palette, "bass_weight", 1.0)
+		if step.bass_freq >= 0.0:
+			var bass_note := _music_bass(step.bass_freq, step_local) * bass_gain * lerpf(0.92, 1.13, step.energy) * _palette_value(active_palette, "bass_weight", 1.0)
 			bass = bass_note * stem_scale
-			bass_dark = _music_dark_bass(bass_freq, step_local) * bass_gain * 1.08 * lerpf(0.95, 1.18, phrase_energy) * stem_scale
+			bass_dark = _music_dark_bass(step.bass_freq, step_local) * bass_gain * 1.08 * lerpf(0.95, 1.18, step.energy) * stem_scale
 		var lead := 0.0
-		var lead_offset := _lead_offset_for_step(scale, progression_degrees, motif, bar_index, phrase_step, phrase_index, phrase_count, variation_seed, answer_transform, bridge_phrase_index)
-		if lead_offset > -900:
-			var lead_local := _swing_step_local(beat_step, step_local, step_period, swing_amount)
-			var lead_velocity := _step_humanization(humanize_seed, phrase_step, phrase_index, 0.08)
-			lead = _music_lead(_midi_freq(root_midi + lead_offset), lead_local, active_palette) * lead_gain * lerpf(0.70, 1.28, phrase_energy) * lead_velocity * stem_scale
+		if step.lead_freq >= 0.0:
+			var lead_local := _swing_step_local(step.beat_step, step_local, step_period, swing_amount)
+			lead = _music_lead(step.lead_freq, lead_local, active_palette) * lead_gain * lerpf(0.70, 1.28, step.energy) * step.lead_velocity * stem_scale
 		var drum_frame := i + texture_seed
-		var drum_local := _swing_step_local(beat_step, step_local, step_period, swing_amount)
-		var hat_velocity := _step_humanization(humanize_seed + 29, phrase_step, phrase_index, 0.10)
-		var drums_low := _music_drums_low(beat_step, drum_local, drum_frame, phrase_index, phrase_count, variation_seed, fill_amount, active_palette) * drum_gain * stem_scale
-		var drums_high := _music_drums_high(beat_step, drum_local, step_period, drum_frame, phrase_index, phrase_count, variation_seed, fill_amount, active_palette) * drum_gain * hat_velocity * stem_scale
-		var drums_high_double := _music_drums_high_double(beat_step, drum_local, step_period, drum_frame + 17, phrase_index, phrase_count, variation_seed, fill_amount, active_palette) * drum_gain * 0.82 * hat_velocity * stem_scale
+		var drum_local := _swing_step_local(step.beat_step, step_local, step_period, swing_amount)
+		var drums_low := _music_drums_low(step.beat_step, drum_local, drum_frame, step.phrase_index, phrase_count, variation_seed, step.fill, active_palette) * drum_gain * stem_scale
+		var drums_high := _music_drums_high(step.beat_step, drum_local, step_period, drum_frame, step.phrase_index, phrase_count, variation_seed, step.fill, active_palette) * drum_gain * step.hat_velocity * stem_scale
+		var drums_high_double := _music_drums_high_double(step.beat_step, drum_local, step_period, drum_frame + 17, step.phrase_index, phrase_count, variation_seed, step.fill, active_palette) * drum_gain * 0.82 * step.hat_velocity * stem_scale
 		var heartbeat := _heartbeat_shape(fposmod(t, beat_period), beat_period) * heartbeat_gain
 		var siren := _music_siren(t) * siren_gain
 		var tension := (heartbeat + siren) * stem_scale
