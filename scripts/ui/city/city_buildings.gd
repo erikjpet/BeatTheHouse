@@ -50,6 +50,7 @@ var _indexed_buildings := 0
 class SceneryGroup extends Node3D:
 	var draws: Dictionary
 	var instances: Array[RID] = []
+	var positioned_at: Transform3D
 
 	func _init(source: Dictionary) -> void:
 		draws = source
@@ -72,7 +73,9 @@ class SceneryGroup extends Node3D:
 					RenderingServer.instance_set_visible(instance, shown)
 				_position_instances()
 			NOTIFICATION_TRANSFORM_CHANGED:
-				_position_instances()
+				# Entering the world also queues a transform notification.
+				if global_transform != positioned_at:
+					_position_instances()
 			NOTIFICATION_VISIBILITY_CHANGED:
 				var shown := is_visible_in_tree()
 				for instance in instances:
@@ -83,9 +86,9 @@ class SceneryGroup extends Node3D:
 				instances.clear()
 
 	func _position_instances() -> void:
-		var pose := global_transform
+		positioned_at = global_transform
 		for i in instances.size():
-			RenderingServer.instance_set_transform(instances[i], pose * draws.poses[i])
+			RenderingServer.instance_set_transform(instances[i], positioned_at * draws.poses[i])
 
 
 func _can_block_venue(box: AABB) -> bool:
