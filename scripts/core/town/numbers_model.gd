@@ -168,14 +168,20 @@ func status() -> Dictionary:
 	var draw := _handle_record_at_boundary(day)
 	var post := post_action(day)
 	var total := open_slip_count()
-	var venues := JsonCoerceScript._dictionary_array(config.get("venues", []))
-	for row: Dictionary in venues:
-		var venue_id := str(row.get("id", ""))
-		var venue := venue_definition(venue_id)
-		var close := _venue_close(venue, post)
-		row["close_action"] = close
-		row["open"] = action_index < close
-		row["strictness_delta"] = int(active_leak.get("strictness_delta", 0))
+	# Publish only the fields read by rooms, book windows and travel advice.
+	var venues: Array = []
+	for venue: Dictionary in JsonCoerceScript._dictionary_array(config.get("venues"), false):
+		var venue_id := str(venue.get("id", ""))
+		var close := _venue_close(venue_definition(venue_id), post)
+		var row := {
+			"id": venue_id,
+			"post_source": bool(venue.get("post_source", false)),
+			"close_action": close,
+			"open": action_index < close,
+		}
+		if venue.has("label"):
+			row["label"] = str(venue.label)
+		venues.append(row)
 	return {
 		"action_index": action_index,
 		"day": day,
