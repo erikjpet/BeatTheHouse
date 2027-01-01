@@ -382,7 +382,7 @@ static func _payload_dictionary_loadable(payload: Dictionary, source_check: Thre
 			return false
 		# Reject damaged compressed saves during discovery.
 		return RunSaveCodecScript.storage_contents_valid(run_data as Dictionary, source_check)
-	return payload.has_all(["seed_text", "rng_state", "current_environment", "challenge_config", "bankroll"])
+	return RunSaveCodecScript._required_content_roots(payload)
 
 
 func load_run(slot_id: String = "autosave") -> Variant:
@@ -606,7 +606,7 @@ func _run_data_from_payload(payload: Dictionary, validation_proof: Dictionary, f
 		if not copied_run_data.has("act"):
 			copied_run_data["act"] = maxi(1, int(payload.get("act", 1)))
 		return copied_run_data
-	if _looks_like_run_state(payload):
+	if RunSaveCodecScript._required_content_roots(payload):
 		return payload.duplicate(true)
 	return {}
 
@@ -687,10 +687,6 @@ func _load_outcome(slot_id: String, outcome: String, primary: Dictionary, backup
 		"backup_exists": bool(backup.get("exists", false)),
 		"backup_loadable": bool(backup.get("loadable", false)),
 	}
-
-
-func _looks_like_run_state(data: Dictionary) -> bool:
-	return data.has("seed_text") and data.has("rng_state") and data.has("challenge_config") and data.has("bankroll") and data.has("current_environment")
 
 
 func _slot_id(slot_id: String) -> String:
