@@ -878,7 +878,7 @@ func fit_selection(animate := true) -> void:
 	framing = Framing.VENUE
 	var points := selection_points.duplicate()
 	points.append(survey.pin(_archetype(str(snapshot.current_node_id))))
-	points.append_array(street.waypoints)
+	points.append_array(street.trip.waypoints)
 	var axes := _view_axes(goal_tilt, goal_bearing)
 	selection_anchor = _roof_anchor(axes)
 	var padding := _rail_end_padding(axes)
@@ -1342,7 +1342,7 @@ func _rebuild_node_screen_position_cache() -> void:
 		super()
 		return
 	# Keep the view and screen transforms separate so each point rounds as before.
-	var local := screen_from_world * street.waypoints
+	var local := screen_from_world * street.trip.waypoints
 	if not local.is_empty():
 		var pixels := Basis.from_scale(Vector3(screen_pixels_per_unit, -screen_pixels_per_unit, 0))
 		local = Transform3D(pixels, Vector3(screen_middle.x, screen_middle.y, 0)) * local
@@ -1631,7 +1631,7 @@ func start_ride(receipt: Dictionary, display_size: Vector2, focus_uv: Vector2) -
 	start_center = center
 	var previous_height := maxi(1, _map_pixels.y)
 	start_span = maxf(1.0, minf(span * _ride_pixels.y / previous_height, _span_limit(camera.global_basis)))
-	var route_length := street.path.get_baked_length()
+	var route_length := street.trip.path.get_baked_length()
 	trip_duration = clampf(2.6+route_length*.004,3.2,6.0)
 	arrival_door = survey.pin(to)
 	arrival_focus_uv = focus_uv.clamp(Vector2(0.44, 0.55), Vector2(0.56, 0.78))
@@ -1639,7 +1639,7 @@ func start_ride(receipt: Dictionary, display_size: Vector2, focus_uv: Vector2) -
 	var frontage: Array = lot.ref
 	var approach := arrival_door - Vector3(float(frontage[0]), arrival_door.y, float(frontage[1]))
 	if approach.is_zero_approx():
-		approach = street.path.sample_baked(maxf(0.0, route_length - 20.0)) - arrival_door
+		approach = street.trip.path.sample_baked(maxf(0.0, route_length - 20.0)) - arrival_door
 	arrival_angles = _frontage_angles(atan2(approach.x, approach.z), survey.venue(to))
 	arrival_width = float(lot.get("width", 42.0))
 	rider.show()
@@ -1671,13 +1671,14 @@ func advance_ride(delta: float) -> bool:
 	trip_elapsed += maxf(0,delta)
 	var t := ride_progress()
 	_light_city(lerpf(trip_departure_minute, trip_arrival_minute, t))
-	var length := street.path.get_baked_length()
+	var trip := street.trip
+	var length := trip.path.get_baked_length()
 	var d := length*smoothstep(0,1,t)
-	var p := street.path.sample_baked(d)
-	var ahead := street.path.sample_baked(minf(length,d+2))
-	var leg := street.leg_at(d)
-	current_street = street.streets[leg]
-	var mode := "night_cab" if trip_mode=="night_cab" and street.modes[leg]=="taxi" else street.modes[leg]
+	var p := trip.path.sample_baked(d)
+	var ahead := trip.path.sample_baked(minf(length,d+2))
+	var leg := trip.leg_at(d)
+	current_street = trip.streets[leg]
+	var mode := "night_cab" if trip_mode=="night_cab" and trip.modes[leg]=="taxi" else trip.modes[leg]
 	rider.move_to(p,ahead,mode,d)
 	var remaining := trip_duration - trip_elapsed
 	if remaining < GUIDANCE_FADE_SECONDS:
@@ -1694,7 +1695,7 @@ func advance_ride(delta: float) -> bool:
 	# Round the camera path at intersections while the rider follows the street
 	# exactly. Taper the sample window to land on the actual end of the route.
 	var radius := minf(span * 0.12, minf(d, length - d))
-	var neighbors := street.path.sample_baked(d - radius) + street.path.sample_baked(d + radius)
+	var neighbors := trip.path.sample_baked(d - radius) + trip.path.sample_baked(d + radius)
 	var track := p.lerp(neighbors * 0.5, 0.5)
 	var offset := (arrival_focus_uv - Vector2(0.5, 0.5)) * Vector2(aspect, -1.0) * span
 	var focus := track + Vector3.UP * lerpf(5.0, 1.1, approach)

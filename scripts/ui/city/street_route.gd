@@ -15,11 +15,14 @@ class TripVisual extends RefCounted:
 	var mesh: Mesh
 	var labels := {}
 
-var path := Curve3D.new()
-var waypoints := PackedVector3Array()
-var ends := PackedFloat32Array()
-var modes := PackedStringArray()
-var streets := PackedStringArray()
+	func leg_at(distance: float) -> int:
+		for i in ends.size():
+			if distance < ends[i]:
+				return i
+		return maxi(0, ends.size()-1)
+
+
+var trip := TripVisual.new()
 var neon := ShaderMaterial.new()
 var occluded := ShaderMaterial.new()
 var street_labels: Array[Label3D] = []
@@ -71,16 +74,11 @@ func set_trip(legs: Array, reduce_motion: bool) -> void:
 	for label in street_labels:
 		label.hide()
 	street_labels.clear()
-	var visual := prepare_trip(legs)
-	path = visual.path
-	waypoints = visual.waypoints
-	ends = visual.ends
-	streets = visual.streets
-	modes = visual.modes
-	mesh = visual.mesh
-	for name_text: String in visual.labels:
+	trip = prepare_trip(legs)
+	mesh = trip.mesh
+	for name_text: String in trip.labels:
 		var label := _label_for_street(name_text)
-		label.position = visual.labels[name_text]
+		label.position = trip.labels[name_text]
 		label.show()
 		street_labels.append(label)
 
@@ -301,11 +299,3 @@ static func create_street_label() -> Label3D:
 	label.modulate = Color("#c6f3ed")
 	label.outline_modulate = Color("#142032")
 	return label
-
-
-
-func leg_at(distance: float) -> int:
-	for i in ends.size():
-		if distance < ends[i]:
-			return i
-	return maxi(0, ends.size()-1)

@@ -1688,7 +1688,7 @@ func _travel(app) -> String:
 	var load_deadline := Time.get_ticks_msec()+20000
 	while city.loading and Time.get_ticks_msec() < load_deadline:
 		await process_frame
-	if not city._active_city() or city.street.path.point_count < 2:
+	if not city._active_city() or city.street.trip.path.point_count < 2:
 		return "The playable city did not connect the selected venue to the current entrance."
 	if not city.inspecting_venue or not city.has_venue_callout():
 		return "Choosing a city destination must start inspecting its building."
@@ -1711,7 +1711,7 @@ func _travel(app) -> String:
 		return "Refreshing the selected stop moved the player's map camera."
 	var origin_pin: Vector3 = city.survey.pin("back_alley")
 	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
-	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:
+	if city.street.trip.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.trip.path.get_point_position(city.street.trip.path.point_count-1).distance_to(destination_pin)>4:
 		return "The route does not meet the entrance of each seeded tenant."
 	await process_frame
 	await process_frame
