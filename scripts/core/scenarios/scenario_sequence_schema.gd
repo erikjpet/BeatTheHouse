@@ -1241,28 +1241,18 @@ static func _apply_material_fields(current: Dictionary, op_id: String, operation
 		"move", "set_position":
 			if operation.has("anchor_id"): current["anchor_id"] = str(operation.get("anchor_id", ""))
 			if operation.has("zone_id"): current["zone_id"] = str(operation.get("zone_id", ""))
-		"reveal": current["visible"] = true
-		"hide": current["visible"] = false
 		"enable", "open":
 			current["enabled"] = true
 			current["disabled_reason"] = ""
-		"disable", "close":
+		"close":
 			current["enabled"] = false
 			current["disabled_reason"] = str(operation.get("disabled_reason", "Unavailable."))
-		"set_state": current["state"] = str(operation.get("state", ""))
-		"set_appearance": current["appearance"] = str(operation.get("appearance", ""))
-		"set_route": current["route_id"] = str(operation.get("route_id", ""))
-		"set_pose": current["pose"] = str(operation.get("pose", ""))
-		"set_behavior": current["behavior"] = str(operation.get("behavior", "idle"))
-		"gate":
-			current["enabled"] = bool(operation.get("enabled", false))
-			current["disabled_reason"] = str(operation.get("disabled_reason", "Unavailable.")) if not bool(current.get("enabled", false)) else ""
-		"retarget": current["source_id"] = str(operation.get("source_id", current.get("source_id", "")))
 		"augment":
 			var actions := _array(current.get("available_actions", [])).duplicate(true)
 			for action_value in _array(operation.get("available_actions", [])): actions.append(_dict(action_value).duplicate(true))
 			current["available_actions"] = actions
 		"set_modifier": current["modifier"] = _dict(operation.get("modifier", {})).duplicate(true)
+		_: DefaultOperationRegistryScript.apply_target_fields(current, op_id, operation)
 
 
 static func _validate_operation_receipt_uniqueness(label: String, operations: Array, errors: Array) -> void:

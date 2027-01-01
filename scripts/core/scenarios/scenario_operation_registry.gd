@@ -641,24 +641,7 @@ static func _apply_operation(state: Dictionary, family: String, operation: Dicti
 				current["zone_id"] = str(operation.get("zone_id", current.get("zone_id", "")))
 				if family == "actor_ops" and op_id == "set_position":
 					current["authored_position_route_id"] = str(operation.get("receipt_id", ""))
-			"reveal": current["visible"] = true
-			"hide": current["visible"] = false
 			"enable": current["enabled"] = true
-			"disable":
-				current["enabled"] = false
-				current["disabled_reason"] = str(operation.get("disabled_reason", "Unavailable."))
-			"set_state": current["state"] = str(operation.get("state", ""))
-			"set_appearance": current["appearance"] = str(operation.get("appearance", ""))
-			"set_route": current["route_id"] = str(operation.get("route_id", ""))
-			"set_pose": current["pose"] = str(operation.get("pose", ""))
-			"set_behavior": current["behavior"] = str(operation.get("behavior", "idle"))
-			"gate":
-				current["enabled"] = bool(operation.get("enabled", false))
-				current["disabled_reason"] = str(operation.get("disabled_reason", "Unavailable.")) if not bool(current.get("enabled", false)) else ""
-				if family == "interaction_ops" and not bool(current.get("enabled", false)):
-					current["available_actions"] = []
-					current["input_actions"] = []
-			"retarget": current["source_id"] = str(operation.get("source_id", current.get("source_id", "")))
 			"set_modifier": current["modifier"] = _dict(operation.get("modifier", {}))
 			"open":
 				current["enabled"] = true
@@ -666,8 +649,27 @@ static func _apply_operation(state: Dictionary, family: String, operation: Dicti
 			"close":
 				current["enabled"] = false
 				current["disabled_reason"] = str(operation.get("disabled_reason", "Route closed."))
+			_: apply_target_fields(current, op_id, operation)
 		collection[key] = current
 	state[collection_key] = collection
+
+
+static func apply_target_fields(current: Dictionary, op_id: String, operation: Dictionary) -> void:
+	match op_id:
+		"reveal": current["visible"] = true
+		"hide": current["visible"] = false
+		"disable":
+			current["enabled"] = false
+			current["disabled_reason"] = str(operation.get("disabled_reason", "Unavailable."))
+		"set_state": current["state"] = str(operation.get("state", ""))
+		"set_appearance": current["appearance"] = str(operation.get("appearance", ""))
+		"set_route": current["route_id"] = str(operation.get("route_id", ""))
+		"set_pose": current["pose"] = str(operation.get("pose", ""))
+		"set_behavior": current["behavior"] = str(operation.get("behavior", "idle"))
+		"gate":
+			current["enabled"] = bool(operation.get("enabled", false))
+			current["disabled_reason"] = str(operation.get("disabled_reason", "Unavailable.")) if not bool(current.get("enabled", false)) else ""
+		"retarget": current["source_id"] = str(operation.get("source_id", current.get("source_id", "")))
 
 
 static func _validate_operation_target(state: Dictionary, family: String, operation: Dictionary, cleanup_restore: bool = false) -> Array:
