@@ -1015,7 +1015,7 @@ static func commit_sequence_candidate_in_steps(environment: Dictionary, candidat
 		return passive_commit
 	var layout_input_digest := _sequence_layout_input_digest(candidate, projection)
 	if not frame_boundary.is_null(): await frame_boundary
-	var reused_commit := _commit_reused_sequence_layout(environment, candidate, next, projection, result, layout_input_digest)
+	var reused_commit := _commit_reused_sequence_layout(environment, candidate, projection, result, layout_input_digest)
 	if not reused_commit.is_empty():
 		return reused_commit
 	if not frame_boundary.is_null(): await frame_boundary
@@ -1039,19 +1039,8 @@ static func commit_sequence_candidate_in_steps(environment: Dictionary, candidat
 	candidate["scenario_layout_authority"] = JsonCoerceScript._copy_dict(layout_result.get("layout_authority", {}))
 	candidate["scenario_layout_audit"] = JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))
 	candidate["scenario_layout_authority_digest"] = authority_digest
-	candidate["scenario_render_snapshot"] = renderer_snapshot
-	candidate[TRUSTED_LAYOUT_INPUT_DIGEST_KEY] = layout_input_digest
-	_materialize_sequence_services_games_routes(candidate, sealed_projection)
-	environment.clear()
-	environment.merge(candidate, true)
-	result["state"] = next.duplicate(true)
-	result["projection"] = sealed_projection.duplicate(true)
-	result["layout_authority"] = JsonCoerceScript._copy_dict(layout_result.get("layout_authority", {}))
-	result["layout_authority_digest"] = authority_digest
-	result["layout_audit"] = JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))
-	result["renderer_snapshot"] = renderer_snapshot.duplicate(true)
-	result["warnings"] = JsonCoerceScript._copy_array(layout_result.get("warnings", []))
-	return result
+	return _publish_active_sequence_layout(environment, candidate, result, renderer_snapshot, layout_input_digest,
+		JsonCoerceScript._copy_array(layout_result.get("warnings", [])))
 
 
 static func _sequence_layout_input_digest(candidate: Dictionary, projection: Dictionary) -> String:
@@ -1068,7 +1057,7 @@ static func _sequence_layout_input_digest(candidate: Dictionary, projection: Dic
 	})
 
 
-static func _commit_reused_sequence_layout(environment: Dictionary, candidate: Dictionary, next: Dictionary, projection: Dictionary, result_value: Dictionary, input_digest: String) -> Dictionary:
+static func _commit_reused_sequence_layout(environment: Dictionary, candidate: Dictionary, projection: Dictionary, result: Dictionary, input_digest: String) -> Dictionary:
 	var stored_input_value: Variant = candidate.get(TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "")
 	if typeof(stored_input_value) != TYPE_STRING \
 		or not JsonCoerceScript._valid_sha256(str(stored_input_value)) \
@@ -1097,19 +1086,25 @@ static func _commit_reused_sequence_layout(environment: Dictionary, candidate: D
 	if not bool(renderer_snapshot.get("ok", false)) or str(renderer_snapshot.get("layout_authority_digest", "")) != authority_digest:
 		return {}
 	candidate["scenario_sequence_projection"] = sealed_projection
+	return _publish_active_sequence_layout(environment, candidate, result, renderer_snapshot, input_digest)
+
+
+# Both paths have sealed the projection. Install it with the room's services,
+# games and routes before handing the caller a detached view of the new layout.
+static func _publish_active_sequence_layout(environment: Dictionary, candidate: Dictionary, result: Dictionary, renderer_snapshot: Dictionary, input_digest: String, warnings: Array = []) -> Dictionary:
 	candidate["scenario_render_snapshot"] = renderer_snapshot
 	candidate[TRUSTED_LAYOUT_INPUT_DIGEST_KEY] = input_digest
-	_materialize_sequence_services_games_routes(candidate, sealed_projection)
+	var projection: Dictionary = candidate["scenario_sequence_projection"]
+	_materialize_sequence_services_games_routes(candidate, projection)
 	environment.clear()
 	environment.merge(candidate, true)
-	var result := result_value.duplicate(false)
-	result["state"] = next.duplicate(true)
-	result["projection"] = sealed_projection.duplicate(true)
-	result["layout_authority"] = authority.duplicate(true)
-	result["layout_authority_digest"] = authority_digest
-	result["layout_audit"] = audit.duplicate(true)
+	result["state"] = JsonCoerceScript._copy_dict(candidate["scenario_sequence_state"])
+	result["projection"] = projection.duplicate(true)
+	result["layout_authority"] = JsonCoerceScript._copy_dict(candidate.get("scenario_layout_authority", {}))
+	result["layout_authority_digest"] = str(candidate["scenario_layout_authority_digest"])
+	result["layout_audit"] = JsonCoerceScript._copy_dict(candidate["scenario_layout_audit"])
 	result["renderer_snapshot"] = renderer_snapshot.duplicate(true)
-	result["warnings"] = []
+	result["warnings"] = warnings
 	return result
 
 
