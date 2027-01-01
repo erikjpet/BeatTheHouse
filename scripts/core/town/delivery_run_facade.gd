@@ -67,11 +67,11 @@ func bind(run_state: Object) -> DeliveryRunFacade:
 	return self
 
 
-func is_active() -> bool:
+func delivery_has_active_run() -> bool:
 	return not active_run.is_empty() and str(active_run.get("status", "")) == "active"
 
 
-func snapshot() -> Dictionary:
+func delivery_snapshot() -> Dictionary:
 	if active_run.is_empty(): return {}
 	# The map and HUD annotate their own copies of the same delivery.
 	return PureValueMemo.get_value(&"delivery_snapshot", active_run, DeliveryRunModelScript.snapshot.bind(active_run))
@@ -166,14 +166,6 @@ func _delivery_begin(spec: Dictionary, mode: String) -> Dictionary:
 	if str(active_delivery_run.get("deadline_kind", DeliveryRunModelScript.DEADLINE_ACTIONS)) == DeliveryRunModelScript.DEADLINE_CLOCK:
 		message = "Package accepted. %s" % CrewDeliveryScheduleScript.timing_text(active_delivery_run, true)
 	return {"ok": true, "snapshot": delivery_snapshot(), "message": message}
-
-
-func delivery_has_active_run() -> bool:
-	return is_active()
-
-
-func delivery_snapshot() -> Dictionary:
-	return snapshot()
 
 
 func delivery_physical_interactions() -> Array:
