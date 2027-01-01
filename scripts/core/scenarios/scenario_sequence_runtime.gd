@@ -806,6 +806,12 @@ static func public_projection(state_value: Dictionary, definition: Dictionary = 
 			if _action_preconditions_publicly_available(state, definition, action):
 				available_actions.append(action)
 		interaction["available_actions"] = available_actions
+	return projection_fields(state, definition, public_semantics)
+
+
+# Both callers have validated the sequence. A drain keeps the committed
+# room objects and actions, so it only needs the other projection fields.
+static func projection_fields(state: Dictionary, definition: Dictionary, public_semantics: Dictionary) -> Dictionary:
 	var projection := {
 		"scenario_id": str(state.get("scenario_id", "")),
 		"node_id": str(state.get("node_id", "")),

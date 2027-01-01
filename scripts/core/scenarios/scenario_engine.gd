@@ -934,7 +934,7 @@ static func _commit_sequence_drain(environment: Dictionary, definition: Dictiona
 	var render_snapshot := JsonCoerceScript._copy_dict(environment.get("scenario_render_snapshot", {}))
 	if next.is_empty() or current_projection.is_empty() or render_snapshot.is_empty():
 		return _sequence_candidate_failure(environment, result, ["Scenario drain requires committed projection and renderer authority."])
-	var fresh_projection := SequenceRuntimeScript.public_projection(next, definition, true)
+	var fresh_projection := SequenceRuntimeScript.projection_fields(next, definition, {})
 	if fresh_projection.is_empty():
 		return _sequence_candidate_failure(environment, result, ["Scenario drain produced no public projection."])
 	for stable_key in ["scenario_id", "node_id", "phase_id", "status", "boundary_serial", "objectives", "local_state", "resolved_outcomes", "last_feedback"]:
