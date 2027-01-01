@@ -6,6 +6,8 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 
 # Durable physical inventory for one generated environment/layer.
+enum SequencePresentation { INACTIVE, WITHOUT_SNAPSHOT, WITH_SNAPSHOT }
+
 const SCHEMA_VERSION := 1
 const FAMILIES := ["fixed", "event", "scenario", "exit"]
 const MAX_ROWS := 512
@@ -134,8 +136,9 @@ static func _reconcile(
 		fresh_projection: bool,
 		existing_valid: bool,
 ) -> Dictionary:
-	var scenario_owned := _scenario_owned_presentations(environment)
-	var snapshot_present := _has_scenario_renderer_snapshot(environment)
+	var presentation := _sequence_presentation(environment)
+	var scenario_owned := _scenario_owned_presentations(environment) if presentation != SequencePresentation.INACTIVE else {}
+	var snapshot_present := presentation == SequencePresentation.WITH_SNAPSHOT
 	var scenario_rows: Array = []
 	if snapshot_present:
 		scenario_rows = _scenario_rows(environment)
@@ -339,12 +342,11 @@ static func validate_for_environment(manifest_value: Variant, environment: Dicti
 		var instance_id := str(instance_id_value)
 		if _dict(persisted_by_id.get(instance_id, {})) != _dict(canonical_by_id.get(instance_id, {})):
 			errors.append("Environment object manifest canonical row %s is stale or altered." % instance_id)
-	var snapshot_present := _has_scenario_renderer_snapshot(environment)
-	var active_scenario_present := has_active_sequence_presentation(environment)
+	var retain_authored := _sequence_presentation(environment) == SequencePresentation.WITHOUT_SNAPSHOT
 	for instance_id_value in persisted_by_id.keys():
 		var instance_id := str(instance_id_value)
 		var row := _dict(persisted_by_id.get(instance_id, {}))
-		var retained_authored_scenario := active_scenario_present and not snapshot_present \
+		var retained_authored_scenario := retain_authored \
 				and (str(row.get("family", "")) == "scenario" \
 						or str(row.get("source_kind", "")) == "scenario_projection") \
 				and not _row_is_runtime_projection(row)
@@ -600,8 +602,6 @@ static func _row_is_runtime_projection(row: Dictionary) -> bool:
 
 static func _scenario_owned_presentations(environment: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
-	if not has_active_sequence_presentation(environment):
-		return result
 	var state := _dict(environment.get("scenario_state", {}))
 	if not state.is_empty():
 		var wanted_layer := str(state.get("layer_id", "")).strip_edges()
@@ -760,10 +760,7 @@ static func _upsert_row(rows_by_id: Dictionary, instance_by_presentation: Dictio
 	rows_by_id[instance_id] = normalized
 
 
-static func has_active_sequence_presentation(environment: Dictionary) -> bool:
-	var active_scenario_id := EnvironmentPlacementScript.active_scenario_id(environment)
-	if not active_scenario_id.is_empty():
-		return true
+static func _has_world_sequence_presentation(environment: Dictionary) -> bool:
 	var world_instances := _dict(environment.get("world_sequence_instances", {}))
 	var environment_node_id := str(environment.get("world_node_id", environment.get("archetype_id", environment.get("id", "")))).strip_edges()
 	var live_world_tokens: Dictionary = {}
@@ -799,11 +796,15 @@ static func has_active_sequence_presentation(environment: Dictionary) -> bool:
 
 
 static func has_causal_scenario_renderer_snapshot(environment: Dictionary) -> bool:
+	return _sequence_presentation(environment) == SequencePresentation.WITH_SNAPSHOT
+
+
+static func _sequence_presentation(environment: Dictionary) -> SequencePresentation:
 	var active_scenario_id := EnvironmentPlacementScript.active_scenario_id(environment)
-	if not has_active_sequence_presentation(environment):
-		return false
+	if active_scenario_id.is_empty() and not _has_world_sequence_presentation(environment):
+		return SequencePresentation.INACTIVE
 	if typeof(environment.get("scenario_render_snapshot")) != TYPE_DICTIONARY:
-		return false
+		return SequencePresentation.WITHOUT_SNAPSHOT
 	var snapshot := environment.get("scenario_render_snapshot") as Dictionary
 	var snapshot_scenario_id := str(snapshot.get("scenario_id", "")).strip_edges()
 	if active_scenario_id.is_empty():
@@ -811,14 +812,12 @@ static func has_causal_scenario_renderer_snapshot(environment: Dictionary) -> bo
 		var authority_digest := str(environment.get("scenario_layout_authority_digest", "")).strip_edges()
 		if not JsonCoerceScript._valid_sha256(authority_digest) \
 				or str(snapshot.get("layout_authority_digest", "")).strip_edges() != authority_digest:
-			return false
-	return bool(snapshot.get("ok", false)) \
+			return SequencePresentation.WITHOUT_SNAPSHOT
+	if bool(snapshot.get("ok", false)) \
 		and typeof(snapshot.get("visual_objects")) == TYPE_ARRAY \
-		and (snapshot_scenario_id.is_empty() or snapshot_scenario_id == active_scenario_id)
-
-
-static func _has_scenario_renderer_snapshot(environment: Dictionary) -> bool:
-	return has_causal_scenario_renderer_snapshot(environment)
+		and (snapshot_scenario_id.is_empty() or snapshot_scenario_id == active_scenario_id):
+		return SequencePresentation.WITH_SNAPSHOT
+	return SequencePresentation.WITHOUT_SNAPSHOT
 
 
 static func _source_digest(environment: Dictionary, active_entries: Array, surface_map: Dictionary) -> String:
