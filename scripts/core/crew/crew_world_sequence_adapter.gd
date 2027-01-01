@@ -382,14 +382,25 @@ static func definition_claims(definition: Dictionary) -> Array:
 
 static func durable_container(value: Variant) -> Dictionary:
 	var result: Dictionary = {}
-	for token_value in _dict(value).keys():
+	if value is not Dictionary:
+		return result
+	for token_value in value:
 		var token := str(token_value)
-		var entry := _dict(_dict(value).get(token_value, {}))
+		# One deep copy owns the entry, its state and all nested records.
+		var entry := _dict(value[token_value])
 		if str(entry.get("owner_token", "")) != token or int(entry.get("schema_version", 0)) != REGISTRATION_SCHEMA_VERSION:
 			continue
-		var state := _durable_state(entry.get("state", {}))
-		if state.is_empty():
+		var state: Variant = entry.get("state", {})
+		if state is not Dictionary or not SequenceRuntimeScript._persisted_collections_within_limits(state):
 			continue
+		# Persist public targets for cleanup after Continue.
+		var fields: Variant = state.get("semantic_state")
+		var semantic: Dictionary = fields if fields is Dictionary else {}
+		for key in ["base_interactions", "event_choices", "transition_queue"]:
+			semantic.erase(key)
+		state["semantic_state"] = semantic
+		state.erase("resolved_branches")
+		state.erase("resolved_outcomes")
 		entry["state"] = state
 		result[token] = entry
 	return result
@@ -566,20 +577,6 @@ static func _public_source(value: Dictionary) -> Dictionary:
 
 static func _container(environment: Dictionary) -> Dictionary:
 	return _dict(environment.get(CONTAINER_KEY, {}))
-
-
-static func _durable_state(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY or not SequenceRuntimeScript._persisted_collections_within_limits(value as Dictionary):
-		return {}
-	var state := (value as Dictionary).duplicate(true)
-	var semantic := _dict(state.get("semantic_state", {}))
-	# Persist public targets for cleanup after Continue.
-	for key in ["base_interactions", "event_choices", "transition_queue"]:
-		semantic.erase(key)
-	state["semantic_state"] = semantic
-	state.erase("resolved_branches")
-	state.erase("resolved_outcomes")
-	return state
 
 
 # Claims and ownership checks only read these records. Keep authored
