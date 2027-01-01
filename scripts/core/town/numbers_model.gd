@@ -167,10 +167,8 @@ func status() -> Dictionary:
 	var day := day_at(action_index)
 	var draw := _handle_record_at_boundary(day)
 	var post := post_action(day)
-	var counts := {}
-	var total := _count_open_slips(day, counts)
+	var total := open_slip_count()
 	var venues := JsonCoerceScript._dictionary_array(config.get("venues", []))
-	var bookmakers: Array = []
 	for row: Dictionary in venues:
 		var venue_id := str(row.get("id", ""))
 		var venue := venue_definition(venue_id)
@@ -178,7 +176,6 @@ func status() -> Dictionary:
 		row["close_action"] = close
 		row["open"] = action_index < close
 		row["strictness_delta"] = int(active_leak.get("strictness_delta", 0))
-		bookmakers.append({} if venue.is_empty() else _bookmaker_status(venue_id, counts.get(venue_id, 0), close))
 	return {
 		"action_index": action_index,
 		"day": day,
@@ -189,33 +186,6 @@ func status() -> Dictionary:
 		"yesterday_number": yesterday_number(day),
 		"open_slip_count": total,
 		"venue_status": venues,
-		"bookmakers": bookmakers,
-	}
-
-
-# The book and its venue share the same closing time.
-func _bookmaker_status(venue_id: String, open_here: int, close: int) -> Dictionary:
-	var target_action := action_index
-	var open := target_action < close
-	var memory := _dictionary(bookmaker_aftermath.get(venue_id, {}))
-	var disposition := "closed"
-	if open:
-		disposition = "closing" if close - target_action <= 2 else ("busy" if bool(memory.get("busy", false)) or open_here > 0 else "open")
-	var demeanor := "suspicious" if bool(memory.get("refused", false)) else ("wary" if not memory.is_empty() else "friendly")
-	return {
-		"schema_version": DEPTH_SCHEMA_VERSION,
-		"venue_id": venue_id,
-		"place_id": "%s::numbers_book" % venue_id,
-		"bookmaker_id": "numbers_bookmaker_%s" % venue_id,
-		"disposition": disposition,
-		"service_state": disposition,
-		"demeanor": demeanor,
-		"open": open,
-		"close_action": close,
-		"actions_until_close": maxi(0, close - target_action),
-		"open_slip_count": open_here,
-		"aftermath": _public_bookmaker_aftermath(memory),
-		"memory": _public_bookmaker_aftermath(memory),
 	}
 
 
@@ -654,20 +624,10 @@ func yesterday_number(day: int = -1) -> String:
 
 
 func open_slip_count() -> int:
-	return _count_open_slips(-1, {})
-
-
-# The inventory includes every open slip. Each book shows only its own day.
-func _count_open_slips(day: int, by_venue: Dictionary) -> int:
 	var count := 0
 	for value in slips:
-		var slip := _dictionary(value)
-		if str(slip.get("status", "")) != "open":
-			continue
-		count += 1
-		if day >= 0 and int(slip.get("day", -1)) == day:
-			var venue := str(slip.get("venue_id", ""))
-			by_venue[venue] = int(by_venue.get(venue, 0)) + 1
+		if str(_dictionary(value).get("status", "")) == "open":
+			count += 1
 	return count
 
 
@@ -856,13 +816,6 @@ static func _apply_settled_slip(memory: Dictionary, slip: Dictionary, cause_sequ
 		memory["last_public_event"] = "winner"
 	memory["last_day"] = int(slip.get("day", 0))
 	memory.get_or_add("_cause_sequences", []).append(cause_sequence)
-
-
-static func _public_bookmaker_aftermath(memory: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	for key in ["busy", "refused", "visit_count", "friendly", "wary", "suspicious", "past_post_memory", "collection_count", "last_public_event", "last_day"]:
-		if memory.has(key): result[key] = memory.get(key)
-	return result
 
 
 func _append_depth_cause(kind: String, subject_id: String, day: int, at_action: int, venue_id: String, context: Dictionary) -> int:
