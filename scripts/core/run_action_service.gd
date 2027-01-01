@@ -948,7 +948,9 @@ func hook_option(kind: String, hook_id: String, selected_hook_id: String = "", r
 	if not terms_summary.is_empty():
 		summary = "%s %s" % [summary.strip_edges(), terms_summary] if not summary.strip_edges().is_empty() else terms_summary
 	var supported := not definition.is_empty() and (result_deltas_have_mutation(deltas) or (kind == "service" and _is_jazz_custom_service(hook_id)) or (kind == "lender" and _lender_has_dynamic_contract(definition)))
-	var availability_class := _hook_availability_class(kind, hook_id, definition, hook_status, supported)
+	var availability_class := RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE
+	if supported:
+		availability_class = str(hook_status.get("availability_class", RunState.AVAILABILITY_AVAILABLE))
 	if kind == "lender" and supported and availability_class == RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE \
 			and run_state != null and bool(run_state.lender_repayment_status(hook_id).get("available", false)):
 		availability_class = RunState.AVAILABILITY_TRANSIENT_BLOCKED
@@ -988,22 +990,6 @@ func hook_option(kind: String, hook_id: String, selected_hook_id: String = "", r
 		"attribute_badges": attribute_badges,
 		"selected": hook_id == selected_hook_id,
 	}
-
-
-func _hook_availability_class(kind: String, hook_id: String, definition: Dictionary, hook_status: Dictionary, supported: bool) -> String:
-	if definition.is_empty() or not supported:
-		return RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE
-	var status_class := str(hook_status.get("availability_class", RunState.AVAILABILITY_AVAILABLE))
-	if status_class == RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE or status_class == RunState.AVAILABILITY_TRANSIENT_BLOCKED:
-		return status_class
-	if bool(hook_status.get("available", true)):
-		return RunState.AVAILABILITY_AVAILABLE
-	var reason := str(hook_status.get("disabled_reason", "")).to_lower()
-	if reason.find("not enough") != -1 or reason.find("too drunk") != -1 or reason.find("already owe") != -1 or reason.find("sellable item") != -1 or reason.find("no local heat") != -1 or reason.find("already cooled") != -1:
-		return RunState.AVAILABILITY_TRANSIENT_BLOCKED
-	if kind == "service" and _is_jazz_custom_service(hook_id) and reason.find("not here") != -1:
-		return RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE
-	return RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE
 
 
 func use_hook(kind: String, hook_id: String) -> Dictionary:
@@ -1421,6 +1407,7 @@ func hook_run_status(kind: String, definition: Dictionary, reserved_bankroll_cre
 			return {
 				"available": false,
 				"disabled_reason": "This challenge blocks that service.",
+				"availability_class": RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE,
 				"cost": int(definition.get("cost", 0)),
 			}
 		if _is_jazz_custom_service(service_id):
