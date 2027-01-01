@@ -654,22 +654,22 @@ static func _append_blackjack_ledger(json_text: String, start_at: int, pieces: A
 	var depth := 0
 	var copy_from := start_at
 	var index := start_at
-	var inside_string := false
-	var escaped := false
 	while index < json_text.length():
 		var character := json_text[index]
-		if inside_string:
-			if escaped:
-				escaped = false
-			elif character == "\\":
-				escaped = true
-			elif character == '"':
-				inside_string = false
+		if character == '"':
+			# A quote closes the string after an even run of backslashes.
+			while true:
+				index = json_text.find('"', index + 1)
+				if index < 0:
+					return -1
+				var start := index
+				while json_text.unicode_at(start - 1) == 92:
+					start -= 1
+				if (index - start) % 2 == 0:
+					break
 			index += 1
 			continue
-		if character == '"':
-			inside_string = true
-		elif character == "{":
+		if character == "{":
 			depth += 1
 		elif character == "}":
 			depth -= 1
