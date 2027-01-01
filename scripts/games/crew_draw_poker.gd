@@ -326,7 +326,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var board := _card_array(state.get("community_cards", []))
 	# Use the dealt seats before masking cards, hiding past actions and
 	# adding empty chairs for display.
-	var seats := _dict_array(state.get("seats", []))
+	var seats := _dictionary_array(state.get("seats", []))
 	var chips := _chip_layout(state, seats)
 	var actors := _ordered_ritual_actors(state, seats)
 	var marks: Array = Marks.normalized(state.get("marks", []))
@@ -371,7 +371,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		if bool((seat_value as Dictionary).get("conversation_active", false)):
 			table_talk_active = true
 			break
-	var beat := _poker_dict(state.get("beat", {}))
+	var beat := _copy_dict(state.get("beat", {}))
 	var visible_observations := _visible_observations(state)
 	if not visible_observations.is_empty():
 		beat = visible_observations[0]
@@ -394,7 +394,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			if str(presentation_seat.get("member_id", "")) == str(presentation.get("member_id", "")):
 				presentation_seat["portrait_variant"] = str(presentation.get("portrait_variant", ""))
 				seats[seat_index] = presentation_seat
-	var last := _poker_dict(state.get("last_result", {}))
+	var last := _copy_dict(state.get("last_result", {}))
 	var actions_now := legal_actions(run_state, environment)
 	if str(state.get("turn_engine", "legacy_v1")) == ORDERED_ENGINE and _npc_turn_waiting(state):
 		actions_now = []
@@ -498,7 +498,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"maximum_raise_to": maximum_raise_to,
 		"selected_raise_to": selected_raise_to,
 		"raise_panel_open": raise_panel_open,
-		"round_contributions": _poker_dict(state.get("round_contributions", {})),
+		"round_contributions": _copy_dict(state.get("round_contributions", {})),
 		"chip_layout": chips,
 		"raise_count": int(state.get("raise_count", 0)),
 		"raise_cap": -1,
@@ -509,7 +509,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"small_blind_actor": str(state.get("small_blind_actor", "")),
 		"big_blind_actor": str(state.get("big_blind_actor", "")),
 		"tell_style": str(ui_state.get("poker_tell_style", "strong")),
-		"player_signal": _poker_dict(state.get("player_signal", {})),
+		"player_signal": _copy_dict(state.get("player_signal", {})),
 		"tell_reputation": int(state.get("tell_reputation", 50)),
 		"player_contribution": int(state.get("player_contribution", 0)),
 		"action_history": _public_action_history(state.get("action_history", [])),
@@ -1072,7 +1072,7 @@ func _ordered_npc_turn(state: Dictionary, rng: RngStream, run_state: RunState) -
 		"active_opponents": maxi(1, _active_actor_ids(state).size() - 1),
 		"was_preflop_aggressor": str(lines.get("preflop_aggressor", "")) == actor,
 		"checked_this_street": checked_actors.has(actor),
-		"player_signal": _poker_dict(state.get("player_signal", {})),
+		"player_signal": _copy_dict(state.get("player_signal", {})),
 		"signal_credibility": int(state.get("tell_reputation", 50)),
 		"player_reads": _player_read_rates(state),
 		"observed_fold_rate": _observed_fold_rate(state),
@@ -1344,7 +1344,7 @@ func _maybe_table_talk_request(state: Dictionary, member_id: String, action: Str
 	state["table_talk_members_this_hand"] = spoken_members
 	state["table_talk_hand_count"] = int(state.get("table_talk_hand_count", 0)) + 1
 	state["table_talk_last_ordinal"] = ordinal
-	var history := _dict_array(state.get("table_talk_history", []))
+	var history := _dictionary_array(state.get("table_talk_history", []))
 	history.append(request.duplicate(true))
 	while history.size() > 12:
 		history.pop_front()
@@ -1419,14 +1419,14 @@ func _ordered_player_fake_tell(state: Dictionary, style: String) -> Dictionary:
 		return {"ok": false, "delta": 0, "message": "They have already seen your performance this street."}
 	style = "weak" if style == "weak" else "strong"
 	state["player_signal"] = {"style": style, "street": phase, "ordinal": int(state.get("action_ordinal", 0))}
-	var signals := _dict_array(state.get("player_signal_history", []))
+	var signals := _dictionary_array(state.get("player_signal_history", []))
 	signals.append((state.get("player_signal", {}) as Dictionary).duplicate(true))
 	state["player_signal_history"] = signals
 	var reads: Dictionary = state.get("player_reads", {}) if typeof(state.get("player_reads", {})) == TYPE_DICTIONARY else _neutral_player_reads()
 	reads["signals"] = mini(200, int(reads.get("signals", 0)) + 1)
 	state["player_reads"] = reads
 	state["player_fake_tell_used_street"] = phase
-	var history := _dict_array(state.get("action_history", []))
+	var history := _dictionary_array(state.get("action_history", []))
 	history.append({"ordinal": int(state.get("action_ordinal", 0)), "phase": phase, "actor": PLAYER_ID, "action": "signal_%s" % style, "amount": 0, "pot_after": int(state.get("pot", 0)), "current_bet": int(state.get("current_bet", 0))})
 	state["action_history"] = history
 	return {"ok": true, "delta": 0, "message": "You project %s. The table notices; your betting turn remains open." % ("confidence" if style == "strong" else "uncertainty")}
@@ -1620,7 +1620,7 @@ func _record_ordered_action(state: Dictionary, actor: String, action: String, am
 		acted.append(actor)
 	state["acted_since_raise"] = acted
 	var phase := str(state.get("phase", ""))
-	var history := _dict_array(state.get("action_history", []))
+	var history := _dictionary_array(state.get("action_history", []))
 	var record := {"ordinal": int(state.get("action_ordinal", 0)), "phase": phase, "actor": actor, "action": action, "amount": amount, "pot_after": int(state.get("pot", 0)), "current_bet": int(state.get("current_bet", 0)), "raised": raised}
 	if actor != PLAYER_ID and not intent.is_empty():
 		record["intent"] = intent
@@ -1751,7 +1751,7 @@ func _decay_temperament(state: Dictionary) -> void:
 func _update_temperament_after_hand(state: Dictionary, awards: Dictionary) -> void:
 	var moods: Dictionary = state.get("seat_temperament", {}) if typeof(state.get("seat_temperament", {})) == TYPE_DICTIONARY else _neutral_temperament(_string_array(state.get("members", [])))
 	var big_blind := maxi(1, int(CrewPokerModelScript.config_view().get("big_blind", 2)))
-	for seat_value in _dict_array(state.get("seats", [])):
+	for seat_value in _dictionary_array(state.get("seats", [])):
 		var seat: Dictionary = seat_value
 		var member_id := str(seat.get("member_id", ""))
 		var mood: Dictionary = moods.get(member_id, {"tilt_level": 0, "tilt_hands": 0, "win_streak": 0})
@@ -1772,7 +1772,7 @@ func _update_temperament_after_hand(state: Dictionary, awards: Dictionary) -> vo
 
 
 func _public_action_history(value: Variant) -> Array:
-	var result := _dict_array(value)
+	var result := _dictionary_array(value)
 	for row: Dictionary in result:
 		for private_key in ["intent", "equity", "draw_outs", "decision_msec"]:
 			row.erase(private_key)
@@ -1913,7 +1913,7 @@ func _build_presentation_animation(before: Dictionary, after: Dictionary, action
 			var flip_delay := card_end
 			var showdown_stagger := int(timing.get("showdown_stagger_msec", 100))
 			var flip_duration := int(timing.get("showdown_flip_msec", 180))
-			for seat_value in _dict_array(after.get("seats", [])):
+			for seat_value in _dictionary_array(after.get("seats", [])):
 				var seat: Dictionary = seat_value
 				if not bool(seat.get("revealed", false)):
 					continue
@@ -1958,7 +1958,7 @@ func _build_presentation_animation(before: Dictionary, after: Dictionary, action
 func _presentation_state_snapshot(state: Dictionary) -> Dictionary:
 	# Compare animation with a compact immutable ledger.
 	var seats: Array = []
-	for seat_value in _dict_array(state.get("seats", [])):
+	for seat_value in _dictionary_array(state.get("seats", [])):
 		var seat: Dictionary = seat_value
 		seats.append({
 			"member_id": str(seat.get("member_id", "")),
@@ -1983,7 +1983,7 @@ func _presentation_state_snapshot(state: Dictionary) -> Dictionary:
 		"player_cards": _card_array(state.get("player_cards", [])),
 		"player_contribution": int(state.get("player_contribution", 0)),
 		"community_cards": _card_array(state.get("community_cards", [])),
-		"round_contributions": _poker_dict(state.get("round_contributions", {})),
+		"round_contributions": _copy_dict(state.get("round_contributions", {})),
 		"seats": seats,
 	}
 
@@ -1998,7 +1998,7 @@ func _append_collection_events(events: Array, state: Dictionary, deck_position: 
 	for index in range(player_cards.size()):
 		var source := _actor_card_rect(state, PLAYER_ID, index)
 		events.append(_card_flight_event("collect", PLAYER_ID, index, player_cards[index], source.position, deck_position, source.size, Vector2(24, 35), 0, duration_msec, false))
-	for seat_value in _dict_array(state.get("seats", [])):
+	for seat_value in _dictionary_array(state.get("seats", [])):
 		var seat: Dictionary = seat_value
 		if not seat.get("active", false):
 			continue
@@ -2019,7 +2019,7 @@ func _append_fold_events(events: Array, before: Dictionary, after: Dictionary, m
 		for index in range(mini(2, _card_array(before.get("player_cards", [])).size())):
 			var source := _actor_card_rect(before, PLAYER_ID, index)
 			events.append(_card_flight_event("fold", PLAYER_ID, index, HIDDEN_CARD, source.position, muck_position, source.size, Vector2(24, 35), index * 45, duration, false))
-	var before_seats := _dict_array(before.get("seats", []))
+	var before_seats := _dictionary_array(before.get("seats", []))
 	for before_seat_value in before_seats:
 		var before_seat: Dictionary = before_seat_value
 		var actor := str(before_seat.get("member_id", ""))
@@ -2270,7 +2270,7 @@ func _maybe_surface(state: Dictionary, seat: Dictionary, action: String, rng: Rn
 			legacy_shown.append(neutral)
 		state["x"] = legacy_shown
 		return
-	var queue := _dict_array(state.get("observation_queue", []))
+	var queue := _dictionary_array(state.get("observation_queue", []))
 	var source_ordinal := int(state.get("action_ordinal", 0))
 	var source_record := _source_action_record(state, member_id, action, source_ordinal)
 	if source_record.is_empty():
@@ -2331,14 +2331,14 @@ func _showdown(state: Dictionary, run_state: RunState) -> Dictionary:
 			award_seats[award_index] = award_seat
 			state["seats"] = award_seats
 	if str(state.get("turn_engine", "legacy_v1")) != ORDERED_ENGINE:
-		for shown_value in _dict_array(state.get("x", [])):
+		for shown_value in _dictionary_array(state.get("x", [])):
 			var legacy_shown: Dictionary = shown_value
 			var legacy_member := str(legacy_shown.get("m", ""))
 			var legacy_patterns := CrewPokerModelScript.patterns(legacy_member)
 			var legacy_index := int(legacy_shown.get("i", -1))
 			if legacy_index >= 0 and legacy_index < legacy_patterns.size() and (winners.has(legacy_member) or _seat_active(seats, legacy_member)):
 				run_state.crew_record_pattern(legacy_member, str((legacy_patterns[legacy_index] as Dictionary).get("state_key", "")))
-	var queue := _dict_array(state.get("observation_queue", []))
+	var queue := _dictionary_array(state.get("observation_queue", []))
 	var authority_gaps: Array = []
 	state["observation_queue"] = queue
 	state["verified_observation_receipts"] = _string_array(state.get("verified_observation_receipts", []))
@@ -2397,7 +2397,7 @@ func _settle_holdem_pots(state: Dictionary, contenders: Array) -> Dictionary:
 	var contributions := {}
 	if int(state.get("player_contribution", 0)) > 0:
 		contributions[PLAYER_ID] = int(state.get("player_contribution", 0))
-	for seat_value in _dict_array(state.get("seats", [])):
+	for seat_value in _dictionary_array(state.get("seats", [])):
 		var seat: Dictionary = seat_value
 		if int(seat.get("contribution", 0)) > 0:
 			contributions[str(seat.get("member_id", ""))] = int(seat.get("contribution", 0))
@@ -2441,7 +2441,7 @@ func _settle_holdem_pots(state: Dictionary, contenders: Array) -> Dictionary:
 
 
 func _update_player_tell_reputation(state: Dictionary, category: int, player_won: bool) -> void:
-	var signals := _dict_array(state.get("player_signal_history", []))
+	var signals := _dictionary_array(state.get("player_signal_history", []))
 	if signals.is_empty():
 		return
 	var actually_strong := category >= 2
@@ -2470,7 +2470,7 @@ func _finish_fold(state: Dictionary, run_state: RunState) -> String:
 	if not ["before", "draw", "after"].has(str(state.get("phase", ""))):
 		return "There is no live hand to fold."
 	var active: Array = []
-	for seat_value in _dict_array(state.get("seats", [])):
+	for seat_value in _dictionary_array(state.get("seats", [])):
 		if bool((seat_value as Dictionary).get("active", false)):
 			active.append(str((seat_value as Dictionary).get("member_id", "")))
 	var message := "%s gathers the pot. No cards turn over." % _winner_names([active[0]] if not active.is_empty() else [])
@@ -2480,7 +2480,7 @@ func _finish_fold(state: Dictionary, run_state: RunState) -> String:
 
 func _finish_hand(state: Dictionary, run_state: RunState, last: Dictionary) -> void:
 	var stack_memory := {}
-	for seat_value in _dict_array(state.get("seats", [])):
+	for seat_value in _dictionary_array(state.get("seats", [])):
 		var stack_seat: Dictionary = seat_value
 		stack_memory[str(stack_seat.get("member_id", ""))] = int(stack_seat.get("stack", 0))
 	state["npc_stacks"] = stack_memory
@@ -2832,7 +2832,7 @@ func _ordered_ritual_objects(state: Dictionary) -> Array:
 func _visible_observations(state: Dictionary) -> Array:
 	var result: Array = []
 	var ordinal := int(state.get("action_ordinal", 0))
-	for value in _dict_array(state.get("observation_queue", [])):
+	for value in _dictionary_array(state.get("observation_queue", [])):
 		var start := int(value.get("start_ordinal", 0))
 		var duration := maxi(1, int(value.get("duration_actions", OBSERVATION_DURATION_ACTIONS)))
 		if ordinal >= start and ordinal < start + duration:
@@ -2886,7 +2886,7 @@ func _crew_character_model(member_id: String) -> Dictionary:
 	if library == null:
 		return {}
 	var character := library.character(member_id)
-	return _poker_dict(character.get("model", {}))
+	return _copy_dict(character.get("model", {}))
 
 
 func _speaker_matches_member(speaker_value: Variant, member_id: String) -> bool:
@@ -2900,7 +2900,7 @@ func _chip_layout(state: Dictionary, seats: Array) -> Array:
 	var layout: Array = []
 	if state.get("phase", "") == "idle":
 		return layout
-	var rounds := _poker_dict(state.get("round_contributions", {}))
+	var rounds := _copy_dict(state.get("round_contributions", {}))
 	var player_amount := maxi(0, int(rounds.get(PLAYER_ID, 0)))
 	var current_round_total := player_amount
 	var seat_count := mini(MAX_OPPONENT_SEATS, seats.size())
@@ -2971,16 +2971,3 @@ func _index_array(value: Variant) -> Array:
 				result.append(index)
 	result.sort()
 	return result
-
-
-func _dict_array(value: Variant) -> Array:
-	var result: Array = []
-	if typeof(value) == TYPE_ARRAY:
-		for entry in value:
-			if typeof(entry) == TYPE_DICTIONARY:
-				result.append((entry as Dictionary).duplicate(true))
-	return result
-
-
-func _poker_dict(value: Variant) -> Dictionary:
-	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
