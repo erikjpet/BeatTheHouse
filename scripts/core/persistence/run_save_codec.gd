@@ -553,12 +553,20 @@ static func storage_envelope_valid(value: Dictionary) -> bool:
 
 
 static func unpack_from_storage_in_steps(stored_state: Dictionary, frame_boundary: Signal) -> Dictionary:
-	if not stored_state.has(STORAGE_MARKER_KEY):
+	# Decode the outer text and its Z85 data together. Reserve the next
+	# frame for decompression, verification and the inner JSON text.
+	var packed := stored_state.has(STORAGE_MARKER_KEY)
+	var bytes := _validated_storage_compressed(stored_state) if packed else PackedByteArray()
+	if not frame_boundary.is_null():
+		await frame_boundary
+	if not packed:
 		return stored_state.duplicate(true)
-	var source := _validated_storage_source(stored_state)
-	if source.is_empty():
+	bytes = _decompress_and_verify(stored_state, bytes)
+	if bytes.is_empty():
 		return {}
-	var json_text := preserve_blackjack_ledger_integer_tokens(source.get_string_from_utf8())
+	var json_text := preserve_blackjack_ledger_integer_tokens(bytes.get_string_from_utf8())
+	# The staged parser can span many frames. Only retain its text.
+	bytes = PackedByteArray()
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var parsed := await StorageNumericJsonScript.parse_in_steps(json_text, frame_boundary, REGISTRY_KEY)
@@ -594,7 +602,10 @@ static func _required_content_roots(value: Dictionary) -> bool:
 
 
 static func _validated_storage_source(stored_state: Dictionary) -> PackedByteArray:
-	var compressed := _validated_storage_compressed(stored_state)
+	return _decompress_and_verify(stored_state, _validated_storage_compressed(stored_state))
+
+
+static func _decompress_and_verify(stored_state: Dictionary, compressed: PackedByteArray) -> PackedByteArray:
 	var source := _decompress_storage_source(compressed, int(stored_state.get(STORAGE_SIZE_KEY, 0)))
 	if source.is_empty() or not _storage_source_hash_matches(source, stored_state):
 		return PackedByteArray()

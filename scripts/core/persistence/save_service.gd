@@ -620,6 +620,8 @@ func _run_data_from_payload(payload: Dictionary, validation_proof: Dictionary, f
 			copied_run_data["act"] = maxi(1, int(payload.get("act", 1)))
 		return copied_run_data
 	if RunSaveCodecScript._required_content_roots(payload):
+		if not frame_boundary.is_null():
+			await frame_boundary
 		return payload.duplicate(true)
 	return {}
 
@@ -635,8 +637,6 @@ func _read_run_state_from_path(path: String, frame_boundary: Signal, for_home: b
 	var parsed: Variant = json.data
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {"exists": true, "loadable": false, "run_state": null}
-	if not frame_boundary.is_null():
-		await frame_boundary
 	var validation_proof: Dictionary = {}
 	var run_data := await _run_data_from_payload(parsed as Dictionary, validation_proof, frame_boundary)
 	if run_data.is_empty():
