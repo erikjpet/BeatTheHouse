@@ -118,17 +118,6 @@ func sync_coach_environment_anchor_geometry() -> void:
 	sync_talk_dock_coach_avoid_rect()
 
 
-func on_reset_coach_tips_requested() -> void:
-	if app._crt_practice_active():
-		return
-	if app.profile_inventory == null:
-		return
-	app.profile_inventory.reset_tips()
-	app.store_saves.save(app.profile_inventory, "Coach tips")
-	if app.coach_overlay != null:
-		app.coach_overlay.reset_seen()
-
-
 func on_coach_lesson_seen(lesson_id: String) -> void:
 	if app._crt_practice_active():
 		return

@@ -4,7 +4,6 @@ extends Control
 
 const Autosaves := preload("res://scripts/ui/foundation/session/autosaves.gd")
 const CabinetEntry := preload("res://scripts/ui/foundation/tables/cabinet_entry.gd")
-const CoachGuidance := preload("res://scripts/ui/foundation/dialogue/coach_guidance.gd")
 const GameAudio := preload("res://scripts/ui/foundation/presentation/game_audio.gd")
 const InputPolicy := preload("res://scripts/ui/foundation/presentation/input_policy.gd")
 const LoadSession := preload("res://scripts/ui/foundation/session/load_session.gd")
@@ -213,6 +212,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"EnvironmentInteractionViewModelScript": "res://scripts/ui/rooms/environment_interaction_view_model.gd",
 	"TransactionsScript": "res://scripts/ui/foundation/rooms/transactions.gd",
 	"RoomRuntimeScript": "res://scripts/ui/foundation/rooms/room_runtime.gd",
+	"CoachGuidanceScript": "res://scripts/ui/foundation/dialogue/coach_guidance.gd",
 	"TableCommandsScript": "res://scripts/ui/foundation/tables/table_commands.gd",
 	"RoomInteractionScript": "res://scripts/ui/foundation/rooms/room_interaction.gd",
 	"EnvironmentInteractionControllerScript": "res://scripts/ui/rooms/environment_interaction_controller.gd",
@@ -688,7 +688,12 @@ var city_travel: RefCounted:
 		if city_travel == null:
 			city_travel = script_loader.create_controller("CityTravelScript")
 		return city_travel
-var coach_guidance: CoachGuidance = CoachGuidance.new(self)
+var CoachGuidanceScript: Script
+var coach_guidance: RefCounted:
+	get:
+		if coach_guidance == null:
+			coach_guidance = script_loader.create_controller("CoachGuidanceScript")
+		return coach_guidance
 var ConversationsScript: Script
 var conversations: RefCounted:
 	get:
@@ -911,7 +916,8 @@ func _process(delta: float) -> void:
 	if not _pending_player_map_travel.is_empty():
 		city_travel.advance_player_map_travel()
 		return
-	coach_guidance.advance_game_coach_refresh_after_draw()
+	if CoachGuidanceScript != null:
+		coach_guidance.advance_game_coach_refresh_after_draw()
 	input_policy.sync_simulation_pause_owners()
 	if _crt_entry_wait_run != null:
 		practice.advance_crt_entry_save()
@@ -2723,7 +2729,8 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		inventory_ui.request_crystal_ball_refresh()
 	var has_run := run_state != null
 	if not has_run or current_screen == SCREEN_START:
-		coach_guidance.clear_run_guidance_for_start_screen()
+		if CoachGuidanceScript != null:
+			coach_guidance.clear_run_guidance_for_start_screen()
 		status_hud.hide_run_menu()
 		_set_current_screen(SCREEN_START)
 		if not _event_response_transaction.is_empty() and int(_event_response_transaction.get("step", -1)) == 3:

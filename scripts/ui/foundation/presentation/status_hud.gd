@@ -283,7 +283,8 @@ func hide_run_menu() -> void:
 		if app.run_menu_overlay.visible and app.modal_focus_scope != null:
 			app.modal_focus_scope.call("pop_scope", app.run_menu_overlay)
 		app.run_menu_overlay.visible = false
-	app.coach_guidance.sync_coach_focus_visibility()
+	if app.coach_overlay != null:
+		app.coach_guidance.sync_coach_focus_visibility()
 
 
 func refresh_run_menu() -> void:

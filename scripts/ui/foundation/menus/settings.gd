@@ -163,7 +163,7 @@ func build_settings_overlay() -> void:
 	app.settings_menu.set_recovery_banner(user_settings_load_outcome)
 	app.settings_menu.cancel_requested.connect(close_settings_menu)
 	app.settings_menu.settings_applied.connect(on_settings_applied)
-	app.settings_menu.reset_tips_requested.connect(app.coach_guidance.on_reset_coach_tips_requested)
+	app.settings_menu.reset_tips_requested.connect(on_reset_coach_tips_requested)
 	app.settings_menu.copy_diagnostics_requested.connect(copy_diagnostics)
 	app.settings_menu.open_save_folder_requested.connect(open_save_folder)
 	if not FoundationMain.PersistencePathsScript.distribution_build():
@@ -200,7 +200,8 @@ func open_settings_menu() -> void:
 	app.settings_overlay.visible = true
 	app.settings_overlay.move_to_front()
 	app.scene_overlays.layout_settings_overlay()
-	app.coach_guidance.sync_coach_focus_visibility()
+	if app.coach_overlay != null:
+		app.coach_guidance.sync_coach_focus_visibility()
 	if app.modal_focus_scope != null:
 		app.modal_focus_scope.call("push_scope", app.settings_overlay)
 	app.settings_menu.open()
@@ -218,13 +219,25 @@ func close_settings_menu() -> void:
 		app.settings_menu.visible = false
 	if app.settings_overlay != null:
 		app.settings_overlay.visible = false
-	app.coach_guidance.sync_coach_focus_visibility()
+	if app.coach_overlay != null:
+		app.coach_guidance.sync_coach_focus_visibility()
 	if app.current_screen == FoundationMain.SCREEN_START:
 		app.run_configuration.restore_after_overlay()
 	else:
 		app.status_hud.refresh_run_menu()
 	if app.talk_dock != null:
 		app.talk_queue.refresh_talk_dock()
+
+
+func on_reset_coach_tips_requested() -> void:
+	if app._crt_practice_active():
+		return
+	if app.profile_inventory == null:
+		return
+	app.profile_inventory.reset_tips()
+	app.store_saves.save(app.profile_inventory, "Coach tips")
+	if app.coach_overlay != null:
+		app.coach_overlay.reset_seen()
 
 
 func on_settings_applied() -> void:
