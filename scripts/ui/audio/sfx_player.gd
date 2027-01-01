@@ -181,6 +181,8 @@ const EVENT_SECONDS := {
 }
 const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"coin_flood": true, "coin_flood_big": true,
+	"blackjack_card": true, "blackjack_chip": true, "blackjack_felt": true, "blackjack_payout": true,
+	"blackjack_bust": true, "blackjack_peek": true, "blackjack_count": true, "blackjack_distraction": true,
 	"button": true, "button_buffalo": true, "button_digital": true,
 	"lever": true, "lever_buffalo": true, "lever_digital": true,
 	"nudge": true, "nudge_buffalo": true, "nudge_digital": true,
