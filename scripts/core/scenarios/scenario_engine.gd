@@ -800,16 +800,16 @@ static func prepare_sequence_fact_flush(environment: Dictionary, definition: Dic
 		"unchanged_state": bool(result.get("ok", false)) and is_same(state, prior_state) and is_same(result.get("state"), state)}
 
 
-static func unchanged_sequence_flush_result(environment: Dictionary, prepared: Dictionary) -> Dictionary:
+static func unchanged_sequence_flush_result(environment: Dictionary, prepared: Dictionary, include_snapshot := true) -> Dictionary:
 	if not bool(prepared.get("unchanged_state", false)):
 		return {}
 	var candidate: Dictionary = prepared["candidate"]
 	var state: Dictionary = prepared["result"]["state"]
 	var definition: Dictionary = prepared["definition"]
-	var audit := JsonCoerceScript._copy_dict(candidate.get("scenario_layout_audit", {}))
-	var renderer := JsonCoerceScript._copy_dict(candidate.get("scenario_render_snapshot", {}))
+	var audit := _dict_view(candidate.get("scenario_layout_audit", {}))
+	var renderer := _dict_view(candidate.get("scenario_render_snapshot", {}))
 	var digest := str(candidate.get("scenario_layout_authority_digest", ""))
-	var authority := JsonCoerceScript._copy_dict(candidate.get("scenario_layout_authority", {}))
+	var authority := _dict_view(candidate.get("scenario_layout_authority", {}))
 	if not bool(audit.get("valid", false)) \
 			or not JsonCoerceScript._valid_sha256(digest) or str(audit.get("authority_digest", "")) != digest \
 			or not bool(renderer.get("ok", false)) or str(renderer.get("layout_authority_digest", "")) != digest:
@@ -819,9 +819,9 @@ static func unchanged_sequence_flush_result(environment: Dictionary, prepared: D
 			or typeof(candidate.get("scenario_layout_context", {})) != TYPE_DICTIONARY \
 			or str(candidate.get(TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "")) != _sequence_layout_input_digest(candidate, projection):
 		return {}
-	var stored_projection := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_projection", {}))
 	if bool(audit.get("active", true)):
 		# Reuse only the same authenticated renderer proof.
+		var stored_projection := _dict_view(candidate.get("scenario_sequence_projection"))
 		projection["semantic_state"] = JsonCoerceScript._copy_dict(stored_projection.get("semantic_state", {}))
 		var verified_renderer := ScenarioLayoutResolverScript.sealed_renderer_snapshot({"ok": true,
 			"projection": projection, "layout_authority": authority,
@@ -841,10 +841,12 @@ static func unchanged_sequence_flush_result(environment: Dictionary, prepared: D
 	_materialize_sequence_services_games_routes(candidate, projection)
 	if candidate != environment:
 		return {}
+	if not include_snapshot:
+		return {"ok": true, "unchanged": true, "processed": [], "errors": []}
 	return {"ok": true, "unchanged": true, "processed": [], "errors": [],
 		"state": state.duplicate(true), "projection": projection,
-		"layout_authority": authority, "layout_authority_digest": digest,
-		"layout_audit": audit, "renderer_snapshot": renderer, "warnings": []}
+		"layout_authority": authority.duplicate(true), "layout_authority_digest": digest,
+		"layout_audit": audit.duplicate(true), "renderer_snapshot": renderer.duplicate(true), "warnings": []}
 
 
 static func sequence_projection(environment: Dictionary, definition: Dictionary = {}) -> Dictionary:

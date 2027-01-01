@@ -489,7 +489,8 @@ static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boun
 	if run._room_presentation_publication != null \
 			and bool(prepared.get("unchanged_state", false)) \
 			and run._room_presentation_publication.matches_environment(run.current_environment):
-		var unchanged := ScenarioEngineScript.unchanged_sequence_flush_result(candidate, prepared)
+		# A one-off turn only needs the status. Cached results also need detached snapshots.
+		var unchanged := ScenarioEngineScript.unchanged_sequence_flush_result(candidate, prepared, cache_unchanged)
 		if not unchanged.is_empty():
 			if cache_unchanged:
 				run._room_presentation_publication.retain_verified_empty_flush(definition, target, unchanged)
