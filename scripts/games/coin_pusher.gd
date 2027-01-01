@@ -763,7 +763,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		}
 		var result := GameModule.build_canonical_owned_action_result({"source_id": get_id(), "game_id": get_id(), "action_id": DROP_ACTION, "action_kind": "legal", "stake": total_cost, "environment_id": str(environment.get("id", "")), "deltas": deltas, "message": str(machine["last_message"])})
 		result["host_apply_result"] = true
-		result["surface_action_view_patch"] = _drop_surface_action_view_patch(machine, run_state, environment, _ui_state)
+		result["surface_action_view_patch"] = _surface_action_view_patch(machine, run_state, environment, _ui_state, true)
 		result["preserve_surface_ui_state"] = true
 		if debug_action_timing:
 			_last_action_timing_usec["resolve_build_result"] = Time.get_ticks_usec() - debug_resolve_stage_started_usec
@@ -1748,25 +1748,30 @@ func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, t
 	return result
 
 
-func _surface_action_view_patch(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
+func _surface_action_view_patch(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}, queued_drop := false) -> Dictionary:
 	# Only realtime refresh publishes dense coin views.
-	var simulation := _simulation(machine)
-	var tray: Array = simulation.get("tray_ledger", []) if typeof(simulation.get("tray_ledger", [])) == TYPE_ARRAY else []
 	var patch := {
 		"surface_action_realtime_refresh_required": false,
 		"surface_action_catalog_key": _surface_action_catalog_key(machine, run_state, environment, ui_state),
 		"surface_action_stake_view": _surface_action_stake_view(run_state, environment),
 		"coin_pusher_action_count": int(machine.get("action_count", 0)),
 		"coin_pusher_last_message": str(machine.get("last_message", V3_HEADLESS_MESSAGE)),
-		"coin_pusher_goal": _machine_goal_state(machine, simulation),
-		"coin_pusher_tray_count": tray.size(),
-		"coin_pusher_tray_value": _ledger_value(tray),
-		"coin_pusher_drop_queue_count": _queued_drop_count(machine),
-		"coin_pusher_drop_queue_total": _queued_drop_total(machine),
-		"coin_pusher_input_trace_count": CoinPusherLiveSessionScript.total_input_count(machine),
-		"native_selected_surface_actions": _native_surface_actions(machine),
-		"surface_action_bindings": _coin_pusher_action_bindings(machine, simulation, tray, run_state, environment),
 	}
+	# Enqueue only changes the queue and clears the live quote.
+	if queued_drop:
+		patch["coin_pusher_drop_charge_count"] = 0
+		_append_drop_queue_status(patch, machine)
+		patch.merge(_drop_price_view(run_state, environment, 0), true)
+		return patch
+
+	var simulation := _simulation(machine)
+	var tray: Array = simulation.get("tray_ledger", []) if typeof(simulation.get("tray_ledger", [])) == TYPE_ARRAY else []
+	patch["coin_pusher_goal"] = _machine_goal_state(machine, simulation)
+	patch["coin_pusher_tray_count"] = tray.size()
+	patch["coin_pusher_tray_value"] = _ledger_value(tray)
+	_append_drop_queue_status(patch, machine)
+	patch["native_selected_surface_actions"] = _native_surface_actions(machine)
+	patch["surface_action_bindings"] = _coin_pusher_action_bindings(machine, simulation, tray, run_state, environment)
 	# Keep the live quote until the actual gesture is published.
 	if ui_state.has("coin_pusher_drop_charge_count"):
 		patch["coin_pusher_drop_charge_count"] = int(ui_state["coin_pusher_drop_charge_count"])
@@ -1774,23 +1779,10 @@ func _surface_action_view_patch(machine: Dictionary, run_state: RunState, enviro
 	return patch
 
 
-func _drop_surface_action_view_patch(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# Enqueue changes only action-boundary scalars.
-	var patch := {
-		"surface_action_realtime_refresh_required": false,
-		# Keep the published catalog identity in the patch.
-		"surface_action_catalog_key": _surface_action_catalog_key(machine, run_state, environment, ui_state),
-		"surface_action_stake_view": _surface_action_stake_view(run_state, environment),
-		"coin_pusher_action_count": int(machine.get("action_count", 0)),
-		"coin_pusher_last_message": str(machine.get("last_message", V3_HEADLESS_MESSAGE)),
-		# Direct resolution publishes through the result patch.
-		"coin_pusher_drop_charge_count": 0,
-		"coin_pusher_drop_queue_count": _queued_drop_count(machine),
-		"coin_pusher_drop_queue_total": _queued_drop_total(machine),
-		"coin_pusher_input_trace_count": CoinPusherLiveSessionScript.total_input_count(machine),
-	}
-	patch.merge(_drop_price_view(run_state, environment, 0), true)
-	return patch
+func _append_drop_queue_status(patch: Dictionary, machine: Dictionary) -> void:
+	patch["coin_pusher_drop_queue_count"] = _queued_drop_count(machine)
+	patch["coin_pusher_drop_queue_total"] = _queued_drop_total(machine)
+	patch["coin_pusher_input_trace_count"] = CoinPusherLiveSessionScript.total_input_count(machine)
 
 
 func _surface_action_catalog_key(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> String:
