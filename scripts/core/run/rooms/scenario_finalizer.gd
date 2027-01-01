@@ -40,8 +40,8 @@ static func world_sequence_finalize_base_semantics(run: RunState, interactable_r
 	actors.append_array(JsonCoerceScript._copy_array(dynamic_actors.get("records", [])))
 	var semantic_environment := run.current_environment.duplicate(true)
 	semantic_environment["scenario_base_producer_context"] = producer_context.duplicate(true)
-	var sealed := EnvironmentSemanticInventoryScript.for_instance(semantic_environment, library, interactions, actors)
-	var inventory_errors := EnvironmentSemanticInventoryScript.validate(sealed)
+	var inventory_errors: Array = []
+	var sealed := EnvironmentSemanticInventoryScript.for_instance(semantic_environment, library, interactions, actors, inventory_errors)
 	if not inventory_errors.is_empty(): return {"ok": false, "errors": inventory_errors}
 	var candidate := run.current_environment.duplicate(true)
 	candidate["scenario_base_interactions"] = interactions
@@ -439,8 +439,8 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var action_digest := ScenarioSequenceRuntimeScript.base_interaction_action_authority_digest(interactions)
-	var sealed := EnvironmentSemanticInventoryScript.for_instance(semantic_environment, library, interactions, actors)
-	var inventory_errors := EnvironmentSemanticInventoryScript.validate(sealed)
+	var inventory_errors: Array = []
+	var sealed := EnvironmentSemanticInventoryScript.for_instance(semantic_environment, library, interactions, actors, inventory_errors)
 	if refresh_attempt:
 		var prior_sealed := _prior_sealed_inventory_for_current_layer(run, sealed, semantic_environment, library, interactions, actors)
 		# Continue can reconstruct the exact saved inventory and return sealed itself.
@@ -721,8 +721,9 @@ static func _reconstruct_legacy_scratch_scalper_inventory(semantic_environment: 
 	legacy["object_manifest_revision"] = int(manifest.get("revision", 0))
 	if not EnvironmentObjectManifestScript.validate_for_environment(manifest, legacy, entries, surface_map).is_empty():
 		return {}
-	var reconstructed := EnvironmentSemanticInventoryScript.for_instance(legacy, library, interactions, actors)
-	if EnvironmentSemanticInventoryScript.validate(reconstructed).is_empty() \
+	var inventory_errors: Array = []
+	var reconstructed := EnvironmentSemanticInventoryScript.for_instance(legacy, library, interactions, actors, inventory_errors)
+	if inventory_errors.is_empty() \
 			and int(reconstructed.get("schema_version", 0)) == expected_version \
 			and str(reconstructed.get("digest", "")) == expected_digest:
 		return reconstructed
@@ -819,8 +820,9 @@ static func _prior_sealed_inventory_for_current_layer(run: RunState, newly_seale
 			prior_rects.erase(presentation_id)
 	prior_layout["object_rects"] = prior_rects
 	prior_environment["layout"] = prior_layout
-	var reconstructed := EnvironmentSemanticInventoryScript.for_instance(prior_environment, library, prior_interactions, actors)
-	if EnvironmentSemanticInventoryScript.validate(reconstructed).is_empty() \
+	var inventory_errors: Array = []
+	var reconstructed := EnvironmentSemanticInventoryScript.for_instance(prior_environment, library, prior_interactions, actors, inventory_errors)
+	if inventory_errors.is_empty() \
 			and int(reconstructed.get("schema_version", 0)) == expected_version \
 			and str(reconstructed.get("digest", "")) == expected_digest:
 		return reconstructed

@@ -216,7 +216,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 	return _sealed("catalog", str(archetype.get("id", "")), layer_id if not layer_id.is_empty() else str(selected.get("current_layer_id", "")), guaranteed, possible, presentation_ids, errors, provenance)
 
 
-static func for_instance(environment: Dictionary, library: Variant = null, base_interactions: Array = [], base_actors: Array = []) -> Dictionary:
+static func for_instance(environment: Dictionary, library: Variant = null, base_interactions: Array = [], base_actors: Array = [], validation_errors: Array = []) -> Dictionary:
 	var exact := _empty_collections()
 	var presentation_ids: Dictionary = {}
 	var provenance: Dictionary = {}
@@ -381,7 +381,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 		_add(exact, "actors", actor_identity)
 		_set_provenance(provenance, "actors", actor_identity, str(dynamic_actor.get("source_kind", "")), str(dynamic_actor.get("source_field", "")), str(dynamic_actor.get("source_record_id", "")), _dynamic_actor_payload(dynamic_actor))
 	var source := _instance_source_provenance(environment, layout_rects, base_interactions, base_actors)
-	return _sealed("instance", str(environment.get("id", "")), str(environment.get("current_layer_id", "")), exact, _empty_collections(), presentation_ids, errors, provenance, source)
+	return _sealed("instance", str(environment.get("id", "")), str(environment.get("current_layer_id", "")), exact, _empty_collections(), presentation_ids, errors, provenance, source, validation_errors)
 
 
 static func exact_collections(inventory: Dictionary) -> Dictionary:
@@ -849,7 +849,7 @@ static func _without_exact_hosted_actions(records: Array, exact_action_host_ids:
 	return result
 
 
-static func _sealed(kind: String, environment_id: String, layer_id: String, guaranteed: Dictionary, possible: Dictionary, presentation_ids: Dictionary, errors: Array, provenance: Dictionary = {}, source_provenance: Dictionary = {}) -> Dictionary:
+static func _sealed(kind: String, environment_id: String, layer_id: String, guaranteed: Dictionary, possible: Dictionary, presentation_ids: Dictionary, errors: Array, provenance: Dictionary = {}, source_provenance: Dictionary = {}, validation_errors: Array = []) -> Dictionary:
 	var sorted_guaranteed := _sorted_collections(guaranteed)
 	var sorted_possible := _sorted_collections(possible)
 	var records: Array = []
@@ -868,7 +868,11 @@ static func _sealed(kind: String, environment_id: String, layer_id: String, guar
 	var result := {"schema_version": SCHEMA_VERSION, "kind": kind, "environment_id": environment_id.strip_edges(), "layer_id": layer_id.strip_edges(), "guaranteed": sorted_guaranteed, "possible": sorted_possible, "records": records, "presentation_ids": presentation_ids.duplicate(true), "provenance": provenance, "errors": errors.duplicate(true), "digest": ""}
 	if kind == "instance":
 		result["source_provenance"] = source_provenance
-	result["digest"] = _inventory_checks(result).digest
+	var checks := _inventory_checks(result)
+	result["digest"] = checks.digest
+	if kind == "instance":
+		# The caller can use these checks immediately. A worker has no memo.
+		validation_errors.assign(checks.errors if checks.has("errors") else validate(result))
 	return result
 
 
