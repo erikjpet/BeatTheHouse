@@ -481,20 +481,14 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 	match method:
 		"reel_machine_state":
 			sync_slot_state(surface_state, timing)
-		"pull_tab_dispense_state":
-			sync_pull_tab_dispense(
-				surface_state,
-				_timing_elapsed(timing, "animation_channel"),
-				_timing_active(timing, "animation_channel"),
-				_timing_active_id(timing, "animation_channel")
-			)
-		"scratch_dispense_state":
-			sync_scratch_dispense(
-				surface_state,
-				_timing_elapsed(timing, "animation_channel"),
-				_timing_active(timing, "animation_channel"),
-				_timing_active_id(timing, "animation_channel")
-			)
+		"pull_tab_dispense_state", "scratch_dispense_state":
+			var channel := _timing_entry(timing, "animation_channel")
+			if not _prepare_dispense_audio(channel):
+				return
+			if method == "pull_tab_dispense_state":
+				sync_pull_tab_dispense(surface_state, _channel_elapsed(channel))
+			else:
+				sync_scratch_dispense(surface_state, _channel_elapsed(channel))
 		"blackjack_table_state", "roulette_table_state", "baccarat_table_state":
 			_ensure_players()
 			var motion_key := "spin_animation_channel" if method == "roulette_table_state" else "deal_animation_channel"
@@ -981,9 +975,8 @@ func _audio_event_views(value: Variant) -> Array:
 	return events
 
 
-func _prepare_dispense_audio(active_id: String, animation_active: bool) -> bool:
-	if not audio_enabled or _running_headless():
-		return false
+func _prepare_dispense_audio(channel: Dictionary) -> bool:
+	var active_id := str(channel.get("active_id", ""))
 	if active_id.is_empty():
 		_animation_id = ""
 		_played_markers.clear()
@@ -992,13 +985,11 @@ func _prepare_dispense_audio(active_id: String, animation_active: bool) -> bool:
 	if active_id != _animation_id:
 		_animation_id = active_id
 		_played_markers.clear()
-	return animation_active
+	return bool(channel.get("active", false))
 
 
-func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
+func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float) -> void:
 	const Spec := preload("res://scripts/games/pull_tab_machine_spec.gd")
-	if not _prepare_dispense_audio(active_id, animation_active):
-		return
 	var events := _audio_event_views(surface_state.get("pull_tab_dispense_events"))
 	for event_value in events:
 		var event: Dictionary = event_value
@@ -1010,9 +1001,7 @@ func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation
 		_trigger(marker, elapsed >= (start + Spec.dispense_impact_msec(event)) / 1000.0, "pull_tab_thump", -3.5, pitch)
 
 
-func sync_scratch_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
-	if not _prepare_dispense_audio(active_id, animation_active):
-		return
+func sync_scratch_dispense(surface_state: Dictionary, elapsed: float) -> void:
 	var events := _audio_event_views(surface_state.get("scratch_dispense_events"))
 	for index in range(events.size()):
 		var event: Dictionary = events[index]
