@@ -16,6 +16,12 @@ const SHARED_MASTERS := {
 }
 
 
+static func write_pcm_sample(data: PackedByteArray, byte_index: int, value: float) -> void:
+	if byte_index < 0 or byte_index + 1 >= data.size():
+		return
+	data.encode_s16(byte_index, int(clampf(value, -1.0, 1.0) * 32767.0))
+
+
 static func master_id(event_id: String) -> String:
 	return SHARED_MASTERS.get(event_id, event_id)
 

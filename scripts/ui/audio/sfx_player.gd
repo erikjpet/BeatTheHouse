@@ -1980,7 +1980,7 @@ func _process_prewarm_chunk() -> void:
 	while _prewarm_active_frame_cursor < chunk_limit:
 		var frame := _prewarm_active_frame_cursor
 		var t := float(frame) / float(_prewarm_active_sample_rate)
-		_write_i16(
+		AudioDeliveryScript.write_pcm_sample(
 			_prewarm_active_data,
 			frame * PCM_BYTES_PER_FRAME,
 			_soft_limit(Samples.event_sample(_prewarm_active_event_id, t, frame, _prewarm_active_seconds))
@@ -2096,7 +2096,7 @@ func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, f
 	data.resize(frames * PCM_BYTES_PER_FRAME)
 	for i in range(frames):
 		var t := float(i) / float(sample_rate)
-		_write_i16(data, i * PCM_BYTES_PER_FRAME, _soft_limit(Samples.event_sample(event_id, t, i, seconds)))
+		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, _soft_limit(Samples.event_sample(event_id, t, i, seconds)))
 	return data
 
 
@@ -2294,16 +2294,6 @@ func _clear_markers_with_prefix(prefix: String) -> void:
 	for marker in _played_markers.keys():
 		if str(marker).begins_with(prefix):
 			_played_markers.erase(marker)
-
-
-func _write_i16(data: PackedByteArray, byte_index: int, value: float) -> void:
-	var sample := int(clampf(value, -1.0, 1.0) * 32767.0)
-	if sample < 0:
-		sample += 65536
-	if byte_index < 0 or byte_index + 1 >= data.size():
-		return
-	data[byte_index] = sample & 0xff
-	data[byte_index + 1] = (sample >> 8) & 0xff
 
 
 func _soft_limit(value: float) -> float:
