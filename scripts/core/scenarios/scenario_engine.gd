@@ -773,7 +773,11 @@ static func enqueue_sequence_fact(environment: Dictionary, definition: Dictionar
 	if not quarantine.is_empty():
 		return _commit_sequence_candidate(environment, candidate, definition, quarantine)
 	var result := SequenceRuntimeScript.enqueue_fact(state, definition, fact, true)
-	return _commit_sequence_candidate(environment, candidate, definition, result)
+	# Ingress only reports acceptance. The room owns the installed state.
+	var installed: Dictionary = _install_sequence_candidate_in_steps.call(environment, candidate, definition, result, Signal())
+	if not bool(installed.get("ok", false)):
+		return installed
+	return {"ok": true, "duplicate": bool(installed.get("duplicate", false)), "errors": []}
 
 
 static func _node_binding_quarantine_result(state: Dictionary) -> Dictionary:
@@ -994,6 +998,13 @@ static func _commit_sequence_candidate(environment: Dictionary, candidate_value:
 
 
 static func commit_sequence_candidate_in_steps(environment: Dictionary, candidate_value: Dictionary, definition: Dictionary, result_value: Dictionary, frame_boundary: Signal) -> Dictionary:
+	var installed := await _install_sequence_candidate_in_steps(environment, candidate_value, definition, result_value, frame_boundary)
+	return installed.duplicate(true) if bool(installed.get("ok", false)) else installed
+
+
+# A successful result borrows the installed records until its caller
+# either takes a snapshot or returns the fact status alone.
+static func _install_sequence_candidate_in_steps(environment: Dictionary, candidate_value: Dictionary, definition: Dictionary, result_value: Dictionary, frame_boundary: Signal) -> Dictionary:
 	var result := result_value.duplicate(false)
 	if not bool(result.get("ok", false)):
 		return result
@@ -1100,12 +1111,12 @@ static func _publish_active_sequence_layout(environment: Dictionary, candidate: 
 	_materialize_sequence_services_games_routes(candidate, projection)
 	environment.clear()
 	environment.merge(candidate, true)
-	result["state"] = JsonCoerceScript._copy_dict(candidate["scenario_sequence_state"])
-	result["projection"] = projection.duplicate(true)
-	result["layout_authority"] = JsonCoerceScript._copy_dict(candidate.get("scenario_layout_authority", {}))
+	result["state"] = candidate["scenario_sequence_state"]
+	result["projection"] = projection
+	result["layout_authority"] = _dict_view(candidate.get("scenario_layout_authority", {}))
 	result["layout_authority_digest"] = str(candidate["scenario_layout_authority_digest"])
-	result["layout_audit"] = JsonCoerceScript._copy_dict(candidate["scenario_layout_audit"])
-	result["renderer_snapshot"] = renderer_snapshot.duplicate(true)
+	result["layout_audit"] = candidate["scenario_layout_audit"]
+	result["renderer_snapshot"] = renderer_snapshot
 	result["warnings"] = warnings
 	return result
 
@@ -1136,7 +1147,6 @@ static func _commit_passive_sequence_candidate(environment: Dictionary, candidat
 	_materialize_sequence_services_games_routes(candidate, projection)
 	environment.clear()
 	environment.merge(candidate, true)
-	# The caller already owns this shallow result. Detach it once after replacing the state.
 	result["state"] = next
 	result["projection"] = projection
 	result["layout_authority"] = {}
@@ -1144,7 +1154,7 @@ static func _commit_passive_sequence_candidate(environment: Dictionary, candidat
 	result["layout_audit"] = audit
 	result["renderer_snapshot"] = renderer
 	result["warnings"] = []
-	return result.duplicate(true)
+	return result
 
 
 static func _sequence_candidate_failure(environment: Dictionary, result_value: Dictionary, errors_value: Array) -> Dictionary:
