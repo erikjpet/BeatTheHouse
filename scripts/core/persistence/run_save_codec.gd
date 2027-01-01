@@ -233,7 +233,8 @@ class RoomRegistry:
 # Takes ownership of the private JSON tree returned by the unpacker.
 static func decode_in_steps(saved_state: Dictionary, frame_boundary: Signal) -> Dictionary:
 	if int(saved_state.get(CODEC_KEY, 0)) <= 0:
-		var legacy: Variant = _restore_exact_integer_markers(saved_state)
+		# Pre-registry saves use integer markers but have no room or scenario references.
+		var legacy: Variant = _decode_value(saved_state, null)
 		return legacy as Dictionary if typeof(legacy) == TYPE_DICTIONARY else {}
 	var registry_value: Variant = saved_state.get(REGISTRY_KEY, {})
 	var rooms := RoomRegistry.new()
@@ -918,11 +919,11 @@ static func _compact_slot_game_states(environment: Dictionary) -> void:
 static func _decode_value(value: Variant, rooms: RoomRegistry) -> Variant:
 	if typeof(value) == TYPE_DICTIONARY:
 		var source: Dictionary = value
-		if source.has(SCENARIO_DEFINITION_REF_KEY):
+		if source.has(SCENARIO_DEFINITION_REF_KEY) and rooms != null:
 			return _decode_seeded_scenario_definition(source)
 		if source.size() == 1 and typeof(source.get(EXACT_INT_KEY)) == TYPE_STRING:
 			return int(str(source.get(EXACT_INT_KEY, "0")))
-		if source.size() == 1 and source.has(ENVIRONMENT_REF_KEY):
+		if source.size() == 1 and source.has(ENVIRONMENT_REF_KEY) and rooms != null:
 			var ref := str(source.get(ENVIRONMENT_REF_KEY, ""))
 			if not rooms.decoded.has(ref):
 				var stored: Variant = rooms.source.get(ref, {})
@@ -947,23 +948,6 @@ static func _decode_value(value: Variant, rooms: RoomRegistry) -> Variant:
 			if child is Dictionary or child is Array:
 				items[index] = _decode_value(child, rooms)
 		return items
-	return value
-
-
-static func _restore_exact_integer_markers(value: Variant) -> Variant:
-	if typeof(value) == TYPE_DICTIONARY:
-		var source: Dictionary = value
-		if source.size() == 1 and typeof(source.get(EXACT_INT_KEY)) == TYPE_STRING:
-			return int(str(source.get(EXACT_INT_KEY, "0")))
-		var restored: Dictionary = {}
-		for key in source.keys():
-			restored[key] = _restore_exact_integer_markers(source.get(key))
-		return restored
-	if typeof(value) == TYPE_ARRAY:
-		var restored_array: Array = []
-		for item in value as Array:
-			restored_array.append(_restore_exact_integer_markers(item))
-		return restored_array
 	return value
 
 
