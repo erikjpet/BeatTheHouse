@@ -496,7 +496,11 @@ static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boun
 				run._room_presentation_publication.retain_verified_empty_flush(definition, target, unchanged)
 			return unchanged
 	if not frame_boundary.is_null(): await frame_boundary
-	var result := await ScenarioEngineScript.commit_sequence_candidate_in_steps(candidate, prepared["candidate"], prepared["definition"], prepared["result"], frame_boundary)
+	# Slot turns discard the result. The engine trouble lock still needs the
+	# committed state during membership reconciliation.
+	var include_snapshot := cache_unchanged or run._owned_turn_publication_depth == 0 \
+			or str(candidate.get("scenario_id", "")) == "delta_queen_engine_trouble"
+	var result := await ScenarioEngineScript.commit_sequence_candidate_in_steps(candidate, prepared["candidate"], prepared["definition"], prepared["result"], frame_boundary, include_snapshot)
 	if not frame_boundary.is_null(): await frame_boundary
 	var published := await RunState.RoomMembership.publish_scenario_candidate_in_steps(run, candidate, result, "fact flush", frame_boundary)
 	if bool(published.get("ok", false)) and run._room_presentation_publication != null:

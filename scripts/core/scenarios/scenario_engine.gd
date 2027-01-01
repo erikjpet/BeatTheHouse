@@ -997,9 +997,11 @@ static func _commit_sequence_candidate(environment: Dictionary, candidate_value:
 	return commit_sequence_candidate_in_steps.call(environment, candidate_value, definition, result_value, Signal())
 
 
-static func commit_sequence_candidate_in_steps(environment: Dictionary, candidate_value: Dictionary, definition: Dictionary, result_value: Dictionary, frame_boundary: Signal) -> Dictionary:
+static func commit_sequence_candidate_in_steps(environment: Dictionary, candidate_value: Dictionary, definition: Dictionary, result_value: Dictionary, frame_boundary: Signal, include_snapshot := true) -> Dictionary:
 	var installed := await _install_sequence_candidate_in_steps(environment, candidate_value, definition, result_value, frame_boundary)
-	return installed.duplicate(true) if bool(installed.get("ok", false)) else installed
+	if not bool(installed.get("ok", false)):
+		return installed
+	return installed.duplicate(true) if include_snapshot else {"ok": true, "errors": []}
 
 
 # A successful result borrows the installed records until its caller
