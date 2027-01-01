@@ -80,7 +80,7 @@ static func for_route(route: Dictionary, route_risk: Dictionary = {}) -> Array:
 	var source := route
 	var risk_event := route_risk
 	if risk_event.is_empty():
-		risk_event = JsonCoerceScript._copy_dict(source.get("risk_event", {}))
+		risk_event = _dict_view(source.get("risk_event"))
 	var badges: Array = []
 	var risk := str(source.get("risk", "")).strip_edges().to_lower()
 	badges.append(class_badge("route", risk))

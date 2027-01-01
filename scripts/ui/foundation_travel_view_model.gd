@@ -277,13 +277,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary, fre
 			node["open_status_text"] = open_status_text
 			node["open_now"] = open_now
 			node["closing_soon"] = closing_soon
-			node["attribute_badges"] = host.AttributeBadgesScript.for_route({
-				"cost": int(node.get("cost", 0)),
-				"risk": str(node.get("risk", "")),
-				"distance": str(node.get("distance", "")),
-				"risk_decay": int(node.get("risk_decay", 0)),
-				"risk_event": JsonCoerceScript._copy_dict(node.get("risk_event", {})),
-			}, JsonCoerceScript._copy_dict(node.get("risk_event", {})))
+			node["attribute_badges"] = host.AttributeBadgesScript.for_route(node)
 			if enabled:
 				travel_enabled_ids.append(node_id)
 			else:
@@ -604,7 +598,7 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		var hint := "Trading at the Punchline? Earn $%d above what you paid to cover this fare." % int(choice.cost)
 		choice["scratch_fare_hint"] = hint
 		choice.preview_lines.push_front(hint)
-	choice["attribute_badges"] = host.AttributeBadgesScript.for_route(choice, JsonCoerceScript._copy_dict(choice.get("risk_event", {})))
+	choice["attribute_badges"] = host.AttributeBadgesScript.for_route(choice)
 	return choice
 
 
