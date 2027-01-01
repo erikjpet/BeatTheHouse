@@ -1803,7 +1803,6 @@ func _surface_audio_timing(sync_spec: Dictionary) -> Dictionary:
 				and not str(channel.get("active_id", "")).is_empty():
 			active = duration <= 0.0 or elapsed < duration
 		timing[key] = {
-			"channel_id": channel_id,
 			"elapsed": elapsed,
 			"active": active,
 			"active_id": str(channel.get("active_id", "")),

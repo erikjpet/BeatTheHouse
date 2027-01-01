@@ -487,22 +487,7 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 	var method := str(sync_spec.get("method", ""))
 	match method:
 		"reel_machine_state":
-			var channel_id := str(sync_spec.get("animation_channel", ""))
-			var feature_channel_id := str(sync_spec.get("feature_animation_channel", "slot_feature"))
-			var slot_timing := {
-				"spin_elapsed": _timing_elapsed(timing, "animation_channel"),
-				"spin_active": _timing_active(timing, "animation_channel"),
-				"spin_active_id": _timing_active_id(timing, "animation_channel"),
-				"feature_elapsed": _timing_elapsed(timing, "feature_animation_channel"),
-				"feature_active": _timing_active(timing, "feature_animation_channel"),
-				"feature_active_id": _timing_active_id(timing, "feature_animation_channel"),
-				"spin_channel_id": channel_id,
-				"feature_channel_id": feature_channel_id,
-			}
-			var slot_elapsed := _timing_elapsed(timing, "animation_channel")
-			var slot_active := _timing_active(timing, "animation_channel")
-			# Pass timing separately from the sealed snapshot.
-			sync_slot_state(surface_state, slot_elapsed, slot_active, slot_timing)
+			sync_slot_state(surface_state, timing)
 		"pull_tab_dispense_state":
 			sync_pull_tab_dispense(
 				surface_state,
@@ -839,10 +824,7 @@ func _emit_music_director_cue(cue_id: String, context: Dictionary = {}) -> bool:
 	return true
 
 
-func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: bool, audio_timing: Dictionary = {}) -> void:
-	if not audio_enabled or _running_headless():
-		return
-	var timing := audio_timing if not audio_timing.is_empty() else _dict(slot_state.get("_surface_audio_timing", {}))
+func sync_slot_state(slot_state: Dictionary, timing: Dictionary) -> void:
 	var feature_scene := _dict(slot_state.get("slot_feature_scene", {}))
 	var feature_active := bool(feature_scene.get("active", false))
 	var incoming_id := _active_slot_audio_id(slot_state, feature_scene, timing)
@@ -860,14 +842,15 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 	var reel_stop_times := _slot_reel_stop_times(slot_state)
 	var last_stop_time := float(reel_stop_times[reel_stop_times.size() - 1]) if not reel_stop_times.is_empty() else 0.0
 	var bonus_start_time := float(slot_state.get("slot_bonus_start_time", last_stop_time + SLOT_POST_REEL_BONUS_DELAY))
-	var spin_audio_active := animation_active or bool(timing.get("spin_active", false))
+	var elapsed := _timing_elapsed(timing, "animation_channel")
+	var animation_active := _timing_active(timing, "animation_channel")
 	if feature_active:
 		_stop_reel_loop()
 		_stop_one_shot_loops()
 	if incoming_id != _animation_id:
 		_animation_id = incoming_id
 		_played_markers.clear()
-		if spin_audio_active and not feature_active:
+		if animation_active and not feature_active:
 			var start_cue := _cue_by_phase(cue_stream, "spin_start")
 			if not start_cue.is_empty():
 				_trigger_cue(_cue_marker(incoming_id, start_cue), start_cue, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
@@ -909,7 +892,7 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 
 	if feature_active:
 		_sync_feature_music(feature_scene, profile)
-		_sync_feature_scene_cues(slot_state, profile, elapsed, timing)
+		_sync_feature_scene_cues(feature_scene, profile, _timing_elapsed(timing, "feature_animation_channel"))
 		return
 	if not _feature_music_id.is_empty():
 		_feature_music_id = ""
@@ -1360,11 +1343,11 @@ func set_surface_activity_paused(paused: bool, authority: Variant = null) -> voi
 
 
 func _active_slot_audio_id(slot_state: Dictionary, feature_scene: Dictionary, timing: Dictionary) -> String:
-	var incoming_id := str(slot_state.get("slot_animation_id", timing.get("spin_active_id", "")))
+	var incoming_id := str(slot_state.get("slot_animation_id", ""))
 	if incoming_id.strip_edges().is_empty():
-		incoming_id = str(timing.get("spin_active_id", ""))
+		incoming_id = _timing_active_id(timing, "animation_channel")
 	if incoming_id.strip_edges().is_empty() and bool(feature_scene.get("active", false)):
-		incoming_id = str(timing.get("feature_active_id", feature_scene.get("scene_id", feature_scene.get("mode", ""))))
+		incoming_id = _timing_active_id(timing, "feature_animation_channel")
 		if incoming_id.strip_edges().is_empty():
 			incoming_id = "feature:%s" % str(feature_scene.get("scene_id", feature_scene.get("mode", "")))
 	return incoming_id
@@ -1629,16 +1612,13 @@ func _sync_feature_music(feature_scene: Dictionary, profile: Dictionary) -> void
 	})
 
 
-func _sync_feature_scene_cues(slot_state: Dictionary, profile: Dictionary, fallback_elapsed: float, audio_timing: Dictionary = {}) -> void:
-	var scene := _dict(slot_state.get("slot_feature_scene", {}))
+func _sync_feature_scene_cues(scene: Dictionary, profile: Dictionary, elapsed: float) -> void:
 	var scene_id := str(scene.get("scene_id", scene.get("mode", "")))
 	if scene_id.is_empty():
 		return
 	if scene_id != _feature_scene_audio_id:
 		_feature_scene_audio_id = scene_id
 		_clear_markers_with_prefix("feature_scene_")
-	var timing := audio_timing if not audio_timing.is_empty() else _dict(slot_state.get("_surface_audio_timing", {}))
-	var elapsed := float(timing.get("feature_elapsed", fallback_elapsed))
 	var stages: Array = scene.get("stages", []) if typeof(scene.get("stages", [])) == TYPE_ARRAY else []
 	var start_times: Array = []
 	var cursor := 0.0
