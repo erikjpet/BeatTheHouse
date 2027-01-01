@@ -926,11 +926,13 @@ func open_bag(instance_id: int) -> Dictionary:
 func open_shelf_ticket_product(id: int) -> Dictionary:
 	if not ticket_shelf().hand_wrappers.has(str(id)) or not TicketCollection.PRODUCTS.has(sealed_container(id).get("product","")):
 		return {"ok":false,"message":"That wrapper is unavailable."}
-	var before := snapshot()
+	# open_bag replaces the bag and item arrays. Only these shelf maps
+	# change in place, including when a carton grants child packs and gear.
+	var before := _shelf_rollback(["copies", "discoveries", "hand_tickets", "hand_wrappers", "discovered_assets"])
 	var result := open_bag(id)
 	if not result.ok: return result
 	if save() != OK:
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return {"ok":false,"message":"Could not save the opening. The wrapper is still sealed."}
 	return result
 

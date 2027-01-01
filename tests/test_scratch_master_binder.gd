@@ -420,6 +420,12 @@ func _check_full_shelf_opening(app, service: MetaCollectionService) -> void:
 	app.ticket_desk.open()
 	app.ticket_desk._open_product(int(parent.instance_id))
 	check(mat.seal.visible and mat.selected_wrapper == str(parent.instance_id), "Could not select the owned carton in a crowded hand")
+	var before := service.snapshot()
+	for wrapper in [parent, packs.front()]:
+		DurableStore.set_debug_force_write_failure(true)
+		var attempt := service.open_shelf_ticket_product(wrapper.instance_id)
+		DurableStore.reset_debug_faults()
+		check(not attempt.ok and service.snapshot() == before, "A failed opening changed the collection or consumed the wrapper")
 	mat.seal._box_step(1.0)
 	mat.seal._box_step(1.0)
 	var children := service.unopened_bags().filter(func(b): return b.get("source_bag_instance_id") == parent.instance_id)
