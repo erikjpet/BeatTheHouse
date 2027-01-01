@@ -13,6 +13,18 @@ const BUFFALO_BONUS_MAX_ANIMATION_MSEC := 10000
 const PINBALL_BONUS_ALERT_DURATION_MSEC := 2000
 const PINBALL_BONUS_ALERT_VOLUME_DB := -21.0
 const PINBALL_BONUS_ALERT_STINGER_VOLUME_DB := -8.5
+const CABINET_SURFACE := {
+	"surface_renderer": "slot_machine",
+	"surface_life": "reel_machine",
+	"surface_cast": "machine",
+	"surface_controls_native": true,
+	"surface_fixed_price_actions": true,
+	"surface_stake_controls_required": false,
+	# Publish bounded idle presentation while mechanics keep running.
+	"surface_animates_idle": true,
+	"surface_embeds_outcomes": true,
+	"surface_suppresses_game_result_burst": true,
+}
 
 var _pinball_cue_events: Array = []
 var _pinball_hit_cues: Array = []
@@ -65,19 +77,9 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
 	var bet_options: Array = _bet_options(selected_bet)
 	return _slot_surface_spec({
-		"surface_renderer": "slot_machine",
-		"surface_life": "reel_machine",
-		"surface_cast": "machine",
-		"surface_controls_native": true,
-		"surface_fixed_price_actions": true,
-		"surface_stake_controls_required": false,
-		# Publish bounded idle presentation while mechanics keep running.
-		"surface_animates_idle": true,
 		"surface_realtime_state_refresh": true,
 		"slot_bonus_recovery_required": false,
 		"slot_bonus_recovery_message": "",
-		"surface_embeds_outcomes": true,
-		"surface_suppresses_game_result_burst": true,
 		"surface_action_bindings": {
 			"legal": {"action": "slot_spin", "index": 0},
 		},
@@ -255,15 +257,6 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 	var selected_bet_id := str(selected_bet.id)
 	var selected_bet_total := int(selected_bet.total_credits)
 	var revealed := {
-		"surface_renderer": "slot_machine",
-		"surface_life": "reel_machine",
-		"surface_cast": "machine",
-		"surface_controls_native": true,
-		"surface_fixed_price_actions": true,
-		"surface_stake_controls_required": false,
-		"surface_animates_idle": true,
-		"surface_embeds_outcomes": true,
-		"surface_suppresses_game_result_burst": true,
 		"surface_action_bindings": {
 			"legal": {"action": "slot_bonus_launch", "index": 0},
 		},
@@ -317,17 +310,14 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"bankroll": run_state.wager_capacity_for_game("slot") if run_state != null else 0,
 		"suspicion_level": run_state.suspicion_level() if run_state != null else 0,
 	}
+	revealed.merge(CABINET_SURFACE)
 	revealed.merge(surface)
 	return revealed
 
 
 func _bonus_recovery_surface_state(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
 	return _slot_surface_spec({
-		"surface_renderer": "slot_machine", "surface_life": "reel_machine", "surface_cast": "machine",
-		"surface_controls_native": true, "surface_fixed_price_actions": true,
-		"surface_stake_controls_required": false, "surface_animates_idle": true,
-		"surface_realtime_state_refresh": true, "surface_embeds_outcomes": true,
-		"surface_suppresses_game_result_burst": true, "surface_action_bindings": {},
+		"surface_realtime_state_refresh": true, "surface_action_bindings": {},
 		"surface_animation_channels": [], "surface_action_blocks": [],
 		"surface_audio": {}, "native_selected_surface_actions": [],
 		"has_recent_outcome": false,
@@ -891,6 +881,7 @@ func _buffalo_meter_full(active_bonus: Dictionary, locked: int) -> bool:
 # Both callers hand over a new surface with its own controls, audio and
 # animation channels. Only the shared cabinet defaults are missing.
 func _slot_surface_spec(spec: Dictionary) -> Dictionary:
+	spec.merge(CABINET_SURFACE)
 	spec["room_focus_size"] = Vector2(960, 540)
 	spec["surface_renderer_opaque"] = true
 	spec["surface_state_labels"] = []
