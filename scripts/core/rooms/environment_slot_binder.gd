@@ -71,12 +71,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 	if authored_map_digest.is_empty():
 		authored_map_digest = slot_map_digest(surface_map)
 	var family_slots: Dictionary = {}
-	var room_slots: Array = []
-	for family_value in SLOT_FAMILIES:
-		var family := str(family_value)
-		var ordered_family_slots := _family_slots(surface_map, family)
-		family_slots[family] = ordered_family_slots
-		room_slots.append_array(ordered_family_slots)
+	var room_slots := _ordered_room_slots(surface_map, family_slots)
 	var initial_occupancy := shared_occupancy.duplicate(true)
 	var occupied := initial_occupancy.duplicate(true)
 	var bindings: Dictionary = {}
@@ -155,12 +150,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		var preference_data := _slot_preference(surface_map, entry, object_id)
 		var preference := str(preference_data.get("slot_id", "")).strip_edges()
 		# Keep late decorative records out of persisted inventory.
-		var candidate_slots := _candidate_slots_for_preference(
-			surface_map,
-			slot_family,
-			preference_data,
-			_array_view(family_slots.get(slot_family, []))
-		)
+		var candidate_slots := _candidate_slots_for_preference(surface_map, slot_family, preference_data, family_slots)
 		placement_class = _exit_preference_class(candidate_slots, slot_family, preference, placement_class)
 		var slot := _select_slot(candidate_slots, occupied, placement_class, preference, bool(preference_data.get("exact", false)), MIN_INTERACTIVE_TARGET)
 		if slot.is_empty():
@@ -627,12 +617,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 	var surface_map := EnvironmentPlacementScript.surface_map(environment)
 	var exact_action_host_ids := _dict_view(surface_map.get("scenario_instance_action_host_ids", {}))
 	var family_slots: Dictionary = {}
-	var room_slots: Array = []
-	for family_value in SLOT_FAMILIES:
-		var family := str(family_value)
-		var ordered_family_slots := _family_slots(surface_map, family)
-		family_slots[family] = ordered_family_slots
-		room_slots.append_array(ordered_family_slots)
+	var room_slots := _ordered_room_slots(surface_map, family_slots)
 	var layout := _dict(environment.get("layout", {}))
 	# Keep the source records read-only through selection and sorting.
 	# Detach each result below before writing its presentation fields.
@@ -765,12 +750,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		var preference_data := _slot_preference(surface_map, binding_entry, object_id)
 		var preference := str(preference_data.get("slot_id", "")).strip_edges()
 		var minimum_size := MIN_INTERACTIVE_TARGET if bool(record.get("interactive", true)) else Vector2.ZERO
-		var candidate_slots := _candidate_slots_for_preference(
-			surface_map,
-			slot_family,
-			preference_data,
-			_array_view(family_slots.get(slot_family, []))
-		)
+		var candidate_slots := _candidate_slots_for_preference(surface_map, slot_family, preference_data, family_slots)
 		placement_class = _exit_preference_class(candidate_slots, slot_family, preference, placement_class)
 		var slot := _select_slot(candidate_slots, occupied, placement_class, preference, bool(preference_data.get("exact", false)), minimum_size)
 		if slot.is_empty():
@@ -1500,6 +1480,16 @@ static func authored_entry_slot_family(
 	return default_family if category_candidates.is_empty() and default_family in SLOT_FAMILIES else ""
 
 
+# Generated objects and live records must choose from the same priority order.
+static func _ordered_room_slots(surface_map: Dictionary, by_family: Dictionary) -> Array:
+	var slots: Array = []
+	for family: String in SLOT_FAMILIES:
+		var ordered := _family_slots(surface_map, family)
+		by_family[family] = ordered
+		slots.append_array(ordered)
+	return slots
+
+
 static func _family_slots(surface_map: Dictionary, family: String) -> Array:
 	var collection := "%s_slots" % family
 	return _ordered_slots(_array_view(surface_map.get(collection, []))) if family in SLOT_FAMILIES else []
@@ -1509,9 +1499,9 @@ static func _candidate_slots_for_preference(
 	surface_map: Dictionary,
 	family: String,
 	preference_data: Dictionary,
-	ordered_slots: Array = []
+	family_slots: Dictionary
 ) -> Array:
-	var slots := ordered_slots if not ordered_slots.is_empty() else _family_slots(surface_map, family)
+	var slots := _array_view(family_slots.get(family, []))
 	if family != "scenario" or not bool(surface_map.get("scenario_layout_scoped", false)) \
 			or bool(preference_data.get("exact", false)):
 		return slots
