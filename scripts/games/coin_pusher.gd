@@ -3124,9 +3124,10 @@ func _empty_pusher_result(action_id: String, environment: Dictionary, message: S
 
 func _machine_definition(variation_id: String = "", coin_value: int = 0) -> Dictionary:
 	var selected := variation_id.strip_edges()
-	var cache_key := "%s:%d" % [selected if not selected.is_empty() else "__base__", coin_value]
-	if _machine_definition_cache.has(cache_key):
-		return _machine_definition_cache[cache_key]
+	var cache_key := selected if not selected.is_empty() else "__base__"
+	var prices: Dictionary = _machine_definition_cache.get_or_add(cache_key, {})
+	if prices.has(coin_value):
+		return prices[coin_value]
 	var value: Variant = definition.get("coin_pusher_machine", {})
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
@@ -3135,7 +3136,7 @@ func _machine_definition(variation_id: String = "", coin_value: int = 0) -> Dict
 	base.erase("machines")
 	if selected.is_empty() or selected == str(base.get("machine_id", "quarter_falls")):
 		_apply_coin_denomination(base, coin_value)
-		_machine_definition_cache[cache_key] = base
+		prices[coin_value] = base
 		return base
 	var override: Dictionary = machines.get(selected, {}) if typeof(machines.get(selected, {})) == TYPE_DICTIONARY else {}
 	for key in override.keys():
@@ -3146,7 +3147,7 @@ func _machine_definition(variation_id: String = "", coin_value: int = 0) -> Dict
 	base["sub_game"] = sub_game
 	base["cabinet"] = _resolved_cabinet(selected)
 	_apply_coin_denomination(base, coin_value)
-	_machine_definition_cache[cache_key] = base
+	prices[coin_value] = base
 	return base
 
 
@@ -3159,7 +3160,9 @@ func _apply_coin_denomination(machine_definition: Dictionary, coin_value: int) -
 
 
 func _definition_for_machine(machine: Dictionary) -> Dictionary:
-	return _machine_definition(str(machine.get("variation_id", _variation_id())), int(machine.get("coin_value", _coin_value())))
+	var variation := str(machine.variation_id) if machine.has("variation_id") else _variation_id()
+	var coin_value := int(machine.coin_value) if machine.has("coin_value") else _coin_value()
+	return _machine_definition(variation, coin_value)
 
 
 func _resolved_cabinet(variation_id: String) -> Dictionary:
