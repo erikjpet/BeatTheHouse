@@ -182,7 +182,7 @@ func confirm_new_run_start() -> void:
 func request_delete_saved_run() -> void:
 	if app.save_service == null:
 		return
-	var slot_status := app.save_service.slot_status(app.autosave_slot_id)
+	var slot_status := app.save_service.slot_status(app.autosave_slot_id, true)
 	if not bool(slot_status.get("primary_exists", false)) and not bool(slot_status.get("backup_exists", false)):
 		app._show_message("There is no saved run to delete.")
 		return
@@ -454,7 +454,7 @@ func _show_leave_without_saving_confirmation(action: String) -> void:
 	dialog.ok_button_text = "Quit without saving" if action == "exit" else "Leave without saving"
 	dialog.dialog_text = "Progress since your last successful save will be lost."
 	if app.save_service != null:
-		var status := app.save_service.slot_status(app.autosave_slot_id)
+		var status := app.save_service.slot_status(app.autosave_slot_id, true)
 		var path := app.save_service.run_save_path(app.autosave_slot_id) if bool(status.get("primary_loadable", false)) else app.save_service.backup_save_path(app.autosave_slot_id) if bool(status.get("backup_loadable", false)) else ""
 		var saved_at := FileAccess.get_modified_time(path) if not path.is_empty() else 0
 		if saved_at > 0:
