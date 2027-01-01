@@ -526,13 +526,14 @@ func _world_map_title_text(current_label: String) -> String:
 	return title
 
 
+func map_talk_dock_rect() -> Rect2:
+	return app.talk_dock.environment_reserved_global_rect() if app.talk_dock != null and app.talk_dock.visible else Rect2()
+
+
 func position_world_map_detail_popup(snapshot: Dictionary, refresh_focus := true) -> void:
 	if app._world_map_detail_pending:
 		return
-	var reserved_rect := Rect2()
-	if app.talk_dock != null and app.talk_dock.visible:
-		reserved_rect = app.talk_dock.environment_reserved_global_rect()
-	app.world_map_overlay_controller.set_reserved_overlay_global_rect(reserved_rect)
+	app.world_map_overlay_controller.set_reserved_overlay_global_rect(map_talk_dock_rect())
 	var was_visible := app.world_map_detail_popup.visible
 	app.world_map_overlay_controller.position_detail_popup(snapshot)
 	# Travel belongs to the focus ring only when the popup is visible.

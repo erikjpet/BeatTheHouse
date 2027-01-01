@@ -33,7 +33,7 @@ func sync_coach_panel_for_talk_dock() -> void:
 		app.talk_dock.move_to_front()
 
 
-func apply_talk_dock_environment_reserve() -> void:
+func apply_talk_dock_environment_reserve(after_map_layout := false) -> void:
 	var reserved_rect := current_talk_dock_environment_reserved_rect()
 	if app.environment_canvas != null:
 		if app.environment_canvas.set_reserved_overlay_rect(reserved_rect):
@@ -41,6 +41,12 @@ func apply_talk_dock_environment_reserve() -> void:
 			app.interactable_object_view_cache_valid = false
 	if app.world_map_overlay_controller != null:
 		if app.input_policy.world_map_overlay_is_visible():
+			# A camera update already placed the card and its coach anchor.
+			# Only repeat that work if the dock moved out of their way.
+			if after_map_layout and app.world_map_overlay_controller.button_layout_size.x >= 0.0 \
+					and app.modal_focus_scope != null and app.modal_focus_scope.call("active_root") == app.world_map_overlay \
+					and app.world_map_overlay_controller.reserved_overlay_global_rect == app.city_travel.map_talk_dock_rect():
+				return
 			# Once the pin buttons are bound, the popup uses their order.
 			# Only a pending rebuild needs to look up the current stops.
 			var snapshot := app.world_map_layout_snapshot
@@ -264,7 +270,7 @@ func sync_coach_world_map_anchor_geometry(sync_talk_dock: bool = true) -> void:
 	app.coach_overlay.update_active_anchor_rect("hud_element", anchor_id, app.world_map_overlay_controller.global_rect_for_node(node_id))
 	sync_coach_focus_visibility()
 	if sync_talk_dock:
-		sync_talk_dock_coach_avoid_rect()
+		sync_talk_dock_coach_avoid_rect(not selected_node_id.is_empty() and not app._world_map_detail_pending)
 
 
 func schedule_game_coach_refresh_after_draw() -> void:
@@ -566,11 +572,11 @@ func clear_run_guidance_for_start_screen() -> void:
 	app.item_found_talk_dock_suspended = false
 
 
-func sync_talk_dock_coach_avoid_rect() -> void:
+func sync_talk_dock_coach_avoid_rect(after_map_layout := false) -> void:
 	if app.talk_dock == null or app.talk_dock_avoid_sync_active:
 		return
 	if not app.talk_dock.visible:
-		apply_talk_dock_environment_reserve()
+		apply_talk_dock_environment_reserve(after_map_layout)
 		return
 	var anchor_rect := Rect2()
 	var focus_x_hint := -1.0
@@ -669,7 +675,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 	app.talk_dock_avoid_sync_active = true
 	app.talk_dock.set_avoid_global_rect(anchor_rect, boundary_key, focus_x_hint, protected_rects)
 	app.talk_dock_avoid_sync_active = false
-	apply_talk_dock_environment_reserve()
+	apply_talk_dock_environment_reserve(after_map_layout)
 
 
 func _scenario_talk_dock_protected_rects() -> Array:
