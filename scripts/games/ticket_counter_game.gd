@@ -1,6 +1,18 @@
 extends GameModule
 
 
+func _store_ticket_machine(ticket_kind: String, environment: Dictionary, machine: Dictionary, run_state: RunState, player_state: Dictionary) -> void:
+	var game_id := get_id()
+	var portable := RunState.compact_portable_ticket_state(game_id, player_state, false)
+	RunState._apply_portable_ticket_state_to_machine(ticket_kind, portable, machine)
+	var prior: Variant = environment.get("game_states")
+	var states: Dictionary = prior.duplicate(false) if prior is Dictionary else {}
+	states[game_id] = machine
+	environment["game_states"] = states
+	if run_state != null:
+		run_state.remember_portable_ticket_state(game_id, environment, portable)
+
+
 func _redeemer_label(environment: Dictionary) -> String:
 	var counter := _lottery_counter_config(environment)
 	var configured := str(counter.get("staff_label", "")).strip_edges()

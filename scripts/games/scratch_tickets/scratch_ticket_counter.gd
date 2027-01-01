@@ -321,19 +321,8 @@ func _write_machine_state(environment: Dictionary, machine: Dictionary, run_stat
 			prior_scalper_present = bool((prior_machine_value as Dictionary).get("scalper_present", false))
 	if normalize_before_write:
 		_normalize_machine_state(machine, run_state)
-	var portable := RunState.compact_portable_ticket_state(get_id(), _portable_ticket_player_state(machine), false)
-	RunState._apply_portable_ticket_state_to_machine("scratch_tickets", portable, machine)
-	var states := _game_states_for_write(environment)
-	states[get_id()] = machine
-	environment["game_states"] = states
-	if run_state != null:
-		run_state.remember_portable_ticket_state(get_id(), environment, portable)
+	_store_ticket_machine("scratch_tickets", environment, machine, run_state, _portable_ticket_player_state(machine))
 	_reconcile_persisted_scalper_transition(environment, machine, run_state, prior_scalper_present)
-
-
-func _game_states_for_write(environment: Dictionary) -> Dictionary:
-	var value: Variant = environment.get("game_states", {})
-	return (value as Dictionary).duplicate(false) if typeof(value) == TYPE_DICTIONARY else {}
 
 
 func _scratch_dispense_events_for_tickets(tickets: Array, stock_index: int) -> Array:
