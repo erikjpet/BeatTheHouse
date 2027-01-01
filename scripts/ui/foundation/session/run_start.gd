@@ -171,7 +171,7 @@ func settle_replaced_ticket_loans(previous: RunState) -> bool:
 	if shelf.leases.is_empty() and shelf.container_leases.is_empty():
 		return true
 	if previous == null or not (shelf.leases.values() + shelf.container_leases.values()).has(previous.narrative_flags.get("scratch_run_token", "")):
-		previous = app.save_service.load_run(app.autosave_slot_id)
+		previous = app.save_service.load_run_for_home(app.autosave_slot_id)
 	if previous == null:
 		return true
 	var cargo_changed := MetaCollectionService.ContainerCarry.settle(app.meta_collection_service, previous)

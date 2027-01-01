@@ -831,7 +831,7 @@ func _resolve_loan(kind: String, id: String) -> void:
 	if location() != "Ticket Shelf":
 		return
 	var service: MetaCollectionService = host.meta_collection_service
-	var slot: RunState = host.save_service.load_run(host.autosave_slot_id)
+	var slot: RunState = host.save_service.load_run_for_home(host.autosave_slot_id)
 	var current := str(slot.narrative_flags.get("scratch_run_token", "")) if slot != null else ""
 	var shelf := service.ticket_shelf()
 	var leases: Dictionary = shelf.leases if kind == "ticket" else shelf.container_leases

@@ -389,6 +389,11 @@ func load_run(slot_id: String = "autosave") -> Variant:
 	return load_run_in_steps.call(slot_id, Signal())
 
 
+# Home checks the restored run, but never resumes it for play.
+func load_run_for_home(slot_id: String) -> RunState:
+	return load_run_in_steps.call(slot_id, Signal(), true)
+
+
 # Only a full restore records Home gear and terminal status. A write
 # replaces the fingerprint, and an external edit requires a fresh restore.
 func _verified_loaded_primary(slot_id: String) -> Dictionary:
@@ -406,13 +411,13 @@ func load_home_gear(slot_id: String) -> Dictionary:
 	var entry := _verified_loaded_primary(slot_id)
 	if not entry.is_empty():
 		return entry.home_gear.duplicate(true)
-	return _home_gear(load_run(slot_id))
+	return _home_gear(load_run_for_home(slot_id))
 
 
 func load_terminal_run(slot_id: String) -> RunState:
 	if not _verified_loaded_primary(slot_id).get("terminal", true):
 		return null
-	var saved: RunState = load_run(slot_id)
+	var saved := load_run_for_home(slot_id)
 	return saved if saved != null and saved.is_terminal() else null
 
 
@@ -427,11 +432,11 @@ static func _home_gear(saved: RunState) -> Dictionary:
 	}
 
 
-func load_run_in_steps(slot_id: String, frame_boundary: Signal) -> Variant:
+func load_run_in_steps(slot_id: String, frame_boundary: Signal, for_home: bool = false) -> Variant:
 	if async_save_in_flight():
 		wait_for_async_save()
 	var clean_slot := _slot_id(slot_id)
-	var primary := await _read_run_state_from_path(run_save_path(clean_slot), frame_boundary)
+	var primary := await _read_run_state_from_path(run_save_path(clean_slot), frame_boundary, for_home)
 	if bool(primary.get("loadable", false)):
 		# The next save still hashes the actual file before trusting this proof.
 		_remember_primary_digest(clean_slot, run_save_path(clean_slot), str(primary.get("validated_sha256", "")))
@@ -441,7 +446,7 @@ func load_run_in_steps(slot_id: String, frame_boundary: Signal) -> Variant:
 			entry.terminal = primary.run_state.is_terminal()
 		last_load_outcome = _primary_load_outcome(clean_slot)
 		return primary.get("run_state")
-	var backup := await _read_run_state_from_path(backup_save_path(clean_slot), frame_boundary)
+	var backup := await _read_run_state_from_path(backup_save_path(clean_slot), frame_boundary, for_home)
 	trusted_primary_fingerprints.erase(clean_slot)
 	if bool(backup.get("loadable", false)):
 		last_load_outcome = _load_outcome(clean_slot, LOAD_OUTCOME_BACKUP, primary, backup)
@@ -619,7 +624,7 @@ func _run_data_from_payload(payload: Dictionary, validation_proof: Dictionary, f
 	return {}
 
 
-func _read_run_state_from_path(path: String, frame_boundary: Signal) -> Dictionary:
+func _read_run_state_from_path(path: String, frame_boundary: Signal, for_home: bool) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"exists": false, "loadable": false, "run_state": null}
 	var text := FileAccess.get_file_as_string(path)
@@ -637,7 +642,12 @@ func _read_run_state_from_path(path: String, frame_boundary: Signal) -> Dictiona
 	if run_data.is_empty():
 		return {"exists": true, "loadable": false, "run_state": null}
 	var run_state := RunState.new()
-	if frame_boundary.is_null():
+	if for_home:
+		# Run every migration and terminal check. Only skip preparing the
+		# visited rooms for a future autosave of this temporary instance.
+		RunStateSchema.restore(run_state, run_data)
+		RunState.RunPersistence.restore_missing_comped_suite_credit(run_state)
+	elif frame_boundary.is_null():
 		run_state.from_dict(run_data)
 	else:
 		await frame_boundary
