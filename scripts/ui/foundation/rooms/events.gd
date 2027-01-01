@@ -899,7 +899,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 		var choice: Dictionary = choice_value
 		has_explicit_dismissal = has_explicit_dismissal or bool(choice.get("dismissal", false))
 		var choice_callback := dismiss_interactable_event_popup if bool(choice.get("dismissal", false)) else activate_event_response_action.bind("event_response:%s:%s" % [event_id, str(choice.get("id", ""))])
-		var choice_button := app.popup_choices.add_card(
+		var choice_button: Button = app.popup_choices.add_card(
 			str(choice.get("label", choice.get("id", ""))),
 			app.popup_choices.event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
 			choice_callback,

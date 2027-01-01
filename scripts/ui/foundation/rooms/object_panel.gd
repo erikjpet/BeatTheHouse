@@ -318,7 +318,7 @@ func _add_event_choice_action_option(stack: VBoxContainer, event_id: String, cho
 	var button := app._add_card_button(stack, label, Callable(app, "activate_event_choice_action").bind(event_id, choice_id), false, selected)
 	button.custom_minimum_size = Vector2(0, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	app._set_control_font_size(button, 16)
-	var detail := app.popup_choices.event_choice_action_detail(choice_data)
+	var detail: String = app.popup_choices.event_choice_action_detail(choice_data)
 	if not detail.is_empty():
 		var detail_label := app._muted_label(detail, 11)
 		app._set_control_font_color(detail_label, VisualStyle.SOFT)

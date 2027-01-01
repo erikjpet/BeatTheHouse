@@ -11,7 +11,6 @@ const LoadSession := preload("res://scripts/ui/foundation/session/load_session.g
 const MainMenu := preload("res://scripts/ui/foundation/menus/main_menu.gd")
 const StoreSaves := preload("res://scripts/ui/foundation/session/store_saves.gd")
 const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
-const PopupChoices := preload("res://scripts/ui/foundation/dialogue/popup_choices.gd")
 const Practice := preload("res://scripts/ui/foundation/menus/practice.gd")
 const RoomCatalog := preload("res://scripts/ui/foundation/rooms/room_catalog.gd")
 const RoomRuntime := preload("res://scripts/ui/foundation/rooms/room_runtime.gd")
@@ -199,6 +198,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"HeatGainFeedbackOverlayScript": "res://scripts/ui/hud/heat_gain_feedback_overlay.gd",
 	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
+	"PopupChoicesScript": "res://scripts/ui/foundation/dialogue/popup_choices.gd",
 	"TalkQueueScript": "res://scripts/ui/foundation/dialogue/talk_queue.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"ConversationsScript": "res://scripts/ui/foundation/dialogue/conversations.gd",
@@ -732,7 +732,12 @@ var object_panel: RefCounted:
 			object_panel = script_loader.create_controller("ObjectPanelScript")
 		return object_panel
 var offers: Offers = Offers.new(self)
-var popup_choices: PopupChoices = PopupChoices.new(self)
+var PopupChoicesScript: Script
+var popup_choices: RefCounted:
+	get:
+		if popup_choices == null:
+			popup_choices = script_loader.create_controller("PopupChoicesScript")
+		return popup_choices
 var practice: Practice = Practice.new(self)
 var ReportViewScript: Script
 var report_view: RefCounted:

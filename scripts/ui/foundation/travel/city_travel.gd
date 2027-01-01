@@ -392,7 +392,7 @@ func finish_demo(at_dawn := false) -> Dictionary:
 func _demo_destination(label: String, text: String, setting: String, domains: Array) -> void:
 	var url := str(ProjectSettings.get_setting("demo/" + setting, "")).strip_edges()
 	var available := domains.any(func(domain): return url.begins_with("https://" + domain) and url.length() > 8 + domain.length())
-	var button := app.popup_choices.add_card(label, text, OS.shell_open.bind(url), false)
+	var button: Button = app.popup_choices.add_card(label, text, OS.shell_open.bind(url), false)
 	button.text = label if available else "Coming soon"
 	button.disabled = not available
 
