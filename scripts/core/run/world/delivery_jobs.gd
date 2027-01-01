@@ -174,10 +174,15 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 		if not receipt.is_empty() and receipt != trusted_receipt:
 			return {"ok": false, "errors": ["delivery consequence preview changed before commit"]}
 		receipt = trusted_receipt
-	var rollback_run := run.to_dict()
-	var rollback_environment := run.current_environment.duplicate(true)
-	var rollback_world_map := run.world_map.duplicate(true)
-	var rollback_room_states := run.grand_casino_room_states.duplicate(true)
+	# Only a heist transition, a missing favor obligation or a mounted
+	# checkpoint can reject settlement after rewards have been applied.
+	var heist := run_id.begins_with("heist:")
+	var completed_favor := succeeded and run_id == "crew_favor_delivery"
+	var can_rollback := heist or completed_favor or mounted
+	var rollback_run := run.to_dict() if can_rollback else {}
+	var rollback_environment := run.current_environment.duplicate(true) if can_rollback else {}
+	var rollback_world_map := run.world_map.duplicate(true) if can_rollback else {}
+	var rollback_room_states := run.grand_casino_room_states.duplicate(true) if can_rollback else {}
 	var payload := JsonCoerceScript._copy_dict(run.active_delivery_run.get("consumer_payload", {}))
 	var effects := JsonCoerceScript._copy_dict(payload.get("success" if succeeded else "failure", {}))
 	var cash := maxi(0, int(effects.get("cash", 0)))
@@ -201,7 +206,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 				"paid_cash": int(job_result.get("paid_cash", 0)),
 				"payment_note": payment_note,
 			}
-	if run_id.begins_with("heist:"):
+	if heist:
 		if not run._crew_heist_apply_delivery_resolution(run_id, succeeded, resolution):
 			run.from_dict(rollback_run)
 			run.current_environment = rollback_environment
@@ -228,7 +233,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 		elif run_id.begins_with("numbers_fix_bribe:"):
 			run.numbers_state.fix_record_bribe(succeeded, resolution)
 	if CrewDeliveryScheduleScript.is_crew_route(run.active_delivery_run):
-		if succeeded and run_id == "crew_favor_delivery" and run.crew_delivery_obligation_count() <= 0 and str(run.narrative_flags.get("crew_delivery_legacy_nonloan_job", "")) != job_id:
+		if completed_favor and run.crew_delivery_obligation_count() <= 0 and str(run.narrative_flags.get("crew_delivery_legacy_nonloan_job", "")) != job_id:
 			run.from_dict(rollback_run)
 			run.current_environment = rollback_environment
 			run.world_map = rollback_world_map
@@ -280,7 +285,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 		var lifecycle := _retry_sequence_lifecycle(run)
 		if not bool(lifecycle.get("ok", false)): return lifecycle
 	var count_setup_tuning := JsonCoerceScript._copy_dict(CrewHeistModelScript.plan(CrewHeistModelScript.PLAN_COUNT).get("setup", {}))
-	if succeeded and bool(count_setup_tuning.get("chain_setup", false)):
+	if heist and succeeded and bool(count_setup_tuning.get("chain_setup", false)):
 		var chained_result := {}
 		if run_id == "heist:%s:schedule" % CrewHeistModelScript.PLAN_COUNT:
 			chained_result = run.crew_heist_begin_count_swap_cart(run._crew_heist_host_capability)
