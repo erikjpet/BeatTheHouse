@@ -1181,9 +1181,8 @@ static func _terminal_semantic_refresh(run: RunState, definition: Dictionary) ->
 
 static func _base_producer_context(run: RunState) -> Dictionary:
 	var venue_ids: Array = []
-	for venue_value in JsonCoerceScript._copy_array(run.numbers_status().get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY: continue
-		var venue_id := str((venue_value as Dictionary).get("id", ""))
+	for venue: Dictionary in run.numbers_status().get("venue_status", []):
+		var venue_id := str(venue.get("id", ""))
 		if venue_id == venue_id.strip_edges() and not venue_id.is_empty() and not venue_ids.has(venue_id): venue_ids.append(venue_id)
 	venue_ids.sort()
 	var handoff := run.delivery_arrival_interaction()

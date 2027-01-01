@@ -13,10 +13,7 @@ static func desk_status(run: RunState) -> Dictionary:
 	var retry_ready := current_day >= int(run.numbers_state.fix_state.get("retry_day", 0))
 	var public_stage := fix_stage if ["bribe_running", "camouflage", "payday"].has(fix_stage) else "ready" if _fix_eligible(run) and retry_ready else "locked"
 	var venues: Array = []
-	for venue_value in JsonCoerceScript._copy_array(run.numbers_status().get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var venue: Dictionary = venue_value
+	for venue: Dictionary in run.numbers_status().get("venue_status", []):
 		venues.append({
 			"id": str(venue.get("id", "")),
 			"label": str(venue.get("label", "Book")),
@@ -45,10 +42,7 @@ static func silas_status(run: RunState) -> Dictionary:
 		return {"handle_available": false}
 	var public_status := run.numbers_status()
 	var late_book_open := false
-	for venue_value in JsonCoerceScript._copy_array(public_status.get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var venue: Dictionary = venue_value
+	for venue: Dictionary in public_status.get("venue_status", []):
 		if bool(venue.get("open", false)) and int(venue.get("close_action", 0)) > int(public_status.get("post_action", 0)):
 			late_book_open = true
 			break

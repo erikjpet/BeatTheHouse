@@ -598,10 +598,7 @@ static func _sync_numbers_manifest_entries(run: RunState, environment: Dictionar
 	var current_layer := str(environment.get("current_layer_id", environment.get("layer_id", ""))).strip_edges()
 	var at_punchline_desk := venue_id == "small_underground_casino" and current_layer == "back_room"
 	var venue_row: Dictionary = {}
-	for venue_value in JsonCoerceScript._copy_array(run.numbers_status().get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var candidate := venue_value as Dictionary
+	for candidate: Dictionary in run.numbers_status().get("venue_status", []):
 		if str(candidate.get("id", "")).strip_edges() == venue_id:
 			venue_row = candidate
 			break
