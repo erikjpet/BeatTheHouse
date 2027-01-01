@@ -146,11 +146,16 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 static func embedded_action_view_patch(host: Variant, current_state: Dictionary) -> Dictionary:
 	if host.current_game == null or host.run_state == null or host.game_surface_canvas == null:
 		return {}
-	var result := current_game_result_snapshot(host, true)
-	var module_patch_value: Variant = result.get("surface_action_view_patch", {})
 	if str(current_state.get("game_id", "")) != host.current_game.get_id():
 		return {}
-	if typeof(module_patch_value) != TYPE_DICTIONARY or (module_patch_value as Dictionary).is_empty():
+	# Most tables go straight to a full refresh. Only prepare a patch if
+	# the result supplied one or the game can build it from the UI state.
+	var builds_patch: bool = host.current_game.has_method(&"embedded_action_view_patch")
+	if not builds_patch and not host.last_game_result.has("surface_action_view_patch"):
+		return {}
+	var result := current_game_result_snapshot(host, true)
+	var module_patch_value: Variant = result.get("surface_action_view_patch", {})
+	if builds_patch and (typeof(module_patch_value) != TYPE_DICTIONARY or (module_patch_value as Dictionary).is_empty()):
 		module_patch_value = host.current_game.embedded_action_view_patch(
 			host.run_state,
 			host.run_state.current_environment,

@@ -194,10 +194,6 @@ func surface_state(_run_state: RunState, _environment: Dictionary, _ui_state: Di
 	return {}
 
 
-func embedded_action_view_patch(_run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:
-	return {}
-
-
 func defers_embedded_action_presentation_refresh(_run_state: RunState, _environment: Dictionary) -> bool:
 	return false
 
