@@ -13,18 +13,15 @@ const DAVE_RUMOR_ID := "character_chain:dave_true_stop"
 static var _data_cache: Dictionary = {}
 
 
-static func data() -> Dictionary:
+# Read in place. Only event IDs and scalar settings leave the model.
+static func _definitions() -> Dictionary:
 	if _data_cache.is_empty():
 		_data_cache = _load_dictionary(DATA_PATH)
-	return _data_cache.duplicate(true)
+	return _data_cache
 
 
-static func chains() -> Array:
-	return JsonCoerceScript._dictionary_array(data().get("chains", []))
-
-
-static func tuning() -> Dictionary:
-	return _dictionary(data().get("tuning", {}))
+static func _tuning() -> Dictionary:
+	return _dictionary(_definitions().get("tuning", {}))
 
 
 static func apply_to_environment(
@@ -46,8 +43,8 @@ static func apply_to_environment(
 	for prior_id in prior_ids:
 		event_ids.erase(prior_id)
 	var injected: Array = []
-	for chain in chains():
-		for beat in JsonCoerceScript._dictionary_array(chain.get("beats", [])):
+	for chain in JsonCoerceScript._dictionary_array(_definitions().get("chains", []), false):
+		for beat in JsonCoerceScript._dictionary_array(chain.get("beats", []), false):
 			if not _placement_matches(_dictionary(beat.get("placement", {})), environment):
 				continue
 			var event_id := str(beat.get("event_id", "")).strip_edges()
@@ -92,7 +89,7 @@ static func scenario_weight_multiplier(run_state: RunState, archetype_id: String
 		return 1.0
 	if archetype_id == "pawn_shop" and scenario_id == "pawn_shop_sals_mood" \
 			and bool(run_state.story_flags.get("chain06_sal_ending_changed", false)):
-		return maxf(1.0, float(tuning().get("sal_mood_weight_multiplier", 1.75)))
+		return maxf(1.0, float(_tuning().get("sal_mood_weight_multiplier", 1.75)))
 	return 1.0
 
 
@@ -191,7 +188,7 @@ static func _apply_cass_environment_effects(run_state: RunState, environment: Di
 	elif bool(run_state.story_flags.get("chain06_cass_flameout_attention_active", false)) \
 			and int(run_state.story_flags.get("chain06_cass_flameout_attention_remaining", 0)) > 0 \
 			and str(environment.get("archetype_id", "")) in ["grand_casino", "grand_casino_high_limit", "grand_casino_cage"]:
-		security["cass_chain_attention_delta"] = int(tuning().get("cass_flameout_attention_risk_delta", 1))
+		security["cass_chain_attention_delta"] = int(_tuning().get("cass_flameout_attention_risk_delta", 1))
 	environment["security_profile"] = security
 
 
