@@ -1476,6 +1476,19 @@ static func _layer_transition_ids(value: Variant) -> Array:
 	return result
 
 
+# Keep the existing save order without serializing both records at every comparison.
+static func _sort_authority(records: Array) -> Array:
+	if records.size() < 2:
+		return records
+	var keyed: Array = []
+	for record in records:
+		keyed.append([JSON.stringify(_canonical(record)), record])
+	keyed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for index in keyed.size():
+		records[index] = keyed[index][1]
+	return records
+
+
 static func _base_interaction_authority(records: Array) -> Array:
 	var result: Array = []
 	for record_value in records:
@@ -1494,8 +1507,7 @@ static func _base_interaction_authority(records: Array) -> Array:
 		if str(record.get("presentation_mode", "")) == "overflow":
 			authority["presentation_mode"] = "overflow"
 		result.append(authority)
-	result.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(_canonical(a)) < JSON.stringify(_canonical(b)))
-	return result
+	return _sort_authority(result)
 
 
 static func _consumed_item_offer_authority(value: Variant, interactions: Array) -> Array:
@@ -1513,8 +1525,7 @@ static func _consumed_item_offer_authority(value: Variant, interactions: Array) 
 			if offer_id == source_record_id and object_id == presentation_id:
 				var authority := {"id": offer_id, "object_id": object_id}
 				if not result.has(authority): result.append(authority)
-	result.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(_canonical(a)) < JSON.stringify(_canonical(b)))
-	return result
+	return _sort_authority(result)
 
 
 static func _consumed_shopkeeper_offer_source_present(value: Variant, interactions: Array) -> bool:
@@ -1572,8 +1583,7 @@ static func _base_actor_authority(records: Array) -> Array:
 			"source_field": str(record.get("source_field", "")),
 			"source_record_id": str(record.get("source_record_id", "")),
 		})
-	result.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(_canonical(a)) < JSON.stringify(_canonical(b)))
-	return result
+	return _sort_authority(result)
 
 
 static func _library_event_definitions(archetype: Dictionary, library: Variant) -> Array:
