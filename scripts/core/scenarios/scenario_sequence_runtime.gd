@@ -323,7 +323,7 @@ static func apply_command(state_value: Dictionary, definition: Dictionary, comma
 	var validation := _validate_command(state, definition, command_value, effective_context)
 	if JsonCoerceScript._unique_string_array(state.get("command_receipts", [])).size() >= MAX_RECEIPTS:
 		validation.append("scenario command lifetime receipt limit reached")
-	if _next_cause_ordinal(state) + _fact_array(state.get("fact_queue", [])).size() >= MAX_RECEIPTS:
+	if _reserved_receipt_count(state) >= MAX_RECEIPTS:
 		validation.append("scenario causal journal lifetime limit reached")
 	if not validation.is_empty():
 		return {"ok": false, "errors": validation, "state": state, "replayed": false}
@@ -408,9 +408,9 @@ static func enqueue_fact(state_value: Dictionary, definition: Dictionary, fact_v
 	var errors := validate_fact(state, fact_value)
 	if not errors.is_empty():
 		return {"ok": false, "duplicate": false, "state": state, "errors": errors}
-	if _next_cause_ordinal(state) + _fact_array(state.get("fact_queue", [])).size() >= MAX_RECEIPTS:
+	if _reserved_receipt_count(state) >= MAX_RECEIPTS:
 		return {"ok": false, "duplicate": false, "state": state, "errors": ["scenario fact lifetime receipt limit reached"]}
-	var queue := _fact_array(state.get("fact_queue", []))
+	var queue := JsonCoerceScript._dictionary_array(state.get("fact_queue", []))
 	if queue.size() >= MAX_FACT_QUEUE:
 		return {"ok": false, "duplicate": false, "state": state, "errors": ["scenario fact queue is full"]}
 	var queued := fact_value.duplicate(true)
@@ -486,14 +486,14 @@ static func flush_facts(state_value: Dictionary, definition: Dictionary, boundar
 	var target_boundary := maxi(int(state.get("boundary_serial", 0)), requested_boundary)
 	var ready: Array = []
 	var pending: Array = []
-	for fact_value in _fact_array(state.get("fact_queue", [])):
+	for fact_value in JsonCoerceScript._dictionary_array(state.get("fact_queue", [])):
 		if int((fact_value as Dictionary).get("boundary_serial", 0)) <= target_boundary:
 			ready.append(fact_value)
 		else:
 			pending.append(fact_value)
 	ready.sort_custom(Callable(ScenarioSequenceRuntime, "_sort_fact"))
 	var flush_batch_ordinal := _next_fact_batch_ordinal(state)
-	if _next_cause_ordinal(state) + _fact_array(state.get("fact_queue", [])).size() > MAX_RECEIPTS:
+	if _reserved_receipt_count(state) > MAX_RECEIPTS:
 		return {"ok": false, "state": original, "processed": [], "errors": ["scenario causal journal and pending facts exceed the lifetime receipt limit"]}
 	var processed: Array = []
 	var errors: Array = []
@@ -569,7 +569,7 @@ static func record_visit(state_value: Dictionary, definition: Dictionary, visit_
 	var receipts := JsonCoerceScript._unique_string_array(state.get("visit_receipts", []))
 	if receipts.has(receipt_key):
 		return {"ok": true, "state": state, "errors": [], "replayed": true}
-	if receipts.size() >= MAX_RECEIPTS or _next_cause_ordinal(state) + _fact_array(state.get("fact_queue", [])).size() >= MAX_RECEIPTS:
+	if receipts.size() >= MAX_RECEIPTS or _reserved_receipt_count(state) >= MAX_RECEIPTS:
 		return {"ok": false, "state": state, "errors": ["scenario causal journal lifetime limit reached"]}
 	var next := state.duplicate(false)
 	receipts.append(receipt_key)
@@ -729,7 +729,7 @@ static func apply_expiry_boundary(state_value: Dictionary, definition: Dictionar
 	var next := original.duplicate(false)
 	var applied_amount := maxi(1, amount)
 	var expiry_records := _array(next.get("expiry_boundary_records", []))
-	if expiry_records.size() >= MAX_RECEIPTS or _next_cause_ordinal(next) + _fact_array(next.get("fact_queue", [])).size() >= MAX_RECEIPTS:
+	if expiry_records.size() >= MAX_RECEIPTS or _reserved_receipt_count(next) >= MAX_RECEIPTS:
 		return {"ok": false, "state": original, "errors": ["scenario causal journal lifetime limit reached"], "expired": false}
 	expiry_records.append({"cause_ordinal": _next_cause_ordinal(next), "boundary": boundary, "amount": applied_amount})
 	next["expiry_boundary_records"] = expiry_records
@@ -1589,9 +1589,11 @@ static func _public_objectives(state: Dictionary, definition: Dictionary) -> Arr
 
 
 static func _queued_fact(state: Dictionary, fact_id: String) -> Dictionary:
-	for fact_value in _fact_array(state.get("fact_queue", [])):
-		if str((fact_value as Dictionary).get("fact_id", "")) == fact_id:
-			return (fact_value as Dictionary).duplicate(true)
+	var queue: Variant = state.get("fact_queue")
+	if queue is Array:
+		for fact in queue:
+			if fact is Dictionary and str(fact.get("fact_id", "")) == fact_id:
+				return fact.duplicate(true)
 	return {}
 
 
@@ -1671,6 +1673,17 @@ static func _valid_cached_command_result(value: Dictionary, receipt_id: String, 
 
 static func _next_cause_ordinal(state: Dictionary) -> int:
 	return _array(state.get("command_receipt_records", [])).size() + _array(state.get("fact_receipt_records", [])).size() + _array(state.get("visit_receipt_records", [])).size() + _array(state.get("expiry_boundary_records", [])).size()
+
+
+# Queued facts reserve journal space before their receipts are written.
+static func _reserved_receipt_count(state: Dictionary) -> int:
+	var count := _next_cause_ordinal(state)
+	var queue: Variant = state.get("fact_queue")
+	if queue is Array:
+		for fact in queue:
+			if fact is Dictionary:
+				count += 1
+	return count
 
 
 static func _next_fact_batch_ordinal(state: Dictionary) -> int:
@@ -2113,13 +2126,6 @@ static func _objective_step_index(definition: Dictionary) -> Dictionary:
 static func _normalize_counters(value: Variant) -> Dictionary:
 	var source := _dict(value)
 	return {"transitions_prepared": maxi(0, int(source.get("transitions_prepared", 0))), "facts_flushed": maxi(0, int(source.get("facts_flushed", 0))), "commands_applied": maxi(0, int(source.get("commands_applied", 0)))}
-
-
-static func _fact_array(value: Variant) -> Array:
-	var result: Array = []
-	for fact_value in _array(value):
-		if typeof(fact_value) == TYPE_DICTIONARY: result.append((fact_value as Dictionary).duplicate(true))
-	return result
 
 
 static func _normalized_integer_record_fields(value: Variant, fields: Array) -> Array:
