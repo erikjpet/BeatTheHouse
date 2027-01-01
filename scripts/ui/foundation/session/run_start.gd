@@ -149,6 +149,8 @@ func drain_workers_for_shutdown() -> void:
 	if _player_start_content_thread != null:
 		_player_start_content_thread.wait_to_finish()
 		_player_start_content_thread = null
+	if _web_start_content != null:
+		ScenarioSequenceCatalog.discard_prefetched_packages()
 	_web_start_content = null
 	_web_overlay_snapshot = {}
 	app.script_loader.discard_script_prewarm_requests()
@@ -482,6 +484,8 @@ func advance_web_content_warmup() -> void:
 	if _web_start_content == null:
 		_web_start_content = ContentLibrary.new()
 		_web_start_content.begin_content_load()
+	if _web_start_content.scenario_sequence_catalog.is_empty() and ScenarioSequenceCatalog.prefetch_default_package():
+		return
 	var deadline_usec := Time.get_ticks_usec() + WEB_CONTENT_LOAD_BUDGET_USEC
 	while not _web_start_content.advance_content_load():
 		if Time.get_ticks_usec() >= deadline_usec:

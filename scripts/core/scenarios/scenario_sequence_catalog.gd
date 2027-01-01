@@ -29,6 +29,21 @@ static var _default_content_mutex := Mutex.new()
 static var _default_catalog_cache: Dictionary = {}
 static var _packed_overlays: Dictionary = {}
 static var _default_legacy_definitions: Dictionary = {}
+static var _web_packages: Dictionary = {}
+
+
+# Read at most one package per title frame. Keep failures with their
+# source so load_catalog still validates and reports in file order.
+static func prefetch_default_package() -> bool:
+	for file_name in _json_files(DEFAULT_ROOT, []):
+		if not _web_packages.has(file_name):
+			_web_packages[file_name] = _read_package(DEFAULT_ROOT, file_name)
+			return true
+	return false
+
+
+static func discard_prefetched_packages() -> void:
+	_web_packages.clear()
 
 
 static func load_catalog(root_path: String = DEFAULT_ROOT) -> Dictionary:
@@ -287,10 +302,18 @@ static func _json_files(root_path: String, failures: Array) -> Array:
 static func _read_packages(root_path: String, files: Array) -> Array:
 	var sources: Array = []
 	for file_name in files:
-		var failures: Array = []
-		var parsed := _parse_dictionary("%s/%s" % [root_path.trim_suffix("/"), file_name], failures)
-		sources.append({"file_name": file_name, "parsed": parsed, "failures": failures})
+		if root_path == DEFAULT_ROOT and _web_packages.has(file_name):
+			sources.append(_web_packages[file_name])
+			_web_packages.erase(file_name)
+		else:
+			sources.append(_read_package(root_path, file_name))
 	return sources
+
+
+static func _read_package(root_path: String, file_name: String) -> Dictionary:
+	var failures: Array = []
+	var parsed := _parse_dictionary("%s/%s" % [root_path.trim_suffix("/"), file_name], failures)
+	return {"file_name": file_name, "parsed": parsed, "failures": failures}
 
 
 static func _parse_dictionary(path: String, failures: Array) -> Dictionary:
