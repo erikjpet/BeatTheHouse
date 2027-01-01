@@ -138,14 +138,14 @@ static func receive_return(run: RunState, animate: bool) -> bool:
 	return true
 
 
-static func box_price(run: RunState, id: String, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func box_price(run: RunState, id: String, resolver: CollectionItemResolver, minute: int = -1, print_averages := {}) -> int:
 	var box: Dictionary = run.narrative_flags.get(BOXES,{}).get(id,{})
 	if box.is_empty(): return 0
-	return wrapper_ask(run,box,resolver,minute)
+	return wrapper_ask(run,box,resolver,minute,print_averages)
 
 
-static func wrapper_ask(run: RunState, box: Dictionary, resolver: CollectionItemResolver, minute := -1) -> int:
-	return Terms.dealer_ask(run, Cargo.market_value(run,box,resolver,minute), minute)
+static func wrapper_ask(run: RunState, box: Dictionary, resolver: CollectionItemResolver, minute := -1, print_averages := {}) -> int:
+	return Terms.dealer_ask(run, Cargo.market_value(run,box,resolver,minute,print_averages), minute)
 
 
 static func buy_box(run: RunState, id: String, displayed: int, period: int, resolver: CollectionItemResolver) -> String:

@@ -22,10 +22,13 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 	table_items.clear()
 	var tickets: Dictionary=run.narrative_flags.get(Trade.BINDER,{})
 	var boxes: Dictionary=run.narrative_flags.get(Stock.BOXES,{})
+	# Formats from the same series use the same print prices for this refresh.
+	# A later offer or purchase must read the market again.
+	var print_averages := {}
 	for id: String in boxes:
 		var box: Dictionary=boxes[id]
-		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":box.contents,"box":true,"product":box.product,"side":"Box","price":_quote(id,"Box")}
-		_box_attributes(row,box)
+		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":box.contents,"box":true,"product":box.product,"side":"Box","price":_quote(id,"Box",false,print_averages)}
+		_box_attributes(row,box,print_averages)
 		var series_id: String = "roadside" if row.series == Collection.Series.LEGACY else row.series
 		var section := Collection.Series.SETS.keys().find(series_id)
 		var slot := Stock.FORMATS.find(row.product)
@@ -68,13 +71,13 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 	for id: String in run.narrative_flags.get(Stock.Cargo.CARGO,{}):
 		var box: Dictionary=run.narrative_flags[Stock.Cargo.CARGO][id]
 		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":_direct_quote(id,"Cargo")}
-		_box_attributes(row,box)
+		_box_attributes(row,box,print_averages)
 		table_items[id]=row
 		wallet.append(row)
 	return {"glass": glass, "binder": binder, "wallet": wallet}
 
 
-func _box_attributes(row: Dictionary, box: Dictionary) -> void:
+func _box_attributes(row: Dictionary, box: Dictionary, print_averages: Dictionary) -> void:
 	var wrapper := box
 	if box.has("instance_id"):
 		var held: Dictionary = host.meta_collection_service.sealed_container(int(box.instance_id))
@@ -92,7 +95,7 @@ func _box_attributes(row: Dictionary, box: Dictionary) -> void:
 	row.bundle_pack = wrapper.get("bundle_pack",false)
 	row.market_lot = Trade.Market.Factors.lot_id(wrapper)
 	row.grade = "" if row.product=="pack" else str(resolver.bag_definition(int(box.bagdef_id)).get("tier","")).capitalize()
-	row.value = 0 if row.seal_broken else Stock.Cargo.market_value(host.run_state,wrapper,resolver)
+	row.value = 0 if row.seal_broken else Stock.Cargo.market_value(host.run_state,wrapper,resolver,-1,print_averages)
 	row.detail = row.contents
 	if Collection.PRODUCTS.has(row.product):
 		var titles := Collection.Series.titles(row.series)
@@ -117,7 +120,7 @@ func _name_of(id: String) -> String:
 	return str(Collection.Series.definition(id).get("display_name", id))
 
 
-func _quote(id: String,side: String,base: bool=false) -> int:
+func _quote(id: String,side: String,base: bool=false,print_averages := {}) -> int:
 	var run: RunState=host.run_state
 	if side=="Cargo":
 		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
@@ -126,7 +129,7 @@ func _quote(id: String,side: String,base: bool=false) -> int:
 		var listed := Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver)
 		return listed if base else Trade.Terms.price(run,id,side,desk.period,listed)
 	if side=="Box":
-		var listed := Stock.box_price(run, id, resolver)
+		var listed := Stock.box_price(run, id, resolver, -1, print_averages)
 		return listed if base else Trade.Terms.price(run,id,side,int(Trade.set_for(run).period),listed)
 	var pool: Dictionary=run.narrative_flags.get(Trade.BINDER,{}) if side=="Ask" else Trade.owned(run)
 	var ticket: Dictionary=pool.get(id,{})
