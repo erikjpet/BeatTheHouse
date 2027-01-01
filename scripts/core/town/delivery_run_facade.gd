@@ -1,6 +1,7 @@
 class_name DeliveryRunFacade
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const DeliveryRunModelScript := preload("res://scripts/core/town/delivery_run_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const CrewDeliveryScheduleScript := preload("res://scripts/core/crew/crew_delivery_schedule.gd")
@@ -71,7 +72,9 @@ func is_active() -> bool:
 
 
 func snapshot() -> Dictionary:
-	return DeliveryRunModelScript.snapshot(active_run)
+	if active_run.is_empty(): return {}
+	# The map and HUD annotate their own copies of the same delivery.
+	return PureValueMemo.get_value(&"delivery_snapshot", active_run, DeliveryRunModelScript.snapshot.bind(active_run))
 
 
 func _delivery_checkpoint_outcome() -> String:
