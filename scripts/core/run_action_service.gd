@@ -332,11 +332,7 @@ func _commit_cage_gift_transaction(item_id: String, quoted_price: int) -> Dictio
 	var result := candidate_service._cage_gift_purchase_result(item_id, candidate_offer, item_definition)
 	if not bool(result.get("ok", false)):
 		return _service_error(str(result.get("message", "The gift case declines the purchase.")))
-	var applied_result := result.duplicate(true)
-	var applied_deltas := candidate_service.copy_result_deltas(applied_result.get("deltas", {}))
-	applied_deltas["chips_delta"] = int(applied_deltas.get("chips_delta", 0)) + price
-	applied_result["deltas"] = applied_deltas
-	applied_result["chips_delta"] = int(applied_deltas.get("chips_delta", 0))
+	var applied_result := candidate_service._result_after_reservation(result, price, "chips_delta")
 	var applied := GameModule.apply_result(candidate, applied_result)
 	if not bool(applied.get("ok", false)):
 		return _service_error(str(applied.get("message", "The gift-case purchase could not settle safely.")))
@@ -1071,6 +1067,20 @@ func _commit_money_transaction(price: int, transaction_kind: String, source_id: 
 	return settled
 
 
+# Keep the full price on the receipt. Only settle the amount still owed
+# after the candidate reserved cash or chips ahead of the turn.
+func _result_after_reservation(result: Dictionary, price: int, delta_key: String) -> Dictionary:
+	var applied_result := result.duplicate(true)
+	var deltas := copy_result_deltas(applied_result.get("deltas", {}))
+	var remaining := int(deltas.get(delta_key, 0)) + price
+	deltas[delta_key] = remaining
+	applied_result["deltas"] = deltas
+	applied_result[delta_key] = remaining
+	if delta_key == "bankroll_delta":
+		applied_result["defer_bankroll_zero_failure"] = price > 0
+	return applied_result
+
+
 func _settle_item_purchase(source_id: String, quoted_price: int) -> Dictionary:
 	var live_offer := item_offer(source_id)
 	if live_offer.is_empty() or int(live_offer.get("price", -1)) != quoted_price:
@@ -1082,12 +1092,7 @@ func _settle_item_purchase(source_id: String, quoted_price: int) -> Dictionary:
 	if not bool(candidate_eligibility.get("enabled", false)):
 		return _service_error(str(candidate_eligibility.get("reason", "Already carried.")))
 	var result := purchase_item_result(item_definition, live_offer)
-	var applied_result := result.duplicate(true)
-	var applied_deltas := copy_result_deltas(applied_result.get("deltas", {}))
-	applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
-	applied_result["deltas"] = applied_deltas
-	applied_result["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0))
-	applied_result["defer_bankroll_zero_failure"] = quoted_price > 0
+	var applied_result := _result_after_reservation(result, quoted_price, "bankroll_delta")
 	var applied := GameModule.apply_result(run_state, applied_result)
 	if not bool(applied.get("ok", false)):
 		return _service_error(str(applied.get("message", "The item purchase could not settle safely.")))
@@ -1115,14 +1120,7 @@ func _settle_hook_transaction(transaction_kind: String, source_id: String, quote
 	var result := hook_result(transaction_kind, source_id, quoted_price)
 	if result.is_empty():
 		return _service_error("This %s is only informational right now." % transaction_kind)
-	var applied_result := result.duplicate(true)
-	var applied_deltas := copy_result_deltas(applied_result.get("deltas", {}))
-	if quoted_price > 0:
-		applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
-		applied_result["deltas"] = applied_deltas
-		applied_result["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0))
-		# Honor the exact reserved price.
-		applied_result["defer_bankroll_zero_failure"] = true
+	var applied_result := _result_after_reservation(result, quoted_price, "bankroll_delta") if quoted_price > 0 else result.duplicate(true)
 	var applied := GameModule.apply_result(run_state, applied_result)
 	if not bool(applied.get("ok", false)):
 		return _service_error(str(applied.get("message", "The service transaction could not settle safely.")))
