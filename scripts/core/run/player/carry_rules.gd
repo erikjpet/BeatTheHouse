@@ -34,6 +34,9 @@ static func chosen(run: RunState) -> Variant:
 
 
 static func size_of(item: Variant) -> int:
+	var item_id := RunState._inventory_item_id(item)
+	if item_id.is_empty():
+		return 0
 	if sizes.is_empty():
 		var capacities: Dictionary = {}
 		var rows: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/items/items.json"))
@@ -42,7 +45,7 @@ static func size_of(item: Variant) -> int:
 				if row is Dictionary and row.has("container_capacity"):
 					capacities[str(row.get("id", "")).strip_edges()] = maxi(0, int(row.container_capacity))
 		sizes = capacities
-	return int(sizes.get(RunState._inventory_item_id(item), 0))
+	return int(sizes.get(item_id, 0))
 
 
 static func capacity(run: RunState) -> int:
