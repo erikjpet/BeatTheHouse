@@ -22,6 +22,7 @@ const WEB_UI_DEPENDENCIES := {
 		MetaCollectionService.TicketCollection.ROLL_PATH,
 		"res://scripts/ui/tickets/scratch_master_binder.gd",
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
+		"res://scripts/ui/tickets/scratch_vendor_dialog.gd",
 	],
 	"RourkeEscortScript": [
 		"res://scripts/ui/rourke/side_game.gd",
