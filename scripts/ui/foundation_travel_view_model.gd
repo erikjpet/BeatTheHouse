@@ -247,18 +247,19 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary, fre
 		node["travel_disabled_reason"] = ""
 		if visible_travel_target:
 			node["locked"] = route_locked
+			var route_path := JsonCoerceScript._raw_string_array(route.get("world_path", []))
+			if route_path.size() >= 2:
+				var path_enabled: bool = not route_locked and enabled
+				travel_paths.append({
+					"target_id": node_id,
+					"path": route_path,
+					"enabled": path_enabled,
+				})
+				_append_route_path_geometry(route_path_geometry, source_nodes_by_id, node_id, route_path, path_enabled)
 			if route_locked:
 				node["travel_disabled_reason"] = str(status.get("disabled_reason", "Route locked. Check the lead, the clock, or another stop."))
 				node["attribute_badges"] = []
 				travel_disabled_ids.append(node_id)
-				var locked_route_path = JsonCoerceScript._raw_string_array(route.get("world_path", []))
-				if locked_route_path.size() >= 2:
-					travel_paths.append({
-						"target_id": node_id,
-						"path": locked_route_path,
-						"enabled": false,
-					})
-					_append_route_path_geometry(route_path_geometry, source_nodes_by_id, node_id, locked_route_path, false)
 				nodes.append(node)
 				displayed_lookup[node_id] = true
 				visible_node_ids.append(node_id)
@@ -286,14 +287,6 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary, fre
 					disabled_reason = open_status_text
 				node["travel_disabled_reason"] = disabled_reason
 				travel_disabled_ids.append(node_id)
-			var route_path = JsonCoerceScript._raw_string_array(route.get("world_path", []))
-			if route_path.size() >= 2:
-				travel_paths.append({
-					"target_id": node_id,
-					"path": route_path,
-					"enabled": enabled,
-				})
-				_append_route_path_geometry(route_path_geometry, source_nodes_by_id, node_id, route_path, enabled)
 		elif not is_current:
 			node["travel_disabled_reason"] = "Not on the route list from here right now."
 		nodes.append(node)
