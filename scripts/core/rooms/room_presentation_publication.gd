@@ -14,7 +14,6 @@ var _proof: Dictionary
 var _authority_game_inputs: Dictionary = {}
 var _proof_reuse_safe := false
 var _surface_input: Variant
-var _compilation_input_bytes := PackedByteArray()
 var _slot_room_bytes := PackedByteArray()
 var _empty_flush_definition_bytes := PackedByteArray()
 var _empty_flush_input_bytes := PackedByteArray()
@@ -302,7 +301,7 @@ func with_drained_transitions(environment: Dictionary, state_fingerprint_key: St
 	return publication
 
 
-func compile_resolved_event_membership(environment: Dictionary, event_id: String, next_archetype_additions: Array = []) -> RefCounted:
+func publish_resolved_event_membership(environment: Dictionary, event_id: String, next_archetype_additions: Array = []) -> RefCounted:
 	if not _proof_reuse_safe or not bool(_proof.get("ok", false)) or event_id.is_empty(): return null
 	# Construct the only supported transition from PRIVATE immutable input.
 	var input := _environment.duplicate(false)
@@ -318,11 +317,9 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 			var id := str(value).strip_edges()
 			if not id.is_empty() and not next.has(id): next.append(id)
 		input["next_archetypes"] = next
-	var shell := environment.duplicate(false)
-	shell.erase("game_states")
+	# Build on private data. Check the live room once at the point of publication.
 	var expected_bytes := var_to_bytes(input)
-	if var_to_bytes(shell) != expected_bytes \
-			or var_to_bytes(_game_authority_input_view(environment)) != var_to_bytes(_authority_game_inputs): return null
+	if expected_bytes.is_empty(): return null
 	var surface := EnvironmentPlacementScript.surface_map(environment)
 	if not _matches_surface(surface): return null
 	var game_inputs := _authority_game_inputs
@@ -377,12 +374,16 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 			var id := str(row.get("presentation_object_id", row.get("object_id", row.get("instance_object_id", ""))))
 			if _dict(_dict(candidate.get("layout", {})).get("slot_bindings", {})).has(id): return null
 	candidate.erase("game_states")
+	var shell := environment.duplicate(false)
+	shell.erase("game_states")
+	if var_to_bytes(shell) != expected_bytes \
+			or var_to_bytes(_game_authority_input_view(environment)) != var_to_bytes(_authority_game_inputs) \
+			or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)): return null
 	var publication: RefCounted = get_script().new({}, {})
 	publication._environment = candidate
 	publication._proof = proof
 	publication._authority_game_inputs = game_inputs
 	publication._proof_reuse_safe = true
-	publication._compilation_input_bytes = expected_bytes
 	publication._surface_input = _surface_input
 	# Carry this private verified empty-batch receipt, never a caller-provided readiness token.
 	if _prepare_empty_flush_inputs():
@@ -390,6 +391,11 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 		publication._empty_flush_input_bytes = _empty_flush_input_bytes
 		publication._empty_flush_boundary = _empty_flush_boundary
 		publication._empty_flush_result = _empty_flush_result
+	for key in ["object_manifest", "object_manifest_digest", "object_manifest_revision", "layout"]:
+		var value: Variant = candidate.get(key)
+		if key == "layout" and var_to_bytes(value) == var_to_bytes(environment.get(key)): continue
+		# Live state never receives a mutable alias to a private generation.
+		environment[key] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY else value
 	return publication
 
 
@@ -428,22 +434,6 @@ func _authenticated_event_removal_proof(candidate: Dictionary, event_id: String,
 	var errors := _manifest_layout_correlation_errors(base_rows, _dict(base.get("slot_bindings", {})))
 	errors.append_array(_manifest_layout_correlation_errors(scenario_rows, _dict(candidate.get("scenario_layout_authority", {}))))
 	return {"ok":true,"layout_authority":base,"errors":[]} if errors.is_empty() else {}
-
-
-func commit_compiled_event_membership(environment: Dictionary) -> bool:
-	if _compilation_input_bytes.is_empty(): return false
-	var shell := environment.duplicate(false)
-	shell.erase("game_states")
-	if var_to_bytes(shell) != _compilation_input_bytes \
-			or var_to_bytes(_game_authority_input_view(environment)) != var_to_bytes(_authority_game_inputs) \
-			or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)): return false
-	for key in ["object_manifest", "object_manifest_digest", "object_manifest_revision", "layout"]:
-		var value: Variant = _environment.get(key)
-		if key == "layout" and var_to_bytes(value) == var_to_bytes(environment.get(key)): continue
-		# Live state never receives a mutable alias to a private generation.
-		environment[key] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY else value
-	_compilation_input_bytes = PackedByteArray()
-	return true
 
 
 static func _game_authority_input_view(environment: Dictionary) -> Dictionary:

@@ -359,8 +359,8 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 
 	sync_all_manifest_entries(run, run.current_environment)
 	if run._room_presentation_publication != null:
-		var compiled: RefCounted = run._room_presentation_publication.compile_resolved_event_membership(run.current_environment, clean_event_id, next_archetype_additions)
-		if compiled != null and compiled.commit_compiled_event_membership(run.current_environment):
+		var compiled: RefCounted = run._room_presentation_publication.publish_resolved_event_membership(run.current_environment, clean_event_id, next_archetype_additions)
+		if compiled != null:
 			run._room_presentation_publication = compiled
 			var compiled_result := {"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(run.current_environment.get("object_manifest", {})), "storage_deferred_until_departure": true}
 			if profile_stages:
