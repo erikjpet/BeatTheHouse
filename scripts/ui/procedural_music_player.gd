@@ -2974,7 +2974,7 @@ static func _music_fx_state_from_environment(environment: Dictionary, heat_level
 	var result := music_state.duplicate(true)
 	result["heat"] = clampi(int(result.get("heat", result.get("heat_level", heat_level))), 0, 100)
 	if not environment.is_empty():
-		result["environment"] = _music_environment_payload_static(environment)
+		result["environment"] = environment_payload(environment)
 		if not result.has("visual_context"):
 			result["visual_context"] = _copy_dict_static(environment.get("visual_context", {}))
 		if not result.has("boss_floor"):
@@ -2982,7 +2982,7 @@ static func _music_fx_state_from_environment(environment: Dictionary, heat_level
 	return result
 
 
-static func _music_environment_payload_static(environment: Dictionary) -> Dictionary:
+static func environment_payload(environment: Dictionary) -> Dictionary:
 	return {
 		"id": str(environment.get("id", "")),
 		"name": str(environment.get("name", "")),
@@ -3005,7 +3005,7 @@ static func _normalize_music_fx_input(music_state: Dictionary) -> Dictionary:
 	var objective := _copy_dict_static(music_state.get("demo_objective", music_state.get("objective", {})))
 	var heat := clampf(float(music_state.get("heat", music_state.get("heat_level", music_state.get("suspicion_level", 0)))), 0.0, 100.0)
 	var drunk_level := clampi(int(music_state.get("drunk_level", music_state.get("alcohol_level", 0))), 0, 100)
-	var alcohol_tier := clampi(int(music_state.get("alcohol_tier", _alcohol_tier_for_level(drunk_level))), 0, 3)
+	var alcohol_tier := clampi(int(music_state.get("alcohol_tier", alcohol_tier_for_level(drunk_level))), 0, 3)
 	var watched := bool(music_state.get("watched", false)) or bool(watch.get("watched", false))
 	var watch_active := bool(music_state.get("watch_active", false)) or bool(watch.get("active", false))
 	var staff_attention := bool(music_state.get("staff_attention_active", false)) or bool(staff.get("active", false))
@@ -3274,7 +3274,7 @@ static func _feature_mix_vector_from_input(input: Dictionary) -> Dictionary:
 	}
 
 
-static func _alcohol_tier_for_level(level: int) -> int:
+static func alcohol_tier_for_level(level: int) -> int:
 	if level >= 71:
 		return 3
 	if level >= 46:

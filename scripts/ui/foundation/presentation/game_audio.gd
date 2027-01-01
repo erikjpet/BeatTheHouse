@@ -199,7 +199,7 @@ func music_fx_state_snapshot() -> Dictionary:
 		"suspicion_level": app.run_state.suspicion_level(),
 		"drunk_level": app.run_state.drunk_level,
 		"alcoholic_level": app.run_state.alcoholic_level,
-		"alcohol_tier": _music_alcohol_tier(app.run_state.drunk_level),
+		"alcohol_tier": ProceduralMusicPlayerScript.alcohol_tier_for_level(app.run_state.drunk_level),
 		"pit_boss_watch": watch_status,
 		"watch_active": bool(watch_status.get("active", false)),
 		"watched": bool(watch_status.get("watched", false)),
@@ -208,7 +208,7 @@ func music_fx_state_snapshot() -> Dictionary:
 		"showdown_pending": bool(objective_status.get("showdown_pending", false)),
 		"showdown_active": bool(objective_status.get("showdown_active", false)),
 		"boss_floor": boss_floor,
-		"environment": _music_environment_payload(environment),
+		"environment": ProceduralMusicPlayerScript.environment_payload(environment),
 		"visual_context": visual_context,
 		"scene_type": scene_type,
 		"room_scale": _music_room_scale_for_visual_context(visual_context, environment),
@@ -275,31 +275,6 @@ func _on_authored_music_arrangement_selected(selection: Dictionary) -> void:
 	if app.run_state == null:
 		return
 	app.run_state.remember_music_arrangement_selection(str(selection.get("track_id", "")), FoundationMain.JsonCoerceScript._copy_dict(selection.get("selected_variant_ids", {})), FoundationMain.JsonCoerceScript._copy_dict(selection.get("selected_role_epochs", {})))
-
-
-func _music_environment_payload(environment: Dictionary) -> Dictionary:
-	return {
-		"id": str(environment.get("id", "")),
-		"name": str(environment.get("name", "")),
-		"display_name": str(environment.get("display_name", environment.get("name", ""))),
-		"archetype_id": str(environment.get("archetype_id", "")),
-		"kind": str(environment.get("kind", "")),
-		"tier": str(environment.get("tier", "")),
-		"mood": str(environment.get("mood", "")),
-		"visual_context": FoundationMain.JsonCoerceScript._copy_dict(environment.get("visual_context", {})),
-		"music_profile": FoundationMain.JsonCoerceScript._copy_dict(environment.get("music_profile", {})),
-		"security_profile": FoundationMain.JsonCoerceScript._copy_dict(environment.get("security_profile", {})),
-	}
-
-
-func _music_alcohol_tier(drunk_level: int) -> int:
-	if drunk_level >= 71:
-		return 3
-	if drunk_level >= 46:
-		return 2
-	if drunk_level >= 12:
-		return 1
-	return 0
 
 
 func _music_room_scale_for_visual_context(visual_context: Dictionary, environment: Dictionary) -> float:
