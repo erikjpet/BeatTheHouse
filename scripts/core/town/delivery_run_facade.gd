@@ -417,12 +417,6 @@ func _delivery_pending_target_at(node_id: String, view: Dictionary) -> Dictionar
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
 	if not delivery_has_active_run():
 		return {}
-	var rollback := {
-		"run": _run.to_dict(),
-		"environment": _run.current_environment.duplicate(true),
-		"world": _run.world_map.duplicate(true),
-		"rooms": _run.grand_casino_room_states.duplicate(true),
-	}
 	var node_id = _run.current_world_node_id()
 	var physical_before := JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {}))
 	var source_node_id := str(physical_before.get("position_node_id", ""))
@@ -436,6 +430,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 			and str(route.get("destination_archetype", "")).strip_edges() == current_archetype_id:
 		var allows_origin_room_target: bool = bool(JsonCoerceScript._copy_dict(active_delivery_run.get("consumer_payload", {})).get("allow_origin_room_target", false))
 		if allows_origin_room_target:
+			var room_rollback := _capture_arrival_rollback()
 			var room_receipt := "room_travel:%s:%s:%d" % [node_id, current_archetype_id, maxi(0, _run._crew_action_index())]
 			var room_context := _delivery_host_context(node_id, node_id, "", "", "", "", str(route.get("id", current_archetype_id)))
 			var before_room_move := JSON.stringify(active_delivery_run)
@@ -450,7 +445,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 				return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": ["delivery model rejected the authenticated local-room arrival"]}
 			var room_membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 			if not bool(room_membership.get("ok", false)):
-				return _rollback_arrival(rollback, room_membership)
+				return _rollback_arrival(room_rollback, room_membership)
 		return {
 			"ok": true,
 			"resolved": false,
@@ -462,6 +457,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 	var authoritative_path := WorldMap.prepared_path(route_query, node_id)
 	if source_node_id.is_empty() or source_node_id == node_id or authoritative_path.is_empty() or not WorldMap.prepared_path_uses_real_edges(route_query, authoritative_path):
 		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": ["delivery travel did not cross an authoritative real-map route"]}
+	var rollback := _capture_arrival_rollback()
 	var security_heat := _delivery_arrival_security_heat()
 	if security_heat > 0:
 		_run.add_suspicion("delivery_arrival", security_heat, "contraband", true, {
@@ -507,6 +503,16 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 		"message": str(delivery_arrival_interaction().get("message", "")),
 		"route_id": str(route.get("id", route.get("target_node_id", node_id))),
 		"snapshot": delivery_snapshot(),
+	}
+
+
+# Only arrivals that can change the delivery need an undo point.
+func _capture_arrival_rollback() -> Dictionary:
+	return {
+		"run": _run.to_dict(),
+		"environment": _run.current_environment.duplicate(true),
+		"world": _run.world_map.duplicate(true),
+		"rooms": _run.grand_casino_room_states.duplicate(true),
 	}
 
 
