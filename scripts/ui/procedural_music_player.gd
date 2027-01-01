@@ -5017,19 +5017,11 @@ func _load_feature_stem_pack(path: String) -> Dictionary:
 	return stems
 
 
-func _play_feature_stem_set(stem_set: Dictionary, resume_position: float) -> bool:
-	if _feature_stem_players.is_empty() or not _stem_set_contract_valid(stem_set):
-		_pending_feature_cache_key = ""
-		_enforce_pcm_cache_budget()
-		return false
-	var stems: Dictionary = stem_set.get("stems", {}) as Dictionary
-	var safe_position := maxf(0.0, resume_position)
-	var role_volumes := _feature_role_volume_db_map(_feature_mix_live if not _feature_mix_live.is_empty() else _neutral_feature_mix_vector())
-	var web_audio_playback := WebAudioBridgeScript.available()
+func _assign_stem_streams(players: Dictionary, stems: Dictionary, role_volumes: Dictionary, web_audio_playback: bool) -> int:
 	var native_handoff_count := 0
 	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
 		var role := str(role_value)
-		var player: AudioStreamPlayer = _feature_stem_players.get(role, null)
+		var player: AudioStreamPlayer = players.get(role, null)
 		if player == null:
 			continue
 		var stream: AudioStream = stems.get(role, null)
@@ -5041,6 +5033,19 @@ func _play_feature_stem_set(stem_set: Dictionary, resume_position: float) -> boo
 		player.stream = stream
 		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB))
 		native_handoff_count += 1
+	return native_handoff_count
+
+
+func _play_feature_stem_set(stem_set: Dictionary, resume_position: float) -> bool:
+	if _feature_stem_players.is_empty() or not _stem_set_contract_valid(stem_set):
+		_pending_feature_cache_key = ""
+		_enforce_pcm_cache_budget()
+		return false
+	var stems: Dictionary = stem_set.get("stems", {}) as Dictionary
+	var safe_position := maxf(0.0, resume_position)
+	var role_volumes := _feature_role_volume_db_map(_feature_mix_live if not _feature_mix_live.is_empty() else _neutral_feature_mix_vector())
+	var web_audio_playback := WebAudioBridgeScript.available()
+	var native_handoff_count := _assign_stem_streams(_feature_stem_players, stems, role_volumes, web_audio_playback)
 	var web_played := false
 	if web_audio_playback and _web_audio_stem_set_bridge_allowed(stem_set, "feature", AMBIENT_STAGE_FULL):
 		web_played = WebAudioBridgeScript.play_music_stems(
@@ -5413,19 +5418,7 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 	var started_msec := Time.get_ticks_msec()
 	var role_volumes := _music_role_volume_db_map(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector())
 	var web_audio_playback := WebAudioBridgeScript.available()
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-		var role := str(role_value)
-		var player: AudioStreamPlayer = _stem_players.get(role, null)
-		if player == null:
-			continue
-		var stream: AudioStream = stems.get(role, null)
-		if stream == null or web_audio_playback:
-			player.stop()
-			player.stream = null
-			player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB)) if web_audio_playback else MUSIC_MIN_VOLUME_DB
-			continue
-		player.stream = stream
-		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB))
+	_assign_stem_streams(_stem_players, stems, role_volumes, web_audio_playback)
 	_current_stem_set = stem_set.duplicate(true)
 	_stop_music_send_players(_music_send_players, true)
 	_current_stem_stage = stage
