@@ -473,6 +473,12 @@ func _finish_spin(machine: Dictionary, ui_state: Dictionary, environment: Dictio
 
 func _surface_bonus_input_command(action_id: String, index: int, ui_state: Dictionary, machine: Dictionary) -> Dictionary:
 	var active: Variant = BonusRecoveryScript.machine_view(machine, definition).get("active_bonus")
+	# Use the host's frame clock for realtime physics.
+	var pinball := active is Dictionary and str(active.get("family", "")) == "pinball"
+	return _bonus_command(action_id, "Bonus input.", ui_state if pinball else {}, index)
+
+
+func _bonus_command(action_id: String, message: String, ui_state: Dictionary, index: int = -1) -> Dictionary:
 	return GameModule.surface_command({
 		"handled": true,
 		"action_id": action_id,
@@ -481,9 +487,8 @@ func _surface_bonus_input_command(action_id: String, index: int, ui_state: Dicti
 		"skip_stake_validation": true,
 		"preserve_surface_ui_state": true,
 		"selected_index": index,
-		# Use the host’s frame clock for realtime physics.
-		"ui_state": ui_state if active is Dictionary and str(active.get("family", "")) == "pinball" else {},
-		"message": "Bonus input.",
+		"ui_state": ui_state,
+		"message": message,
 	})
 
 
@@ -545,7 +550,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			})
 		if surface_time < next_msec:
 			return {"handled": false}
-		return _auto_bonus_command(buffalo_bonus_action, "Buffalo feature auto spin.", ui_state, surface_time)
+		return _bonus_command(buffalo_bonus_action, "Buffalo feature auto spin.", _auto_surface_clock(ui_state, surface_time))
 	var watchdog: Dictionary = _slot_bonus_watchdog_status(machine, ui_state)
 	if bool(watchdog.get("needs_seed", false)):
 		if surface_time <= 0:
@@ -561,7 +566,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	if bool(watchdog.get("due", false)):
 		if surface_time <= 0:
 			surface_time = Time.get_ticks_msec()
-		return _auto_bonus_command(SLOT_BONUS_WATCHDOG_ACTION, "Bonus recovery tick.", ui_state, surface_time)
+		return _bonus_command(SLOT_BONUS_WATCHDOG_ACTION, "Bonus recovery tick.", _auto_surface_clock(ui_state, surface_time))
 	if StateScript.active_bonus_incomplete(machine):
 		if not bool(machine.get("slot_autoplay_active", false)):
 			return {"handled": false}
@@ -612,29 +617,17 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 		"action_id": "spin",
 		"action_kind": "legal",
 		"direct_resolve": true,
-		"ui_state": {
-			"surface_time_msec": int(ui_state.get("surface_time_msec", surface_time)),
-			"drunk_scaled_surface_time_msec": surface_time,
-		},
+		"ui_state": _auto_surface_clock(ui_state, surface_time),
 		"set_stake": StateScript.selected_credits(machine),
 		"message": "Autoplay spin.",
 	})
 
 
-func _auto_bonus_command(action_id: String, message: String, ui_state: Dictionary, surface_time: int) -> Dictionary:
-	return GameModule.surface_command({
-		"handled": true,
-		"action_id": action_id,
-		"action_kind": "bonus",
-		"direct_resolve": true,
-		"skip_stake_validation": true,
-		"preserve_surface_ui_state": true,
-		"ui_state": {
-			"surface_time_msec": int(ui_state.get("surface_time_msec", surface_time)),
-			"drunk_scaled_surface_time_msec": surface_time,
-		},
-		"message": message,
-	})
+func _auto_surface_clock(ui_state: Dictionary, surface_time: int) -> Dictionary:
+	return {
+		"surface_time_msec": int(ui_state.get("surface_time_msec", surface_time)),
+		"drunk_scaled_surface_time_msec": surface_time,
+	}
 
 
 func surface_pause_repeating_action_for_confirmation(_ui_state: Dictionary, _run_state: RunState, environment: Dictionary) -> Dictionary:
