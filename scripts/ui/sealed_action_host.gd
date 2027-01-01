@@ -317,16 +317,18 @@ func _sealed_action_host_publish(candidate: RunState, action_id: String = "", st
 		return _sealed_action_host_can_commit_in_place(action_id)
 	var run: RunState = _foundation.run_state
 	if staging_table_action and candidate.get_script() == RunState:
-		# Issuing the pending wager leaves the city and stored floors alone.
-		# Only the temporary snapshot uses live references. Settlement still
-		# publishes the full private candidate.
+		# Issuing a regular wager leaves the city and room scenario alone.
+		# Borrow them only for this synchronous ledger update. Settlement
+		# still publishes the full private candidate.
 		var staged := RunState.TurnTransaction.environment_turn_publish_snapshot(candidate)
 		staged["world_map"] = run.world_map
-		var layers: Variant = run.current_environment.get("layer_states")
-		if layers is Dictionary and not layers.is_empty() and candidate.current_environment.has("layer_states"):
-			var room := candidate.current_environment.duplicate(false)
-			room["layer_states"] = layers
-			staged["current_environment"] = room
+		var room := candidate.current_environment.duplicate(false)
+		for key in ["layer_states", "scenario_semantic_inventory", "scenario_sequence_state",
+				"scenario_sequence_projection", "scenario_render_snapshot", "scenario_layout_authority",
+				"scenario_layout_base_records", "object_manifest", "layout"]:
+			if room.has(key) and run.current_environment.has(key):
+				room[key] = run.current_environment[key]
+		staged["current_environment"] = room
 		RunState.TurnTransaction.apply_environment_turn_snapshot(run, staged, true)
 	elif not run.publish_host_action_candidate(candidate):
 		return false
