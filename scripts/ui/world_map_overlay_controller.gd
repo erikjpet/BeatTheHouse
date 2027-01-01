@@ -507,38 +507,38 @@ func _reset_to_authored_map_view() -> void:
 func select_run_node(node_id: String, current_node_id: String, visible: bool, choice: Dictionary) -> Dictionary:
 	var clean_id := node_id.strip_edges()
 	if clean_id.is_empty():
-		return _result(false, "", true)
+		return _result(false, "")
 	if not visible:
-		return _result(false, "That stop is not on your map from here.", true)
+		return _result(false, "That stop is not on your map from here.")
 	selected_node_id = clean_id
 	if clean_id == current_node_id:
 		selected_travel_target_id = ""
 		selected_travel_label = ""
-		return _result(true, "You are here.", true)
+		return _result(true, "You are here.")
 	if choice.is_empty():
 		selected_travel_target_id = ""
 		selected_travel_label = ""
-		return _result(true, "That stop is not available from here right now.", true)
+		return _result(true, "That stop is not available from here right now.")
 	var enabled := bool(choice.get("enabled", true))
 	selected_travel_target_id = clean_id if enabled else ""
 	selected_travel_label = str(choice.get("label", clean_id)) if enabled else ""
 	var message := "Route marked: %s." % str(choice.get("label", clean_id))
 	if not enabled:
 		message = str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop."))
-	return _result(enabled, message, true)
+	return _result(enabled, message)
 
 
 func select_meta_node(node_id: String, location_id: String, node_ids: Array, choice: Dictionary) -> Dictionary:
 	if not node_ids.has(node_id):
-		return _result(false, "That meta stop is not available.", true)
+		return _result(false, "That meta stop is not available.")
 	selected_node_id = node_id
 	if node_id == location_id:
 		selected_travel_target_id = ""
 		selected_travel_label = ""
-		return _result(true, "You are here.", true)
+		return _result(true, "You are here.")
 	selected_travel_target_id = node_id
 	selected_travel_label = str(choice.get("label", node_id))
-	return _result(true, "Route marked: %s." % selected_travel_label, true)
+	return _result(true, "Route marked: %s." % selected_travel_label)
 
 
 func confirm_run_selection(choice: Dictionary) -> Dictionary:
@@ -911,12 +911,5 @@ func _node_id_at_holder_position(local_position: Vector2) -> String:
 	return ""
 
 
-func _result(ok: bool, message: String, refresh: bool) -> Dictionary:
-	return {
-		"ok": ok,
-		"message": message,
-		"refresh": refresh,
-		"selected_node_id": selected_node_id,
-		"selected_travel_target_id": selected_travel_target_id,
-		"selected_travel_label": selected_travel_label,
-	}
+func _result(ok: bool, message: String) -> Dictionary:
+	return {"ok": ok, "message": message}

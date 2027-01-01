@@ -216,33 +216,36 @@ func select_world_map_node(node_id: String) -> bool:
 	if clean_id.is_empty():
 		return false
 	app.scene_overlays.sync_world_map_overlay_controller_from_host()
-	if app._is_meta_session():
-		return _select_meta_world_map_node(clean_id)
-	if app.run_state != null and app.run_state.has_world_map() and not FoundationMain.WorldMapScript.is_node_visible(app.run_state.world_map, clean_id):
-		app._show_message("That stop is not on your map yet.")
-		refresh_world_map_overlay()
-		return false
-	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, clean_id)
-	var current_node_id := app.run_state.current_world_node_id() if app.run_state != null else ""
-	# A quoted route already qualifies for selection, even when disabled.
-	# Only unquoted stops need a membership check against the displayed map.
-	var visible := not choice.is_empty()
-	if not visible:
-		visible = _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app, true)).has(clean_id)
-	var result: Dictionary = app.world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible, choice)
+	var meta := app._is_meta_session()
+	var choice: Dictionary = {}
+	var result: Dictionary
+	if meta:
+		var meta_choice := app._meta_travel_choice(clean_id)
+		result = app.world_map_overlay_controller.select_meta_node(clean_id, app.meta_session_location_id, _meta_map_node_ids(), meta_choice)
+	else:
+		if app.run_state != null and app.run_state.has_world_map() and not FoundationMain.WorldMapScript.is_node_visible(app.run_state.world_map, clean_id):
+			app._show_message("That stop is not on your map yet.")
+			refresh_world_map_overlay()
+			return false
+		choice = app.FoundationTravelViewModelScript.travel_choice(app, clean_id)
+		var current_node_id := app.run_state.current_world_node_id() if app.run_state != null else ""
+		# A quoted route already qualifies for selection, even when disabled.
+		# Only unquoted stops need a membership check against the displayed map.
+		var visible := not choice.is_empty()
+		if not visible:
+			visible = _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app, true)).has(clean_id)
+		result = app.world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible, choice)
 	app.scene_overlays.sync_world_map_overlay_controller_to_host()
-	var message := str(result.get("message", ""))
-	if not message.is_empty():
-		app._show_message(message)
-	if bool(result.get("refresh", false)):
-		if OS.has_feature("web") and app.input_policy.world_map_overlay_is_visible() \
-				and app.world_map_layout_snapshot.has("city_seed") and app.world_map_nodes_layer.has_method("set_callout_height"):
-			app._present_web_city_selection(choice)
-		else:
-			refresh_world_map_overlay(choice)
-	if bool(result.get("ok", false)) and bool(choice.get("enabled", false)) and not OS.has_feature("web"):
+	if not result.message.is_empty():
+		app._show_message(result.message)
+	if not meta and OS.has_feature("web") and app.input_policy.world_map_overlay_is_visible() \
+			and app.world_map_layout_snapshot.has("city_seed") and app.world_map_nodes_layer.has_method("set_callout_height"):
+		app._present_web_city_selection(choice)
+	else:
+		refresh_world_map_overlay(choice)
+	if result.ok and bool(choice.get("enabled", false)) and not OS.has_feature("web"):
 		app.travel_transition.queue_departure_art(_map_departure_quote(clean_id, choice))
-	return bool(result.get("ok", false))
+	return result.ok
 
 
 func queue_player_map_travel() -> void:
@@ -404,18 +407,6 @@ func _leave_demo(new_seed: bool) -> void:
 	if new_seed:
 		app.run_configuration.choose_menu_seed()
 		app.run_configuration.open_run_configuration()
-
-
-func _select_meta_world_map_node(node_id: String) -> bool:
-	var choice := app._meta_travel_choice(node_id)
-	var result: Dictionary = app.world_map_overlay_controller.select_meta_node(node_id, app.meta_session_location_id, _meta_map_node_ids(), choice)
-	app.scene_overlays.sync_world_map_overlay_controller_to_host()
-	var message := str(result.get("message", ""))
-	if not message.is_empty():
-		app._show_message(message)
-	if bool(result.get("refresh", false)):
-		refresh_world_map_overlay()
-	return bool(result.get("ok", false))
 
 
 func _reject_map_travel(result: Dictionary, caller_rollback: Dictionary, fallback: String) -> Dictionary:
