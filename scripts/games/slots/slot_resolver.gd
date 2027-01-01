@@ -226,7 +226,6 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		"side_effects": side_effects,
 		"free_spin": free_spin,
 		"cross_effects": cross_effects,
-		"include_presentation_payload": include_presentation_payload,
 	})
 	return {"machine": StateScript.normalize(machine) if normalize_machine else machine, "result": result}
 
@@ -1043,7 +1042,6 @@ func _spin_result(options: Dictionary) -> Dictionary:
 	var free_spin := bool(options.get("free_spin", false))
 	var token_event: Dictionary = options.get("token_event", {})
 	var cross_effects: Dictionary = options.get("cross_effects", {})
-	var include_presentation_payload := bool(options.get("include_presentation_payload", true))
 	var story_entry := _spin_story_entry(machine, entry, action_id, stake_cost, payout, bankroll_delta, cross_effects, suspicion_delta)
 	var classification: String = story_entry["classification"]
 	var grade := str(token_event.get("skill_outcome", ""))
@@ -1114,13 +1112,12 @@ func _spin_result(options: Dictionary) -> Dictionary:
 	result["slot_animation_id"] = str(animation_plan.get("id", ""))
 	result["slot_animation_duration_msec"] = int(animation_plan.get("duration_msec", 0))
 	result["slot_bonus_start_time"] = float(animation_plan.get("bonus_start_time", 0.0))
-	if include_presentation_payload:
-		result["slot_active_bonus"] = active_bonus.duplicate(true)
-		result["slot_grid"] = JsonCoerceScript._copy_array(machine.get("last_grid", []))
-		result["slot_reel_stops"] = JsonCoerceScript._copy_array(machine.get("reel_stops", []))
-		result["slot_animation_plan"] = animation_plan.duplicate(true)
-		result["slot_reel_stop_times"] = JsonCoerceScript._copy_array(animation_plan.get("reel_stop_times", []))
-		result["slot_reel_timeline"] = JsonCoerceScript._copy_array(animation_plan.get("reel_timeline", []))
+	result["slot_active_bonus"] = active_bonus.duplicate(true)
+	result["slot_grid"] = JsonCoerceScript._copy_array(machine.get("last_grid", []))
+	result["slot_reel_stops"] = JsonCoerceScript._copy_array(machine.get("reel_stops", []))
+	result["slot_animation_plan"] = animation_plan.duplicate(true)
+	result["slot_reel_stop_times"] = JsonCoerceScript._copy_array(animation_plan.get("reel_stop_times", []))
+	result["slot_reel_timeline"] = JsonCoerceScript._copy_array(animation_plan.get("reel_timeline", []))
 	result["slot_gold_conversion"] = bool(side_effects.get("conversion", false))
 	result["slot_conversion_award"] = int(side_effects.get("conversion_award", 0))
 	result["slot_scatter_count"] = int(side_effects.get("gold_token_count", side_effects.get("pinball_count", 0)))
