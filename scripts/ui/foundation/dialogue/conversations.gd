@@ -742,7 +742,7 @@ func _resolve_sal_starter_dialogue_choice(entry: Dictionary, choice_id: String) 
 		app.talk_queue.refresh_talk_dock()
 		app._refresh()
 		return
-	var environment_applied := app.meta_items.apply_meta_environment(app.meta_session_location_id)
+	var environment_applied: Dictionary = app.meta_items.apply_meta_environment(app.meta_session_location_id)
 	if not bool(environment_applied.get("ok", false)):
 		app.talk_queue.refresh_talk_dock()
 		app._refresh()

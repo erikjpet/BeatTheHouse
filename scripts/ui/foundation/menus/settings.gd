@@ -169,7 +169,7 @@ func build_settings_overlay() -> void:
 	if not FoundationMain.PersistencePathsScript.distribution_build():
 		app.settings_menu.game_library_requested.connect(on_settings_game_library_requested)
 		app.settings_menu.environment_library_requested.connect(app.room_workshop.on_settings_environment_library_requested)
-		app.settings_menu.booster_box_requested.connect(app.meta_items.on_settings_booster_box_requested)
+		app.settings_menu.booster_box_requested.connect(func(series: String): app.meta_items.on_settings_booster_box_requested(series))
 	settings_panel.add_child(app.settings_menu)
 	app.settings_overlay.visibility_changed.connect(func():
 		if app.settings_overlay.visible:

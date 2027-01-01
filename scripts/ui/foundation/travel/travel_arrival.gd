@@ -120,7 +120,7 @@ func _begin_trip(trip: Trip, prepare_for_player: bool) -> Dictionary:
 			app.start_meta_quick_run()
 			app.ui_recovery.commit_coach_attention(trip.rollback)
 			return {"ok": true, "errors": []}
-		var meta_result := app.meta_items.enter_meta_location(meta_target_id)
+		var meta_result: Dictionary = app.meta_items.enter_meta_location(meta_target_id)
 		if not bool(meta_result.get("ok", false)):
 			if not trip.caller_owns_rollback:
 				app.ui_recovery.restore(trip.rollback)

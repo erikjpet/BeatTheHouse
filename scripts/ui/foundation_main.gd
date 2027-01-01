@@ -10,7 +10,6 @@ const InputPolicy := preload("res://scripts/ui/foundation/presentation/input_pol
 const LoadSession := preload("res://scripts/ui/foundation/session/load_session.gd")
 const MainMenu := preload("res://scripts/ui/foundation/menus/main_menu.gd")
 const StoreSaves := preload("res://scripts/ui/foundation/session/store_saves.gd")
-const MetaItems := preload("res://scripts/ui/foundation/menus/meta_items.gd")
 const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
 const PopupChoices := preload("res://scripts/ui/foundation/dialogue/popup_choices.gd")
 const Practice := preload("res://scripts/ui/foundation/menus/practice.gd")
@@ -187,6 +186,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"MapControlsScript": "res://scripts/ui/city/map_controls.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
+	"MetaItemsScript": "res://scripts/ui/foundation/menus/meta_items.gd",
 	"MetaItemInteractionScreenScript": "res://scripts/ui/collection/meta_item_interaction_screen.gd",
 	"BagOpenReelScript": "res://scripts/ui/collection/bag_open_reel.gd",
 	"RunReportViewModelScript": "res://scripts/ui/reports/run_report_view_model.gd",
@@ -714,7 +714,12 @@ var inventory_ui: RefCounted:
 var load_session: LoadSession = LoadSession.new(self)
 var main_menu: MainMenu = MainMenu.new(self)
 var store_saves := StoreSaves.new(self)
-var meta_items: MetaItems = MetaItems.new(self)
+var MetaItemsScript: Script
+var meta_items: RefCounted:
+	get:
+		if meta_items == null:
+			meta_items = script_loader.create_controller("MetaItemsScript")
+		return meta_items
 var numbers_desk: RefCounted:
 	get:
 		if numbers_desk == null:
@@ -795,6 +800,7 @@ var wager_gate: WagerGate = WagerGate.new(self)
 
 
 func _init() -> void:
+	store_saves.collection_saved.connect(func(): meta_items._meta_store_save_recovered())
 	cabinet_entry.practice_exited.connect(practice.return_to_crt_selector)
 	financial_hud_refresh_callable = status_hud.refresh_financial_hud_if_dirty
 	_apply_run_screen_layout_callable = Callable(self, "_apply_run_screen_layout")

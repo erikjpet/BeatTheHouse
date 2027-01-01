@@ -429,7 +429,7 @@ func _confirm_meta_world_map_travel(caller_rollback: Dictionary) -> Dictionary:
 	if target_id == FoundationMain.META_LOCATION_START_RUN:
 		app.start_meta_quick_run()
 		return {"ok": true, "errors": []}
-	var meta_result := app.meta_items.enter_meta_location(target_id)
+	var meta_result: Dictionary = app.meta_items.enter_meta_location(target_id)
 	if not bool(meta_result.get("ok", false)):
 		app.ui_recovery.restore(caller_rollback)
 	return meta_result

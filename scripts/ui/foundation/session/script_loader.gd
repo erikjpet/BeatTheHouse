@@ -58,7 +58,7 @@ const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	1: ["TalkQueueScript", "TalkDockScript", "InventoryUiScript", "ConversationsScript", "RoomEventsScript", "ObjectPanelScript", "SealedActionHostScript"],
 	4: ["CrtPracticeMenuScript"],
 	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
-	7: ["MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],
+	7: ["MetaItemsScript", "MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],
 	8: ["RunJournalViewModelScript"],
 	9: ["TravelArrivalScript", "TravelCinematicOverlayScript"],
 	10: ["CityTravelScript", "MapControlsScript", "WorldMapCanvasScript", "WorldMapOverlayControllerScript", "FoundationTravelViewModelScript"],

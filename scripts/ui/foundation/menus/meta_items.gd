@@ -21,7 +21,6 @@ var meta_item_interaction_mode := ""
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
-	app.store_saves.collection_saved.connect(_meta_store_save_recovered)
 
 
 func _sync_scratch_ticket_discovery_to_run() -> void:
