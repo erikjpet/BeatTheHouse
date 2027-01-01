@@ -62,6 +62,12 @@ const ROOM_SOURCE_DEPENDENCIES := {
 			"res://scripts/games/cheats/shuffle.gd",
 			"res://scripts/core/casino/grand_casino_duel_ritual_projection.gd",
 		],
+		[
+			"res://scripts/games/blackjack/back_room.gd",
+			"res://scripts/games/sealed_action_replay.gd",
+			"res://scripts/games/cheats/chip_swap.gd",
+			"res://scripts/games/cheats/sleight.gd",
+		],
 	],
 	"claw_machine": [
 		# Cheat art brings in the cabinet variants, motion and prize rules.
