@@ -499,8 +499,10 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 	candidate["scenario_semantic_ready"] = true
 	candidate["scenario_restore_contract"] = RunState.ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1
 	candidate["scenario_event_choices"] = _event_choice_authority(run, definition, library, candidate)
-	candidate["scenario_layout_base_records"] = stamped_records.duplicate(true)
-	candidate["scenario_layout_context"] = layout_context.duplicate(true)
+	# Both inputs are private to this finalization. The commit and
+	# result builders copy them before exposing them to other callers.
+	candidate["scenario_layout_base_records"] = stamped_records
+	candidate["scenario_layout_context"] = layout_context
 	if proof_ready:
 		var refreshed_state := ScenarioEngineScript.ensure_sequence_state(candidate, definition)
 		if refreshed_state.is_empty() or str(refreshed_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED and str(_dict_view(run.current_environment.get("scenario_sequence_state")).get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED:
