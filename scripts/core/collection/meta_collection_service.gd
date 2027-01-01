@@ -515,6 +515,17 @@ func _shelf_rollback(fields: Array) -> Dictionary:
 	return before
 
 
+# Rewards can change gold, gear and other records. Keep a full rollback
+# except for the prints themselves when only their membership can change.
+# Detach the restored store on failure as with _shelf_rollback.
+func _ticket_rollback() -> Dictionary:
+	var before := presentation_snapshot()
+	before.ticket_shelf = before.ticket_shelf.merged({"copies": {}}, true)
+	before = before.duplicate(true)
+	before.ticket_shelf.copies = _store.ticket_shelf.copies.duplicate(false)
+	return before
+
+
 # Save before the renderer may disclose a private finish.
 func break_wrapper_seal(bag: Dictionary) -> bool:
 	var key := TicketCollection.wrapper_key(bag)
@@ -601,7 +612,7 @@ func move_ticket(id: String, target: String) -> String:
 	if target == "Frame" and shelf.frames.size() >= TicketCollection.FRAME_CAPACITY: return "All six frames are full."
 	if target == "Packed" and shelf.packed.size() >= available_ticket_slots(): return "Your bag is full."
 	if target == "Binder" and shelf.binder_slots.has(slot): return "That space is taken. Choose a replacement in the binder."
-	var before := snapshot() if target == "Binder" else _shelf_rollback(["frames", "packed", "hand_tickets", "binder_slots"])
+	var before := _ticket_rollback() if target == "Binder" else _shelf_rollback(["frames", "packed", "hand_tickets", "binder_slots"])
 	shelf.frames.erase(id)
 	shelf.packed.erase(id)
 	shelf.hand_tickets.erase(id)
@@ -616,7 +627,7 @@ func move_ticket(id: String, target: String) -> String:
 			shelf.hand_tickets[id] = true
 		"Binder":
 			var message := change_binder_slot(TicketCollection.set_for_print(copy), TicketCollection.Edition.of(copy), bool(copy.get("foil",false)), copy.type_id, id, false)
-			if ticket_shelf().binder_slots.get(slot) != id: _replace_store(before)
+			if ticket_shelf().binder_slots.get(slot) != id: _replace_store(before.duplicate(true))
 			return message
 	if save() != OK:
 		_replace_store(before.duplicate(true))
@@ -664,7 +675,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 		return "That copy is no longer in your hand."
 	elif not from_hand and (shelf.hand_tickets.has(id) or shelf.packed.has(id) or shelf.frames.has(id)):
 		return "Choose an available shelf copy."
-	var before := snapshot()
+	var before := _ticket_rollback()
 	var reward := 0
 	if not placed.is_empty() and TicketCollection.marked(shelf.copies[placed]):
 		shelf.copies.erase(placed)
@@ -682,7 +693,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 				_set_gold_balance(int(_store.gold_balance) + reward, "Completed binder page", false)
 		_award_set(series)
 	if save() != OK:
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return "Could not save the binder. Please try again."
 	if reward > 0:
 		gold_delta_applied.emit(reward)
