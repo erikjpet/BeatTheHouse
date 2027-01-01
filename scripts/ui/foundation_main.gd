@@ -26,7 +26,6 @@ const SurfaceClock := preload("res://scripts/ui/foundation/tables/surface_clock.
 const SurfaceRefresh := preload("res://scripts/ui/foundation/tables/surface_refresh.gd")
 const TableCommands := preload("res://scripts/ui/foundation/tables/table_commands.gd")
 const TalkQueue := preload("res://scripts/ui/foundation/dialogue/talk_queue.gd")
-const Transactions := preload("res://scripts/ui/foundation/rooms/transactions.gd")
 const TravelTransition := preload("res://scripts/ui/foundation/travel/travel_transition.gd")
 const UiRecovery := preload("res://scripts/ui/foundation/session/ui_recovery.gd")
 const UiStyle := preload("res://scripts/ui/foundation/presentation/ui_style.gd")
@@ -214,6 +213,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"CoachOverlayScript": "res://scripts/ui/hud/coach_overlay.gd",
 	"SfxPlayerScript": "res://scripts/ui/audio/sfx_player.gd",
 	"EnvironmentInteractionViewModelScript": "res://scripts/ui/rooms/environment_interaction_view_model.gd",
+	"TransactionsScript": "res://scripts/ui/foundation/rooms/transactions.gd",
 	"RoomInteractionScript": "res://scripts/ui/foundation/rooms/room_interaction.gd",
 	"EnvironmentInteractionControllerScript": "res://scripts/ui/rooms/environment_interaction_controller.gd",
 	"FoundationActionViewModelScript": "res://scripts/ui/foundation_action_view_model.gd",
@@ -764,7 +764,12 @@ var surface_clock: SurfaceClock = SurfaceClock.new(self)
 var surface_refresh: SurfaceRefresh = SurfaceRefresh.new(self)
 var table_commands: TableCommands = TableCommands.new(self)
 var talk_queue: TalkQueue = TalkQueue.new(self)
-var transactions: Transactions = Transactions.new(self)
+var TransactionsScript: Script
+var transactions: RefCounted:
+	get:
+		if transactions == null:
+			transactions = script_loader.create_controller("TransactionsScript")
+		return transactions
 var TravelArrivalScript: Script
 var travel_arrival: RefCounted:
 	get:

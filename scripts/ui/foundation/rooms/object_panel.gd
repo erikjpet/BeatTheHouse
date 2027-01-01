@@ -476,7 +476,7 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 
 
 func _add_context_service_actions(card: VBoxContainer, service_id: String) -> void:
-	var option := app.transactions.service_hook(service_id)
+	var option: Dictionary = app.transactions.service_hook(service_id)
 	if option.is_empty() or not bool(option.get("mutation_supported", false)):
 		card.add_child(app._muted_label(str(option.get("status", "Not usable yet.")), 13))
 		return
@@ -490,7 +490,7 @@ func _add_context_service_actions(card: VBoxContainer, service_id: String) -> vo
 
 
 func _add_context_lender_actions(card: VBoxContainer, lender_id: String) -> void:
-	var option := app.transactions.lender_hook(lender_id)
+	var option: Dictionary = app.transactions.lender_hook(lender_id)
 	if option.is_empty() or not bool(option.get("mutation_supported", false)):
 		card.add_child(app._muted_label(str(option.get("status", "Not usable yet.")), 13))
 		return

@@ -1057,7 +1057,7 @@ func lender_conversation_option(entry: Dictionary) -> Dictionary:
 		accept_label = "Review Collateral"
 		consequence_summary = "Open the pawn counter."
 	else:
-		var lender_option := app.transactions.lender_hook(lender_id)
+		var lender_option: Dictionary = app.transactions.lender_hook(lender_id)
 		if lender_option.is_empty():
 			return {}
 		var terms_summary := str(lender_option.get("terms_summary", "")).strip_edges()
