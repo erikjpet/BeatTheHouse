@@ -503,13 +503,15 @@ static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boun
 
 
 static func publish_event_result(run: RunState, result: Dictionary) -> void:
+	var event_id := str(result.get("event_id", result.get("source_id", "")))
+	if not observes_event_result(run, event_id):
+		return
 	var resolved := bool(result.get("resolved", false))
 	var deltas := JsonCoerceScript._copy_dict(result.get("deltas", {}))
 	for hook_value in JsonCoerceScript._copy_array(deltas.get("event_hooks", [])):
 		if typeof(hook_value) == TYPE_DICTIONARY and str((hook_value as Dictionary).get("type", "")) == "resolve_event":
 			resolved = true
 			break
-	var event_id := str(result.get("event_id", result.get("source_id", "")))
 	var resolution_id := str(result.get("resolution_id", "")).strip_edges()
 	if resolution_id.is_empty():
 		resolution_id = _pending_resolution_for_event(run, event_id)
@@ -523,21 +525,19 @@ static func publish_event_result(run: RunState, result: Dictionary) -> void:
 		"resolved": resolved,
 		"ok": bool(result.get("ok", false)),
 	}
-	if not observes_event_result(run, event_id):
-		return
 	enqueue_fact(run, "event_result", "event", payload)
 
 
 static func observes_event_result(run: RunState, event_id: String) -> bool:
 	var definition := sequence_definition_readonly(run)
-	if not ScenarioSequenceSchemaScript.is_sequence(definition):
+	var subscriptions: Variant = ScenarioSequenceSchemaScript.sequence(definition).get("fact_subscriptions")
+	if subscriptions is not Array:
 		return false
-	for subscription_value in JsonCoerceScript._copy_array(ScenarioSequenceSchemaScript.sequence(definition).get("fact_subscriptions", [])):
-		var subscription := JsonCoerceScript._copy_dict(subscription_value)
-		if str(subscription.get("fact_type", "")) != "event_result":
+	for subscription in subscriptions:
+		if subscription is not Dictionary or str(subscription.get("fact_type", "")) != "event_result":
 			continue
-		var predicate := JsonCoerceScript._copy_dict(subscription.get("payload_equals", {}))
-		if not predicate.has("event_id") or str(predicate.get("event_id", "")) == event_id:
+		var predicate: Variant = subscription.get("payload_equals")
+		if predicate is not Dictionary or not predicate.has("event_id") or str(predicate.get("event_id")) == event_id:
 			return true
 	return false
 
