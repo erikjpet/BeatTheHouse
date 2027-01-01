@@ -156,11 +156,12 @@ static func deactivate_environment_sequence_projection(environment: Dictionary) 
 
 # Producers publish through enqueue/flush and never mutate sequence internals.
 static func sequence_definition_for_environment(environment: Dictionary, preferred: Dictionary = {}) -> Dictionary:
-	var scenario_id := str(JsonCoerceScript._copy_dict(environment.get("scenario_state", {})).get("id", environment.get("scenario_id", ""))).strip_edges()
+	var scenario_state := _dict_view(environment.get("scenario_state"))
+	var scenario_id := str(scenario_state.get("id", environment.get("scenario_id", ""))).strip_edges()
 	if scenario_id.is_empty():
 		return {}
 	if _sequence_is_suppressed(environment, preferred):
-		var suppressed_source := preferred if not preferred.is_empty() and str(preferred.get("id", preferred.get("scenario_id", ""))).strip_edges() == scenario_id else {"id": scenario_id, "archetype_id": str(JsonCoerceScript._copy_dict(environment.get("scenario_state", {})).get("archetype_id", environment.get("archetype_id", "")))}
+		var suppressed_source := preferred if not preferred.is_empty() and str(preferred.get("id", preferred.get("scenario_id", ""))).strip_edges() == scenario_id else {"id": scenario_id, "archetype_id": str(scenario_state.get("archetype_id", environment.get("archetype_id", "")))}
 		return suppress_sequence_definition(suppressed_source)
 	var recorded_definition := recorded_terminal_definition(environment, preferred)
 	if not recorded_definition.is_empty():
@@ -952,7 +953,7 @@ static func suppress_sequence_definition(definition: Dictionary) -> Dictionary:
 
 
 static func _sequence_is_suppressed(environment: Dictionary, preferred: Dictionary = {}) -> bool:
-	return bool(JsonCoerceScript._copy_dict(environment.get("scenario_state", {})).get(SEQUENCE_SUPPRESSION_KEY, false)) or bool(preferred.get(SEQUENCE_SUPPRESSION_KEY, false))
+	return bool(_dict_view(environment.get("scenario_state")).get(SEQUENCE_SUPPRESSION_KEY, false)) or bool(preferred.get(SEQUENCE_SUPPRESSION_KEY, false))
 
 
 static func _clear_environment_sequence(environment: Dictionary) -> void:
