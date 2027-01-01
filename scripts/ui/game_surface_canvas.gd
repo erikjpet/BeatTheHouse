@@ -432,8 +432,9 @@ func _append_presentation_status(snapshot: Dictionary) -> Dictionary:
 	snapshot["surface_idle_animation_fps"] = surface_idle_animation_fps()
 	snapshot["surface_animation_redraw_count"] = surface_animation_redraw_count
 	snapshot["surface_animation_scheduler_elapsed_msec"] = maxi(0, int(round(perf_surface_animation_scheduler_elapsed_sec * 1000.0)))
-	snapshot["surface_continuous_redraw_active"] = _needs_continuous_redraw()
-	snapshot["surface_animation_liveness_active"] = surface_animation_liveness_active()
+	var redraw := surface_animation_liveness_active()
+	snapshot["surface_continuous_redraw_active"] = redraw
+	snapshot["surface_animation_liveness_active"] = redraw
 	snapshot["surface_animation_handoff_active"] = _surface_animation_handoff_active()
 	return snapshot
 
@@ -466,7 +467,11 @@ func surface_realtime_state_refresh_enabled() -> bool:
 
 
 func surface_animation_liveness_active() -> bool:
-	return _surface_animation_liveness_active()
+	if reduce_motion:
+		return false
+	if surface_transition_animation_active() or _screen_effect_overlay_needs_redraw() or _surface_animation_handoff_active():
+		return true
+	return bool(state.get("surface_animates_idle", false))
 
 
 func surface_idle_animation_fps() -> float:
@@ -476,7 +481,7 @@ func surface_idle_animation_fps() -> float:
 
 
 func surface_transition_animation_active() -> bool:
-	for channel_id_value in surface_animation_channels.keys():
+	for channel_id_value in surface_animation_channels:
 		if surface_animation_active(str(channel_id_value)):
 			return true
 	return false
@@ -1516,7 +1521,7 @@ func _process(delta: float) -> void:
 
 
 func _schedule_surface_animation_redraws(delta: float) -> void:
-	var main_redraw := _surface_main_animation_redraw_active()
+	var main_redraw := surface_animation_liveness_active()
 	if main_redraw:
 		perf_surface_animation_scheduler_elapsed_sec += maxf(0.0, delta)
 		if _surface_animation_redraw_due(delta):
@@ -1800,25 +1805,6 @@ func _surface_audio_timing(sync_spec: Dictionary) -> Dictionary:
 			"active_id": str(channel.get("active_id", "")),
 		}
 	return timing
-
-
-func _needs_continuous_redraw() -> bool:
-	return _surface_main_animation_redraw_active()
-
-
-func _surface_animation_liveness_active() -> bool:
-	return _surface_main_animation_redraw_active()
-
-
-func _surface_main_animation_redraw_active() -> bool:
-	if reduce_motion:
-		return false
-	for channel_id in surface_animation_channels:
-		if surface_animation_active(str(channel_id)):
-			return true
-	if _screen_effect_overlay_needs_redraw() or _surface_animation_handoff_active():
-		return true
-	return bool(state.get("surface_animates_idle", false))
 
 
 func _arm_animation_heartbeat() -> void:
