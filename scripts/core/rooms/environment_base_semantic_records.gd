@@ -48,20 +48,7 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 		var object_type := domain
 		if domain not in ["game", "event", "service", "lender", "travel"]:
 			continue
-		var definition: Dictionary = {}
-		match domain:
-			"game": definition = _dict(library.call("game", source_id)) if library.has_method("game") else {}
-			"event": definition = _dict(library.call("event", source_id)) if library.has_method("event") else {}
-			"service": definition = _dict(library.call("service", source_id)) if library.has_method("service") else {}
-			"lender": definition = _dict(library.call("lender", source_id)) if library.has_method("lender") else {}
-			"travel":
-				if source_id == "leave":
-					definition = {"display_name": "Leave"}
-				elif _parent_home_door_authorized(environment, library, source_id, object_id) \
-						or _casino_room_target_authorized(environment, library, source_id, object_id):
-					definition = _dict(library.call("environment_archetype", source_id))
-				else:
-					definition = _dict(library.call("route", source_id)) if library.has_method("route") else {}
+		var definition := _catalog_action_definition(library, domain, source_id, environment, object_id)
 		if definition.is_empty():
 			errors.append("authoritative base semantic source %s is not catalog-backed." % object_id)
 			continue
@@ -584,25 +571,29 @@ static func _authorized_hosted_action_binding(record: Dictionary, environment: D
 		and not _dict(slot_authority.get("object_rects", {})).has(object_id)
 
 
+# Only the label enters the action record. Hosted actions can use routes,
+# while a room's own door may also name an authorized destination.
+static func _catalog_action_definition(library: Variant, domain: String, source_id: String, environment: Dictionary = {}, object_id: String = "") -> Dictionary:
+	match domain:
+		"game", "event", "service", "lender":
+			return _dict_view(library.call(domain, source_id)) if library.has_method(domain) else {}
+		"travel":
+			if source_id == "leave":
+				return {"display_name": "Leave"}
+			if not object_id.is_empty() and (_parent_home_door_authorized(environment, library, source_id, object_id) \
+					or _casino_room_target_authorized(environment, library, source_id, object_id)):
+				return _dict_view(library.call("environment_archetype", source_id))
+			return _dict_view(library.call("route", source_id)) if library.has_method("route") else {}
+	return {}
+
+
 static func _hosted_catalog_action_record(library: Variant, object_id: String, host_id: String) -> Dictionary:
 	var parts := object_id.split(":", false)
 	if parts.size() != 2:
 		return {}
 	var domain := str(parts[0])
 	var source_id := str(parts[1])
-	var definition: Dictionary = {}
-	match domain:
-		"game": definition = _dict(library.call("game", source_id)) if library.has_method("game") else {}
-		"event": definition = _dict(library.call("event", source_id)) if library.has_method("event") else {}
-		"service": definition = _dict(library.call("service", source_id)) if library.has_method("service") else {}
-		"lender": definition = _dict(library.call("lender", source_id)) if library.has_method("lender") else {}
-		"travel":
-			if source_id == "leave":
-				definition = {"display_name": "Leave"}
-			else:
-				definition = _dict(library.call("route", source_id)) if library.has_method("route") else {}
-		_:
-			return {}
+	var definition := _catalog_action_definition(library, domain, source_id)
 	if definition.is_empty():
 		return {}
 	var record := _catalog_action_record(definition, object_id, domain, domain, source_id, "overflow")
