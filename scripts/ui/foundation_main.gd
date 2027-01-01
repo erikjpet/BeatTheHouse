@@ -13,7 +13,6 @@ const MetaItems := preload("res://scripts/ui/foundation/menus/meta_items.gd")
 const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
 const PopupChoices := preload("res://scripts/ui/foundation/dialogue/popup_choices.gd")
 const Practice := preload("res://scripts/ui/foundation/menus/practice.gd")
-const ReportView := preload("res://scripts/ui/foundation/menus/report_view.gd")
 const RoomCatalog := preload("res://scripts/ui/foundation/rooms/room_catalog.gd")
 const RoomRuntime := preload("res://scripts/ui/foundation/rooms/room_runtime.gd")
 const RunConfiguration := preload("res://scripts/ui/foundation/session/run_configuration.gd")
@@ -192,6 +191,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"BagOpenReelScript": "res://scripts/ui/collection/bag_open_reel.gd",
 	"RunReportViewModelScript": "res://scripts/ui/reports/run_report_view_model.gd",
 	"RunReportScreenScript": "res://scripts/ui/reports/run_report_screen.gd",
+	"ReportViewScript": "res://scripts/ui/foundation/menus/report_view.gd",
 	"RunEndingScript": "res://scripts/ui/foundation/session/run_ending.gd",
 	"VictoryCheckoutScript": "res://scripts/ui/reports/victory_checkout.gd",
 	"LossCloseoutScript": "res://scripts/ui/run_loss_closeout.gd",
@@ -728,7 +728,12 @@ var object_panel: RefCounted:
 var offers: Offers = Offers.new(self)
 var popup_choices: PopupChoices = PopupChoices.new(self)
 var practice: Practice = Practice.new(self)
-var report_view: ReportView = ReportView.new(self)
+var ReportViewScript: Script
+var report_view: RefCounted:
+	get:
+		if report_view == null:
+			report_view = script_loader.create_controller("ReportViewScript")
+		return report_view
 var room_catalog: RoomCatalog = RoomCatalog.new(self)
 var RoomInteractionScript: Script
 var room_interaction: RefCounted:
@@ -3610,7 +3615,7 @@ func _player_facing_text(text: String) -> String:
 func _style_hud_for_recent_consequence() -> void:
 	if status_label == null:
 		return
-	var result := report_view.recent_result_readonly()
+	var result: Dictionary = report_view.recent_result_readonly()
 	var deltas: Dictionary = result.get("deltas", {})
 	var bankroll_delta := int(result.get("outcome_bankroll_delta", result.get("bankroll_delta", deltas.get("bankroll_delta", 0))))
 	var suspicion_delta := int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0)))

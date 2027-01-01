@@ -191,7 +191,7 @@ func current_item_found_popup_snapshot() -> Dictionary:
 
 func current_environment_result_feedback_snapshot() -> Dictionary:
 	app.report_view.refresh_environment_result_feedback()
-	var snapshot := app.report_view.environment_result_feedback_view()
+	var snapshot: Dictionary = app.report_view.environment_result_feedback_view()
 	if app.environment_result_panel != null:
 		snapshot["visible"] = app.environment_result_panel.visible
 		if app.environment_result_panel.visible:

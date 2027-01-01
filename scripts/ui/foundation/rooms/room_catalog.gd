@@ -417,7 +417,7 @@ func render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {},
 	if app.environment_canvas != null:
 		app.environment_canvas.focused_game_object = app.room_focus_stage.object_id if app.room_focus_stage != null and (game_visible or app.room_focus_stage.object_id == "sal_ticket_machine") else ""
 	if keep_room_view and app.environment_canvas != null:
-		var result := app.report_view.recent_result_snapshot()
+		var result: Dictionary = app.report_view.recent_result_snapshot()
 		app.environment_canvas.apply_room_feedback(app.EnvironmentInteractionViewModelScript.room_feedback(
 			app.run_state, result, app.report_view.outcome_object_id(result), app.report_view.outcome_message(result)))
 	elif app.environment_canvas != null and environment_visible:
@@ -626,7 +626,7 @@ func environment_view_snapshot() -> Dictionary:
 	if app.run_state == null:
 		return {}
 	var actions := app._refresh_run_action_service()
-	var recent_result := app.report_view.recent_result_snapshot()
+	var recent_result: Dictionary = app.report_view.recent_result_snapshot()
 	var archetype: Dictionary = app.FoundationTravelViewModelScript.current_environment_archetype(app)
 	var world_map_visible := app.world_map_overlay != null and app.world_map_overlay.visible
 	var open_status := app._environment_open_status(archetype)

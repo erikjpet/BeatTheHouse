@@ -411,7 +411,7 @@ func run_status_hud_model() -> Dictionary:
 	app.run_start.index_carried_items()
 	var pressure := app._run_pressure_view()
 	var objective := app.run_state.demo_objective_status()
-	var recent_result := {} if hold_active else app.report_view.recent_result_readonly()
+	var recent_result: Dictionary = {} if hold_active else app.report_view.recent_result_readonly()
 	var deltas: Dictionary = recent_result.get("deltas", {})
 	var state: String = app.FoundationHudViewModelScript.objective_presentation_state(pressure, objective)
 	var next_for_state := _next_objective_option_for_state(state, objective)

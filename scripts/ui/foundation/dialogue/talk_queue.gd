@@ -67,7 +67,7 @@ func _event_action_trigger_context(source: String) -> Dictionary:
 		"turns": int(app.run_state.current_environment.get("turns", 0)) if app.run_state != null else 0,
 	}
 	if ["game_action", "game_hook", "environment_game"].has(source):
-		var result := app.report_view.recent_result_readonly()
+		var result: Dictionary = app.report_view.recent_result_readonly()
 		var game_id := str(result.get("game_id", result.get("source_id", ""))).strip_edges()
 		if game_id.is_empty() and app.current_game != null:
 			game_id = app.current_game.get_id()
@@ -108,7 +108,7 @@ func _source_allows_action_triggered_events(source: String) -> bool:
 func _winning_wager_for_event(context: Dictionary) -> bool:
 	if context.get("source") not in ["game_action", "game_hook", "environment_game"] or str(context.get("game_id", "")).is_empty():
 		return false
-	var result := app.report_view.recent_result_readonly()
+	var result: Dictionary = app.report_view.recent_result_readonly()
 	var deltas: Dictionary = result.get("deltas", {})
 	# A returned stake can increase the wallet on a push. Prefer the round net.
 	var net := int(result.get("outcome_bankroll_delta", result.get("round_net_delta", deltas.get("round_net_delta",
@@ -306,7 +306,7 @@ func crew_delivery_event_module(definition: Dictionary) -> EventModule:
 func enqueue_heat_threshold_talk_events(source: String) -> bool:
 	if app.run_state.rourke_showdown_pending_or_active():
 		return false
-	var result := app.report_view.recent_result_readonly()
+	var result: Dictionary = app.report_view.recent_result_readonly()
 	var deltas_value: Variant = result.get("deltas", {})
 	var deltas: Dictionary = deltas_value if typeof(deltas_value) == TYPE_DICTIONARY else {}
 	var applied_delta := int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0)))
