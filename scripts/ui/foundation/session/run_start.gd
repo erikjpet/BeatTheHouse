@@ -206,10 +206,15 @@ func reset_run_runtime() -> void:
 	app.room_runtime.reset_for_run()
 
 
+func index_carried_items() -> void:
+	var run := app.run_state
+	if not run._item_definitions_loaded and not run.inventory.is_empty() and app.library != null and app.library.is_fully_loaded():
+		RunState.InventoryEffects.definition_index(run, app.library.items)
+
+
 func install_run(run: RunState, generator: RunGenerator = null) -> void:
 	app.run_state = run
-	if not run.inventory.is_empty() and app.library.is_fully_loaded():
-		RunState.InventoryEffects.definition_index(run, app.library.items)
+	index_carried_items()
 	if generator != null:
 		app.generator = generator
 	app._manual_save_error = ""

@@ -406,6 +406,9 @@ func run_status_hud_model() -> Dictionary:
 		) as Script
 	if app.FoundationHudViewModelScript == null:
 		return {}
+	# A run that started empty can gain its first item at a ticket counter.
+	# Supply the loaded pack before the clock checks for a Pocket Watch.
+	app.run_start.index_carried_items()
 	var pressure := app._run_pressure_view()
 	var objective := app.run_state.demo_objective_status()
 	var recent_result := {} if hold_active else app.report_view.recent_result_readonly()
