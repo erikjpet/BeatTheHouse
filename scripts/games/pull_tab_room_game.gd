@@ -1530,7 +1530,15 @@ func _normalize_prizes(result: Array) -> Array:
 		prize_data["count"] = maxi(0, int(prize_data.get("count", 0)))
 		prize_data["remaining"] = maxi(0, int(prize_data.get("remaining", prize_data.get("count", 0))))
 		prize_data["payout"] = maxi(0, int(prize_data.get("payout", 0)))
-		prize_data["symbols"] = _string_array(prize_data.get("symbols", []))
+		var symbols: Variant = prize_data.get("symbols")
+		if symbols is not Array or symbols.is_typed():
+			prize_data["symbols"] = _string_array(symbols)
+			continue
+		# Deal copies already own the prize symbols used in the counter view.
+		for symbol in symbols:
+			if symbol is not String or symbol.is_empty() or symbol.strip_edges() != symbol:
+				prize_data["symbols"] = _string_array(symbols)
+				break
 	return result
 
 
