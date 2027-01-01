@@ -162,6 +162,7 @@ const EVENT_SECONDS := {
 	"coin_pusher_alarm": 1.10,
 }
 const NATIVE_SLOT_DELIVERY_EVENTS := {
+	"cheat_riffle": true, "cheat_tick": true, "cheat_square": true,
 	"coin_flood": true, "coin_flood_big": true,
 	"crt_move": true, "crt_select": true,
 	"phone_call": true, "phone_out_of_service": true,
@@ -2011,7 +2012,7 @@ func _native_delivery_event_stream(event_id: String) -> AudioStreamWAV:
 
 
 static func web_uses_native_pcm(event_id: String) -> bool:
-	return event_id in ["coin_flood", "coin_flood_big"] or CRT_PREWARM_EVENTS.has(event_id)
+	return event_id in ["coin_flood", "coin_flood_big", "cheat_riffle", "cheat_tick", "cheat_square"] or CRT_PREWARM_EVENTS.has(event_id)
 
 
 func _web_delivery_event_stream(event_id: String) -> AudioStreamWAV:
