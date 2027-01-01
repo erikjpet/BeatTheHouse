@@ -31,8 +31,8 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 Include the in-game steps and what the player sees.
 
-- Start a run after visiting Sal and quit while the city loads. The game crashed once
-  during automated shutdown. A player crash is unconfirmed.
+- Enter the Punchline club on Linux, or start a run after visiting Sal and quit while the city
+  loads. Each crashed once during automation. Neither crash is confirmed in player sessions.
 - On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
   The original crashes have no faulting stack, and the same route has since completed.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.
