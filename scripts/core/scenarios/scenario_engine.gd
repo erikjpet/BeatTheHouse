@@ -883,14 +883,25 @@ static func sequence_reentry(environment: Dictionary, definition: Dictionary, vi
 	return _commit_sequence_candidate(environment, candidate, definition, result)
 
 
+# A UI refresh only needs messages and cues. Leave the public drains' detached
+# snapshots for their callers, and let suppression clear any stale sequence.
+static func sequence_delivery_pending(environment: Dictionary, definition: Dictionary, transitions: bool) -> bool:
+	return _sequence_is_suppressed(environment, definition) \
+			or _has_queued_delivery(_dict_view(environment.get("scenario_sequence_state")), transitions)
+
+
+static func _has_queued_delivery(state: Dictionary, transitions: bool) -> bool:
+	var queue: Variant = _dict_view(state.get("semantic_state")).get("transition_queue") if transitions else state.get("event_request_queue")
+	return queue is Array and not queue.is_empty()
+
+
 static func drain_sequence_transitions(environment: Dictionary, definition: Dictionary, reduced_motion: bool = false) -> Dictionary:
 	if _sequence_is_suppressed(environment, definition):
 		_clear_environment_sequence(environment)
 		return {"ok": false, "inactive": true, "transitions": [], "errors": []}
 	definition = sequence_definition_for_environment(environment, definition)
 	var stored_state := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {}))
-	var stored_semantic := JsonCoerceScript._copy_dict(stored_state.get("semantic_state", {}))
-	if JsonCoerceScript._copy_array(stored_semantic.get("transition_queue", [])).is_empty():
+	if not _has_queued_delivery(stored_state, true):
 		return {"ok": true, "state": stored_state, "transitions": [], "errors": []}
 	var state := SequenceRuntimeScript.normalize_state(stored_state, definition)
 	if state.is_empty():
@@ -905,7 +916,7 @@ static func drain_sequence_event_requests(environment: Dictionary, definition: D
 		return {"ok": false, "inactive": true, "requests": [], "errors": []}
 	definition = sequence_definition_for_environment(environment, definition)
 	var stored_state := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {}))
-	if JsonCoerceScript._copy_array(stored_state.get("event_request_queue", [])).is_empty():
+	if not _has_queued_delivery(stored_state, false):
 		return {"ok": true, "state": stored_state, "requests": [], "errors": []}
 	var state := SequenceRuntimeScript.normalize_state(stored_state, definition)
 	if state.is_empty():

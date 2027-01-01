@@ -313,11 +313,18 @@ func _scenario_host_interaction_availability() -> Dictionary:
 	return availability
 
 
-func consume_scenario_transitions() -> String:
+func _scenario_delivery_pending(transitions: bool) -> bool:
 	if app.run_state == null \
 		or not bool(app.run_state.current_environment.get("scenario_semantic_ready", false)) \
 		or bool(app.run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)) \
 		or not app.run_state.scenario_sequence_present():
+		return false
+	var definition := RunState.ScenarioSession.sequence_definition_readonly(app.run_state)
+	return RunState.ScenarioEngineScript.sequence_delivery_pending(app.run_state.current_environment, definition, transitions)
+
+
+func consume_scenario_transitions() -> String:
+	if not _scenario_delivery_pending(true):
 		return ""
 	var reduced_motion := app._reduce_motion_enabled()
 	var drained := app.run_state.scenario_drain_transitions(reduced_motion)
@@ -353,10 +360,7 @@ func _transition_message(transition: Dictionary, projection: Dictionary, reduced
 
 
 func _consume_scenario_event_requests() -> String:
-	if app.run_state == null \
-		or not bool(app.run_state.current_environment.get("scenario_semantic_ready", false)) \
-		or bool(app.run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)) \
-		or not app.run_state.scenario_sequence_present():
+	if not _scenario_delivery_pending(false):
 		return ""
 	var drained := app.run_state.scenario_drain_event_requests()
 	if not bool(drained.get("ok", false)):
