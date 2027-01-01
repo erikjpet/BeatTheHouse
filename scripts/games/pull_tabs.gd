@@ -22,6 +22,8 @@ const PULL_TAB_AUTO_TICK_STATE_KEYS := [
 ]
 const TAROT_CARD_ITEM_ID := "tarot_card"
 
+enum GlimmerUpdate { NONE, START, HIDE, SHOW }
+
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_pull_tab_glimmer_session_ordinal += 1
@@ -518,7 +520,7 @@ func surface_auto_tick_may_be_active(_retained_ui_state: Dictionary) -> bool:
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
 	if _penlight_over(run_state, environment, ui_state):
 		return true
-	if _glimmer_update_due(ui_state, _pull_tab_glimmer_surface_time_msec(ui_state)):
+	if _glimmer_update(ui_state, _pull_tab_glimmer_surface_time_msec(ui_state)) != GlimmerUpdate.NONE:
 		return true
 	if not bool(ui_state.get("pull_tab_auto_open_active", false)):
 		return false
@@ -527,15 +529,16 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 	return auto_open_due_msec <= 0 or auto_open_surface_time >= auto_open_due_msec
 
 
-func _glimmer_update_due(ui_state: Dictionary, glimmer_surface_time: int) -> bool:
+func _glimmer_update(ui_state: Dictionary, surface_time: int) -> GlimmerUpdate:
 	if not _glimmer_session_matches(ui_state):
-		return true
-	if bool(ui_state.get("pull_tab_glimmer_enabled", false)):
-		var hide_due_msec := int(ui_state.get("pull_tab_glimmer_hide_due_msec", 0))
-		var glimmer_due_msec := int(ui_state.get("pull_tab_glimmer_next_due_msec", 0))
-		if (hide_due_msec > 0 and glimmer_surface_time >= hide_due_msec) or glimmer_due_msec <= 0 or glimmer_surface_time >= glimmer_due_msec:
-			return true
-	return false
+		return GlimmerUpdate.START
+	if not bool(ui_state.get("pull_tab_glimmer_enabled", false)):
+		return GlimmerUpdate.NONE
+	var hide_due := int(ui_state.get("pull_tab_glimmer_hide_due_msec", 0))
+	if hide_due > 0 and surface_time >= hide_due:
+		return GlimmerUpdate.HIDE
+	var next_due := int(ui_state.get("pull_tab_glimmer_next_due_msec", 0))
+	return GlimmerUpdate.SHOW if next_due <= 0 or surface_time >= next_due else GlimmerUpdate.NONE
 
 
 # The laser or a dead battery ends the search without a press.
@@ -559,7 +562,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	# Peeling and filing only need the hand. A glimmer also needs the
 	# normalized deal identities and unsold tickets for its seeded choice.
 	var check_glimmer: bool = not environment.get("inventory_mat", false) \
-		and (_pull_tab_glimmer_session_ordinal <= 0 or _glimmer_update_due(ui_state, glimmer_surface_time))
+		and (_pull_tab_glimmer_session_ordinal <= 0 or _glimmer_update(ui_state, glimmer_surface_time) != GlimmerUpdate.NONE)
 	var machine := _read_machine_state(_run_state, environment, Preview.NORMALIZE if check_glimmer else Preview.AUTO_OPEN)
 	_restore_purchase_order(machine)
 	var auto_open_active := bool(ui_state.get("pull_tab_auto_open_active", false))
@@ -600,61 +603,34 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 func _pull_tab_glimmer_auto_command(ui_state: Dictionary, run_state: RunState, environment: Dictionary, machine: Dictionary, surface_time: int) -> Dictionary:
 	if _pull_tab_glimmer_session_ordinal <= 0:
 		_pull_tab_glimmer_session_ordinal = 1
-	if not _glimmer_session_matches(ui_state):
+	var update := _glimmer_update(ui_state, surface_time)
+	if update == GlimmerUpdate.NONE:
+		return {"handled": false}
+	var next_state := ui_state.duplicate(true)
+	var event_ordinal := 0
+	if update == GlimmerUpdate.SHOW:
+		event_ordinal = maxi(0, int(ui_state.get("pull_tab_glimmer_event_ordinal", 0))) + 1
+		var candidates := _pull_tab_glimmer_candidate_pool(machine)
+		_pull_tab_glimmer_target = _pull_tab_glimmer_choose_target(candidates, run_state, environment, machine, event_ordinal)
+		_pull_tab_glimmer_target_machine_fingerprint = _pull_tab_glimmer_machine_fingerprint(machine, environment) if not _pull_tab_glimmer_target.is_empty() else ""
+	else:
 		_pull_tab_glimmer_target = {}
 		_pull_tab_glimmer_target_machine_fingerprint = ""
-		var initialized_state := ui_state.duplicate(true)
-		initialized_state["pull_tab_glimmer_initialized"] = true
-		initialized_state["pull_tab_glimmer_enabled"] = true
-		initialized_state["pull_tab_glimmer_session_ordinal"] = _pull_tab_glimmer_session_ordinal
-		initialized_state["pull_tab_glimmer_event_ordinal"] = 0
-		initialized_state["pull_tab_glimmer_next_due_msec"] = surface_time + _pull_tab_glimmer_interval_msec(
-			run_state,
-			environment,
-			machine,
-			_pull_tab_glimmer_session_ordinal,
-			0
+	if update == GlimmerUpdate.START:
+		next_state["pull_tab_glimmer_initialized"] = true
+		next_state["pull_tab_glimmer_enabled"] = true
+		next_state["pull_tab_glimmer_session_ordinal"] = _pull_tab_glimmer_session_ordinal
+	# Hiding keeps the next event and its seeded interval.
+	if update != GlimmerUpdate.HIDE:
+		next_state["pull_tab_glimmer_event_ordinal"] = event_ordinal
+		next_state["pull_tab_glimmer_next_due_msec"] = surface_time + _pull_tab_glimmer_interval_msec(
+			run_state, environment, machine, _pull_tab_glimmer_session_ordinal, event_ordinal
 		)
-		initialized_state["pull_tab_glimmer_hide_due_msec"] = 0
-		return GameModule.surface_command({
-			"handled": true,
-			"surface_transient": true,
-			"ui_state": initialized_state,
-		})
-	if not bool(ui_state.get("pull_tab_glimmer_enabled", false)):
-		return {"handled": false}
-	var hide_due_msec := int(ui_state.get("pull_tab_glimmer_hide_due_msec", 0))
-	if hide_due_msec > 0 and surface_time >= hide_due_msec:
-		_pull_tab_glimmer_target = {}
-		_pull_tab_glimmer_target_machine_fingerprint = ""
-		var hidden_state := ui_state.duplicate(true)
-		hidden_state["pull_tab_glimmer_hide_due_msec"] = 0
-		return GameModule.surface_command({
-			"handled": true,
-			"surface_transient": true,
-			"ui_state": hidden_state,
-		})
-	var next_due_msec := int(ui_state.get("pull_tab_glimmer_next_due_msec", 0))
-	if next_due_msec > 0 and surface_time < next_due_msec:
-		return {"handled": false}
-	var event_ordinal := maxi(0, int(ui_state.get("pull_tab_glimmer_event_ordinal", 0))) + 1
-	var candidates := _pull_tab_glimmer_candidate_pool(machine)
-	_pull_tab_glimmer_target = _pull_tab_glimmer_choose_target(candidates, run_state, environment, machine, event_ordinal)
-	_pull_tab_glimmer_target_machine_fingerprint = _pull_tab_glimmer_machine_fingerprint(machine, environment) if not _pull_tab_glimmer_target.is_empty() else ""
-	var event_state := ui_state.duplicate(true)
-	event_state["pull_tab_glimmer_event_ordinal"] = event_ordinal
-	event_state["pull_tab_glimmer_next_due_msec"] = surface_time + _pull_tab_glimmer_interval_msec(
-		run_state,
-		environment,
-		machine,
-		_pull_tab_glimmer_session_ordinal,
-		event_ordinal
-	)
-	event_state["pull_tab_glimmer_hide_due_msec"] = surface_time + PULL_TAB_GLIMMER_VISIBLE_MSEC if not _pull_tab_glimmer_target.is_empty() else 0
+	next_state["pull_tab_glimmer_hide_due_msec"] = surface_time + PULL_TAB_GLIMMER_VISIBLE_MSEC if not _pull_tab_glimmer_target.is_empty() else 0
 	return GameModule.surface_command({
 		"handled": true,
 		"surface_transient": true,
-		"ui_state": event_state,
+		"ui_state": next_state,
 	})
 
 
