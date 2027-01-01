@@ -358,7 +358,7 @@ func _offscreen_spin_result(machine: Dictionary, entry: Dictionary, stake: int, 
 func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: RngStream, definition: Dictionary, environment: Dictionary = {}, run_state: RunState = null, item_effects: Dictionary = {}, ui_state: Dictionary = {}) -> Dictionary:
 	machine = BonusRecoveryScript.machine_view(machine, definition)
 	if BonusRecoveryScript.recovery_required(machine, definition):
-		var rejected := _zero_result(machine, action_id, environment, BonusRecoveryScript.recovery_message())
+		var rejected := _bonus_result(action_id, environment, BonusRecoveryScript.recovery_message())
 		rejected["ok"] = false
 		rejected["host_apply_result"] = false
 		return {"machine": machine, "result": rejected}
@@ -372,7 +372,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 	if active_before.is_empty() or not bool(active_before.get("active", false)):
 		return {
 			"machine": machine,
-			"result": _zero_result(machine, action_id, environment, "No bonus is active."),
+			"result": _bonus_result(action_id, environment, "No bonus is active."),
 		}
 	var family_id := str(active_before.get("family", machine.get("type_id", "pinball")))
 	var family = _family_hook_strict(family_id)
@@ -381,7 +381,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 		machine.last_bonus_replay = machine.last_bonus_replay.duplicate(true)
 		return {
 			"machine": machine,
-			"result": _zero_result(machine, action_id, environment, "Unknown bonus family: %s." % family_id),
+			"result": _bonus_result(action_id, environment, "Unknown bonus family: %s." % family_id),
 		}
 	var bonus_ui_state: Dictionary = ui_state.duplicate(true)
 	bonus_ui_state["slot_item_effects"] = item_effects.duplicate(true)
@@ -449,10 +449,7 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 		if family_id == "buffalo" and int(completed_active.get("grand_prize_awarded", 0)) > 0:
 			buffalo.reset_grand_prize(machine, maxi(1, int(active_before.get("stake", 1))), bet_id)
 	var message := str(step.get("message", "Bonus advances."))
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = award
-	deltas["messages"] = [message]
-	deltas["story_log"] = [_compact_story_receipt({
+	var receipt := _compact_story_receipt({
 		"type": "game_action",
 		"slot_event": "slot_bonus_step",
 		"game_id": "slot",
@@ -473,21 +470,8 @@ func resolve_bonus_action_owned(machine: Dictionary, action_id: String, rng: Rng
 		"suspicion_delta": 0,
 		"won": award > 0,
 		"environment_id": str(environment.get("id", "")),
-	})]
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": "slot",
-		"game_id": "slot",
-		"action_id": action_id,
-		"action_kind": "bonus",
-		"stake": 0,
-		"deltas": deltas,
-		"won": award > 0,
-		"environment_id": str(environment.get("id", "")),
-		"message": message,
 	})
-	result[HOST_APPLY_FLAG] = true
+	var result := _bonus_result(action_id, environment, message, award, receipt)
 	result["slot_bonus_step"] = step
 	result["slot_bonus_complete"] = complete
 	result["slot_bonus_award"] = award
@@ -1520,9 +1504,12 @@ func _blocked_result(machine: Dictionary, action_id: String, stake: int, environ
 	}
 
 
-func _zero_result(_machine: Dictionary, action_id: String, environment: Dictionary, message: String) -> Dictionary:
+func _bonus_result(action_id: String, environment: Dictionary, message: String, award := 0, receipt: Dictionary = {}) -> Dictionary:
 	var deltas := GameModule.empty_result_deltas()
+	deltas["bankroll_delta"] = award
 	deltas["messages"] = [message]
+	if not receipt.is_empty():
+		deltas["story_log"] = [receipt]
 	var result := GameModule.build_action_result({
 		"ok": true,
 		"type": "game_action",
@@ -1532,6 +1519,7 @@ func _zero_result(_machine: Dictionary, action_id: String, environment: Dictiona
 		"action_kind": "bonus",
 		"stake": 0,
 		"deltas": deltas,
+		"won": award > 0,
 		"environment_id": str(environment.get("id", "")),
 		"message": message,
 	})
