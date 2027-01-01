@@ -224,7 +224,7 @@ func open_feature(machine: Dictionary, entry: Dictionary, stake: int, rng: RngSt
 func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, _definition: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:
 	var active: Dictionary = JsonCoerceScript._copy_dict(machine.get("active_bonus", {}))
 	if active.is_empty() or not bool(active.get("active", false)):
-		return _bonus_step_result(false, 0, "No buffalo feature is active.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "No buffalo feature is active.", active)
 	active["slot_item_effects"] = JsonCoerceScript._copy_dict(_ui_state.get("slot_item_effects", {}))
 	var mode := str(active.get("mode", ""))
 	if mode == "wheel":
@@ -752,7 +752,7 @@ func _step_wheel(machine: Dictionary, active: Dictionary, action_id: String, rng
 		routed["trophy_selected_path"] = str(choice.get("id", "free_games"))
 		routed["jackpot_ladder"] = _jackpot_ladder_state(str(active.get("bet_id", "bet_2")), int(active.get("stake", 0)), "", machine)
 		machine["active_bonus"] = routed
-		return _bonus_step_result(false, 0, "Wheel routes into free games.", routed)
+		return SlotMachineState.bonus_step_result(false, 0, "Wheel routes into free games.", routed)
 	if route == "hold_and_spin":
 		var routed_hold: Dictionary = _hold_feature(machine, int(active.get("stake", 0)), float(active.get("feature_scale", 1.0)) * 1.10, 1)
 		routed_hold["history"] = history
@@ -761,7 +761,7 @@ func _step_wheel(machine: Dictionary, active: Dictionary, action_id: String, rng
 		routed_hold["trophy_selected_path"] = str(choice.get("id", "hold_and_spin"))
 		routed_hold["jackpot_ladder"] = _jackpot_ladder_state(str(active.get("bet_id", "bet_2")), int(active.get("stake", 0)), "", machine)
 		machine["active_bonus"] = routed_hold
-		return _bonus_step_result(false, 0, "Wheel routes into coin link.", routed_hold)
+		return SlotMachineState.bonus_step_result(false, 0, "Wheel routes into coin link.", routed_hold)
 	var jackpot: Dictionary = jackpot_award_for_bet(str(active.get("bet_id", "bet_2")), int(active.get("stake", 0)), "grand")
 	var award := mini(maxi(1, int(active.get("session_cap", int(active.get("stake", 0)) * 70))), int(jackpot.get("award", 0)) + int(active.get("stake", 0)) * rng.randi_range(8, 18))
 	active["active"] = false
@@ -773,7 +773,7 @@ func _step_wheel(machine: Dictionary, active: Dictionary, action_id: String, rng
 	active["jackpot_tier"] = str(jackpot.get("tier", "mini"))
 	active["jackpot_ladder"] = _jackpot_ladder_state(str(active.get("bet_id", "bet_2")), int(active.get("stake", 0)), str(jackpot.get("tier", "mini")), machine)
 	machine["active_bonus"] = {"active": false, "complete": true}
-	return _bonus_step_result(true, award, "Wheel jackpot pays $%d." % award, active)
+	return SlotMachineState.bonus_step_result(true, award, "Wheel jackpot pays $%d." % award, active)
 
 
 func _hold_has_no_respins(active: Dictionary) -> bool:
@@ -814,7 +814,7 @@ func _complete_stalled_feature(machine: Dictionary, active: Dictionary, message_
 	completed["collection_meter"] = _coin_collection_meter(completed) if mode == "free_games" else JsonCoerceScript._copy_dict(completed.get("collection_meter", {}))
 	machine["last_bonus_replay"] = completed.duplicate(true)
 	machine["active_bonus"] = {"active": false, "complete": true}
-	var step := _bonus_step_result(true, final_total, message_template % final_total, completed)
+	var step := SlotMachineState.bonus_step_result(true, final_total, message_template % final_total, completed)
 	step["grand_prize_awarded"] = int(completed.get("grand_prize_awarded", 0))
 	step["jackpot_tier"] = str(completed.get("jackpot_tier", ""))
 	return step
@@ -888,13 +888,13 @@ func _step_hold(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dict
 		active["awarded"] = feature_total
 		machine["active_bonus"] = {"active": false, "complete": true}
 		var complete_message := "Grand Stampede pays $%d." % feature_total if full_screen and _grand_prize_eligible(bet_id) else "Gold Stampede pays $%d." % feature_total
-		var complete_step := _bonus_step_result(true, feature_total, complete_message, active)
+		var complete_step := SlotMachineState.bonus_step_result(true, feature_total, complete_message, active)
 		complete_step["grand_prize_awarded"] = int(active.get("grand_prize_awarded", 0))
 		complete_step["jackpot_tier"] = str(active.get("jackpot_tier", ""))
 		complete_step.merge(display, true)
 		return complete_step
 	machine["active_bonus"] = active
-	var step := _bonus_step_result(false, 0, "Coins locked: %d." % locks.size(), active)
+	var step := SlotMachineState.bonus_step_result(false, 0, "Coins locked: %d." % locks.size(), active)
 	step.merge(display, true)
 	return step
 
@@ -1000,7 +1000,7 @@ func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -
 		machine["last_bonus_replay"] = active.duplicate(true)
 		machine["active_bonus"] = {"active": false, "complete": true}
 		var complete_message := "Grand Stampede jackpot pays $%d, including Grand $%d and $%d in coins." % [final_total, grand_award, credited_coin_total] if full_screen else "Stampede free games pay $%d, including $%d in coins." % [final_total, credited_coin_total]
-		var complete_step := _bonus_step_result(true, final_total, complete_message, active)
+		var complete_step := SlotMachineState.bonus_step_result(true, final_total, complete_message, active)
 		complete_step["id"] = "stampede_free_spin"
 		complete_step["grid"] = grid.duplicate(true)
 		complete_step["reel_stops"] = stops.duplicate(true)
@@ -1011,7 +1011,7 @@ func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -
 		complete_step["jackpot_tier"] = str(active.get("jackpot_tier", ""))
 		return complete_step
 	machine["active_bonus"] = active
-	var step := _bonus_step_result(false, 0, "Stampede free spin adds $%d and banks $%d in coins." % [spin_award, int(coin_result.get("coin_award", 0))], active)
+	var step := SlotMachineState.bonus_step_result(false, 0, "Stampede free spin adds $%d and banks $%d in coins." % [spin_award, int(coin_result.get("coin_award", 0))], active)
 	step["id"] = "stampede_free_spin"
 	step["grid"] = grid.duplicate(true)
 	step["reel_stops"] = stops.duplicate(true)
@@ -1482,16 +1482,6 @@ func _heritage_table(table: Array) -> Array:
 		free_entry["weight"] = maxi(1, int(free_entry.get("weight", 0)) + removed_weight)
 		result[free_index] = free_entry
 	return result
-
-
-func _bonus_step_result(complete: bool, award: int, message: String, active: Dictionary) -> Dictionary:
-	return {
-		"complete": complete,
-		"award": maxi(0, award),
-		"message": message,
-		# The resolver detaches the machine from this step when it normalizes the result.
-		"active_bonus": active,
-	}
 
 
 func _sanitize_buffalo_grid(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> void:

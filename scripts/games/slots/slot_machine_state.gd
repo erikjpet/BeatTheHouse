@@ -322,6 +322,16 @@ static func _normalize_per_bet_bucket(value: Variant) -> Dictionary:
 	}
 
 
+static func bonus_step_result(complete: bool, award: int, message: String, active: Dictionary) -> Dictionary:
+	return {
+		"complete": complete,
+		"award": maxi(0, award),
+		"message": message,
+		# The resolver detaches the machine from this step when it normalizes the result.
+		"active_bonus": active,
+	}
+
+
 static func _normalize_active_bonus(value: Variant, borrow_history := false) -> Dictionary:
 	# Normalization only replaces top-level fields. A family about to
 	# detach its own working state can read the nested logs in place.

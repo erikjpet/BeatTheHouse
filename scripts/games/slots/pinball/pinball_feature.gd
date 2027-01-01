@@ -153,7 +153,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	# This step owns the nested input and history logs it appends to.
 	var active: Dictionary = _dict(machine.get("active_bonus", {}))
 	if active.is_empty() or not bool(active.get("active", false)):
-		return _bonus_step_result(false, 0, "No pinball feature is loaded.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "No pinball feature is loaded.", active)
 	var mode := str(active.get("mode", "em_bumper_drop"))
 	var session_id := str(active.get("runtime_session_id", ""))
 	var sim = _session_for(active)
@@ -167,26 +167,26 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	if action_id.begins_with("slot_bonus_aim_"):
 		_apply_direct_aim(active, mode, action_id)
 		machine["active_bonus"] = active
-		return _bonus_step_result(false, 0, "Aim set.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "Aim set.", active)
 	if action_id.begins_with("slot_bonus_start_"):
 		_apply_direct_start(active, mode, action_id)
 		machine["active_bonus"] = active
-		return _bonus_step_result(false, 0, "Launch point set.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "Launch point set.", active)
 	if action_id.begins_with("slot_bonus_power_") and action_id != "slot_bonus_power_down" and action_id != "slot_bonus_power_up":
 		_apply_direct_power(active, action_id)
 		_refresh_launch_state(active, mode, false, ui_state)
 		machine["active_bonus"] = active
-		return _bonus_step_result(false, 0, "Launch power set.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "Launch power set.", active)
 	if action_id == "slot_bonus_power_down":
 		active["launch_power"] = clampi(int(active.get("launch_power", 70)) - 6, 20, 100)
 		_refresh_launch_state(active, mode, false, ui_state)
 		machine["active_bonus"] = active
-		return _bonus_step_result(false, 0, "Soft shot.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "Soft shot.", active)
 	if action_id == "slot_bonus_power_up":
 		active["launch_power"] = clampi(int(active.get("launch_power", 70)) + 6, 20, 100)
 		_refresh_launch_state(active, mode, false, ui_state)
 		machine["active_bonus"] = active
-		return _bonus_step_result(false, 0, "Hard shot.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "Hard shot.", active)
 	var live_before: bool = sim.active_ball_count() > 0
 	var launched_now := false
 	if action_id == "slot_bonus_left":
@@ -197,7 +197,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 		else:
 			_adjust_aim(active, mode, -AIM_STEP)
 			machine["active_bonus"] = active
-			return _bonus_step_result(false, 0, "Aim left.", active)
+			return SlotMachineState.bonus_step_result(false, 0, "Aim left.", active)
 	elif action_id == "slot_bonus_right":
 		if live_before:
 			sim.set_controls(0.0, 0.0, sim.flipper_left_pressed, true)
@@ -206,7 +206,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 		else:
 			_adjust_aim(active, mode, AIM_STEP)
 			machine["active_bonus"] = active
-			return _bonus_step_result(false, 0, "Aim right.", active)
+			return SlotMachineState.bonus_step_result(false, 0, "Aim right.", active)
 	elif action_id == "slot_bonus_both" and live_before:
 		sim.set_controls(0.0, 0.0, true, true)
 		_log_input(active, action_id)
@@ -270,7 +270,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 		_apply_momentum_step_bonus(finish_result, momentum_hit_count, momentum_bonus)
 		return finish_result
 	machine["active_bonus"] = active
-	var step_result := _bonus_step_result(false, step_award, "%s in play." % message if sim.active_ball_count() > 0 else "%s %d balls left." % [message, int(active.get("balls_remaining", 0))], active)
+	var step_result := SlotMachineState.bonus_step_result(false, step_award, "%s in play." % message if sim.active_ball_count() > 0 else "%s %d balls left." % [message, int(active.get("balls_remaining", 0))], active)
 	_apply_momentum_step_bonus(step_result, momentum_hit_count, momentum_bonus)
 	return step_result
 
@@ -575,7 +575,7 @@ func _finish(machine: Dictionary, active: Dictionary, sim, message: String) -> D
 	_erase_session(str(active.get("runtime_session_id", "")))
 	machine["last_bonus_replay"] = active.duplicate(true)
 	machine["active_bonus"] = {"active": false, "complete": true}
-	return _bonus_step_result(true, award, "%s Total $%d." % [message, award], active)
+	return SlotMachineState.bonus_step_result(true, award, "%s Total $%d." % [message, award], active)
 
 
 static func _session_for(active: Dictionary):
@@ -1291,12 +1291,3 @@ static func _vector2(value: Variant, fallback: Vector2) -> Vector2:
 		var dict := value as Dictionary
 		return Vector2(float(dict.get("x", fallback.x)), float(dict.get("y", fallback.y)))
 	return fallback
-
-
-func _bonus_step_result(complete: bool, award: int, message: String, active: Dictionary) -> Dictionary:
-	return {
-		"complete": complete,
-		"award": maxi(0, award),
-		"message": message,
-		"active_bonus": active,
-	}
