@@ -102,7 +102,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 		if not identity.is_empty(): _set_provenance(provenance, "scene_objects", identity, "environment_archetype", "layout.object_rects", object_id)
 	var semantic_content := _validated_semantic_content(selected, library, "environment_archetype", errors)
 	_add_semantic_content(semantic_content, guaranteed, provenance, "environment_archetype")
-	for service_id in _ids(selected.get("service_pool", [])):
+	for service_id in JsonCoerceScript._unique_string_array(selected.get("service_pool", [])):
 		if library == null or not library.has_method("service") or not _dict_view(library.call("service", service_id)).is_empty():
 			var domain_identity := "service::%s" % service_id
 			var rendered_identity := "service::service:%s" % service_id
@@ -110,12 +110,12 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 			_set_provenance(provenance, "services", domain_identity, "environment_archetype", "service_pool", service_id)
 			_add_rendered_identity(guaranteed, presentation_ids, rendered_identity, "service:%s" % service_id)
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", "service_pool", service_id)
-	for game_id in _ids(selected.get("game_pool", [])):
+	for game_id in JsonCoerceScript._unique_string_array(selected.get("game_pool", [])):
 		if library != null and library.has_method("game") and _dict_view(library.call("game", game_id)).is_empty():
 			continue
 		var target := possible
-		var required_games := _ids(selected.get("required_game_ids", []))
-		var game_pool := _ids(selected.get("game_pool", []))
+		var required_games := JsonCoerceScript._unique_string_array(selected.get("required_game_ids", []))
+		var game_pool := JsonCoerceScript._unique_string_array(selected.get("game_pool", []))
 		if required_games.has(game_id) or _minimum_count(selected.get("game_count", 1)) >= game_pool.size():
 			target = guaranteed
 		_add_game_targets(target, presentation_ids, provenance, selected, game_id, "environment_archetype", "game_pool")
@@ -126,7 +126,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 	elif not exclusive_game_id.is_empty(): errors.append("scenario exclusive opportunity references unknown game %s." % exclusive_game_id)
 	var guaranteed_events := guaranteed_event_ids(selected, library)
 	var possible_events := possible_event_ids(selected, library)
-	var event_source_field := "event_pool" if not _ids(selected.get("event_pool", [])).is_empty() else "event_scopes"
+	var event_source_field := "event_pool" if not JsonCoerceScript._unique_string_array(selected.get("event_pool", [])).is_empty() else "event_scopes"
 	for event_id in guaranteed_events + possible_events:
 		if event_id == str(exclusive_opportunity.get("event_id", "")).strip_edges(): continue
 		var rendered_identity := "event::event:%s" % event_id
@@ -139,7 +139,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 		_add_rendered_identity(guaranteed, presentation_ids, rendered_identity, "event:%s" % exclusive_event_id)
 		for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "scenario_selection", "scenario_exclusive_opportunity.event_id", exclusive_event_id)
 	elif not exclusive_event_id.is_empty(): errors.append("scenario exclusive opportunity references unknown event %s." % exclusive_event_id)
-	var item_pool := _ids(selected.get("item_pool", []))
+	var item_pool := JsonCoerceScript._unique_string_array(selected.get("item_pool", []))
 	var item_target := guaranteed if not item_pool.is_empty() and _minimum_count(selected.get("item_count", 0)) >= item_pool.size() else possible
 	for item_id in item_pool:
 		if library == null or not library.has_method("item") or not _dict_view(library.call("item", item_id)).is_empty():
@@ -158,21 +158,21 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "scenario_selection", "scenario_item_offers", offer_id)
 		elif offer_id.is_empty(): errors.append("scenario_item_offers entry requires an exact item id.")
 		else: errors.append("scenario_item_offers references unknown item %s." % offer_id)
-	for lender_id in _ids(selected.get("lender_hooks", [])):
+	for lender_id in JsonCoerceScript._unique_string_array(selected.get("lender_hooks", [])):
 		if library == null or not library.has_method("lender") or not _dict_view(library.call("lender", lender_id)).is_empty():
-			var lender_target := guaranteed if _ids(selected.get("required_lender_hooks", [])).has(lender_id) else possible
+			var lender_target := guaranteed if JsonCoerceScript._unique_string_array(selected.get("required_lender_hooks", [])).has(lender_id) else possible
 			var domain_identity := "service::%s" % lender_id
 			var rendered_identity := "service::lender:%s" % lender_id
 			_add(lender_target, "services", domain_identity)
 			_set_provenance(provenance, "services", domain_identity, "environment_archetype", "lender_hooks", lender_id)
 			_add_rendered_identity(lender_target, presentation_ids, rendered_identity, "lender:%s" % lender_id)
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", "lender_hooks", lender_id)
-	var route_ids := _ids(_array(selected.get("travel_hooks", archetype.get("travel_hooks", []))) + _array(selected.get("next_archetypes", archetype.get("next_archetypes", []))))
+	var route_ids := JsonCoerceScript._unique_string_array(_array(selected.get("travel_hooks", archetype.get("travel_hooks", []))) + _array(selected.get("next_archetypes", archetype.get("next_archetypes", []))))
 	for route_id in route_ids:
 		var identity := "base::world:%s" % route_id
 		_add(guaranteed, "routes", identity)
 		_set_provenance(provenance, "routes", identity, "environment_archetype", "travel_hooks+next_archetypes", route_id)
-	var rare_route_ids := _ids(selected.get("rare_next_archetypes", archetype.get("rare_next_archetypes", [])))
+	var rare_route_ids := JsonCoerceScript._unique_string_array(selected.get("rare_next_archetypes", archetype.get("rare_next_archetypes", [])))
 	var rare_route_chance := clampi(int(selected.get("rare_next_chance_percent", archetype.get("rare_next_chance_percent", 8))), 0, 100)
 	var rare_target := guaranteed if rare_route_chance >= 100 else possible
 	if rare_route_chance > 0:
@@ -205,7 +205,7 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 			var rendered_identity := "base::casino_fixture:%s" % fixture_id
 			_add_rendered_identity(guaranteed, presentation_ids, rendered_identity, "casino_fixture:%s" % fixture_id)
 			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", "local_narrative_flags.casino_fixtures", fixture_id)
-	for room_id in _ids(narrative_flags.get("casino_room_targets", [])):
+	for room_id in JsonCoerceScript._unique_string_array(narrative_flags.get("casino_room_targets", [])):
 		var route_identity := "base::room:%s" % room_id
 		var rendered_identity := "base::travel:%s" % room_id
 		_add(guaranteed, "routes", route_identity)
@@ -321,31 +321,31 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 				source_record_id = presentation_id
 			_set_provenance(provenance, "interactions", identity, source_kind, source_field, source_record_id)
 			if not authenticated_hosted_action and not provenance.has("scene_objects|%s" % identity): _set_provenance(provenance, "scene_objects", identity, source_kind, source_field, source_record_id)
-	for service_id in _ids(environment.get("service_ids", [])):
+	for service_id in JsonCoerceScript._unique_string_array(environment.get("service_ids", [])):
 		if library != null and library.has_method("service") and _dict_view(library.call("service", service_id)).is_empty(): errors.append("environment instance references an unknown service %s." % service_id)
 		else:
 			var identity := "service::%s" % service_id
 			_add(exact, "services", identity)
 			_set_provenance(provenance, "services", identity, "environment_instance", "service_ids", service_id)
-	for game_id in _ids(environment.get("game_ids", [])):
+	for game_id in JsonCoerceScript._unique_string_array(environment.get("game_ids", [])):
 		if library != null and library.has_method("game") and _dict_view(library.call("game", game_id)).is_empty(): errors.append("environment instance references an unknown game %s." % game_id)
 		else:
 			var identity := "game::%s" % game_id
 			_add(exact, "games", identity)
 			_set_provenance(provenance, "games", identity, "environment_instance", "game_ids", game_id)
-	for event_id in _ids(environment.get("event_ids", [])):
+	for event_id in JsonCoerceScript._unique_string_array(environment.get("event_ids", [])):
 		if library != null and library.has_method("event") and _dict_view(library.call("event", event_id)).is_empty(): errors.append("environment instance references an unknown event %s." % event_id)
 	for offer_value in _array(environment.get("item_offers", [])):
 		var offer_id := str(_dict(offer_value).get("id", ""))
 		if offer_id.is_empty(): errors.append("environment instance contains an item offer without an exact id.")
 		elif library != null and library.has_method("item") and _dict_view(library.call("item", offer_id)).is_empty(): errors.append("environment instance references an unknown item offer %s." % offer_id)
-	for lender_id in _ids(environment.get("lender_hooks", [])):
+	for lender_id in JsonCoerceScript._unique_string_array(environment.get("lender_hooks", [])):
 		if library != null and library.has_method("lender") and _dict_view(library.call("lender", lender_id)).is_empty(): errors.append("environment instance references an unknown lender %s." % lender_id)
 		else:
 			var identity := "service::%s" % lender_id
 			_add(exact, "services", identity)
 			_set_provenance(provenance, "services", identity, "environment_instance", "lender_hooks", lender_id)
-	for route_id in _ids(_array(environment.get("travel_hooks", [])) + _array(environment.get("next_archetypes", []))):
+	for route_id in JsonCoerceScript._unique_string_array(_array(environment.get("travel_hooks", [])) + _array(environment.get("next_archetypes", []))):
 		if library != null and not _library_route_target(library, route_id): errors.append("environment instance references an unknown world route %s." % route_id)
 		else:
 			var identity := "base::world:%s" % route_id
@@ -353,12 +353,12 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 			_set_provenance(provenance, "routes", identity, "environment_instance", "travel_hooks+next_archetypes", route_id)
 	for transition_value in _array(environment.get("layer_transitions", [])):
 		var target_layer := str(_dict(transition_value).get("target_layer_id", "")).strip_edges()
-		if not target_layer.is_empty() and not _ids(environment.get("layer_ids", [])).has(target_layer): errors.append("environment instance references an unauthored layer transition %s." % target_layer)
+		if not target_layer.is_empty() and not JsonCoerceScript._unique_string_array(environment.get("layer_ids", [])).has(target_layer): errors.append("environment instance references an unauthored layer transition %s." % target_layer)
 		elif not target_layer.is_empty():
 			var identity := "base::layer:%s" % target_layer
 			_add(exact, "routes", identity)
 			_set_provenance(provenance, "routes", identity, "environment_instance", "layer_transitions", target_layer)
-	for room_id in _ids(_dict(environment.get("local_narrative_flags", {})).get("casino_room_targets", [])):
+	for room_id in JsonCoerceScript._unique_string_array(_dict(environment.get("local_narrative_flags", {})).get("casino_room_targets", [])):
 		var presentation_id := "travel:%s" % room_id
 		var rendered_identity := "base::%s" % presentation_id
 		if not _authored_casino_room_target(environment, library, room_id): errors.append("environment instance room route %s is not authorized by its selected archetype/layer." % room_id)
@@ -1211,7 +1211,7 @@ static func _validated_dynamic_actor(value: Variant, environment: Dictionary, li
 	var source_kind := str(actor.get("source_kind", ""))
 	var source_field := str(actor.get("source_field", ""))
 	var source_record_id := str(actor.get("source_record_id", ""))
-	if owner != "event" or source_kind != "environment_event" or source_field != "event_ids" or stable_id != "actor:%s" % semantic_id or not _canonical_semantic_id(semantic_id) or not _ids(environment.get("event_ids", [])).has(source_record_id):
+	if owner != "event" or source_kind != "environment_event" or source_field != "event_ids" or stable_id != "actor:%s" % semantic_id or not _canonical_semantic_id(semantic_id) or not JsonCoerceScript._unique_string_array(environment.get("event_ids", [])).has(source_record_id):
 		errors.append("base actor inventory entry is not authorized by its exact event producer provenance.")
 		return {}
 	if library == null or not library.has_method("event"):
@@ -1279,14 +1279,6 @@ static func _semantic_position(value: Variant) -> Array:
 	return [x, y]
 
 
-static func _ids(value: Variant) -> Array:
-	var result: Array = []
-	for item in _array(value):
-		var text := str(item).strip_edges()
-		if not text.is_empty() and not result.has(text): result.append(text)
-	return result
-
-
 static func _minimum_count(value: Variant) -> int:
 	if typeof(value) == TYPE_ARRAY:
 		var counts := _array(value)
@@ -1300,17 +1292,17 @@ static func _recognized_fixture(environment: Dictionary, presentation_id: String
 	var domain := str(parts[0])
 	var source_id := str(parts[1])
 	match domain:
-		"game": return _ids(environment.get("game_pool", [])).has(source_id)
-		"event": return _ids(environment.get("event_pool", [])).has(source_id)
-		"service": return _ids(environment.get("service_pool", [])).has(source_id)
-		"lender": return _ids(environment.get("lender_hooks", [])).has(source_id)
+		"game": return JsonCoerceScript._unique_string_array(environment.get("game_pool", [])).has(source_id)
+		"event": return JsonCoerceScript._unique_string_array(environment.get("event_pool", [])).has(source_id)
+		"service": return JsonCoerceScript._unique_string_array(environment.get("service_pool", [])).has(source_id)
+		"lender": return JsonCoerceScript._unique_string_array(environment.get("lender_hooks", [])).has(source_id)
 		"item":
 			for offer_value in _array(environment.get("item_offers", [])):
 				if str(_dict(offer_value).get("id", "")) == source_id: return true
 			return false
 		"shopkeeper": return presentation_id == "shopkeeper:merchant" and (str(environment.get("kind", "")) == "shop" or not _array(environment.get("item_offers", [])).is_empty())
 		"casino_fixture": return _record_has_id(_dict(environment.get("local_narrative_flags", {})).get("casino_fixtures", []), source_id)
-		"travel": return source_id == "leave" and not _ids(_array(environment.get("travel_hooks", [])) + _array(environment.get("next_archetypes", []))).is_empty()
+		"travel": return source_id == "leave" and not JsonCoerceScript._unique_string_array(_array(environment.get("travel_hooks", [])) + _array(environment.get("next_archetypes", []))).is_empty()
 	return false
 
 
@@ -1318,7 +1310,7 @@ static func _casino_room_interaction_errors(record: Dictionary, environment: Dic
 	var presentation_id := str(record.get("presentation_object_id", record.get("object_id", "")))
 	var source_id := str(record.get("source_id", "")).strip_edges()
 	var presentation_source := presentation_id.trim_prefix("travel:") if presentation_id.begins_with("travel:") else ""
-	var exact_targets := _ids(_dict(environment.get("local_narrative_flags", {})).get("casino_room_targets", []))
+	var exact_targets := JsonCoerceScript._unique_string_array(_dict(environment.get("local_narrative_flags", {})).get("casino_room_targets", []))
 	var candidate := str(record.get("source_field", "")) == "local_narrative_flags.casino_room_targets" or exact_targets.has(source_id) or exact_targets.has(presentation_source) or _authored_casino_room_target(environment, library, presentation_source)
 	if not candidate: return []
 	var errors: Array = []
@@ -1349,7 +1341,7 @@ static func _authored_casino_room_target(environment: Dictionary, library: Varia
 	if not layer_id.is_empty() and not layers.is_empty():
 		if not layers.has(layer_id): return false
 		selected = _effective_layer(archetype, _dict(layers.get(layer_id, {})), layer_id)
-	return _ids(_dict(selected.get("local_narrative_flags", {})).get("casino_room_targets", [])).has(room_id)
+	return JsonCoerceScript._unique_string_array(_dict(selected.get("local_narrative_flags", {})).get("casino_room_targets", [])).has(room_id)
 
 
 static func _record_has_id(value: Variant, source_id: String) -> bool:
@@ -1359,7 +1351,7 @@ static func _record_has_id(value: Variant, source_id: String) -> bool:
 
 
 static func _manifest_semantic_row(row: Dictionary) -> Dictionary:
-	var action_ids := _ids(row.get("action_ids", []))
+	var action_ids := JsonCoerceScript._unique_string_array(row.get("action_ids", []))
 	return {
 		"instance_object_id": str(row.get("instance_object_id", "")),
 		"presentation_object_id": str(row.get("presentation_object_id", row.get("object_id", ""))),
@@ -1419,16 +1411,16 @@ static func _instance_source_provenance(environment: Dictionary, layout_rects: D
 		"archetype_id": str(environment.get("archetype_id", "")),
 		"layout_object_rects": layout_rects,
 		"object_manifest_authority": _object_manifest_authority(environment),
-		"game_ids": _ids(source_game_ids),
-		"event_ids": _ids(source_event_ids),
+		"game_ids": JsonCoerceScript._unique_string_array(source_game_ids),
+		"event_ids": JsonCoerceScript._unique_string_array(source_event_ids),
 		"item_offer_authority": _consumed_item_offer_authority(environment.get("item_offers", []), base_interactions),
 		"shopkeeper_offer_source_present": _consumed_shopkeeper_offer_source_present(environment.get("item_offers", []), base_interactions),
-		"service_ids": _ids(source_service_ids),
-		"lender_ids": _ids(environment.get("lender_hooks", [])),
-		"layer_ids": _ids(environment.get("layer_ids", [])),
-		"route_ids": _ids(source_route_ids),
+		"service_ids": JsonCoerceScript._unique_string_array(source_service_ids),
+		"lender_ids": JsonCoerceScript._unique_string_array(environment.get("lender_hooks", [])),
+		"layer_ids": JsonCoerceScript._unique_string_array(environment.get("layer_ids", [])),
+		"route_ids": JsonCoerceScript._unique_string_array(source_route_ids),
 		"layer_transition_ids": _layer_transition_ids(environment.get("layer_transitions", [])),
-		"casino_room_target_ids": _ids(_dict(environment.get("local_narrative_flags", {})).get("casino_room_targets", [])),
+		"casino_room_target_ids": JsonCoerceScript._unique_string_array(_dict(environment.get("local_narrative_flags", {})).get("casino_room_targets", [])),
 		"casino_fixture_ids": _consumed_record_ids(_dict(environment.get("local_narrative_flags", {})).get("casino_fixtures", []), "id", base_interactions, "local_narrative_flags.casino_fixtures"),
 		"crew_presence_ids": _consumed_record_ids(environment.get("crew_presence", []), "member_id", base_interactions, "crew_presence"),
 		"home_profile": _home_profile_authority(environment.get("home_profile", {})) if _source_field_used(base_interactions, "home_profile") else {},
@@ -1597,7 +1589,7 @@ static func _library_event_definitions(archetype: Dictionary, library: Variant) 
 			break
 	var result: Array = []
 	if library.has_method("event"):
-		for event_id in _ids(archetype.get("event_pool", [])):
+		for event_id in JsonCoerceScript._unique_string_array(archetype.get("event_pool", [])):
 			var definition := _dict(library.call("event", event_id))
 			if not definition.is_empty(): result.append(definition)
 	return result

@@ -75,7 +75,7 @@ static func _inventory_rows(
 			var alias := str(declaration.get(field, "")).strip_edges()
 			if not alias.is_empty():
 				declaration_by_id.get_or_add(alias, index)
-		for action_id in _strings(declaration.get("action_ids", [])):
+		for action_id in JsonCoerceScript._unique_string_array(declaration.get("action_ids", [])):
 			if not action_id.is_empty() and action_id != declaration_id:
 				attached_action_owners[action_id] = declaration_id
 
@@ -377,7 +377,7 @@ static func physical_ids(manifest_value: Variant, event_id: String = "", event_b
 
 static func _row_from_entry(environment_id: String, entry: Dictionary, family: String, surface_map: Dictionary, declaration: Dictionary) -> Dictionary:
 	var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
-	var action_ids := _strings(entry.get("action_ids", [presentation_id]))
+	var action_ids := JsonCoerceScript._unique_string_array(entry.get("action_ids", [presentation_id]))
 	var metadata := _entry_metadata(entry)
 	metadata["environment_id"] = environment_id
 	if not declaration.is_empty():
@@ -456,7 +456,7 @@ static func _row_from_declaration(declaration: Dictionary, surface_map: Dictiona
 		"physical": bool(declaration.get("physical", true)),
 		"render_key": str(declaration.get("render_key", declaration.get("visual_type", declaration.get("visual_prop", instance_id)))).strip_edges(),
 		"exact_slot_id": exact_slot_id,
-		"action_ids": _strings(declaration.get("action_ids", [])),
+		"action_ids": JsonCoerceScript._unique_string_array(declaration.get("action_ids", [])),
 		"index": maxi(0, int(declaration.get("index", declaration.get("source_index", 0)))),
 		"spot_field": str(declaration.get("spot_field", "fixed_objects")).strip_edges(),
 		"metadata": metadata,
@@ -597,8 +597,8 @@ static func _scenario_owned_presentations(environment: Dictionary) -> Dictionary
 	for baseline_pair in [["game_ids", "scenario_sequence_base_game_ids", "game"], ["service_ids", "scenario_sequence_base_service_ids", "service"]]:
 		if not environment.has(str(baseline_pair[1])):
 			continue
-		var baseline := _strings(environment.get(str(baseline_pair[1]), []))
-		for source_id in _strings(environment.get(str(baseline_pair[0]), [])):
+		var baseline := JsonCoerceScript._unique_string_array(environment.get(str(baseline_pair[1]), []))
+		for source_id in JsonCoerceScript._unique_string_array(environment.get(str(baseline_pair[0]), [])):
 			if not baseline.has(source_id):
 				result["%s:%s" % [str(baseline_pair[2]), source_id]] = true
 	return result
@@ -606,7 +606,7 @@ static func _scenario_owned_presentations(environment: Dictionary) -> Dictionary
 
 static func _collect_scenario_mutation_ids(target: Dictionary, mutations: Dictionary) -> void:
 	for pair in [["event_pool_add", "event"], ["service_add", "service"]]:
-		for source_id in _strings(mutations.get(str(pair[0]), [])):
+		for source_id in JsonCoerceScript._unique_string_array(mutations.get(str(pair[0]), [])):
 			target["%s:%s" % [str(pair[1]), source_id]] = true
 	for offer_value in _array(mutations.get("item_offer_add", [])):
 		var item_id := str(_dict(offer_value).get("id", "")).strip_edges()
@@ -686,7 +686,7 @@ static func _normalize_row(source: Dictionary) -> Dictionary:
 	var family := str(source.get("family", "")).strip_edges()
 	if instance_id.is_empty() or presentation_id.is_empty() or not FAMILIES.has(family):
 		return {}
-	var action_ids := _strings(source.get("action_ids", []))
+	var action_ids := JsonCoerceScript._unique_string_array(source.get("action_ids", []))
 	var result := {
 		"instance_object_id": instance_id,
 		"presentation_object_id": presentation_id,
@@ -811,7 +811,7 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 			container_ids.append(container_id)
 	var state := _dict(environment.get("scenario_state", {}))
 	var sequence_state := _dict(environment.get("scenario_sequence_state", {}))
-	var resolved_event_ids := _strings(environment.get("resolved_event_ids", []))
+	var resolved_event_ids := JsonCoerceScript._unique_string_array(environment.get("resolved_event_ids", []))
 	resolved_event_ids.sort()
 	# Only top-level keys are removed before hashing the durable sequence proof.
 	var durable_semantic := _dict(sequence_state.get("semantic_state", {})).duplicate(false)
@@ -856,15 +856,15 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 		"environment_id": str(environment.get("id", "")),
 		"archetype_id": str(environment.get("archetype_id", "")),
 		"layer_id": str(environment.get("current_layer_id", "")),
-		"game_ids": _strings(environment.get("game_ids", [])),
-		"event_ids": _strings(environment.get("event_ids", [])),
+		"game_ids": JsonCoerceScript._unique_string_array(environment.get("game_ids", [])),
+		"event_ids": JsonCoerceScript._unique_string_array(environment.get("event_ids", [])),
 		"resolved_event_ids": resolved_event_ids,
 		"item_offer_ids": offer_ids,
-		"service_ids": _strings(environment.get("service_ids", [])),
-		"lender_hooks": _strings(environment.get("lender_hooks", [])),
-		"object_fixtures": _strings(environment.get("object_fixtures", [])),
-		"travel_hooks": _strings(environment.get("travel_hooks", [])),
-		"next_archetypes": _strings(environment.get("next_archetypes", [])),
+		"service_ids": JsonCoerceScript._unique_string_array(environment.get("service_ids", [])),
+		"lender_hooks": JsonCoerceScript._unique_string_array(environment.get("lender_hooks", [])),
+		"object_fixtures": JsonCoerceScript._unique_string_array(environment.get("object_fixtures", [])),
+		"travel_hooks": JsonCoerceScript._unique_string_array(environment.get("travel_hooks", [])),
+		"next_archetypes": JsonCoerceScript._unique_string_array(environment.get("next_archetypes", [])),
 		"layer_transitions": _array(environment.get("layer_transitions", [])),
 		"home_container_ids": container_ids,
 		"home_lost": bool(environment.get("home_lost", false)),
@@ -992,15 +992,6 @@ static func _canonical(value: Variant) -> Variant:
 			result.append(_canonical(item))
 		return result
 	return value
-
-
-static func _strings(value: Variant) -> Array:
-	var result: Array = []
-	for item in _array(value):
-		var text := str(item).strip_edges()
-		if not text.is_empty() and not result.has(text):
-			result.append(text)
-	return result
 
 
 static func _dict(value: Variant) -> Dictionary:
