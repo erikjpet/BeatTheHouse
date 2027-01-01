@@ -176,10 +176,7 @@ func enqueue_triggered_events_for_context(source: String, context: Dictionary, e
 		var exit_visit := departure_cadence if trigger_type == "travel" else {}
 		if not app.run_state.event_cadence_allows_world_event(event_id, trigger_type, source, event_definition, exit_visit):
 			continue
-		var event_module := _cached_triggered_event_module(event_definition)
-		if event_module == null:
-			continue
-		if not event_module.can_trigger(app.run_state, environment, context):
+		if not _can_trigger_event(event_definition, environment, context):
 			continue
 		if not _world_choice_available(event_id, context, environment):
 			continue
@@ -254,6 +251,11 @@ func rebuild_triggered_event_module_cache() -> void:
 			triggered_event_module_cache[event_id] = _new_event_module(event_definition)
 	triggered_event_module_cache_library = app.library
 	triggered_event_module_cache_generation = app.library.trigger_event_index_full_pack_scan_count()
+
+
+func _can_trigger_event(definition: Dictionary, environment: Dictionary, context: Dictionary) -> bool:
+	var module := _cached_triggered_event_module(definition)
+	return module != null and module.can_trigger(app.run_state, environment, context)
 
 
 func _cached_triggered_event_module(event_definition: Dictionary) -> EventModule:
@@ -334,10 +336,7 @@ func enqueue_heat_threshold_talk_events(source: String) -> bool:
 			"current_suspicion": current_level,
 			"environment_snapshot": RunState.environment_context_snapshot(app.run_state.current_environment),
 		}
-		var event_module := _cached_triggered_event_module(event_definition)
-		if event_module == null:
-			continue
-		if not event_module.can_trigger(app.run_state, app.run_state.current_environment, context):
+		if not _can_trigger_event(event_definition, app.run_state.current_environment, context):
 			continue
 		if app.run_state.enqueue_triggered_event(event_id, "heat_threshold", context, triggered_entry_overrides(event_definition)):
 			app.run_state.narrative_flags[seen_flag] = true
@@ -385,10 +384,7 @@ func enqueue_table_approach_talk_events(source: String) -> bool:
 			"roll": roll,
 			"chance": chance,
 		}
-		var event_module := _cached_triggered_event_module(event_definition)
-		if event_module == null:
-			continue
-		if not event_module.can_trigger(app.run_state, app.run_state.current_environment, context):
+		if not _can_trigger_event(event_definition, app.run_state.current_environment, context):
 			continue
 		if roll >= int(round(chance * 10000.0)):
 			continue
