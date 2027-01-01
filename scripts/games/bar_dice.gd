@@ -379,9 +379,7 @@ func surface_action_command(action: String, index: int, _confirm_requested: bool
 		if action == "bar_dice_load":
 			_clear_trick(cup)
 			return _begin_shake(cup, table, Duel.ALL, 1, run_state)
-		_ante_up(cup, stake)
-		Duel.advance(table, cup, Duel.ALL)
-		return _rolling_command(cup)
+		return _throw_dice(table, cup, stake)
 	if action == "bar_dice_cancel":
 		_clear_trick(cup)
 		return _message_command(cup, "Back to your dice.")
@@ -416,12 +414,7 @@ func surface_action_command(action: String, index: int, _confirm_requested: bool
 		"bar_dice_shake":
 			if cup.shake_number >= MAX_SHAKES or cup.reroll.is_empty():
 				return _message_command(cup, "Release a die or stand.")
-			if cup.shake_number == MAX_SHAKES - 1:
-				# Draw the final faces only inside the funded, replayed proposal.
-				cup.final_roll = true
-				return _finish_command(cup, stake)
-			Duel.advance(table, cup, cup.reroll)
-			return _rolling_command(cup)
+			return _throw_dice(table, cup, stake)
 		"bar_dice_resolve":
 			return _finish_command(cup, stake)
 		"bar_dice_load":
@@ -480,13 +473,17 @@ func _shake_command(action: String, table: Dictionary, cup: Dictionary, stake: i
 	if not Tricks.held(cup.shake, now).is_empty():
 		cup.shake.thrown = now
 		return _trick_command(cup, stake, Tricks.PIN)
-	# Nothing pinned: this is an ordinary throw.
 	cup.shake = {}
+	return _throw_dice(table, cup, stake)
+
+
+func _throw_dice(table: Dictionary, cup: Dictionary, stake: int) -> Dictionary:
 	if not cup.rolled:
 		_ante_up(cup, stake)
 		Duel.advance(table, cup, Duel.ALL)
 		return _rolling_command(cup)
 	if cup.shake_number == MAX_SHAKES - 1:
+		# Draw the final faces only inside the funded, replayed proposal.
 		cup.final_roll = true
 		return _finish_command(cup, stake)
 	Duel.advance(table, cup, cup.reroll)
