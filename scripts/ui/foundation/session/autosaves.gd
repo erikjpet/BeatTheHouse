@@ -226,11 +226,9 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 		return false
 	if _room_save_blocked(synchronous):
 		return false
-	if synchronous and app.save_service.async_save_in_flight():
-		var pending_error := app.save_service.wait_for_async_save()
+	if synchronous:
+		var pending_error := app.save_service.drain_before_write("foundation_explicit_save")
 		if pending_error != OK:
-			app.save_service.last_async_failure_outcome = app.save_service.last_save_outcome.duplicate(true)
-			app.save_service.last_async_failure_outcome["drained_for"] = "foundation_explicit_save"
 			record_autosave_failure(pending_error, "async_wait_failed", _inflight_generation)
 			_inflight_generation = 0
 	var requested_generation := app.autosave_dirty_generation

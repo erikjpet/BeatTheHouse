@@ -54,11 +54,7 @@ func save_run(run_state: RunState, slot_id: String = "autosave") -> Error:
 	if not _web_manual_durability_fence.is_empty():
 		last_save_outcome = {"ok": false, "error": ERR_BUSY, "error_code": "manual_browser_sync_pending"}
 		return ERR_BUSY
-	if async_save_in_flight():
-		var async_error := wait_for_async_save()
-		if async_error != OK:
-			last_async_failure_outcome = last_save_outcome.duplicate(true)
-			last_async_failure_outcome["drained_for"] = "save_run"
+	drain_before_write("save_run")
 	var clean_slot := _slot_id(slot_id)
 	# Use the same immutable environment compilations as begin_save_run.
 	var source_check: Thread = null if OS.has_feature("web") or OS.has_feature("nothreads") else Thread.new()
@@ -308,6 +304,15 @@ func _finish_async_save_result() -> Dictionary:
 	return result
 
 
+# The next write can replace last_save_outcome even if this autosave failed.
+func drain_before_write(operation: String) -> Error:
+	var error := wait_for_async_save()
+	if error != OK:
+		last_async_failure_outcome = last_save_outcome.duplicate(true)
+		last_async_failure_outcome["drained_for"] = operation
+	return error
+
+
 func wait_for_async_save() -> Error:
 	if not _web_save_job.is_empty():
 		while str(_web_save_job.get("phase", "")) != "done":
@@ -436,11 +441,7 @@ func _load_run_steps(slot_id: String, frame_boundary: Signal = Signal()) -> Vari
 func clear_run(slot_id: String = "autosave") -> Error:
 	if not _web_manual_durability_fence.is_empty():
 		return ERR_BUSY
-	if async_save_in_flight():
-		var async_error := wait_for_async_save()
-		if async_error != OK:
-			last_async_failure_outcome = last_save_outcome.duplicate(true)
-			last_async_failure_outcome["drained_for"] = "clear_run"
+	drain_before_write("clear_run")
 	var clean_slot := _slot_id(slot_id)
 	for path in [run_save_path(clean_slot), backup_save_path(clean_slot)]:
 		var absolute_path := ProjectSettings.globalize_path(path)
