@@ -723,7 +723,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
 	var profile_stage_started_usec := profile_started_usec
 	var profile_timing: Dictionary = {}
-	var rollback := RunState.RunPersistence.capture_room_rollback(run_state) if not external_rollback_owner else {}
+	var rollback := run_state.capture_runtime_rollback() if not external_rollback_owner else {}
 	if profile_stages:
 		profile_timing["rollback"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
@@ -784,7 +784,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 					)
 					if not bool(rebuilt.get("ok", false)):
 						if not external_rollback_owner:
-							RunState.RunPersistence.restore_room_rollback(run_state, rollback)
+							run_state.restore_runtime_rollback(rollback)
 						result["ok"] = false
 						result["errors"] = JsonCoerceScript._copy_array(rebuilt.get("errors", []))
 						result["message"] = str((result["errors"] as Array)[0]) if not (result["errors"] as Array).is_empty() else "The heist room could not be finalized safely."
@@ -803,7 +803,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 		profile_stage_started_usec = Time.get_ticks_usec()
 	if not bool(advance_result.get("ok", false)):
 		if not external_rollback_owner:
-			RunState.RunPersistence.restore_room_rollback(run_state, rollback)
+			run_state.restore_runtime_rollback(rollback)
 		var advance_errors: Array = advance_result.get("errors", []) if typeof(advance_result.get("errors", [])) == TYPE_ARRAY else []
 		result["ok"] = false
 		result["message"] = str(advance_errors[0]) if not advance_errors.is_empty() else "The event boundary could not advance safely."
