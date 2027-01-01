@@ -53,9 +53,52 @@ static func _scenario_summary(environment: Dictionary) -> Dictionary:
 	return summary
 
 
+static func _crew_summary(run: RunState) -> Dictionary:
+	# Career and the payout ledger only use public outcomes. Leave private
+	# crew records and the save envelope out of both reports.
+	var jobs := {}
+	for id in run.crew_jobs:
+		var job := _readonly_dict(run.crew_jobs[id])
+		jobs[id] = {"status": str(job.get("status", "")), "outcome": str(job.get("outcome", ""))}
+	var heist := RunState.CrewHeistModelScript.normalize_state(run.crew_heist_state)
+	var result := {"trust": run.crew_trust_by_member.duplicate(), "jobs": jobs}
+	if not heist.is_empty():
+		result["crew_heist"] = {
+			"status": heist.status, "plan_id": heist.plan_id,
+			"outcome": heist.outcome, "payout": heist.payout,
+		}
+	return result
+
+
 static func snapshot_run(run: RunState) -> Dictionary:
+	var snapshot := {
+		"seed_text": run.seed_text,
+		"challenge_config": run.challenge_config.duplicate(),
+		"run_status": run.run_status,
+		"run_failure_reason": run.run_failure_reason,
+		"run_failure_message": run.run_failure_message,
+		"run_spending_score": run.run_spending_score,
+		"bankroll": run.bankroll,
+		"inventory": run.inventory.duplicate(),
+		"debt": run.debt.duplicate(),
+		"pending_bags": run.pending_bags.duplicate(true),
+		"narrative_flags": RunState.CharacterOfferModelScript.snapshot_flags(run.narrative_flags),
+		"crew_state": _crew_summary(run),
+		"story_log": run.story_log.duplicate(),
+		"story_log_archive_count": run.story_log_archive_count,
+		"story_money_archive": run.story_money_archive.duplicate(true),
+		"game_clock_minutes": run.game_clock_minutes,
+		"event_cadence": run.event_cadence.duplicate(),
+		"environment_history": run.environment_history.duplicate(),
+		"suspicion": run.suspicion.duplicate(),
+		"heat_history": run.heat_history.duplicate(),
+	}
+	if run.numbers_state != null:
+		snapshot["numbers_state"] = {
+			"slips": run.numbers_state.slips.duplicate(true),
+			"fix_state": run.numbers_state.fix_state.duplicate(true),
+		}
 	# The ledger and replay need visit details, never the room's machines or layout.
-	var snapshot := run.to_action_snapshot_without_world(true)
 	var current := _scenario_summary(run.current_environment)
 	for key in ["id", "archetype_id", "world_node_id", "display_name"]:
 		if run.current_environment.has(key): current[key] = run.current_environment[key]
