@@ -1294,12 +1294,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		var side := choice.get_slice("/",1)
 		var period := int(choice.get_slice("/",2))
 		var price := int(choice.get_slice("/",3))
-		var result: String
-		match side:
-			"Box": result = Stock.buy_box(run, c.id, price, period, resolver)
-			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,resolver)
-			_: result = Trade.transact(run,c.id,side,price,period,Collection.Series.catalog())
-		_finish_trade(run,c,result)
+		_settle_table_offer(run, c, side, price, period)
 		return
 	var live := _live_offer(c)
 	var accepting := choice.begins_with("deal/")
@@ -1315,12 +1310,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 			if not accepting and wallet_open and table_open():
 				_vendor_display(run)
 		if accepting:
-			var message: String
-			match c.side:
-				"Box": message = Stock.buy_box(run, c.id, deal.price, live.period, resolver)
-				"Cargo": message = Stock.Cargo.sell(run,c.id,deal.price,live.period,resolver)
-				_: message = Trade.transact(run,c.id,c.side,deal.price,live.period,Collection.Series.catalog())
-			_finish_trade(run,c,message)
+			_settle_table_offer(run, c, c.side, deal.price, live.period)
 			return
 		else:
 			for pending: Dictionary in run.pending_triggered_events:
@@ -1329,6 +1319,15 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 					break
 	host._autosave_foundation_run("Negotiation saved.")
 	host._refresh_talk_dock()
+
+
+func _settle_table_offer(run: RunState, offer: Dictionary, side: String, price: int, period: int) -> void:
+	var result: String
+	match side:
+		"Box": result = Stock.buy_box(run, offer.id, price, period, resolver)
+		"Cargo": result = Stock.Cargo.sell(run, offer.id, price, period, resolver)
+		_: result = Trade.transact(run, offer.id, side, price, period, Collection.Series.catalog())
+	_finish_trade(run, offer, result)
 
 
 func _change_topic(run: RunState, topic: String, result := "") -> void:
