@@ -377,8 +377,7 @@ static func ensure_sequence_state(environment: Dictionary, definition: Dictionar
 static func _rebuild_receipted_semantic_mutations(state_value: Dictionary, definition: Dictionary, host_semantics: Dictionary) -> Dictionary:
 	var state := state_value.duplicate(true)
 	var errors: Array = []
-	var causal_record_total := JsonCoerceScript._copy_array(state.get("command_receipt_records", [])).size() + JsonCoerceScript._copy_array(state.get("fact_receipt_records", [])).size() + JsonCoerceScript._copy_array(state.get("visit_receipt_records", [])).size() + JsonCoerceScript._copy_array(state.get("expiry_boundary_records", [])).size()
-	if causal_record_total > SequenceRuntimeScript.MAX_RECEIPTS or causal_record_total + JsonCoerceScript._copy_array(state.get("fact_queue", [])).size() > SequenceRuntimeScript.MAX_RECEIPTS:
+	if SequenceRuntimeScript.journal_size(state) > SequenceRuntimeScript.MAX_RECEIPTS:
 		errors.append("scenario causal journal plus pending facts exceeds the lifetime receipt limit")
 	var cause_validation := _validated_cause_records(state, definition, host_semantics)
 	errors.append_array(JsonCoerceScript._copy_array(cause_validation.get("errors", [])))

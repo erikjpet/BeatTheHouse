@@ -32,9 +32,7 @@ static func _scenario_preflight_environment_turn(run: RunState, definition: Dict
 	var required_causes := 1 if ScenarioSession.observes_fact_type(definition, "world_boundary") else 0
 	if uses_expiry and not bool(state.get("expired", false)):
 		required_causes += 1
-	var queue: Variant = state.get("fact_queue")
-	var queued: int = queue.size() if queue is Array else 0
-	if ScenarioSequenceRuntimeScript._next_cause_ordinal(state) + queued + required_causes > ScenarioSequenceRuntimeScript.MAX_RECEIPTS:
+	if ScenarioSequenceRuntimeScript.journal_size(state) + required_causes > ScenarioSequenceRuntimeScript.MAX_RECEIPTS:
 		return {"ok": false, "inactive": false, "errors": ["scenario causal journal lifetime limit reached"]}
 	return {"ok": true, "inactive": false, "errors": []}
 

@@ -215,7 +215,7 @@ static func normalize_state(value: Variant, definition: Dictionary = {}, trusted
 			state["status"] = STATUS_CLEANED
 			state["errors"] = ["saved scenario sequence identity/version does not match the current definition"]
 	state["fact_queue"] = _normalized_fact_queue(source.get("fact_queue", []), state)
-	if _array(state.get("fact_queue", [])).size() > MAX_FACT_QUEUE or _next_cause_ordinal(state) + _array(state.get("fact_queue", [])).size() > MAX_RECEIPTS:
+	if _record_count(state.get("fact_queue")) > MAX_FACT_QUEUE or journal_size(state) > MAX_RECEIPTS:
 		return {}
 	state["event_correlations"] = _normalized_event_correlations(source.get("event_correlations", []), _dict(_dict(state.get("semantic_state", {})).get("event_choices", {})))
 	var semantic := _dict(state.get("semantic_state", {}))
@@ -1677,8 +1677,20 @@ static func _valid_cached_command_result(value: Dictionary, receipt_id: String, 
 	return true
 
 
+static func _record_count(records: Variant) -> int:
+	return records.size() if records is Array else 0
+
+
 static func _next_cause_ordinal(state: Dictionary) -> int:
-	return _array(state.get("command_receipt_records", [])).size() + _array(state.get("fact_receipt_records", [])).size() + _array(state.get("visit_receipt_records", [])).size() + _array(state.get("expiry_boundary_records", [])).size()
+	return _record_count(state.get("command_receipt_records")) \
+			+ _record_count(state.get("fact_receipt_records")) \
+			+ _record_count(state.get("visit_receipt_records")) \
+			+ _record_count(state.get("expiry_boundary_records"))
+
+
+# Restore and turn preflight count every queue entry, even malformed ones.
+static func journal_size(state: Dictionary) -> int:
+	return _next_cause_ordinal(state) + _record_count(state.get("fact_queue"))
 
 
 # Queued facts reserve journal space before their receipts are written.
@@ -1693,7 +1705,7 @@ static func _reserved_receipt_count(state: Dictionary) -> int:
 
 
 static func _next_fact_batch_ordinal(state: Dictionary) -> int:
-	return _array(state.get("fact_flush_batch_records", [])).size()
+	return _record_count(state.get("fact_flush_batch_records"))
 
 
 static func _reordinal_visit_records(value: Variant) -> Array:
