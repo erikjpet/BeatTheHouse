@@ -8,9 +8,9 @@ const SaveNormalization := preload("res://scripts/core/run/persistence/save_norm
 
 static func pit_boss_watch_status(run: RunState, environment: Dictionary = {}) -> Dictionary:
 	var source := environment if not environment.is_empty() else run.current_environment
-	var security := JsonCoerceScript._copy_dict(source.get("security_profile", {}))
-	var boss := JsonCoerceScript._copy_dict(security.get("pit_boss", {}))
-	if not bool(boss.get("enabled", false)):
+	var security: Variant = source.get("security_profile")
+	var boss: Variant = security.get("pit_boss") if security is Dictionary else null
+	if not boss is Dictionary or not bool(boss.get("enabled", false)):
 		return {"active": false}
 	var player_room := run._grand_casino_room_id_for_environment(source)
 	var label := str(boss.get("label", "Pit boss"))
