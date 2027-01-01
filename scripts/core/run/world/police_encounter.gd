@@ -203,14 +203,20 @@ static func _roll_sweep_amount(rng: RngStream, value: Variant, low: int, high: i
 	return rng.randi_range(int(bounds[0]), int(bounds[1]))
 
 
+static func _pay_sweep_cash(run: RunState, result: Dictionary, amount: int) -> bool:
+	var paid := mini(amount, maxi(0, run.bankroll - 1))
+	if paid <= 0:
+		return false
+	run.change_bankroll(-paid)
+	result["fee"] = paid
+	result["cost_kind"] = "cash"
+	result["cost_amount"] = paid
+	return true
+
+
 static func _apply_sweep_fee_or_delay(run: RunState, result: Dictionary, fee_value: Variant, fallback_lock_actions: int, claim: Dictionary, rng: RngStream) -> void:
 	var quoted_fee := _roll_sweep_amount(rng, fee_value, 1, 1)
-	var paid := mini(quoted_fee, maxi(0, run.bankroll - 1))
-	if paid > 0:
-		run.change_bankroll(-paid)
-		result["fee"] = paid
-		result["cost_kind"] = "cash"
-		result["cost_amount"] = paid
+	if _pay_sweep_cash(run, result, quoted_fee):
 		return
 	if _sweep_foreign_travel_lock_active(run):
 		_apply_sweep_foreign_lock_cost(run, result, run.town_state.sweep_encounter_config(), rng, claim)
@@ -230,13 +236,8 @@ static func _sweep_foreign_travel_lock_active(run: RunState) -> bool:
 
 static func _apply_sweep_foreign_lock_cost(run: RunState, result: Dictionary, tuning: Dictionary, rng: RngStream, claim: Dictionary) -> void:
 	var fine := _roll_sweep_amount(rng, tuning.get("occupied_lock_fine"), 6, 12)
-	var paid := mini(fine, maxi(0, run.bankroll - 1))
 	result["foreign_lock_preserved"] = true
-	if paid > 0:
-		run.change_bankroll(-paid)
-		result["fee"] = paid
-		result["cost_kind"] = "cash"
-		result["cost_amount"] = paid
+	if _pay_sweep_cash(run, result, fine):
 		return
 	var debt_id := "police_sweep_fine_%d_%d" % [int(claim.get("segment_index", 0)), int(claim.get("action_index", run.town_state.action_index))]
 	run.add_debt({
