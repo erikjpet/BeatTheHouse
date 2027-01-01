@@ -1773,35 +1773,26 @@ static func _normalize_result_deltas(value: Variant, take_ownership: bool = fals
 			travel_changes["set_next_archetypes"] = _copy_array(source.get("set_next_archetypes", []))
 		source["travel_changes"] = travel_changes
 
-	if take_ownership:
-		var defaults := empty_result_deltas()
-		for key in defaults.keys():
-			if not source.has(key):
-				source[key] = defaults[key]
-				continue
-			if key == "bankroll_delta" or key == "chips_delta" or key == "suspicion_delta" or key == "alcohol_intake" or key == "drunk_delta" or key == "pending_drunk_absorption_delta" or key == "drunk_distortion_suppression_turns" or key == "heat_cooldown_actions" or key == "heat_cooldown_per_action" or key == "alcoholic_delta" or key == "baseline_luck_delta":
-				source[key] = int(source[key])
-			elif key == "ended":
-				source[key] = bool(source[key])
-			elif key == "flags_set" or key == "story_flags_set" or key == "travel_changes" or key == "demo_finale" or key == "environment_layer_discovery" or key == "discounted_debt_settlement":
-				if typeof(source[key]) != TYPE_DICTIONARY:
-					source[key] = {}
-			elif typeof(source[key]) != TYPE_ARRAY:
-				source[key] = []
-		return source
-
-	var result := empty_result_deltas()
-	for key in result.keys():
+	# Defaults define the allowed fields and their types. Owned results keep
+	# their existing order. Borrowed inputs only supply values for known keys.
+	var defaults := empty_result_deltas()
+	var result := source if take_ownership else defaults
+	for key in defaults:
 		if not source.has(key):
+			if take_ownership:
+				result[key] = defaults[key]
 			continue
-		if key == "bankroll_delta" or key == "chips_delta" or key == "suspicion_delta" or key == "alcohol_intake" or key == "drunk_delta" or key == "pending_drunk_absorption_delta" or key == "drunk_distortion_suppression_turns" or key == "heat_cooldown_actions" or key == "heat_cooldown_per_action" or key == "alcoholic_delta" or key == "baseline_luck_delta":
-			result[key] = int(source[key])
-		elif key == "ended":
-			result[key] = bool(source[key])
-		elif key == "flags_set" or key == "story_flags_set" or key == "travel_changes" or key == "demo_finale" or key == "environment_layer_discovery" or key == "discounted_debt_settlement":
-			result[key] = _copy_dict(source[key])
-		else:
-			result[key] = _copy_array(source[key])
+		var field: Variant = source[key]
+		var expected := typeof(defaults[key])
+		if typeof(field) == expected:
+			if not take_ownership:
+				result[key] = field.duplicate(true) if expected == TYPE_DICTIONARY or expected == TYPE_ARRAY else field
+		elif expected == TYPE_INT:
+			result[key] = int(field)
+		elif expected == TYPE_BOOL:
+			result[key] = bool(field)
+		elif take_ownership:
+			result[key] = defaults[key]
 	return result
 
 
