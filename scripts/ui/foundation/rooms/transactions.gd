@@ -59,12 +59,7 @@ func use_service_hook(service_id: String) -> bool:
 	app.game_audio.play_result_drink_audio_cue(result)
 	app.last_hook_result = result.duplicate(true)
 	clear_selected_service_hook()
-	app._set_current_screen(FoundationMain.SCREEN_RESULT)
-	app._show_message(str(result.get("message", "")))
-	app.room_runtime.advance_alcohol_absorption()
-	app.autosaves.save_run("Autosaved.")
-	app._apply_post_action_environment_interrupt("service")
-	app._refresh()
+	_finish_room_hook("service", result)
 	return true
 
 
@@ -136,13 +131,17 @@ func use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_i
 	app.last_hook_result = result.duplicate(true)
 	app.report_view.start_conclusion_animation(result, app.room_catalog.conclusion_animation_source_rect("lender:%s" % lender_id))
 	clear_selected_lender_hook()
+	_finish_room_hook("lender", result)
+	return true
+
+
+func _finish_room_hook(kind: String, result: Dictionary) -> void:
 	app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._show_message(str(result.get("message", "")))
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
-	app._apply_post_action_environment_interrupt("lender")
+	app._apply_post_action_environment_interrupt(kind)
 	app._refresh()
-	return true
 
 
 func repay_lender_debt(lender_id: String) -> bool:
