@@ -511,47 +511,30 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 				"blackjack_table_state": sync_blackjack_state(surface_state, motion, payout)
 				"roulette_table_state": sync_roulette_state(surface_state, motion, payout)
 				"baccarat_table_state": sync_baccarat_state(surface_state, motion, payout)
-		"craps_felt_state":
-			var reduced := bool(surface_state.get("reduce_motion", false))
-			var times: Array = surface_state.get("craps_contact_times", [0.16, 0.55, 0.83, 1.13])
-			var beats := [["rest", 0.04]] if reduced else [["release", times[0]], ["rail", times[1]], ["felt", times[2]], ["rest", times[3]]]
-			var chip_beat := 0.12 if reduced else float(times[3]) + 0.10
-			var paid := int(surface_state.get("last_payout", 0)) > 0
-			var lost := int(surface_state.get("last_lost_stake", 0)) > 0
-			if lost:
-				beats.append(["chip_collect", chip_beat])
-			if paid:
-				beats.append(["payout", chip_beat + (0.13 if lost else 0.0)])
-			_sync_manifest_timed_events(
-				"craps_felt",
-				_timing_active_id(timing, "roll_animation_channel"),
-				_timing_elapsed(timing, "roll_animation_channel"),
-				_timing_active(timing, "roll_animation_channel"),
-				surface_state,
-				beats
-			)
-		"craps_table_state":
-			_sync_manifest_timed_events(
-				"craps_table",
-				_timing_active_id(timing, "roll_animation_channel"),
-				_timing_elapsed(timing, "roll_animation_channel"),
-				_timing_active(timing, "roll_animation_channel"),
-				surface_state,
-				[["dice_shake", 0.0], ["dice_offer", 0.12], ["dice_roll", 0.24], ["table_contact", 0.46], ["dice_settle", 0.68], ["public_call", 0.78]]
-			)
-		"bar_dice_table_state":
-			var dice_events := [["cup_shake", 0.0], ["cup_lift", 0.09], ["cup_slam", 0.30], ["dice_reveal", 0.49]]
-			if surface_state.get("phase") == "settled":
-				dice_events = [["cup_shake", 0.0], ["cup_lift", 0.14], ["cup_slam", 0.47], ["dice_reveal", 0.73]]
-				dice_events.append(["payout" if surface_state.get("outcome") == "win" else "cash_bar", 0.82])
-			_sync_manifest_timed_events(
-				"bar_dice_table",
-				_timing_active_id(timing, "tumble_channel"),
-				_timing_elapsed(timing, "tumble_channel"),
-				_timing_active(timing, "tumble_channel"),
-				surface_state,
-				dice_events
-			)
+		"craps_felt_state", "craps_table_state", "bar_dice_table_state":
+			var channel := _timing_entry(timing, "tumble_channel" if method == "bar_dice_table_state" else "roll_animation_channel")
+			var active_id := _active_channel_id(channel)
+			if active_id.is_empty():
+				return
+			var elapsed := _channel_elapsed(channel)
+			match method:
+				"craps_felt_state":
+					_sync_manifest_timed_events("craps_felt", active_id, elapsed, surface_state, _craps_felt_beats(surface_state))
+				"craps_table_state":
+					const ROLL := [
+						["dice_shake", 0.0], ["dice_offer", 0.12], ["dice_roll", 0.24],
+						["table_contact", 0.46], ["dice_settle", 0.68], ["public_call", 0.78],
+					]
+					_sync_manifest_timed_events("craps_table", active_id, elapsed, surface_state, ROLL)
+				"bar_dice_table_state":
+					const TUMBLE := [["cup_shake", 0.0], ["cup_lift", 0.09], ["cup_slam", 0.30], ["dice_reveal", 0.49]]
+					var dice_events := TUMBLE
+					if surface_state.get("phase") == "settled":
+						dice_events = [
+							["cup_shake", 0.0], ["cup_lift", 0.14], ["cup_slam", 0.47], ["dice_reveal", 0.73],
+							["payout" if surface_state.get("outcome") == "win" else "cash_bar", 0.82],
+						]
+					_sync_manifest_timed_events("bar_dice_table", active_id, elapsed, surface_state, dice_events)
 		"coin_pusher_state":
 			sync_coin_pusher_state(
 				surface_state,
@@ -561,17 +544,31 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 			)
 
 
-func _sync_manifest_timed_events(profile_id: String, active_id: String, elapsed: float, animation_active: bool, surface_state: Dictionary, events: Array) -> void:
-	if active_id.is_empty():
-		return
+func _craps_felt_beats(surface_state: Dictionary) -> Array:
+	var reduced := bool(surface_state.get("reduce_motion", false))
+	var times: Array = surface_state.get("craps_contact_times", [0.16, 0.55, 0.83, 1.13])
+	var beats := [["rest", 0.04]] if reduced else [["release", times[0]], ["rail", times[1]], ["felt", times[2]], ["rest", times[3]]]
+	var chip_beat := 0.12 if reduced else float(times[3]) + 0.10
+	var paid := int(surface_state.get("last_payout", 0)) > 0
+	var lost := int(surface_state.get("last_lost_stake", 0)) > 0
+	if lost:
+		beats.append(["chip_collect", chip_beat])
+	if paid:
+		beats.append(["payout", chip_beat + (0.13 if lost else 0.0)])
+	return beats
+
+
+func _sync_manifest_timed_events(profile_id: String, active_id: String, elapsed: float, surface_state: Dictionary, events: Array) -> void:
 	for event_value in events:
 		if typeof(event_value) != TYPE_ARRAY or (event_value as Array).size() < 2:
 			continue
 		var event: Array = event_value
 		var event_class := str(event[0])
 		var threshold := float(event[1])
+		if not (elapsed >= threshold):
+			continue
 		var marker := "surface_manifest|%s|%s|%s" % [profile_id, active_id, event_class]
-		if bool(_played_markers.get(marker, false)) or not (animation_active and elapsed >= threshold):
+		if bool(_played_markers.get(marker, false)):
 			continue
 		var selected := _resolve_manifest_surface_event(profile_id, event_class, {
 			"action": event_class,
