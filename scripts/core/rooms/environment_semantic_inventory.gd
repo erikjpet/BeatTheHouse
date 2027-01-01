@@ -239,7 +239,7 @@ static func for_instance(environment: Dictionary, library: Variant = null, base_
 	var presentation_ids: Dictionary = {}
 	var provenance: Dictionary = {}
 	var errors: Array = []
-	var layout := _dict(environment.get("layout", {}))
+	var layout := _dict_view(environment.get("layout"))
 	var exact_action_host_ids := _exact_action_host_ids(environment)
 	# Do not reclassify an owned scenario record as base inventory.
 	var layout_rects := _base_layout_object_rects(environment)
