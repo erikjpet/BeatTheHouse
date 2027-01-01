@@ -286,7 +286,9 @@ static func _store_current_published_environment_membership(run: RunState, recon
 				var main_errors := JsonCoerceScript._copy_array(main_reconciled.get("errors", []))
 				return {"ok": false, "errors": main_errors, "manifest": reconciled.get("manifest", {})}
 			stored_environment = main_floor
-	var stored := await RoomStorage.project_in_steps(stored_environment, true, false, {}, frame_boundary)
+	# The Grand returns a detached Main Floor, including its layers.
+	var detached := not is_same(stored_environment, run.current_environment)
+	var stored := await RoomStorage.project_in_steps(stored_environment, not detached, false, {}, frame_boundary, detached)
 	run.world_map = WorldMap.store_runtime_environment(run.world_map, node_id, stored)
 	reconciled["stored_world_node_id"] = node_id
 	return reconciled
