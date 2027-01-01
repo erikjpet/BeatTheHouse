@@ -304,8 +304,10 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	app.meta_session_location_id = clean_location
 	app.run_state.narrative_flags["_meta_home_session"] = true
 	app.run_state.run_status = RunState.RUN_STATUS_ACTIVE
-	var applied := apply_meta_environment(clean_location)
+	var applied := _install_meta_environment(clean_location)
 	if not bool(applied.get("ok", false)):
+		# Report against the attempted session before restoring a parked run.
+		app._show_message(applied.errors[0])
 		app.ui_recovery.restore(rollback)
 		return applied
 	applied["environment"] = app.run_state.current_environment.duplicate(true)
@@ -373,19 +375,23 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 	if app.run_state == null:
 		return {"ok": false, "errors": ["That location requires an active session."]}
 	var rollback := app.ui_recovery.capture()
+	var applied := _install_meta_environment(location_id)
+	if not applied.ok:
+		app.ui_recovery.restore(rollback)
+		app._show_message(applied.errors[0])
+	return applied
+
+
+# Both travel and in-place refreshes own a checkpoint before installation.
+func _install_meta_environment(location_id: String) -> Dictionary:
 	var built := app.meta_session().build_environment_result(location_id, app.run_state)
 	var environment: Variant = built.get("environment")
 	if environment is not Dictionary or environment.is_empty():
-		app.ui_recovery.restore(rollback)
-		var build_error := "That location could not be prepared safely."
-		app._show_message(build_error)
-		return {"ok": false, "errors": [build_error]}
+		return {"ok": false, "errors": ["That location could not be prepared safely."]}
 	var installed := app.ui_recovery.install_lifecycle_environment(environment)
 	if not bool(installed.get("ok", false)):
-		app.ui_recovery.restore(rollback)
 		var install_errors := FoundationMain.JsonCoerceScript._copy_array(installed.get("errors", []))
 		var install_error := str(install_errors[0]) if not install_errors.is_empty() else "That location could not be entered safely."
-		app._show_message(install_error)
 		return {"ok": false, "errors": [install_error]}
 	var home_state: Variant = built.get("home_state")
 	if home_state is Dictionary and not home_state.is_empty():
