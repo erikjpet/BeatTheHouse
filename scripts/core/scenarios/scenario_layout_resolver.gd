@@ -779,7 +779,7 @@ static func _visual_slot_family(semantic: Dictionary, navigation_exit: bool) -> 
 
 static func _fallback_authority() -> Dictionary:
 	var rect := Rect2(300.0, 24.0, 300.0, 76.0)
-	return _authority_record(FunctionOptions.ScenarioAuthorityRecordOptions.from({
+	return _authority_record({
 		"identity": "system::scenario_presentation_failure",
 		"presentation_object_id": "scenario::presentation_failure",
 		"normal": _normalized_rect(rect),
@@ -789,7 +789,7 @@ static func _fallback_authority() -> Dictionary:
 		"z_order": MAX_VISUALS + 1,
 		"visual_kind": "system_failure",
 		"source": "trusted_runtime_fallback",
-	}))
+	})
 
 
 static func _resolve_visual_queue(queue: Array, environment: Dictionary, base_by_identity: Dictionary, slot_occupancy: Dictionary) -> Dictionary:
@@ -1207,7 +1207,7 @@ static func _add_visual_authority(authority: Dictionary, collection: Dictionary,
 			z_order = int(existing.get("z_order", 0))
 			authority_kind = str(existing.get("visual_kind", "base_record"))
 			authority_source = "sealed_base_record"
-		var sealed_record := _authority_record(FunctionOptions.ScenarioAuthorityRecordOptions.from({
+		var sealed_record := _authority_record({
 			"identity": identity,
 			"presentation_object_id": presentation_object_id,
 			"normal": normal,
@@ -1222,7 +1222,7 @@ static func _add_visual_authority(authority: Dictionary, collection: Dictionary,
 			"presentation_required": true,
 			"presentation_visible": presentation_visible,
 			"presentation_interactive": presentation_interactive,
-		}))
+		})
 		var placement_class := str(semantic.get("placement_class", existing.get("placement_class", "")))
 		sealed_record["placement_class"] = placement_class
 		sealed_record["contact"] = str(semantic.get("contact", existing.get("contact", _placement_contact(placement_class))))
@@ -1259,7 +1259,7 @@ static func _base_layout_authority(base_records: Array, errors: Array = [], envi
 			var authored_label := EnvironmentSlotBinderScript.label_rect_from_slot(record_slot, str(record.get("label", "")))
 			record_label_rect = _normalized_rect(authored_label)
 			record_small_label_rect = _normalized_rect(authored_label)
-		var sealed_record := _authority_record(FunctionOptions.ScenarioAuthorityRecordOptions.from({
+		var sealed_record := _authority_record({
 			"identity": identity,
 			"presentation_object_id": object_id.strip_edges(),
 			# Serialized empty rectangles still have fields.
@@ -1273,7 +1273,7 @@ static func _base_layout_authority(base_records: Array, errors: Array = [], envi
 			"presentation_required": true,
 			"presentation_visible": bool(record.get("visible", true)),
 			"presentation_interactive": bool(record.get("interactive", true)),
-		}))
+		})
 		sealed_record["placement_class"] = placement_class
 		sealed_record["contact"] = _placement_contact(placement_class)
 		sealed_record["presentation_mode"] = presentation_mode
@@ -1339,7 +1339,7 @@ static func _seal_projection_coverage(authority: Dictionary, semantic_state: Dic
 				errors.append("Required semantic presentation %s has no layout authority to seal." % identity)
 				continue
 			var tombstone_kind := "actor" if actor_member else "scene_object" if scene_member else "interaction_tombstone"
-			record = _authority_record(FunctionOptions.ScenarioAuthorityRecordOptions.from({
+			record = _authority_record({
 				"identity": identity,
 				"presentation_object_id": identity,
 				"normal": {},
@@ -1350,7 +1350,7 @@ static func _seal_projection_coverage(authority: Dictionary, semantic_state: Dic
 				"presentation_required": false,
 				"presentation_visible": false,
 				"presentation_interactive": false,
-			}))
+			})
 		var visible := bool(record.get("presentation_visible", true))
 		var interactive := bool(record.get("presentation_interactive", true))
 		if not visual.is_empty() and required:
@@ -1470,47 +1470,36 @@ static func _validate_actor_route_authority(identity: String, authority_record: 
 		errors.append("Actor layout authority %s route geometry or timing diverges from its sealed normal/small rectangles." % identity)
 
 
-static func _authority_record(options: FunctionOptions.ScenarioAuthorityRecordOptions) -> Dictionary:
-	var identity := str(options.values.get("identity", ""))
-	var presentation_object_id := str(options.values.get("presentation_object_id", ""))
-	var normal: Dictionary = options.values.get("normal", {})
-	var small: Dictionary = options.values.get("small", {})
-	var label_rect: Dictionary = options.values.get("label_rect", {})
-	var small_label_rect: Dictionary = options.values.get("small_label_rect", {})
-	var z_order := int(options.values.get("z_order", 0))
-	var visual_kind := str(options.values.get("visual_kind", ""))
-	var source := str(options.values.get("source", ""))
-	var actor_route_points: Array = options.values.get("actor_route_points", [])
-	var actor_route_stage: Dictionary = options.values.get("actor_route_stage", {})
-	var presentation_required := bool(options.values.get("presentation_required", true))
-	var presentation_visible := bool(options.values.get("presentation_visible", true))
-	var presentation_interactive := bool(options.values.get("presentation_interactive", true))
-	var semantic_scene_object_member := bool(options.values.get("semantic_scene_object_member", false))
-	var semantic_actor_member := bool(options.values.get("semantic_actor_member", false))
-	var semantic_interaction_member := bool(options.values.get("semantic_interaction_member", false))
+static func _authority_record(options: Dictionary) -> Dictionary:
+	var normal: Dictionary = options.get("normal", {})
+	var small: Dictionary = options.get("small", {})
+	var label_rect: Dictionary = options.get("label_rect", {})
+	var small_label_rect: Dictionary = options.get("small_label_rect", {})
+	var actor_route_points: Array = options.get("actor_route_points", [])
+	var actor_route_stage: Dictionary = options.get("actor_route_stage", {})
 	return {
 		"actor_route_points": actor_route_points.duplicate(true),
 		"actor_route_stage": actor_route_stage.duplicate(true),
 		"contact": "",
-		"identity": identity,
+		"identity": str(options.get("identity", "")),
 		"label_rect": label_rect,
 		"normalized_hit_rect": normal,
 		"placement_class": "",
-		"presentation_interactive": presentation_interactive,
-		"presentation_mode": str(options.values.get("presentation_mode", "room")),
-		"presentation_object_id": presentation_object_id,
-		"presentation_required": presentation_required,
-		"presentation_visible": presentation_visible,
-		"semantic_actor_member": semantic_actor_member,
-		"semantic_interaction_member": semantic_interaction_member,
-		"semantic_scene_object_member": semantic_scene_object_member,
+		"presentation_interactive": bool(options.get("presentation_interactive", true)),
+		"presentation_mode": str(options.get("presentation_mode", "room")),
+		"presentation_object_id": str(options.get("presentation_object_id", "")),
+		"presentation_required": bool(options.get("presentation_required", true)),
+		"presentation_visible": bool(options.get("presentation_visible", true)),
+		"semantic_actor_member": bool(options.get("semantic_actor_member", false)),
+		"semantic_interaction_member": bool(options.get("semantic_interaction_member", false)),
+		"semantic_scene_object_member": bool(options.get("semantic_scene_object_member", false)),
 		"small_screen_rect": small,
 		"small_screen_label_rect": small_label_rect,
-		"slot_id": str(options.values.get("slot_id", "")),
-		"slot_family": str(options.values.get("slot_family", "")),
-		"z_order": z_order,
-		"visual_kind": visual_kind,
-		"source": source,
+		"slot_id": str(options.get("slot_id", "")),
+		"slot_family": str(options.get("slot_family", "")),
+		"z_order": int(options.get("z_order", 0)),
+		"visual_kind": str(options.get("visual_kind", "")),
+		"source": str(options.get("source", "")),
 	}
 
 

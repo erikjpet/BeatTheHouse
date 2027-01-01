@@ -2,15 +2,6 @@ class_name FunctionOptions
 extends RefCounted
 
 
-class ScenarioAuthorityRecordOptions extends RefCounted:
-	var values: Dictionary
-
-	static func from(values_value: Dictionary) -> ScenarioAuthorityRecordOptions:
-		var options := ScenarioAuthorityRecordOptions.new()
-		options.values = values_value
-		return options
-
-
 class BlackjackResultOptions extends RefCounted:
 	var values: Dictionary
 
