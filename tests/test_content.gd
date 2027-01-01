@@ -564,7 +564,7 @@ func _check_staged_runtime_catalog(failures: Array[String]) -> void:
 	for game: Dictionary in staged.games:
 		var module_path := str(game.get("module_path", ""))
 		var room_path := GameModuleRegistry.room_source_path(game)
-		if not (ResourceLoader.load(module_path) is Script) or (not room_path.is_empty() and not (ResourceLoader.load(room_path) is Script)):
+		if not (ResourceLoader.load(module_path) is Script) or (room_path != module_path and not (ResourceLoader.load(room_path) is Script)):
 			failures.append("A registered cabinet script could not be loaded: %s." % str(game.get("id", "")))
 
 

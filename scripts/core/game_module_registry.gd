@@ -119,8 +119,8 @@ static func cache_script(module_path: String, module_script: Script) -> void:
 		_script_cache[module_path] = module_script
 
 
-static func script_for_definition(definition: Dictionary) -> Script:
-	return _load_script(str(definition.get("module_path", "")).strip_edges())
+static func _module_path(definition: Dictionary) -> String:
+	return str(definition.get("module_path", "")).strip_edges()
 
 
 static func _load_script(module_path: String) -> Script:
@@ -134,12 +134,11 @@ static func _load_script(module_path: String) -> Script:
 
 
 static func create_module(definition: Dictionary, library: ContentLibrary) -> GameModule:
-	return create_from_script(script_for_definition(definition), definition, library)
+	return create_from_script(_load_script(_module_path(definition)), definition, library)
 
 
 static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary: Signal, environment: Dictionary = {}) -> void:
-	var module_path := str(definition.get("module_path", "")).strip_edges()
-	var path := str(ROOM_SOURCE_PATHS.get(module_path, module_path))
+	var path := room_source_path(definition)
 	if not is_game_script_path(path):
 		return
 	if not ResourceLoader.has_cached(path):
@@ -154,7 +153,7 @@ static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary:
 				_load_script(dependency)
 		await frame_boundary
 		_load_script(path)
-	if module_path != SLOT_MODULE_PATH or environment.is_empty() or ResourceLoader.has_cached(SLOT_MODULE_PATH):
+	if _module_path(definition) != SLOT_MODULE_PATH or environment.is_empty() or ResourceLoader.has_cached(SLOT_MODULE_PATH):
 		return
 	var room_script := _load_script(path)
 	if room_script != null and bool(room_script.call("requires_playable_module", environment)):
@@ -200,15 +199,17 @@ static func _prepare_slot_in_steps(frame_boundary: Signal, environment: Dictiona
 	await frame_boundary
 
 
+static func has_separate_room_source(definition: Dictionary) -> bool:
+	return ROOM_SOURCE_PATHS.has(_module_path(definition))
+
+
 static func room_source_path(definition: Dictionary) -> String:
-	return str(ROOM_SOURCE_PATHS.get(str(definition.get("module_path", "")).strip_edges(), ""))
+	var module_path := _module_path(definition)
+	return str(ROOM_SOURCE_PATHS.get(module_path, module_path))
 
 
 static func create_room_source(definition: Dictionary, library: ContentLibrary) -> GameModule:
-	var room_path := room_source_path(definition)
-	if room_path.is_empty():
-		return create_module(definition, library)
-	return create_from_script(_load_script(room_path), definition, library)
+	return create_from_script(_load_script(room_source_path(definition)), definition, library)
 
 
 static func create_from_script(module_script: Script, definition: Dictionary, library: ContentLibrary) -> GameModule:

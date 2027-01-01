@@ -462,8 +462,8 @@ static func game_entry_preview(host: Variant, game_id: String) -> Dictionary:
 	var definition = host.library.game(game_id)
 	if definition.is_empty():
 		return {}
-	var game = host._create_game_module(definition) if GameModuleRegistry.room_source_path(definition).is_empty() \
-		else host._room_game_source_for_id(game_id)
+	var game = host._room_game_source_for_id(game_id) if GameModuleRegistry.has_separate_room_source(definition) \
+		else host._create_game_module(definition)
 	if game == null:
 		return {"ok": false}
 	var action_view = game.actions(host.run_state, host.run_state.current_environment)

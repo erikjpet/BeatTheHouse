@@ -3939,7 +3939,7 @@ func _room_game_source_for_id(game_id: String) -> GameModule:
 	if prepared != null:
 		return prepared
 	var definition := library.game(game_id)
-	if GameModuleRegistryScript.room_source_path(definition).is_empty():
+	if not GameModuleRegistryScript.has_separate_room_source(definition):
 		return _game_module_for_id(game_id)
 	prepared = GameModuleRegistryScript.create_room_source(definition, library)
 	if prepared != null:
