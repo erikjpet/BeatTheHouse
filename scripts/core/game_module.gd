@@ -633,10 +633,6 @@ static func skill_timing_grade_from_distance(distance_msec: int, perfect_msec: i
 	}
 
 
-static func skill_grade_applies(grade: String) -> bool:
-	return grade == "perfect" or grade == "good" or grade == "partial"
-
-
 static func skill_outcome_for_grade(prefix: String, grade: String, fallback_grade: String = "miss") -> String:
 	var resolved_grade := grade if not grade.is_empty() else fallback_grade
 	return "%s_%s" % [prefix, resolved_grade]
