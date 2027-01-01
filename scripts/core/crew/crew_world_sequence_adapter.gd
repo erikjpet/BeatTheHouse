@@ -296,45 +296,47 @@ static func acknowledge_outcome(environment: Dictionary, token: String, receipt_
 
 
 static func composed_projection(environment: Dictionary, definitions: Dictionary, environment_projection: Dictionary = {}) -> Dictionary:
-	var container := _container(environment)
+	var container := _dict_view(environment.get(CONTAINER_KEY))
 	var tokens := container.keys()
 	tokens.sort()
-	var live_tokens: Array = []
+	var live_tokens: Array[String] = []
 	for token_value in tokens:
 		var token := str(token_value)
-		var entry := _dict(container.get(token, {}))
+		var entry := _dict_view(container.get(token))
 		if str(entry.get("lifecycle", "")) == LIFECYCLE_CLEANED:
 			continue
-		if SequenceSchemaScript.is_sequence(_dict(definitions.get(token, {}))):
+		if SequenceSchemaScript.is_sequence(_dict_view(definitions.get(token))):
 			live_tokens.append(token)
 	# Preserve unmodified projection bytes.
 	if live_tokens.is_empty():
 		return environment_projection
+
+	# The result owns the base records. Each public projection also returns
+	# fresh records, so we can attach their action origins in place.
 	var result := environment_projection.duplicate(true)
-	var semantic := _dict(result.get("semantic_state", {}))
+	var semantic := _dict_view(result.get("semantic_state"))
 	for collection in PROJECTION_COLLECTIONS:
-		semantic[collection] = _dict(semantic.get(collection, {}))
+		semantic[collection] = _dict_view(semantic.get(collection))
 	var errors: Array = []
-	for token_value in live_tokens:
-		var token := str(token_value)
-		var entry := _dict(container.get(token, {}))
-		# Cleaned entries are durable receipts, not live room projections.
-		if str(entry.get("lifecycle", "")) == LIFECYCLE_CLEANED:
-			continue
-		var definition := _dict(definitions.get(token, {}))
-		var creation_owners := _array(_dict(_dict(entry.get("state", {})).get("semantic_state", {})).get("creation_owner_namespaces", []))
+	for token in live_tokens:
+		var entry := _dict_view(container.get(token))
+		var definition := _dict_view(definitions.get(token))
+		var state := _dict_view(entry.get("state"))
+		var creation_owners := _array(_dict_view(state.get("semantic_state")).get("creation_owner_namespaces"))
+		var claims := _array(entry.get("ownership_claims"))
 		var owner_projection := projection(environment, token, definition)
-		var owner_semantic := _dict(owner_projection.get("semantic_state", {}))
+		var owner_semantic := _dict_view(owner_projection.get("semantic_state"))
 		for collection in PROJECTION_COLLECTIONS:
-			var target := _dict(semantic.get(collection, {}))
-			for identity_value in _dict(owner_semantic.get(collection, {})).keys():
+			var target: Dictionary = semantic[collection]
+			var records := _dict_view(owner_semantic.get(collection))
+			for identity_value in records:
 				var identity := str(identity_value)
-				var record := _dict(_dict(owner_semantic.get(collection, {})).get(identity_value, {}))
+				var record := _dict_view(records[identity_value])
 				var created_by_owner := creation_owners.has(str(record.get("owner_namespace", "")))
 				# Mounted sequences retain their original host semantics.
 				var claimed_by_owner := false
-				for claim_value in _array(entry.get("ownership_claims", [])):
-					if str(_dict(claim_value).get("target", "")) == identity:
+				for claim_value in claims:
+					if str(_dict_view(claim_value).get("target", "")) == identity:
 						claimed_by_owner = true
 						break
 				if not created_by_owner and not claimed_by_owner:
@@ -344,7 +346,7 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 				if collection == "interactions":
 					var actions: Array = []
 					for action_value in _array(record.get("available_actions", [])):
-						var action := _dict(action_value)
+						var action := _dict_view(action_value)
 						for field in ["owner_namespace", "stable_object_id", "operation_receipt_key", "operation_boundary_id", "operation_fingerprint"]:
 							var action_field := "action_origin_%s" % field.trim_prefix("operation_")
 							if record.has(field): action[action_field] = record.get(field)
@@ -356,7 +358,6 @@ static func composed_projection(environment: Dictionary, definitions: Dictionary
 					errors.append("world sequence composed projection conflicts at %s/%s" % [collection, identity])
 				else:
 					target[identity] = record
-			semantic[collection] = target
 	if not errors.is_empty():
 		return {"ok": false, "errors": _unique_strings(errors), "semantic_state": {}}
 	result["semantic_state"] = semantic
@@ -695,6 +696,10 @@ static func _copy_variant(value: Variant) -> Variant:
 
 static func _array(value: Variant) -> Array:
 	return (value as Array).duplicate(true) if typeof(value) == TYPE_ARRAY else []
+
+
+static func _dict_view(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 static func _dict(value: Variant) -> Dictionary:
