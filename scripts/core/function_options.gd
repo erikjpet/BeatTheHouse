@@ -47,15 +47,6 @@ class SlotResolveOptions extends RefCounted:
 		return options
 
 
-class VideoPokerOutcomeOptions extends RefCounted:
-	var values: Dictionary
-
-	static func from(values_value: Dictionary) -> VideoPokerOutcomeOptions:
-		var options := VideoPokerOutcomeOptions.new()
-		options.values = values_value
-		return options
-
-
 static func world_sequence_command(token: String, command_id: String, idempotency_key: String, optional: Dictionary = {}) -> WorldSequenceCommandOptions:
 	var values := optional.duplicate(false)
 	values["token"] = token

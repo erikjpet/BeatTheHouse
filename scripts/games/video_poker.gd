@@ -892,10 +892,7 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 	var blurb := _hand_blurb(primary_descriptor, pay_row, variant)
 	if hand_count > 1:
 		blurb = "%s on hand %d" % [blurb, best_index+1]
-	var message := _outcome_message(FunctionOptions.VideoPokerOutcomeOptions.from({
-		"blurb": blurb, "pay_row": pay_row, "coin_pay": gross_payout,
-		"bankroll_delta": bankroll_delta, "suspicion_delta": suspicion_delta,
-	}))
+	var message := _outcome_message(blurb, pay_row, gross_payout, bankroll_delta, suspicion_delta)
 	if not faults.is_empty():
 		message = "The %s shows twice, so the machine faults and the weld lets go. %s" % [_card_name(stuck.card), message]
 	elif jammed and kept.is_empty():
@@ -2570,12 +2567,7 @@ func _high_two_pair(rank_counts: Dictionary, high: bool) -> int:
 	return int(pairs[pairs.size() - 1]) if high else int(pairs[0])
 
 
-func _outcome_message(options: FunctionOptions.VideoPokerOutcomeOptions) -> String:
-	var blurb := str(options.values.get("blurb", ""))
-	var pay_row: Dictionary = options.values.get("pay_row", {})
-	var coin_pay := int(options.values.get("coin_pay", 0))
-	var bankroll_delta := int(options.values.get("bankroll_delta", 0))
-	var suspicion_delta := int(options.values.get("suspicion_delta", 0))
+func _outcome_message(blurb: String, pay_row: Dictionary, coin_pay: int, bankroll_delta: int, suspicion_delta: int) -> String:
 	var lead := "You draw %s." % blurb
 	var pay_text := "No pay"
 	if coin_pay > 0:
