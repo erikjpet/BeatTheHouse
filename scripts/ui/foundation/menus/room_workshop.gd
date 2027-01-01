@@ -320,25 +320,25 @@ func _environment_test_layer_name(archetype_id: String, layer_id: String) -> Str
 	return str(layer.get("layer_display_name", layer_id.replace("_", " ").capitalize()))
 
 
+static func _parse_layout_id(layout_id: String) -> Dictionary:
+	var parts := layout_id.split("::", true, 1)
+	if parts.size() != 2:
+		return {}
+	var room := parts[0].split(":", true, 1)
+	return {"archetype_id": room[0], "layer_id": room[1] if room.size() > 1 else "", "scenario_id": parts[1]}
+
+
 func _environment_test_friendly_layout_name(layout_id: String) -> String:
-	var separator := layout_id.find("::")
-	if separator < 0:
+	var layout := _parse_layout_id(layout_id)
+	if layout.is_empty():
 		return layout_id
-	var map_id := layout_id.left(separator)
-	var scenario_id := layout_id.substr(separator + 2)
-	var archetype_id := map_id
-	var layer_id := ""
-	var layer_separator := map_id.find(":")
-	if layer_separator >= 0:
-		archetype_id = map_id.left(layer_separator)
-		layer_id = map_id.substr(layer_separator + 1)
-	var archetype := app.library.environment_archetype(archetype_id)
+	var archetype := app.library.environment_archetype(layout.archetype_id)
 	var environment_name := str(archetype.get("display_name", "")).strip_edges()
 	if environment_name.is_empty():
-		environment_name = archetype_id.replace("_", " ").capitalize()
-	if not layer_id.is_empty():
-		environment_name += " - %s" % _environment_test_layer_name(archetype_id, layer_id)
-	var context_name := "Base / No Scenario" if scenario_id == PlacementWriter.BASE_LAYOUT_ID else _environment_test_scenario_name(scenario_id)
+		environment_name = layout.archetype_id.replace("_", " ").capitalize()
+	if not layout.layer_id.is_empty():
+		environment_name += " - %s" % _environment_test_layer_name(layout.archetype_id, layout.layer_id)
+	var context_name := "Base / No Scenario" if layout.scenario_id == PlacementWriter.BASE_LAYOUT_ID else _environment_test_scenario_name(layout.scenario_id)
 	return "%s / %s" % [environment_name, context_name]
 
 
@@ -449,24 +449,16 @@ func _refresh_environment_test_board() -> void:
 
 
 func select_environment_test_layout(layout_id: String) -> bool:
-	var separator := layout_id.find("::")
-	if separator < 0:
+	var layout := _parse_layout_id(layout_id)
+	if layout.is_empty():
 		return false
-	var map_id := layout_id.left(separator)
-	var scenario_id := layout_id.substr(separator + 2)
-	var archetype_id := map_id
-	var layer_id := ""
-	var layer_separator := map_id.find(":")
-	if layer_separator >= 0:
-		archetype_id = map_id.left(layer_separator)
-		layer_id = map_id.substr(layer_separator + 1)
-	if not environment_test_select_id(app.environment_test_archetype_option, archetype_id):
+	if not environment_test_select_id(app.environment_test_archetype_option, layout.archetype_id):
 		return false
 	_refresh_environment_test_identity_options()
-	var selector_scenario_id := "__none" if scenario_id == PlacementWriter.BASE_LAYOUT_ID else scenario_id
+	var selector_scenario_id: String = "__none" if layout.scenario_id == PlacementWriter.BASE_LAYOUT_ID else layout.scenario_id
 	if not environment_test_select_id(app.environment_test_scenario_option, selector_scenario_id):
 		return false
-	if selector_scenario_id == "__none" and not environment_test_select_id(app.environment_test_layer_option, layer_id):
+	if selector_scenario_id == "__none" and not environment_test_select_id(app.environment_test_layer_option, layout.layer_id):
 		return false
 	_sync_environment_test_layer_to_scenario()
 	return PlacementWriter.layout_id(_environment_test_current_layout_environment()) == layout_id
