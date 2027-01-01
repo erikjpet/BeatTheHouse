@@ -1527,8 +1527,9 @@ func _refresh_runtime_environment_views() -> void:
 func _current_game_surface_status() -> Dictionary:
 	if game_surface_canvas == null:
 		return {}
-	# Actions need channel progress and Scratch's two display flags.
-	var status: Dictionary = game_surface_canvas.surface_realtime_ui_status()
+	# Only Slots reads animation channels from the action state, including
+	# the active bit needed to resume an unfinished spin.
+	var status: Dictionary = game_surface_canvas.surface_realtime_ui_status() if current_game != null and current_game.get_id() == "slot" else {}
 	status["small_screen_mode"] = game_surface_canvas.small_screen_mode
 	status["reduce_motion"] = game_surface_canvas.reduce_motion
 	return status
