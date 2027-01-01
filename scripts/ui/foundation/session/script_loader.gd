@@ -54,7 +54,7 @@ const WEB_UI_DEPENDENCIES := {
 }
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "RoomFocusStage", "ApartmentInteriorScript", "TicketDeskScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "VictoryCheckoutScript", "LossCloseoutScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "ScenarioActionsScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
-	1: ["TalkDockScript", "ConversationsScript", "ObjectPanelScript", "SealedActionHostScript"],
+	1: ["TalkDockScript", "ConversationsScript", "RoomEventsScript", "ObjectPanelScript", "SealedActionHostScript"],
 	4: ["CrtPracticeMenuScript"],
 	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
 	7: ["MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],

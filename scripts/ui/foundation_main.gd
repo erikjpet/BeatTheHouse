@@ -5,7 +5,6 @@ extends Control
 const Autosaves := preload("res://scripts/ui/foundation/session/autosaves.gd")
 const CabinetEntry := preload("res://scripts/ui/foundation/tables/cabinet_entry.gd")
 const CoachGuidance := preload("res://scripts/ui/foundation/dialogue/coach_guidance.gd")
-const Events := preload("res://scripts/ui/foundation/rooms/events.gd")
 const GameAudio := preload("res://scripts/ui/foundation/presentation/game_audio.gd")
 const InputPolicy := preload("res://scripts/ui/foundation/presentation/input_policy.gd")
 const InventoryUi := preload("res://scripts/ui/foundation/menus/inventory_ui.gd")
@@ -205,6 +204,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"ConversationsScript": "res://scripts/ui/foundation/dialogue/conversations.gd",
+	"RoomEventsScript": "res://scripts/ui/foundation/rooms/events.gd",
 	"ObjectPanelScript": "res://scripts/ui/foundation/rooms/object_panel.gd",
 	"ScenarioActionsScript": "res://scripts/ui/foundation/rooms/scenario_actions.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
@@ -697,7 +697,12 @@ var conversations: RefCounted:
 		if conversations == null:
 			conversations = script_loader.create_controller("ConversationsScript")
 		return conversations
-var events: Events = Events.new(self)
+var RoomEventsScript: Script
+var events: RefCounted:
+	get:
+		if events == null:
+			events = script_loader.create_controller("RoomEventsScript")
+		return events
 var game_audio: GameAudio = GameAudio.new(self)
 var input_policy: InputPolicy = InputPolicy.new(self)
 var inventory_ui: InventoryUi = InventoryUi.new(self)
@@ -988,7 +993,7 @@ func _advance_clock_in_steps(delta: float, frame_boundary: Signal) -> void:
 	if bool(clock_result.get("delivery_window_opened", false)):
 		_refresh()
 		return
-	var boundary_changed := events.apply_closing_time_clock_boundary()
+	var boundary_changed: bool = events.apply_closing_time_clock_boundary()
 	if structured_hud != null:
 		structured_hud.render_clock(FoundationHudViewModelScript.clock_model(run_state))
 	if boundary_changed or (previous_room_revision != run_state.room_presentation_revision() \
@@ -1687,13 +1692,13 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 	var debug_enabled := not debug_timing.is_empty() and current_game != null
 	var debug_stage_started_usec := 0
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
-	var talk_advanced := events.advance_talk_event_action_boundary(source)
+	var talk_advanced: bool = events.advance_talk_event_action_boundary(source)
 	if debug_enabled:
 		debug_timing["interrupt_advance_talk"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if talk_advanced:
 		return true
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
-	var closing_applied := events.apply_closing_time_action_boundary(source)
+	var closing_applied: bool = events.apply_closing_time_action_boundary(source)
 	if debug_enabled:
 		debug_timing["interrupt_closing_time"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if closing_applied:
@@ -1708,7 +1713,7 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 	if not bool(forced_travel.get("ok", false)) or travel_applied:
 		return true
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
-	var talk_enqueued := events.enqueue_talk_events_for_action_boundary(source)
+	var talk_enqueued: bool = events.enqueue_talk_events_for_action_boundary(source)
 	if debug_enabled:
 		debug_timing["interrupt_enqueue_talk"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if talk_enqueued:

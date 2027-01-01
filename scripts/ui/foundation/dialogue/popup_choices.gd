@@ -294,7 +294,7 @@ func show_event_decision(entry: Dictionary) -> void:
 	for choice: Dictionary in entry.get("choices", []):
 		var id := str(choice["id"])
 		var label := str(choice.get("label", id))
-		var callback := app.events.submit_triggered_choice.bind(event_id, id)
+		var callback: Callable = app.events.submit_triggered_choice.bind(event_id, id)
 		var enabled := bool(choice.get("enabled", true)) and not bool(choice.get("disabled", false))
 		if event_id == "eye_in_the_sky":
 			if app.current_game == null:
