@@ -548,9 +548,12 @@ static func _validate_inventory(inventory: Dictionary, generated_digest: bool = 
 		if not SOURCE_KINDS.has(record_source_kind): errors.append("semantic inventory record %s has an unauthorized provenance source." % composite_key)
 		if record_source_kind == "environment_declaration" and (collection_key != "interactions" or record_source_field != "fixed_objects"):
 			errors.append("semantic inventory record %s uses fixed-declaration provenance outside its exact interaction authority." % composite_key)
-		if typeof(source.get("record")) != TYPE_DICTIONARY or typeof(record.get("record")) != TYPE_DICTIONARY or _canonical(record.get("record")) != _canonical(source.get("record", {})):
+		var payload: Variant = record.get("record")
+		var original: Variant = source.get("record")
+		if original is not Dictionary or payload is not Dictionary \
+				or (payload != original and _canonical(payload) != _canonical(original)):
 			errors.append("semantic inventory record %s payload does not match provenance." % composite_key)
-		_validate_provenance_payload(collection_key, str(record.get("source_field", "")), source.get("record"), composite_key, errors)
+		_validate_provenance_payload(collection_key, str(record.get("source_field", "")), original, composite_key, errors)
 		if str(record.get("presentation_object_id", "")) != str(presentation_ids.get(composite_key, "")): errors.append("semantic inventory record %s presentation id does not match presentation_ids." % composite_key)
 	if seen_records.size() != expected_records.size(): errors.append("semantic inventory records do not cover every target exactly once.")
 	if provenance.size() != expected_records.size(): errors.append("semantic inventory provenance does not cover every target exactly once.")
