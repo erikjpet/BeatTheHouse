@@ -399,7 +399,7 @@ func _advance_city_installation() -> void:
 		while _next_scenery_batch < batches.size():
 			var started := Time.get_ticks_usec()
 			if started + batch_cost >= deadline:
-				return
+				break
 			var batch: Array = batches[_next_scenery_batch]
 			var parent := city.get_node(batch[0])
 			var part := (batch[2] as PackedScene).instantiate()
@@ -408,23 +408,28 @@ func _advance_city_installation() -> void:
 			_next_scenery_batch += 1
 			if uploaded_bank:
 				batch_cost = Time.get_ticks_usec() - started
-		city.remove_meta("city_scenery")
-	if uploaded_bank or Time.get_ticks_usec() >= deadline:
+		if _next_scenery_batch == batches.size():
+			city.remove_meta("city_scenery")
+	# Only base-scene meshes need registration. Use the time left when
+	# another group of static scenery would be too large for this frame.
+	if Time.get_ticks_usec() >= deadline:
 		return
-	if _next_city_mesh < _pending_city_meshes.size():
-		while _next_city_mesh < _pending_city_meshes.size():
-			var item := _pending_city_meshes[_next_city_mesh] as MeshInstance3D
-			buildings.register_mesh(item)
-			_next_city_mesh += 1
-			if Time.get_ticks_usec() >= deadline:
-				break
+	while _next_city_mesh < _pending_city_meshes.size():
+		var item := _pending_city_meshes[_next_city_mesh] as MeshInstance3D
+		buildings.register_mesh(item)
+		_next_city_mesh += 1
+		if Time.get_ticks_usec() >= deadline:
+			return
+	if not buildings.place(survey, deadline) or uploaded_bank or city.has_meta("city_scenery"):
+		return
+	# Keep at least half a frame's installation budget for the rail scene.
+	if Time.get_ticks_usec() + SCENE_REGISTRATION_BUDGET_USEC / 2 >= deadline:
 		return
 	_pending_city_meshes.clear()
 	_finish_city_installation()
 
 
 func _finish_city_installation() -> void:
-	buildings.place(survey)
 	# Train cars derive their heading from the next position.
 	railway.up_vector_enabled = false
 	for p: Array in survey.data.rail:

@@ -40,6 +40,8 @@ var tall_cells := {}
 var candidate_cache := {}
 var reveal_cache := {}
 var tallest_blocker := 0.0
+var _placement_seed: Variant
+var _indexed_buildings := 0
 
 
 func _can_block_venue(box: AABB) -> bool:
@@ -92,17 +94,22 @@ func register_mesh(building: MeshInstance3D) -> void:
 		venue_meshes[owner].append(building)
 
 
-func place(survey: RefCounted) -> void:
-	for key in leases:
-		var lot: Dictionary = survey.data.sites[key]
-		var dest: Dictionary = survey.data.sites[survey.assigned[key]]
-		leases[key].position = baseline[leases[key]] + Vector3(dest.ref[0]-lot.ref[0],0,dest.ref[1]-lot.ref[1])
-	reveal_cells.clear()
-	tall_cells.clear()
-	candidate_cache.clear()
-	reveal_cache.clear()
-	tallest_blocker = 0.0
-	for i in buildings.size():
+# The city stays hidden until every blocker has been indexed. A different
+# seed during installation moves the leases and starts the index over.
+func place(survey: RefCounted, deadline := 0) -> bool:
+	if deadline == 0 or _placement_seed != survey.layout_seed:
+		_placement_seed = survey.layout_seed
+		_indexed_buildings = 0
+		for key in leases:
+			var lot: Dictionary = survey.data.sites[key]
+			var dest: Dictionary = survey.data.sites[survey.assigned[key]]
+			leases[key].position = baseline[leases[key]] + Vector3(dest.ref[0]-lot.ref[0],0,dest.ref[1]-lot.ref[1])
+		reveal_cells.clear()
+		tall_cells.clear()
+		candidate_cache.clear()
+		reveal_cache.clear()
+		tallest_blocker = 0.0
+	for i in range(_indexed_buildings, buildings.size()):
 		# Deferred sector members are static and have no animated ancestor.
 		var item: Variant = buildings[i]
 		if item is MeshInstance3D:
@@ -120,6 +127,11 @@ func place(survey: RefCounted) -> void:
 				reveal_cells[cell].append(i)
 				if tall_or_wide:
 					tall_cells.get_or_add(cell, []).append(i)
+		if deadline > 0 and i % 64 == 63 and Time.get_ticks_usec() >= deadline:
+			_indexed_buildings = i + 1
+			return false
+	_indexed_buildings = buildings.size()
+	return true
 
 
 func _cell(point: Vector3) -> Vector2i:
