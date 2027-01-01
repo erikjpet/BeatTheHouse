@@ -899,18 +899,20 @@ func _step_hold(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dict
 	return step
 
 
+func _spin_bonus_reels(machine: Dictionary, reel_count: int, row_count: int, rng: RngStream) -> Dictionary:
+	var strips: Variant = machine.get("bonus_reel_strips")
+	if strips is not Array or strips.is_empty():
+		strips = machine.get("reel_strips")
+	return MathScript.spin_reels(strips if strips is Array else [], reel_count, row_count, rng)
+
+
 func _step_free_games(machine: Dictionary, active: Dictionary, rng: RngStream) -> Dictionary:
 	var history := _step_history(active)
 	var stake := maxi(1, int(active.get("stake", 1)))
 	var bet_id := str(active.bet_id) if active.has("bet_id") else SlotMachineState.ladder_bet_id(machine.get("bet_ladder"))
 	var reel_count := maxi(1, int(machine.get("reel_count", 5)))
 	var row_count := maxi(1, int(machine.get("row_count", 4)))
-	var reel_strips_value: Variant = machine.get("bonus_reel_strips", machine.get("reel_strips", []))
-	var reel_strips: Array = reel_strips_value as Array if typeof(reel_strips_value) == TYPE_ARRAY else []
-	if reel_strips.is_empty():
-		var fallback_strips: Variant = machine.get("reel_strips", [])
-		reel_strips = fallback_strips as Array if typeof(fallback_strips) == TYPE_ARRAY else []
-	var reels := MathScript.spin_reels(reel_strips, reel_count, row_count, rng)
+	var reels := _spin_bonus_reels(machine, reel_count, row_count, rng)
 	var stops: Array = reels.stops
 	var grid: Array = reels.grid
 	var gold_balance := _balance_large_free_game_gold(machine, active, grid, rng)
@@ -1347,12 +1349,7 @@ func _new_lock(existing_locks: Array, max_cells: int, stake: int, row_count: int
 func _hold_respin_display(machine: Dictionary, active: Dictionary, locks: Array, new_lock_events: Array, rng: RngStream) -> Dictionary:
 	var reel_count := maxi(1, int(active.get("reel_count", machine.get("reel_count", 5))))
 	var row_count := maxi(1, int(active.get("row_count", machine.get("row_count", 3))))
-	var reel_strips_value: Variant = machine.get("bonus_reel_strips", machine.get("reel_strips", []))
-	var reel_strips: Array = reel_strips_value as Array if typeof(reel_strips_value) == TYPE_ARRAY else []
-	if reel_strips.is_empty():
-		var fallback_strips: Variant = machine.get("reel_strips", [])
-		reel_strips = fallback_strips as Array if typeof(fallback_strips) == TYPE_ARRAY else []
-	var reels := MathScript.spin_reels(reel_strips, reel_count, row_count, rng)
+	var reels := _spin_bonus_reels(machine, reel_count, row_count, rng)
 	var stops: Array = reels.stops
 	var grid: Array = reels.grid
 	var lock_lookup: Dictionary = {}
