@@ -1944,24 +1944,7 @@ func _begin_incremental_prewarm() -> void:
 
 
 func _process_prewarm_chunk() -> void:
-	if OS.has_feature("web") and _prewarm_active_event_id.is_empty():
-		while not _prewarm_queue.is_empty():
-			var delivery_event_id := str(_prewarm_queue.pop_front())
-			if _stream_cache.has(delivery_event_id):
-				continue
-			if RECORDING_PATHS.has(delivery_event_id):
-				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(_recorded_stream(delivery_event_id))
-				return
-			var delivery_stream := _web_delivery_event_stream(delivery_event_id)
-			if delivery_stream != null:
-				_stream_cache[delivery_event_id] = delivery_stream
-			elif WEB_PROCEDURAL_DELIVERY_EVENT_IDS.has(delivery_event_id):
-				_begin_prewarm_event(delivery_event_id)
-				break
-			return
-		if _prewarm_active_event_id.is_empty():
-			set_process(false)
-			return
+	var web_prewarm := OS.has_feature("web")
 	if _prewarm_active_event_id.is_empty():
 		while not _prewarm_queue.is_empty():
 			var event_id := str(_prewarm_queue.pop_front())
@@ -1970,18 +1953,18 @@ func _process_prewarm_chunk() -> void:
 			if RECORDING_PATHS.has(event_id):
 				_recorded_stream(event_id)
 				return
-			if _has_native_event_master(event_id):
-				var native_stream := _native_delivery_event_stream(event_id)
-				if native_stream != null:
-					_stream_cache[event_id] = native_stream
-					return
+			var stream := _delivery_event_stream(event_id)
+			if stream != null:
+				_stream_cache[event_id] = stream
+				return
+			if web_prewarm and not WEB_PROCEDURAL_DELIVERY_EVENT_IDS.has(event_id):
+				return
 			_begin_prewarm_event(event_id)
 			break
 	if _prewarm_active_event_id.is_empty():
 		set_process(false)
 		return
 	var started_usec := Time.get_ticks_usec()
-	var web_prewarm := OS.has_feature("web")
 	var chunk_limit := mini(
 		_prewarm_active_frame_cursor + WEB_PREWARM_SAMPLES_PER_FRAME,
 		_prewarm_active_frame_count
@@ -2053,42 +2036,36 @@ func _remove_from_prewarm_queue(event_id: String) -> void:
 		_prewarm_queue.remove_at(index)
 
 
-func _has_native_event_master(event_id: String) -> bool:
-	return not OS.has_feature("web") and (
-		NATIVE_SLOT_DELIVERY_EVENTS.has(AudioDeliveryScript.master_id(event_id)) or ROULETTE_PREWARM_EVENTS.has(event_id)
-	)
+func _delivery_event_stream(event_id: String) -> AudioStreamWAV:
+	if OS.has_feature("web"):
+		return _web_delivery_event_stream(event_id)
+	if NATIVE_SLOT_DELIVERY_EVENTS.has(AudioDeliveryScript.master_id(event_id)) or ROULETTE_PREWARM_EVENTS.has(event_id):
+		return _native_delivery_event_stream(event_id)
+	return null
 
 
 func _recorded_stream(event_id: String) -> AudioStreamWAV:
 	if not _stream_cache.has(event_id):
 		_stream_cache[event_id] = load(RECORDING_PATHS[event_id]) as AudioStreamWAV
-	return _stream_cache[event_id]
+	var stream: AudioStreamWAV = _stream_cache[event_id]
+	if OS.has_feature("web"):
+		WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream)
+	return stream
 
 
 func _event_stream(event_id: String) -> AudioStreamWAV:
 	if RECORDING_PATHS.has(event_id):
-		var felt := _recorded_stream(event_id)
-		if OS.has_feature("web"):
-			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(felt)
-		return felt
+		return _recorded_stream(event_id)
 	var normalized := _normalized_event_id(event_id)
 	if _stream_cache.has(normalized):
 		return _stream_cache[normalized]
-	if _has_native_event_master(normalized):
-		var native_delivery_stream := _native_delivery_event_stream(normalized)
-		if native_delivery_stream != null:
-			_stream_cache[normalized] = native_delivery_stream
-			return native_delivery_stream
-	if OS.has_feature("web"):
-		var delivery_stream := _web_delivery_event_stream(normalized)
-		if delivery_stream != null:
-			_stream_cache[normalized] = delivery_stream
-			return delivery_stream
-	var synthesized := _synthesized_event_stream(normalized)
-	if OS.has_feature("web"):
-		WebAudioBridgeScript.prepare_pcm_stream_for_bridge(synthesized)
-	_stream_cache[normalized] = synthesized
-	return synthesized
+	var stream := _delivery_event_stream(normalized)
+	if stream == null:
+		stream = _synthesized_event_stream(normalized)
+		if OS.has_feature("web"):
+			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream)
+	_stream_cache[normalized] = stream
+	return stream
 
 
 func _synthesized_event_stream(normalized: String) -> AudioStreamWAV:
