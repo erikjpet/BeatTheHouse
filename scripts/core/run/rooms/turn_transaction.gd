@@ -20,7 +20,7 @@ static func _scenario_facts_active(run: RunState) -> bool:
 	return state is Dictionary and str(state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
 
 
-static func _scenario_preflight_environment_turn(run: RunState, uses_expiry: bool) -> Dictionary:
+static func _scenario_preflight_environment_turn(run: RunState, definition: Dictionary, uses_expiry: bool) -> Dictionary:
 	if not run._scenario_semantic_ready():
 		return {"ok": false, "inactive": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
 	var state_value: Variant = run.current_environment.get("scenario_sequence_state", {})
@@ -29,7 +29,7 @@ static func _scenario_preflight_environment_turn(run: RunState, uses_expiry: boo
 		return {"ok": false, "inactive": false, "errors": ["Dynamic room sequence turn preflight requires initialized causal state."]}
 	if str(state.get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_ACTIVE:
 		return {"ok": true, "inactive": true, "errors": []}
-	var required_causes := 1 if ScenarioSession.observes_fact_type(run, "world_boundary") else 0
+	var required_causes := 1 if ScenarioSession.observes_fact_type(definition, "world_boundary") else 0
 	if uses_expiry and not bool(state.get("expired", false)):
 		required_causes += 1
 	var queue: Variant = state.get("fact_queue")
@@ -75,8 +75,9 @@ static func advance_candidate_in_steps(run: RunState, amount: int, frame_boundar
 	var scenario_present := run.scenario_sequence_present()
 	var uses_v2_expiry := false
 	if safe_amount > 0 and scenario_present:
-		uses_v2_expiry = ScenarioSession.sequence_uses_expiry_boundary(run, "town_action")
-		var turn_preflight := _scenario_preflight_environment_turn(run, uses_v2_expiry)
+		var definition := ScenarioSession.sequence_definition_readonly(run)
+		uses_v2_expiry = ScenarioSession.sequence_uses_expiry_boundary(definition, "town_action")
+		var turn_preflight := _scenario_preflight_environment_turn(run, definition, uses_v2_expiry)
 		if not bool(turn_preflight.get("ok", false)):
 			return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(turn_preflight.get("errors", []))}
 	var forced_failure := _environment_turn_test_failure(run, "preflight")

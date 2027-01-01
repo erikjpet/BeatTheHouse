@@ -101,9 +101,7 @@ static func _cached_definition_matches_source(cached: Dictionary, source: Dictio
 	return not cached_signature.is_empty() and cached_signature == source_signature
 
 
-static func sequence_uses_expiry_boundary(run: RunState, boundary: String) -> bool:
-	if not run.scenario_sequence_present(): return false
-	var definition := sequence_definition_readonly(run)
+static func sequence_uses_expiry_boundary(definition: Dictionary, boundary: String) -> bool:
 	if boundary == "town_action" and ScenarioVenueCycle.window_minutes(definition) > 0:
 		return false
 	var sequence := ScenarioSequenceSchemaScript.sequence(definition)
@@ -416,7 +414,7 @@ static func enqueue_fact(run: RunState, fact_type: String, producer: String, pay
 	var definition := sequence_definition_readonly(run)
 	if not ScenarioSequenceSchemaScript.is_sequence(definition):
 		return {"ok": false, "inactive": true, "errors": []}
-	if not observes_fact_type(run, fact_type):
+	if not observes_fact_type(definition, fact_type):
 		return {"ok": true, "inactive": false, "ignored": true, "errors": []}
 	if not run._scenario_semantic_ready():
 		return {"ok": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
@@ -458,14 +456,12 @@ static func enqueue_fact(run: RunState, fact_type: String, producer: String, pay
 	return ScenarioEngineScript.enqueue_sequence_fact(run.current_environment, definition, typed_fact)
 
 
-static func observes_fact_type(run: RunState, fact_type: String) -> bool:
+static func observes_fact_type(definition: Dictionary, fact_type: String) -> bool:
 	var clean_fact_type := fact_type.strip_edges()
-	if clean_fact_type.is_empty():
+	var subscriptions: Variant = ScenarioSequenceSchemaScript.sequence(definition).get("fact_subscriptions")
+	if clean_fact_type.is_empty() or subscriptions is not Array:
 		return false
-	var definition := sequence_definition_readonly(run)
-	if not ScenarioSequenceSchemaScript.is_sequence(definition):
-		return false
-	for subscription_value in JsonCoerceScript._copy_array(ScenarioSequenceSchemaScript.sequence(definition).get("fact_subscriptions", [])):
+	for subscription_value in subscriptions:
 		var subscribed_type := str((subscription_value as Dictionary).get("fact_type", "")) if typeof(subscription_value) == TYPE_DICTIONARY else str(subscription_value)
 		if subscribed_type.strip_edges() == clean_fact_type:
 			return true
