@@ -2,6 +2,7 @@ class_name CageCounterViewModel
 extends RefCounted
 
 const CageEconomyModelScript := preload("res://scripts/core/casino/cage_economy_model.gd")
+const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 
 static func build(run_state: RunState) -> Dictionary:
@@ -132,15 +133,7 @@ static func _card_progress(objective: Dictionary) -> String:
 	var next_label := str(objective.get("players_card_next_tier_label", ""))
 	if next_label.is_empty():
 		return "Gold earned. No higher tier remains."
-	return "%s: %d/%d games, $%d/$%d segment net, heat %d/%d." % [
-		next_label,
-		int(objective.get("players_card_segment_games", 0)),
-		int(objective.get("players_card_next_min_games", 0)),
-		int(objective.get("players_card_segment_net_winnings", 0)),
-		int(objective.get("players_card_next_net_winnings", 0)),
-		int(objective.get("players_card_segment_max_heat", objective.get("current_heat", 0))),
-		int(objective.get("players_card_next_max_heat", 0)),
-	]
+	return PlayerTextScript.format_players_card_progress(objective, next_label)
 
 
 static func _review_detail(objective: Dictionary, flags: Dictionary, state: String) -> String:

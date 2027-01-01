@@ -288,15 +288,7 @@ static func boss_floor_incomplete_guidance(objective: Dictionary) -> String:
 	if boss_floor_heat_pressure_close(objective): return "Rourke is close enough to matter. Keep heat down or prepare for the back room."
 	if boss_floor_progress_close(objective): return "The host is nearly ready to issue the card. Finish clean play and avoid loud heat."
 	var next_label := str(objective.get("players_card_next_tier_label", "Next tier"))
-	return "%s progress: %d/%d games, $%d/$%d segment net, heat %d/%d." % [
-		next_label,
-		int(objective.get("players_card_segment_games", 0)),
-		int(objective.get("players_card_next_min_games", 0)),
-		int(objective.get("players_card_segment_net_winnings", 0)),
-		int(objective.get("players_card_next_net_winnings", 0)),
-		int(objective.get("players_card_segment_max_heat", objective.get("current_heat", 0))),
-		int(objective.get("players_card_next_max_heat", 0)),
-	]
+	return PlayerTextScript.format_players_card_progress(objective, next_label + " progress")
 
 
 static func boss_floor_progress_close(objective: Dictionary) -> bool:

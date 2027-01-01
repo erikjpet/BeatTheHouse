@@ -150,6 +150,18 @@ static func format_game_clock(total_minutes: int, include_day: bool = true, day_
 	return "Day %d%s%s" % [int(floor(float(safe_minutes) / 1440.0)) + 1, day_separator, time_text]
 
 
+static func format_players_card_progress(objective: Dictionary, label: String) -> String:
+	return "%s: %d/%d games, $%d/$%d segment net, heat %d/%d." % [
+		label,
+		int(objective.get("players_card_segment_games", 0)),
+		int(objective.get("players_card_next_min_games", 0)),
+		int(objective.get("players_card_segment_net_winnings", 0)),
+		int(objective.get("players_card_next_net_winnings", 0)),
+		int(objective.get("players_card_segment_max_heat", objective.get("current_heat", 0))),
+		int(objective.get("players_card_next_max_heat", 0)),
+	]
+
+
 static func format_currency_settlement(cash_delta: int, chips_delta: int) -> String:
 	var parts: Array[String] = []
 	if cash_delta != 0:
