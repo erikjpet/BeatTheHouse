@@ -434,9 +434,8 @@ static func _validated_event_request_deliveries(state: Dictionary) -> Dictionary
 
 static func _validated_cause_records(state: Dictionary, definition: Dictionary, host_semantics: Dictionary) -> Dictionary:
 	var errors: Array = []
-	var causes: Dictionary = {}
+	var seen: Dictionary = {}
 	var ordered_records: Array = []
-	var validated_command_records: Array = []
 	var command_receipts := JsonCoerceScript._copy_array(state.get("command_receipts", []))
 	var command_fingerprints := JsonCoerceScript._copy_dict(state.get("command_fingerprints", {}))
 	var command_records := JsonCoerceScript._copy_array(state.get("command_receipt_records", []))
@@ -453,15 +452,15 @@ static func _validated_cause_records(state: Dictionary, definition: Dictionary, 
 			continue
 		var receipt_key := str(record.get("receipt_key", ""))
 		var fingerprint := SequenceRuntimeScript.content_fingerprint(envelope)
-		var cause_key := "command|%s" % receipt_key
-		if record_index >= command_receipts.size() or str(command_receipts[record_index]) != receipt_key or str(envelope.get("idempotency_key", "")) != receipt_key or str(envelope.get("node_id", "")) != str(state.get("node_id", "")) or SequenceSchemaScript.phase(definition, str(envelope.get("expected_phase", ""))).is_empty() or OperationRegistryScript.parse_owned_identity(OperationRegistryScript.identity(str(envelope.get("owner_namespace", "")), str(envelope.get("stable_object_id", "")))).is_empty() or str(record.get("fingerprint", "")) != fingerprint or str(command_fingerprints.get(receipt_key, "")) != fingerprint or str(record.get("causal_action_descriptor_fingerprint", "")) != SequenceRuntimeScript.content_fingerprint(causal_descriptor) or not SequenceRuntimeScript.validate_causal_action_descriptor(state, definition, envelope, causal_descriptor).is_empty() or causes.has(cause_key):
+		if record_index >= command_receipts.size() or str(command_receipts[record_index]) != receipt_key or str(envelope.get("idempotency_key", "")) != receipt_key or str(envelope.get("node_id", "")) != str(state.get("node_id", "")) or SequenceSchemaScript.phase(definition, str(envelope.get("expected_phase", ""))).is_empty() or OperationRegistryScript.parse_owned_identity(OperationRegistryScript.identity(str(envelope.get("owner_namespace", "")), str(envelope.get("stable_object_id", "")))).is_empty() or str(record.get("fingerprint", "")) != fingerprint or str(command_fingerprints.get(receipt_key, "")) != fingerprint or str(record.get("causal_action_descriptor_fingerprint", "")) != SequenceRuntimeScript.content_fingerprint(causal_descriptor) or not SequenceRuntimeScript.validate_causal_action_descriptor(state, definition, envelope, causal_descriptor).is_empty() or seen.has(receipt_key):
 			errors.append("scenario command receipt record does not authenticate its exact envelope")
 			continue
-		validated_command_records.append(record)
-		causes[cause_key] = {"kind": "command", "receipt_key": receipt_key, "fingerprint": fingerprint, "envelope": envelope}
+		seen[receipt_key] = true
 		ordered_records.append({"kind": "command", "cause_ordinal": int(record.get("cause_ordinal", -1)), "record": record})
-	if command_receipts.size() != validated_command_records.size() or command_fingerprints.size() != validated_command_records.size():
+	if command_receipts.size() != seen.size() or command_fingerprints.size() != seen.size():
 		errors.append("scenario command receipts contain unauthenticated entries")
+	# Commands and facts have separate receipt namespaces.
+	seen.clear()
 	var fact_receipts := JsonCoerceScript._copy_array(state.get("fact_receipts", []))
 	var fact_fingerprints := JsonCoerceScript._copy_dict(state.get("fact_fingerprints", {}))
 	var fact_records := JsonCoerceScript._copy_array(state.get("fact_receipt_records", []))
@@ -479,12 +478,11 @@ static func _validated_cause_records(state: Dictionary, definition: Dictionary, 
 			continue
 		var receipt_key := str(record.get("receipt_key", ""))
 		var fingerprint := SequenceRuntimeScript.content_fingerprint(envelope)
-		var cause_key := "fact|%s" % receipt_key
-		if record_index >= fact_receipts.size() or str(fact_receipts[record_index]) != receipt_key or str(envelope.get("fact_id", "")) != receipt_key or int(record.get("flush_boundary_serial", -1)) < int(envelope.get("boundary_serial", 0)) or str(record.get("fingerprint", "")) != fingerprint or str(fact_fingerprints.get(receipt_key, "")) != fingerprint or causes.has(cause_key):
+		if record_index >= fact_receipts.size() or str(fact_receipts[record_index]) != receipt_key or str(envelope.get("fact_id", "")) != receipt_key or int(record.get("flush_boundary_serial", -1)) < int(envelope.get("boundary_serial", 0)) or str(record.get("fingerprint", "")) != fingerprint or str(fact_fingerprints.get(receipt_key, "")) != fingerprint or seen.has(receipt_key):
 			errors.append("scenario fact receipt record does not authenticate its exact envelope")
 			continue
 		validated_fact_records.append(record)
-		causes[cause_key] = {"kind": "fact", "receipt_key": receipt_key, "fingerprint": fingerprint, "envelope": envelope}
+		seen[receipt_key] = true
 		ordered_records.append({"kind": "fact", "cause_ordinal": int(record.get("cause_ordinal", -1)), "record": record})
 	if fact_receipts.size() != validated_fact_records.size() or fact_fingerprints.size() != validated_fact_records.size():
 		errors.append("scenario fact receipts contain unauthenticated entries")
@@ -520,7 +518,7 @@ static func _validated_cause_records(state: Dictionary, definition: Dictionary, 
 		prior_effective_boundary = int(batch.get("effective_boundary_serial", 0))
 	if next_fact_record_index != validated_fact_records.size() or validated_batch_records.size() != batch_records.size():
 		errors.append("scenario fact receipt records are not covered exactly once by authenticated flush batches")
-	return {"causes": causes, "command_records": validated_command_records, "fact_records": validated_fact_records, "fact_batch_records": validated_batch_records, "ordered_records": ordered_records, "errors": errors}
+	return {"fact_batch_records": validated_batch_records, "ordered_records": ordered_records, "errors": errors}
 
 
 static func _validated_visit_records(state: Dictionary) -> Dictionary:
