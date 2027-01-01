@@ -186,13 +186,9 @@ static func _overflow_stable_hash(text: String) -> int:
 
 
 static func _valid_sha256(value: String) -> bool:
-	if value.length() != 64 or value != value.to_lower():
-		return false
-	for index in range(value.length()):
-		var code := value.unicode_at(index)
-		if not (code >= 48 and code <= 57) and not (code >= 97 and code <= 102):
-			return false
-	return true
+	# Godot allows a leading sign. Receipts require unsigned lowercase hex.
+	return value.length() == 64 and value.is_valid_hex_number(false) \
+			and not value.begins_with("-") and not value.begins_with("+") and value == value.to_lower()
 
 
 static func coerce_enum(value: Variant, allowed: Array, fallback: String) -> String:
