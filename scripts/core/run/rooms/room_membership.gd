@@ -459,6 +459,19 @@ static func publish_runtime_manifest_entries(environment: Dictionary, owned_sour
 	return true
 
 
+# Append the common fields in publication order. Room changes compare serialized entries.
+static func _add_physical_entry(entries: Array, entry: Dictionary, index: int, action_ids: Array, metadata: Dictionary = {}) -> void:
+	entry["spot_field"] = "runtime_object_manifest_entries"
+	entry["index"] = index
+	entry["required"] = true
+	entry["active"] = true
+	entry["physical"] = true
+	entry["action_ids"] = action_ids
+	if not metadata.is_empty():
+		entry["metadata"] = metadata
+	entries.append(entry)
+
+
 static func _sync_contextual_manifest_entries(run: RunState, environment: Dictionary) -> bool:
 	var owned_sources := ["crew_presence", "delivery_physical", "delivery_contact", "home_return_exit"]
 	var next_entries: Array = []
@@ -476,7 +489,7 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 		var contact_event_active := not contact_event_id.is_empty() and event_ids.has(contact_event_id) and not resolved_event_ids.has(contact_event_id)
 		if member_id.is_empty() or line.is_empty() or contact_event_active:
 			continue
-		next_entries.append({
+		_add_physical_entry(next_entries, {
 			"object_id": "crew_presence:%s" % member_id,
 			"runtime_owner": "crew_presence",
 			"object_type": "dialogue",
@@ -487,14 +500,7 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 			"render_key": "crew_presence",
 			"label": member_id.trim_prefix("crew_").capitalize(),
 			"visual_prop": "patron",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": crew_index,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {"rank": str(presence.get("rank", "marker")), "line": line},
-		})
+		}, crew_index, [], {"rank": str(presence.get("rank", "marker")), "line": line})
 		crew_index += 1
 
 	if is_same(environment, run.current_environment):
@@ -509,7 +515,7 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 			if object_id.is_empty() or host_kind.is_empty() or verbs.is_empty():
 				continue
 			var package_host := host_kind == "package"
-			next_entries.append({
+			_add_physical_entry(next_entries, {
 				"object_id": object_id,
 				"runtime_owner": "delivery_physical",
 				"object_type": "delivery",
@@ -519,13 +525,10 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 				"render_key": "crate" if package_host else "street_sign",
 				"label": str(interaction.get("label", host_kind.replace("_", " ").capitalize())),
 				"visual_prop": "crate" if package_host else "street_sign",
-				"spot_field": "runtime_object_manifest_entries",
-				"index": delivery_index,
-				"required": true,
-				"active": true,
-				"physical": true,
-				"action_ids": ["delivery_physical_action"],
-				"metadata": {"host_kind": host_kind, "verbs": verbs, "node_id": str(interaction.get("node_id", ""))},
+			}, delivery_index, ["delivery_physical_action"], {
+				"host_kind": host_kind,
+				"verbs": verbs,
+				"node_id": str(interaction.get("node_id", "")),
 			})
 			delivery_index += 1
 
@@ -544,7 +547,7 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 					break
 			var contact_id := str(handoff_target.get("contact_id", "delivery_contact_%s" % handoff_node_id)).strip_edges()
 			var contact_label := str(handoff_target.get("contact_label", "the marked contact")).strip_edges()
-			next_entries.append({
+			_add_physical_entry(next_entries, {
 				"object_id": str(handoff.get("object_id", "delivery:handoff:%s" % handoff_node_id)),
 				"runtime_owner": "delivery_contact",
 				"object_type": "delivery",
@@ -556,20 +559,13 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 				"label": contact_label.capitalize(),
 				"visual_prop": "patron_talk",
 				"icon_key": "dialogue",
-				"spot_field": "runtime_object_manifest_entries",
-				"index": 0,
-				"required": true,
-				"active": true,
-				"physical": true,
-				"action_ids": ["delivery_handoff_direct"],
-				"metadata": {"contact_id": contact_id, "node_id": handoff_node_id},
-			})
+			}, 0, ["delivery_handoff_direct"], {"contact_id": contact_id, "node_id": handoff_node_id})
 
 	var parent_archetype_id := str(run.home_state.get("parent_archetype_id", "")).strip_edges()
 	var home_node_id := str(run.home_state.get("home_node_id", "")).strip_edges()
 	if run.home_is_active() and not parent_archetype_id.is_empty() and not home_node_id.is_empty() \
 			and str(environment.get("archetype_id", "")).strip_edges() == parent_archetype_id:
-		next_entries.append({
+		_add_physical_entry(next_entries, {
 			"object_id": "travel:%s" % home_node_id,
 			"runtime_owner": "home_return_exit",
 			"object_type": "travel",
@@ -579,13 +575,7 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 			"render_key": "door",
 			"label": "Room Door",
 			"visual_prop": "door",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": ["enter_room"],
-		})
+		}, 0, ["enter_room"])
 
 	return publish_runtime_manifest_entries(environment, owned_sources, next_entries)
 
@@ -603,7 +593,7 @@ static func _sync_numbers_manifest_entries(run: RunState, environment: Dictionar
 			venue_row = candidate
 			break
 	if not venue_row.is_empty() and not at_punchline_desk:
-		next_entries.append({
+		_add_physical_entry(next_entries, {
 			"object_id": "numbers:book",
 			"runtime_owner": "numbers_runtime",
 			"object_type": "numbers",
@@ -614,15 +604,9 @@ static func _sync_numbers_manifest_entries(run: RunState, environment: Dictionar
 			"render_key": "paper_note",
 			"label": "%s Numbers Book" % str(venue_row.get("label", "Local")),
 			"visual_prop": "paper_note",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-		})
+		}, 0, [])
 	if run._numbers_silas_is_here_in_environment(environment):
-		next_entries.append({
+		_add_physical_entry(next_entries, {
 			"object_id": "numbers:silas",
 			"runtime_owner": "numbers_runtime",
 			"object_type": "dialogue",
@@ -633,13 +617,7 @@ static func _sync_numbers_manifest_entries(run: RunState, environment: Dictionar
 			"render_key": "numbers_silas",
 			"label": "Silas Crow",
 			"visual_prop": "patron_talk",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-		})
+		}, 0, [])
 
 	return publish_runtime_manifest_entries(environment, owned_sources, next_entries)
 
@@ -655,7 +633,7 @@ static func sync_crew_heist_manifest_entries(environment: Dictionary) -> bool:
 	var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
 	var resolved_event_ids := JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))
 	if archetype_id in RunState.GRAND_CASINO_ARCHETYPE_IDS and event_ids.has(EVENT_ID) and not resolved_event_ids.has(EVENT_ID):
-		next_entries.append({
+		_add_physical_entry(next_entries, {
 			"object_id": OBJECT_ID,
 			"runtime_owner": RUNTIME_OWNER,
 			"object_type": "event",
@@ -667,13 +645,6 @@ static func sync_crew_heist_manifest_entries(environment: Dictionary) -> bool:
 			"label": "The Live Table",
 			"visual_prop": "card_table",
 			"icon_key": "crew",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [OBJECT_ID],
-			"metadata": {"role": "staff", "runtime_event_id": EVENT_ID},
-		})
+		}, 0, [OBJECT_ID], {"role": "staff", "runtime_event_id": EVENT_ID})
 
 	return publish_runtime_manifest_entries(environment, owned_sources, next_entries)
