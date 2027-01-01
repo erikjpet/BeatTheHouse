@@ -322,7 +322,7 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 static func resolve_in_steps(base_records: Array, projection: Dictionary, environment: Dictionary, frame_boundary: Signal) -> Dictionary:
 	var resolved_projection := projection.duplicate(true)
 	base_records = _live_layout_records(base_records, resolved_projection, environment)
-	var semantic_state := _dict(resolved_projection.get("semantic_state", {}))
+	var semantic_state := _record_view(resolved_projection.get("semantic_state", {}))
 	var passive_audit := {
 		"active": false,
 		"valid": true,
@@ -369,17 +369,17 @@ static func resolve_in_steps(base_records: Array, projection: Dictionary, enviro
 	var resolved_scenes: Dictionary = {}
 	var resolved_actors: Dictionary = {}
 	var surface_map := EnvironmentPlacementScript.surface_map(environment)
-	semantic_state = _attach_abstract_actions_to_room_objects(semantic_state, surface_map, base_records, warnings, errors)
-	var interactions := _dict(semantic_state.get("interactions", {}))
+	_attach_abstract_actions_to_room_objects(semantic_state, surface_map, base_records, warnings, errors)
+	var interactions := _record_view(semantic_state.get("interactions", {}))
 	var placement_queue: Array = []
 	for collection_entry in [[semantic_state.get("scene_objects", {}), false], [semantic_state.get("actors", {}), true]]:
-		var collection := _dict((collection_entry as Array)[0])
+		var collection := _record_view((collection_entry as Array)[0])
 		var actor := bool((collection_entry as Array)[1])
 		for identity_value in collection.keys():
 			var identity := str(identity_value)
-			var semantic := _dict(collection.get(identity_value, {}))
+			var semantic := _record_view(collection.get(identity_value, {}))
 			var classified_semantic := semantic.duplicate(true)
-			var interaction := _dict(interactions.get(identity, {}))
+			var interaction := _record_view(interactions.get(identity, {}))
 			var safe_exit := bool(interaction.get("safe_exit", false))
 			var navigation_exit := _interaction_navigates_environment(interaction)
 			var queue_entry := {
@@ -435,12 +435,12 @@ static func resolve_in_steps(base_records: Array, projection: Dictionary, enviro
 	if not frame_boundary.is_null(): await frame_boundary
 	_validate_visual_access(resolved_scenes, resolved_actors, obstacles, errors)
 	_validate_actor_routes(resolved_actors, obstacles, errors)
-	_validate_visual_interaction_consistency(_dict(semantic_state.get("interactions", {})), resolved_scenes, resolved_actors, errors)
+	_validate_visual_interaction_consistency(interactions, resolved_scenes, resolved_actors, errors)
 	_add_visual_authority(authority, resolved_scenes, "scene_object")
 	_add_visual_authority(authority, resolved_actors, "actor")
 	_seal_projection_coverage(authority, semantic_state, errors)
 	if not frame_boundary.is_null(): await frame_boundary
-	var interaction_audit := _validate_interactions(_dict(semantic_state.get("interactions", {})), authority, obstacles, base_records, environment, errors, warnings)
+	var interaction_audit := _validate_interactions(interactions, authority, obstacles, base_records, environment, errors, warnings)
 	_validate_authority(authority, errors)
 	if not frame_boundary.is_null(): await frame_boundary
 	var authority_digest := EnvironmentSlotBinderScript.layout_records_digest(authority)
@@ -511,18 +511,18 @@ static func _attach_abstract_actions_to_room_objects(
 	base_records: Array,
 	warnings: Array,
 	errors: Array
-) -> Dictionary:
-	var result := semantic_state.duplicate(true)
-	var scenes := _dict(result.get("scene_objects", {}))
-	var actors := _dict(result.get("actors", {}))
-	var interactions := _dict(result.get("interactions", {}))
+) -> void:
+	# resolve_in_steps already detached the whole projection, including these collections.
+	var scenes := _record_view(semantic_state.get("scene_objects", {}))
+	var actors := _record_view(semantic_state.get("actors", {}))
+	var interactions := _record_view(semantic_state.get("interactions", {}))
 	var abstract_ids: Array = []
 	for identity_value in scenes.keys():
 		var identity := str(identity_value)
-		var semantic := _dict(scenes.get(identity_value, {}))
+		var semantic := _record_view(scenes.get(identity_value, {}))
 		if semantic.is_empty() or not bool(semantic.get("present", true)):
 			continue
-		var interaction := _dict(interactions.get(identity, {}))
+		var interaction := _record_view(interactions.get(identity, {}))
 		var navigation_exit := _interaction_navigates_environment(interaction)
 		var entry := {
 			"identity": identity,
@@ -573,10 +573,9 @@ static func _attach_abstract_actions_to_room_objects(
 		target["present"] = true
 		target["visible"] = true
 		interactions[target_identity] = target
-	result["scene_objects"] = scenes
-	result["actors"] = actors
-	result["interactions"] = interactions
-	return result
+	semantic_state["scene_objects"] = scenes
+	semantic_state["actors"] = actors
+	semantic_state["interactions"] = interactions
 
 
 static func _abstract_action_target(
