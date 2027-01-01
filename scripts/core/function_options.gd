@@ -2,15 +2,6 @@ class_name FunctionOptions
 extends RefCounted
 
 
-class SlotSpinResultOptions extends RefCounted:
-	var values: Dictionary
-
-	static func from(values_value: Dictionary) -> SlotSpinResultOptions:
-		var options := SlotSpinResultOptions.new()
-		options.values = values_value
-		return options
-
-
 class ScenarioAuthorityRecordOptions extends RefCounted:
 	var values: Dictionary
 

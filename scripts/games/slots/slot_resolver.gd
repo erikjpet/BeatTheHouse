@@ -210,7 +210,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		machine["active_bonus"] = active_bonus
 		machine["slot_bonus_trigger_revealed"] = false
 	_apply_animation_plan_to_machine(machine, animation_plan)
-	var result: Dictionary = _spin_result(FunctionOptions.SlotSpinResultOptions.from({
+	var result: Dictionary = _spin_result({
 		"machine": machine,
 		"entry": entry,
 		"action_id": normalized_action,
@@ -227,7 +227,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		"free_spin": free_spin,
 		"cross_effects": cross_effects,
 		"include_presentation_payload": include_presentation_payload,
-	}))
+	})
 	return {"machine": StateScript.normalize(machine) if normalize_machine else machine, "result": result}
 
 
@@ -293,12 +293,12 @@ func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream,
 	hit["security_cost"] = delta
 	_apply_animation_plan_to_machine(machine, plan)
 	machine["last_net"] = int(machine.last_net) + delta
-	var result := _spin_result(FunctionOptions.SlotSpinResultOptions.from({
+	var result := _spin_result({
 		"machine": machine, "entry": entry, "action_id": Token.ACTION, "stake": stake, "stake_cost": 0,
 		"payout": 0, "bankroll_delta": delta, "suspicion_delta": costs.suspicion_delta,
 		"environment": environment, "animation_plan": plan, "feature_triggered": caught,
 		"active_bonus": bonus, "token_event": hit, "cross_effects": costs,
-	}))
+	})
 	return {"machine": machine, "result": result}
 
 
@@ -1021,24 +1021,24 @@ func _slot_resolve_cross_effects(payout: int, stake: int, stake_cost: int, bankr
 	return effects
 
 
-func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
-	var machine: Dictionary = options.values.get("machine", {})
-	var entry: Dictionary = options.values.get("entry", {})
-	var action_id := str(options.values.get("action_id", ""))
-	var stake := int(options.values.get("stake", 0))
-	var stake_cost := int(options.values.get("stake_cost", 0))
-	var payout := int(options.values.get("payout", 0))
-	var bankroll_delta := int(options.values.get("bankroll_delta", 0))
-	var suspicion_delta := int(options.values.get("suspicion_delta", 0))
-	var environment: Dictionary = options.values.get("environment", {})
-	var animation_plan: Dictionary = options.values.get("animation_plan", {})
-	var feature_triggered := bool(options.values.get("feature_triggered", false))
-	var active_bonus: Dictionary = options.values.get("active_bonus", {})
-	var side_effects: Dictionary = options.values.get("side_effects", {})
-	var free_spin := bool(options.values.get("free_spin", false))
-	var token_event: Dictionary = options.values.get("token_event", {})
-	var cross_effects: Dictionary = options.values.get("cross_effects", {})
-	var include_presentation_payload := bool(options.values.get("include_presentation_payload", true))
+func _spin_result(options: Dictionary) -> Dictionary:
+	var machine: Dictionary = options.get("machine", {})
+	var entry: Dictionary = options.get("entry", {})
+	var action_id := str(options.get("action_id", ""))
+	var stake := int(options.get("stake", 0))
+	var stake_cost := int(options.get("stake_cost", 0))
+	var payout := int(options.get("payout", 0))
+	var bankroll_delta := int(options.get("bankroll_delta", 0))
+	var suspicion_delta := int(options.get("suspicion_delta", 0))
+	var environment: Dictionary = options.get("environment", {})
+	var animation_plan: Dictionary = options.get("animation_plan", {})
+	var feature_triggered := bool(options.get("feature_triggered", false))
+	var active_bonus: Dictionary = options.get("active_bonus", {})
+	var side_effects: Dictionary = options.get("side_effects", {})
+	var free_spin := bool(options.get("free_spin", false))
+	var token_event: Dictionary = options.get("token_event", {})
+	var cross_effects: Dictionary = options.get("cross_effects", {})
+	var include_presentation_payload := bool(options.get("include_presentation_payload", true))
 	var classification := str(machine.get("last_classification", "zero_loss"))
 	var grade := str(token_event.get("skill_outcome", ""))
 	var accuracy := 100 if grade == "perfect" else 50 if grade == "close" else 0
