@@ -21,7 +21,6 @@ const Settings := preload("res://scripts/ui/foundation/menus/settings.gd")
 const StatusHud := preload("res://scripts/ui/foundation/presentation/status_hud.gd")
 const SurfaceClock := preload("res://scripts/ui/foundation/tables/surface_clock.gd")
 const SurfaceRefresh := preload("res://scripts/ui/foundation/tables/surface_refresh.gd")
-const TableCommands := preload("res://scripts/ui/foundation/tables/table_commands.gd")
 const TravelTransition := preload("res://scripts/ui/foundation/travel/travel_transition.gd")
 const UiRecovery := preload("res://scripts/ui/foundation/session/ui_recovery.gd")
 const UiStyle := preload("res://scripts/ui/foundation/presentation/ui_style.gd")
@@ -215,6 +214,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"EnvironmentInteractionViewModelScript": "res://scripts/ui/rooms/environment_interaction_view_model.gd",
 	"TransactionsScript": "res://scripts/ui/foundation/rooms/transactions.gd",
 	"RoomRuntimeScript": "res://scripts/ui/foundation/rooms/room_runtime.gd",
+	"TableCommandsScript": "res://scripts/ui/foundation/tables/table_commands.gd",
 	"RoomInteractionScript": "res://scripts/ui/foundation/rooms/room_interaction.gd",
 	"EnvironmentInteractionControllerScript": "res://scripts/ui/rooms/environment_interaction_controller.gd",
 	"FoundationActionViewModelScript": "res://scripts/ui/foundation_action_view_model.gd",
@@ -783,7 +783,17 @@ var settings: Settings = Settings.new(self)
 var status_hud: StatusHud = StatusHud.new(self)
 var surface_clock: SurfaceClock = SurfaceClock.new(self)
 var surface_refresh: SurfaceRefresh = SurfaceRefresh.new(self)
-var table_commands: TableCommands = TableCommands.new(self)
+var TableCommandsScript: Script
+var _table_commands: RefCounted
+var table_commands: RefCounted:
+	get:
+		if _table_commands == null:
+			_table_commands = script_loader.create_controller("TableCommandsScript")
+		return _table_commands
+# The title polls input and settlement before there is a table.
+var spin_pending: bool:
+	get:
+		return _table_commands != null and _table_commands.spin_pending
 var TalkQueueScript: Script
 var talk_queue: RefCounted:
 	get:
@@ -867,7 +877,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if table_commands.spin_pending:
+	if spin_pending:
 		table_commands.advance_settlement()
 		return
 	if room_catalog.venue_refresh_active:
@@ -927,7 +937,7 @@ func _process(delta: float) -> void:
 		return
 	if current_screen == SCREEN_GAME:
 		_timed("snapshot_builds", _advance_game_surface_frame_callable)
-		if table_commands.spin_pending or not _rourke_resolution.is_empty():
+		if spin_pending or not _rourke_resolution.is_empty():
 			return
 	if status_hud.financial_hud_dirty:
 		_timed("snapshot_builds", financial_hud_refresh_callable)
@@ -945,7 +955,7 @@ func _process(delta: float) -> void:
 
 func _advance_game_surface_frame() -> void:
 	_timed("surface_automation", _advance_game_surface_automation_callable)
-	if table_commands.spin_pending or not _rourke_resolution.is_empty():
+	if spin_pending or not _rourke_resolution.is_empty():
 		return
 	_timed("surface_realtime", _advance_game_surface_realtime_callable)
 
@@ -1171,7 +1181,7 @@ func _input(event: InputEvent) -> void:
 		return
 	settings.cancel_portrait_start_pointer(event)
 	settings.cancel_portrait_hud_pointer(event)
-	if table_commands.spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		get_viewport().set_input_as_handled()
 		return
 	if game_audio.is_web_audio_unlock_gesture(event):
@@ -1262,7 +1272,7 @@ func _flush_pending_autosave_for_lifecycle() -> bool:
 		return false
 	if not pending_autosave and not save_service.async_save_in_flight() and not _web_manual_save_writing:
 		return false
-	if table_commands.spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
+	if spin_pending or room_catalog.venue_refresh_active or not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		return false
 	_lifecycle_save_flush_active = true
 	var saved := autosaves.write_foundation_run_save("Saving to Resume Slot...", true) if _web_manual_save_writing \
@@ -1307,8 +1317,9 @@ func _remove_web_lifecycle_callbacks() -> void:
 
 func _exit_tree() -> void:
 	_remove_web_lifecycle_callbacks()
-	table_commands.drain_spin()
-	table_commands.cancel_rourke_resolution(false)
+	if _table_commands != null:
+		_table_commands.drain_spin()
+		_table_commands.cancel_rourke_resolution(false)
 	travel_transition.cancel_travel_presentation()
 	if modal_focus_scope != null and modal_focus_scope.has_method("clear"):
 		modal_focus_scope.call("clear")

@@ -116,7 +116,7 @@ func _overlay_blocks_room() -> bool:
 
 
 func routed_input_locked() -> bool:
-	if app.table_commands.spin_pending or app.room_catalog.venue_refresh_active:
+	if app.spin_pending or app.room_catalog.venue_refresh_active:
 		return true
 	if not app._pending_cabinet_open.is_empty() or not app.terminal_game_result_presentation.is_empty():
 		return true
