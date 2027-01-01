@@ -24,6 +24,7 @@ const WEB_UI_DEPENDENCIES := {
 		"res://scripts/ui/tickets/scratch_shelf_gallery.gd",
 		"res://scripts/ui/tickets/scratch_vendor_dialog.gd",
 	],
+	"RunEndingScript": ["res://scripts/core/run_terminal_evaluator.gd"],
 	"RourkeEscortScript": [
 		"res://scripts/ui/rourke/side_game.gd",
 		"res://scripts/ui/rourke/trick_stage.gd",
