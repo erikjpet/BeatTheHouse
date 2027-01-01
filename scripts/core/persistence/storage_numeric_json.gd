@@ -282,23 +282,17 @@ static func _occupied_number_strings(value: Variant) -> Dictionary:
 
 
 static func _restore_numbers(value: Variant, replacements: Dictionary) -> void:
+	if value is not Dictionary and value is not Array:
+		return
 	var pending: Array = [value]
 	while not pending.is_empty():
 		var item: Variant = pending.pop_back()
-		if item is Dictionary:
-			for key in item:
-				var child: Variant = item[key]
-				if child is String and replacements.has(child):
-					item[key] = replacements[child]
-				elif child is Dictionary or child is Array:
-					pending.append(child)
-		elif item is Array:
-			for index in range(item.size()):
-				var child: Variant = item[index]
-				if child is String and replacements.has(child):
-					item[index] = replacements[child]
-				elif child is Dictionary or child is Array:
-					pending.append(child)
+		for key in (item.size() if item is Array else item):
+			var child: Variant = item[key]
+			if child is String and replacements.has(child):
+				item[key] = replacements[child]
+			elif child is Dictionary or child is Array:
+				pending.append(child)
 
 
 # Leaves the unvisited values in place so a Web save can resume next frame.
