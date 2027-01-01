@@ -56,6 +56,7 @@ static func describe(item: Dictionary, context: Dictionary = {}, build_badges :=
 	var kind := _item_kind(item)
 	var rolled := kind == Resolver.ITEM_CLASS_COLLECTION or item.has("float_bindings")
 	words["indirect"] = rolled
+	var authored := item.has("effect_lines") and item.has("purpose_summary")
 	if kind == Resolver.ITEM_CLASS_PLAYERS_CARD:
 		var help := Resolver.new().players_card_help()
 		words.lines = help.effect_lines
@@ -70,19 +71,20 @@ static func describe(item: Dictionary, context: Dictionary = {}, build_badges :=
 			if id in tools:
 				_append(words, "trick_tool", 1)
 				break
-		for pair: Dictionary in effect.get("synergies", []):
-			var combo := {"lines": [], "games": [], "indirect": true}
-			_append_group(combo, pair.get("effects", {}), pair.get("families", {}), id, rolled)
-			var requirements := _requirements(pair)
-			for line: String in combo.lines:
-				words.synergies.append("With %s, %s%s" % [requirements, line.left(1).to_lower(), line.substr(1)])
+		if not authored:
+			for pair: Dictionary in effect.get("synergies", []):
+				var combo := {"lines": [], "games": [], "indirect": true}
+				_append_group(combo, pair.get("effects", {}), pair.get("families", {}), id, rolled)
+				var requirements := _requirements(pair)
+				for line: String in combo.lines:
+					words.synergies.append("With %s, %s%s" % [requirements, line.left(1).to_lower(), line.substr(1)])
 		words.use = _instructions(id, kind, effect, bool(context.get("home", false)), bool(item.get("loadout_eligible", true)))
 	if words.lines.is_empty():
 		words.lines = ["This roll gives no bonus at its current strength."] if rolled else context.get("lines", [])
 	words.summary = str(words.lines[0]) if not words.lines.is_empty() else str(context.get("summary", item.get("effect_summary", "")))
 	words.affinity = affinity(words.games)
 	# Preserve authored cards, including their exact purchase and carry conditions.
-	if item.has("effect_lines") and item.has("purpose_summary"):
+	if authored:
 		words.lines = item.effect_lines
 		words.summary = item.purpose_summary
 		words.affinity = item.get("game_affinity_label", words.affinity)
