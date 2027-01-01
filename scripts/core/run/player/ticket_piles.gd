@@ -89,13 +89,13 @@ static func pile_summary(run: RunState, item_id: String) -> Dictionary:
 			var origin_name := str(state.get("origin_name", "Unknown location")).strip_edges()
 			if not origin_name.is_empty() and not origin_names.has(origin_name):
 				origin_names.append(origin_name)
-			var winners := _dictionary_array(state.get("winner_pile", []))
+			var winners := JsonCoerce._dictionary_array(state.get("winner_pile", []), false)
 			winner_count += winners.size()
 			for ticket in winners:
 				face_value += maxi(0, int((ticket as Dictionary).get("payout", 0)))
 			if kind == "pull_tabs":
 				unplayed_count += _array_size(state.get("tray_stack", []))
-				for ticket in _dictionary_array(state.get("ticket_stack", [])):
+				for ticket in JsonCoerce._dictionary_array(state.get("ticket_stack", []), false):
 					var ticket_data: Dictionary = ticket
 					if int(ticket_data.get("revealed_count", 0)) < _array_size(ticket_data.get("rows")):
 						unplayed_count += 1
@@ -245,16 +245,6 @@ static func _unplayed_scratch_count(state: Dictionary) -> int:
 
 static func _array_size(value: Variant) -> int:
 	return (value as Array).size() if typeof(value) == TYPE_ARRAY else 0
-
-
-static func _dictionary_array(value: Variant) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for entry in value as Array:
-		if typeof(entry) == TYPE_DICTIONARY:
-			result.append(entry)
-	return result
 
 
 static func normalize_piles(value: Dictionary) -> Dictionary:

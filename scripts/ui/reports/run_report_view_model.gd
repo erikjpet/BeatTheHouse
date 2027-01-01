@@ -80,7 +80,7 @@ static func snapshot_run(run: RunState) -> Dictionary:
 
 
 static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary:
-	var story_log := _dict_array(run_data.get("story_log", []))
+	var story_log := JsonCoerceScript._dictionary_array(run_data.get("story_log", []), false)
 	var money_flow := build_money_flow(_money_story_with_recorded_heist_payout(run_data, story_log), catalogs, run_data.get("story_money_archive", {}), int(run_data.get("story_log_archive_count", 0)))
 	var outcome := build_outcome(run_data, JsonCoerceScript._copy_dict(catalogs.get("outcomes", {})))
 	var score := JsonCoerceScript._copy_dict(run_data.get("terminal_score", {}))
@@ -99,7 +99,7 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 		story_log,
 		RunState.GAME_CLOCK_START_MINUTE,
 		end_game_clock_minutes,
-		_dict_array(run_data.get("environment_history", [])),
+		JsonCoerceScript._dictionary_array(run_data.get("environment_history", []), false),
 		JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	)
 	var report_map := build_report_map_snapshot(world_map, timeline)
@@ -113,11 +113,11 @@ static func build(run_data: Dictionary, catalogs: Dictionary = {}) -> Dictionary
 			"show_winner_bonus": bool(outcome.get("won", false)),
 			"final_score": int(score.get("score", 0)),
 		},
-		"items": build_item_fates(_inventory_item_ids(run_data.get("inventory", [])), _dict_array(run_data.get("debt", [])), story_log, item_catalog),
+		"items": build_item_fates(_inventory_item_ids(run_data.get("inventory", [])), JsonCoerceScript._dictionary_array(run_data.get("debt", []), false), story_log, item_catalog),
 		"take_home_item_reward": build_take_home_item_reward(run_data, item_catalog),
 		"bag_reward": build_bag_reward(run_data),
 		"meta_reward": build_meta_reward(run_data),
-		"debts": build_debt_ledger(_dict_array(run_data.get("debt", [])), story_log),
+		"debts": build_debt_ledger(JsonCoerceScript._dictionary_array(run_data.get("debt", []), false), story_log),
 		"money_rows": money_flow.rows,
 		"money_coverage": money_flow.coverage,
 		"release_0_6": build_release_ledger(run_data),
@@ -208,7 +208,7 @@ static func _world_ledger(run_data: Dictionary) -> Dictionary:
 	var current_environment := JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	_record_scenario(scenario_by_id, current_environment)
 	var world_map := _readonly_dict(run_data.get("world_map"))
-	for node_value in _dict_array(world_map.get("nodes", [])):
+	for node_value in JsonCoerceScript._dictionary_array(world_map.get("nodes", []), false):
 		var node_id := str(node_value.get("id", "")).strip_edges()
 		if not visited.has(node_id):
 			continue
@@ -217,7 +217,7 @@ static func _world_ledger(run_data: Dictionary) -> Dictionary:
 	scenarios.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return str(a.get("label", "")) < str(b.get("label", "")))
 	var notable_lookup := {}
 	var sweeps := 0
-	for entry in _dict_array(run_data.get("story_log", [])):
+	for entry in JsonCoerceScript._dictionary_array(run_data.get("story_log", []), false):
 		if str(entry.get("type", "")) == "police_sweep_encounter":
 			sweeps += 1
 		var event_id := str(entry.get("event_id", "")).strip_edges()
@@ -248,7 +248,7 @@ static func _world_ledger(run_data: Dictionary) -> Dictionary:
 
 static func _numbers_ledger(run_data: Dictionary) -> Dictionary:
 	var state := JsonCoerceScript._copy_dict(run_data.get("numbers_state", {}))
-	var slips := _dict_array(state.get("slips", []))
+	var slips := JsonCoerceScript._dictionary_array(state.get("slips", []), false)
 	var hits := 0
 	for slip in slips:
 		if str(slip.get("status", "")) == "settled" and bool(slip.get("won", false)):
@@ -284,7 +284,7 @@ static func _deliveries_ledger(run_data: Dictionary) -> Dictionary:
 
 static func _crew_rows(crew: Dictionary) -> Array:
 	var member_labels: Array[String] = []
-	for member in _dict_array(crew.get("members_met", [])):
+	for member in JsonCoerceScript._dictionary_array(crew.get("members_met", []), false):
 		member_labels.append(str(member.get("label", "")))
 	var rows: Array = [
 		{"label": "Path", "value": "Walked" if bool(crew.get("path_walked", false)) else "Untouched"},
@@ -342,7 +342,7 @@ static func _visited_node_ids(run_data: Dictionary) -> Array:
 	var result: Array = []
 	for value in JsonCoerceScript._copy_array(_readonly_dict(run_data.get("world_map")).get("visited_path", [])):
 		_append_unique_string(result, str(value))
-	for entry in _dict_array(run_data.get("environment_history", [])):
+	for entry in JsonCoerceScript._dictionary_array(run_data.get("environment_history", []), false):
 		_append_unique_string(result, str(entry.get("world_node_id", entry.get("archetype_id", entry.get("id", "")))))
 	var current := JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	_append_unique_string(result, str(current.get("world_node_id", current.get("archetype_id", current.get("id", "")))))
@@ -380,7 +380,7 @@ static func build_meta_reward(run_data: Dictionary) -> Dictionary:
 		return {"visible": true, "kind": "heist_gold", "title": "%d gold" % gold, "prize": "%d gold" % gold, "detail": "Your cut of the heist, deposited at home."}
 	var card := JsonCoerceScript._copy_dict(flags.get(PLAYERS_CARD_REWARD_FLAG, {}))
 	var chips := JsonCoerceScript._copy_dict(flags.get(GRAND_CASINO_CHIPS_REWARD_FLAG, {}))
-	var destroyed := _dict_array(flags.get(PLAYERS_CARD_DESTROYED_FLAG, []))
+	var destroyed := JsonCoerceScript._dictionary_array(flags.get(PLAYERS_CARD_DESTROYED_FLAG, []), false)
 	var prestige := JsonCoerceScript._copy_dict(flags.get(PRESTIGE_RESULT_FLAG, {}))
 	var prestige_suffix := " · Prestige card retained" if bool(prestige.get("active", false)) else ""
 	if won and not card.is_empty():
@@ -428,7 +428,7 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
 	var won := str(run_data.get("run_status", "")) == RunState.RUN_STATUS_ENDED and bool(flags.get("demo_victory", false))
 	var choices: Array = []
-	for marker_value in _dict_array(run_data.get("pending_bags", [])):
+	for marker_value in JsonCoerceScript._dictionary_array(run_data.get("pending_bags", []), false):
 		var marker := JsonCoerceScript._copy_dict(marker_value)
 		var marker_id := str(marker.get("marker_id", "")).strip_edges()
 		if marker_id.is_empty():
@@ -666,7 +666,7 @@ static func build_item_fates(inventory: Array, live_debt: Array, story_log: Arra
 		var entry_type := str(entry.get("type", ""))
 		var debt_id := str(entry.get("debt_id", ""))
 		if entry_type == "lender_hook":
-			for debt_value in _dict_array(entry.get("debt_changes", [])):
+			for debt_value in JsonCoerceScript._dictionary_array(entry.get("debt_changes", []), false):
 				if str(debt_value.get("debt_kind", "")) == "pawn":
 					pawn_by_debt[str(debt_value.get("id", ""))] = _pawn_row(debt_value, "still held", item_catalog)
 		elif entry_type == "debt_paid" and not str(entry.get("collateral_item_id", "")).is_empty() and pawn_by_debt.has(debt_id):
@@ -699,7 +699,7 @@ static func build_debt_ledger(live_debt: Array, story_log: Array) -> Array:
 		var entry: Dictionary = value
 		var entry_type := str(entry.get("type", ""))
 		if entry_type == "lender_hook":
-			for debt_value in _dict_array(entry.get("debt_changes", [])):
+			for debt_value in JsonCoerceScript._dictionary_array(entry.get("debt_changes", []), false):
 				var loan := _loan_row(debt_value, str(entry.get("label", entry.get("id", "Lender"))))
 				loans[str(loan.get("id", ""))] = loan
 		elif entry_type == "grand_casino_chip_cashout" and int(entry.get("debt_paid", 0)) > 0 and int(entry.get("debt_remaining", -1)) == 0:
@@ -742,7 +742,7 @@ static func build_debt_ledger(live_debt: Array, story_log: Array) -> Array:
 
 
 static func _heat_entries_with_final_snapshot(run_data: Dictionary, end_game_clock_minutes: int) -> Array:
-	var entries := _dict_array(run_data.get("heat_history", []))
+	var entries := JsonCoerceScript._dictionary_array(run_data.get("heat_history", []), false)
 	var current_environment := JsonCoerceScript._copy_dict(run_data.get("current_environment", {}))
 	var current_environment_id := str(current_environment.get("id", current_environment.get("world_node_id", current_environment.get("archetype_id", "")))).strip_edges()
 	var current_world_node_id := _report_node_id_from_environment(current_environment)
@@ -799,10 +799,10 @@ static func build_timeline(heat_entries: Array, world_map: Dictionary, final_act
 		if bool(sample.get("transition", false)):
 			transitions.append(row)
 	var nodes_by_id := {}
-	for node_value in _dict_array(world_map.get("nodes", [])):
+	for node_value in JsonCoerceScript._dictionary_array(world_map.get("nodes", []), false):
 		nodes_by_id[str(node_value.get("id", ""))] = node_value
 	var travel_entries: Array = []
-	for entry_value in _dict_array(story_log):
+	for entry_value in JsonCoerceScript._dictionary_array(story_log, false):
 		if str(entry_value.get("type", "")) == "travel":
 			travel_entries.append(entry_value)
 	var visits := _recorded_visit_timeline(
@@ -1004,7 +1004,7 @@ static func _clock_progress(game_clock_minutes: int, start_clock: int, duration_
 
 
 static func _recorded_visit_timeline(environment_history: Array, current_environment: Dictionary, travel_entries: Array, nodes_by_id: Dictionary, start_clock: int, end_clock: int, duration_minutes: int, max_action: int) -> Dictionary:
-	var source_visits := _dict_array(environment_history)
+	var source_visits := JsonCoerceScript._dictionary_array(environment_history, false)
 	if not current_environment.is_empty():
 		var current_visit := current_environment.duplicate(false)
 		current_visit["_report_current"] = true
@@ -1103,7 +1103,7 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		if not visited_focus_ids.has(visited_node_id):
 			visited_focus_ids.append(visited_node_id)
 	var source_nodes_by_id: Dictionary = {}
-	for node_value in _dict_array(report_map.get("nodes", [])):
+	for node_value in JsonCoerceScript._dictionary_array(report_map.get("nodes", []), false):
 		var node_id := str(node_value.get("id", "")).strip_edges()
 		if not node_id.is_empty():
 			source_nodes_by_id[node_id] = node_value
@@ -1123,7 +1123,7 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		nodes.append(node)
 		added_node_ids[node_id] = true
 	var edges: Array = []
-	for edge_value in _dict_array(report_map.get("edges", [])):
+	for edge_value in JsonCoerceScript._dictionary_array(report_map.get("edges", []), false):
 		if visited_lookup.has(str(edge_value.get("a", ""))) and visited_lookup.has(str(edge_value.get("b", ""))):
 			edges.append(edge_value)
 	var edge_lookup: Dictionary = {}
@@ -1156,7 +1156,7 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 
 static func _timeline_positions_by_id(timeline: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
-	for frame_value in _dict_array(timeline.get("travel_keyframes", [])):
+	for frame_value in JsonCoerceScript._dictionary_array(timeline.get("travel_keyframes", []), false):
 		var node_id := str(frame_value.get("node_id", "")).strip_edges()
 		if node_id.is_empty():
 			continue
@@ -1327,16 +1327,6 @@ static func _player_facing_seed(run_data: Dictionary) -> String:
 
 static func _readonly_dict(value: Variant) -> Dictionary:
 	return value if value is Dictionary else {}
-
-
-static func _dict_array(value: Variant) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for entry in value as Array:
-		if typeof(entry) == TYPE_DICTIONARY:
-			result.append(entry)
-	return result
 
 
 static func _inventory_item_ids(value: Variant) -> Array:

@@ -93,13 +93,14 @@ static func index_by_id(entries: Variant) -> Dictionary:
 	return result
 
 
-static func _dictionary_array(value: Variant) -> Array:
+# Always detach the list. Readers can keep references to the original rows.
+static func _dictionary_array(value: Variant, deep_copy: bool = true) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:
 		return result
 	for entry_value in value as Array:
 		if typeof(entry_value) == TYPE_DICTIONARY:
-			result.append((entry_value as Dictionary).duplicate(true))
+			result.append((entry_value as Dictionary).duplicate(true) if deep_copy else entry_value)
 	return result
 
 
