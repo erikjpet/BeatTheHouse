@@ -135,13 +135,13 @@ static func registration_snapshot(environment: Dictionary, token: String) -> Dic
 
 
 static func projection(environment: Dictionary, token: String, definition: Dictionary) -> Dictionary:
-	var entry := _dict(_container(environment).get(token, {}))
+	var entry := _dict_view(_dict_view(environment.get(CONTAINER_KEY)).get(token))
 	if entry.is_empty() or not SequenceSchemaScript.is_sequence(definition):
 		return {}
-	var rebound := _rehydrate_entry(entry, definition, ScenarioEngineScript.sequence_host_semantics(environment))
+	var rebound := _rehydrate_entry(entry, definition, ScenarioEngineScript.sequence_host_semantics(environment, false))
 	if not bool(rebound.get("ok", false)):
 		return {}
-	return SequenceRuntimeScript.public_projection(_dict(_dict(rebound.get("entry", {})).get("state", {})), definition)
+	return SequenceRuntimeScript.public_projection(rebound.entry.state, definition)
 
 
 static func execute(environment: Dictionary, token: String, definition: Dictionary, command: Dictionary, public_context: Dictionary = {}) -> Dictionary:
@@ -400,7 +400,7 @@ static func _apply_runtime_result(environment: Dictionary, token: String, defini
 		return {"ok": false, "errors": ["world sequence owner token is not mounted"]}
 	if str(entry.get("definition_fingerprint", "")) != SequenceRuntimeScript.content_fingerprint(definition):
 		return {"ok": false, "errors": ["world sequence definition content does not match the mounted owner"]}
-	var rebound := _rehydrate_entry(entry, definition, ScenarioEngineScript.sequence_host_semantics(environment))
+	var rebound := _rehydrate_entry(entry, definition, ScenarioEngineScript.sequence_host_semantics(environment, false))
 	if not bool(rebound.get("ok", false)):
 		return {"ok": false, "errors": _array(rebound.get("errors", []))}
 	entry = _dict(rebound.get("entry", entry))
@@ -429,8 +429,12 @@ static func _rehydrate_entry(entry_value: Dictionary, definition: Dictionary, ho
 	var entry := entry_value.duplicate(true)
 	if str(entry.get("definition_fingerprint", "")) != SequenceRuntimeScript.content_fingerprint(definition):
 		return {"ok": false, "errors": ["world sequence definition fingerprint changed"]}
-	var bound_host := host_semantics.duplicate(true)
-	bound_host["creation_owner_namespaces"] = _definition_creation_owner_namespaces(definition)
+	# Mount validates the target inventory. Rebinding only needs the
+	# current event choices and the definition's creation owners.
+	var bound_host := {
+		"event_choices": _dict(host_semantics.get("event_choices")),
+		"creation_owner_namespaces": _definition_creation_owner_namespaces(definition),
+	}
 	var state := SequenceRuntimeScript.normalize_state(entry.get("state", {}), definition, bound_host)
 	if state.is_empty():
 		return {"ok": false, "errors": ["persisted world sequence state cannot be normalized"]}
