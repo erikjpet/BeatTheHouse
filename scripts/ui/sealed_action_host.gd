@@ -1008,6 +1008,20 @@ func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictio
 	return candidate.advance_environment_turns(1)
 
 
+# The ordinary and phased Rourke paths must seal the same proposal inputs.
+func _compact_input_fingerprint(candidate: RunState, action_id: String, stake: int, session: Dictionary, proposal_input: Dictionary) -> String:
+	var evidence := _sealed_action_host_compact_evidence(candidate, action_id, stake, session)
+	if evidence.is_empty():
+		return ""
+	return GameRitualRuntimeScript.canonical_fingerprint_uncached({
+		"action_id": action_id,
+		"stake": stake,
+		"authority_evidence": evidence,
+		"rng_snapshot": proposal_input.get("rng_snapshot", {}),
+		"ui_state": session,
+	})
+
+
 func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_claim: Dictionary = {}, prepared_claim: Dictionary = {}) -> Dictionary:
 	return resolve_intent_in_steps.call(action_id, stake, delivery_claim, prepared_claim, Signal())
 
@@ -1041,17 +1055,9 @@ func resolve_intent_in_steps(action_id: String, stake: int, delivery_claim: Dict
 	if uses_trusted_candidate_provider:
 		var compact_input_fingerprint := ""
 		if uses_compact_authority_evidence:
-			var input_evidence := _sealed_action_host_compact_evidence(candidate, action_id, stake, session)
-			if input_evidence.is_empty():
+			compact_input_fingerprint = _compact_input_fingerprint(candidate, action_id, stake, session, proposal_input)
+			if compact_input_fingerprint.is_empty():
 				return _sealed_action_host_rejection("invalid_proposal", "Game authority evidence was unavailable.", request_key)
-			# Both proposals share this digest. Neither needs a cached copy of the room.
-			compact_input_fingerprint = GameRitualRuntimeScript.canonical_fingerprint_uncached({
-				"action_id": action_id,
-				"stake": stake,
-				"authority_evidence": input_evidence,
-				"rng_snapshot": proposal_input.get("rng_snapshot", {}),
-				"ui_state": session,
-			})
 		else:
 			compact_input_fingerprint = GameRitualRuntimeScript.canonical_fingerprint(compact_proposal_input)
 		var runtime_checkpoint_method := StringName(provider_contract.get("proposal_runtime_checkpoint_method", &""))
@@ -1141,10 +1147,9 @@ func advance_rourke_owned_resolution(context: Dictionary) -> Dictionary:
 	var resolve_method: StringName = context["candidate_resolve_method"]
 	match int(context["owned_step"]):
 		0:
-			var evidence := _sealed_action_host_compact_evidence(candidate, action_id, stake, session)
-			if evidence.is_empty(): return _sealed_action_host_rejection("invalid_proposal", "Rourke authority evidence is unavailable.")
-			context["input_fingerprint"] = GameRitualRuntimeScript.canonical_fingerprint_uncached({"action_id": action_id, "stake": stake,
-				"authority_evidence": evidence, "rng_snapshot": proposal_input.get("rng_snapshot", {}), "ui_state": session})
+			var fingerprint := _compact_input_fingerprint(candidate, action_id, stake, session, proposal_input)
+			if fingerprint.is_empty(): return _sealed_action_host_rejection("invalid_proposal", "Rourke authority evidence is unavailable.")
+			context["input_fingerprint"] = fingerprint
 			context["replay_source"] = candidate.detached_host_action_candidate(_sealed_action_host_state_key())
 		1:
 			context["first_bundle"] = _sealed_action_host_candidate_proposal.call(resolve_method, action_id, stake, candidate,
