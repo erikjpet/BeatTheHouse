@@ -250,7 +250,10 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 		errors.append("Environment object manifest exceeds the %d-row bound." % MAX_ROWS)
 	var instance_ids: Dictionary = {}
 	var presentation_ids: Dictionary = {}
-	for row_index in range(source_rows.size()):
+	# A turn can advance the source digest while leaving every object intact.
+	# Reuse just the row and identity checks. Verify the new digest below.
+	var same_rows: bool = not key.is_empty() and _last_verified.get("rows") == source_rows and _has_plain_metadata(source_rows)
+	for row_index in range(0 if same_rows else source_rows.size()):
 		if typeof(source_rows[row_index]) != TYPE_DICTIONARY:
 			errors.append("Environment object manifest row %d must be a dictionary." % row_index)
 			continue
