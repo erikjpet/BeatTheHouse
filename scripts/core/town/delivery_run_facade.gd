@@ -343,11 +343,11 @@ func _delivery_physical_action_message(verb: String) -> String:
 func delivery_arrival_interaction() -> Dictionary:
 	if not delivery_has_active_run():
 		return {}
-	var view := delivery_snapshot()
-	if not bool(view.get("carrying_contraband", false)):
-		return {}
 	var node_id = _run.current_world_node_id()
 	if node_id.is_empty() or node_id != str(active_delivery_run.get("handoff_pending_node_id", "")):
+		return {}
+	var view := delivery_snapshot()
+	if not bool(view.get("carrying_contraband", false)):
 		return {}
 	if _delivery_target_room_blocked(view):
 		return {}
