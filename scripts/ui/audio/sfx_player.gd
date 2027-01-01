@@ -989,11 +989,15 @@ func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float) -> void:
 	var events := _audio_event_views(surface_state.get("pull_tab_dispense_events"))
 	for event_value in events:
 		var event: Dictionary = event_value
+		var start := int(event.start_msec)
+		if not (elapsed >= start / 1000.0):
+			continue
 		var key := str(event.ticket_id) if event.has("ticket_id") else str(event.get("sequence_index", events.find(event_value)))
 		var marker := "pull_tab_thud_%s" % key
-		var start := int(event.start_msec)
+		if _played_markers.has(marker):
+			continue
 		var pitch := 0.96 + float(event.deal_index) * 0.035
-		_trigger("feed_" + marker, elapsed >= start / 1000.0, "paper_peek", -12.0, pitch)
+		_trigger("feed_" + marker, true, "paper_peek", -12.0, pitch)
 		_trigger(marker, elapsed >= (start + Spec.dispense_impact_msec(event)) / 1000.0, "pull_tab_thump", -3.5, pitch)
 
 
@@ -1001,14 +1005,16 @@ func sync_scratch_dispense(surface_state: Dictionary, elapsed: float) -> void:
 	var events := _audio_event_views(surface_state.get("scratch_dispense_events"))
 	for index in range(events.size()):
 		var event: Dictionary = events[index]
-		var key := str(event.get("ticket_id", index))
 		var start := float(maxi(0, int(event.get("start_msec", index * 1500)))) / 1000.0
+		if not (elapsed >= start):
+			continue
+		var key := str(event.get("ticket_id", index))
 		var lift_arrive := float(maxi(0, int(event.get("lift_arrive_msec", 470)))) / 1000.0
 		var pickup := float(maxi(0, int(event.get("pickup_msec", 650)))) / 1000.0
 		var lower_start := float(maxi(0, int(event.get("lower_start_msec", 720)))) / 1000.0
 		var tray_land := float(maxi(0, int(event.get("tray_land_msec", 1360)))) / 1000.0
 		var pitch_step := float(int(event.get("slot", 0)) % 4) * 0.018
-		_trigger("scratch_lift_%s" % key, elapsed >= start, "lever", -6.0, 0.82 + pitch_step)
+		_trigger("scratch_lift_%s" % key, true, "lever", -6.0, 0.82 + pitch_step)
 		_trigger("scratch_lift_stop_%s" % key, elapsed >= start + lift_arrive, "button", -8.0, 0.88)
 		_trigger("scratch_pick_%s" % key, elapsed >= start + pickup, "paper_peek", -4.8, 0.92 + pitch_step)
 		_trigger("scratch_lower_%s" % key, elapsed >= start + lower_start, "nudge", -6.5, 0.78 + pitch_step)
