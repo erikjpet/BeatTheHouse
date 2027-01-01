@@ -405,6 +405,14 @@ func ensure_run_ui_stage_scripts(stage_index: int) -> bool:
 	return ensure_scripts(_stage_fields(stage_index))
 
 
+# Restored tables and shortcuts can reach a controller before its UI stage.
+func create_controller(field_name: String) -> RefCounted:
+	if not ensure_scripts([field_name]):
+		return null
+	var controller_script: Script = app.get(field_name)
+	return controller_script.new(app)
+
+
 func ensure_scripts(stage_fields: Array) -> bool:
 	if stage_fields.is_empty():
 		return true

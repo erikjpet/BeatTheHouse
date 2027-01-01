@@ -561,10 +561,7 @@ var SealedActionHostScript: Script
 var _sealed_action_host: RefCounted:
 	get:
 		if _sealed_action_host == null:
-			# A restored table can request its host before the UI finishes loading.
-			if SealedActionHostScript == null:
-				script_loader.ensure_scripts(["SealedActionHostScript"])
-			_sealed_action_host = SealedActionHostScript.new(self)
+			_sealed_action_host = script_loader.create_controller("SealedActionHostScript")
 		return _sealed_action_host
 var boot_telemetry_events: Array = []
 var boot_start_msec := 0
@@ -691,18 +688,14 @@ var CityTravelScript: Script
 var city_travel: RefCounted:
 	get:
 		if city_travel == null:
-			if CityTravelScript == null:
-				script_loader.ensure_scripts(["CityTravelScript"])
-			city_travel = CityTravelScript.new(self)
+			city_travel = script_loader.create_controller("CityTravelScript")
 		return city_travel
 var coach_guidance: CoachGuidance = CoachGuidance.new(self)
 var ConversationsScript: Script
 var conversations: RefCounted:
 	get:
 		if conversations == null:
-			if ConversationsScript == null:
-				script_loader.ensure_scripts(["ConversationsScript"])
-			conversations = ConversationsScript.new(self)
+			conversations = script_loader.create_controller("ConversationsScript")
 		return conversations
 var events: Events = Events.new(self)
 var game_audio: GameAudio = GameAudio.new(self)
@@ -721,9 +714,7 @@ var ObjectPanelScript: Script
 var object_panel: RefCounted:
 	get:
 		if object_panel == null:
-			if ObjectPanelScript == null:
-				script_loader.ensure_scripts(["ObjectPanelScript"])
-			object_panel = ObjectPanelScript.new(self)
+			object_panel = script_loader.create_controller("ObjectPanelScript")
 		return object_panel
 var offers: Offers = Offers.new(self)
 var popup_choices: PopupChoices = PopupChoices.new(self)
@@ -744,9 +735,7 @@ var ScenarioActionsScript: Script
 var scenario_actions: RefCounted:
 	get:
 		if scenario_actions == null:
-			if ScenarioActionsScript == null:
-				script_loader.ensure_scripts(["ScenarioActionsScript"])
-			scenario_actions = ScenarioActionsScript.new(self)
+			scenario_actions = script_loader.create_controller("ScenarioActionsScript")
 		return scenario_actions
 var scene_overlays: SceneOverlays = SceneOverlays.new(self)
 var script_loader: ScriptLoader = ScriptLoader.new(self)
