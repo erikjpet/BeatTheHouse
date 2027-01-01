@@ -1212,8 +1212,7 @@ func _rourke_choice_button(app, choice_id: String) -> Button:
 func _door_to_door_distance(legs: Array) -> float:
 	var points := PackedVector2Array()
 	for leg: Array in legs:
-		for p: Array in leg[2]:
-			points.append(Vector2(p[0], p[1]))
+		points.append_array(leg[2])
 	var distance := 0.0
 	for i in range(1, points.size()):
 		distance += points[i-1].distance_to(points[i])
@@ -1244,8 +1243,8 @@ func _check_map_route_gestures(app) -> String:
 	var destination := ""
 	for legs: Array in city.route_legs.values():
 		for leg: Array in legs:
-			for p: Array in leg[2]:
-				var at: Vector2 = city._screen_position(Vector3(p[0], 0.58, p[1]))
+			for p: Vector2 in leg[2]:
+				var at: Vector2 = city._screen_position(Vector3(p.x, 0.58, p.y))
 				if controller._node_button_contains_holder_position(at):
 					continue
 				destination = city.route_at(at)
@@ -1409,9 +1408,9 @@ func _check_roadside_map_scout(app) -> String:
 			var outbound: PackedInt32Array = streets.trips[lot + "/alley"].get(mode, PackedInt32Array())
 			if inbound.is_empty() or outbound.is_empty():
 				return "A gas station is missing its round trip by %s." % mode
-			var arrival: Array = streets.segments[inbound[-1]][2].back()
-			var departure: Array = streets.segments[outbound[0]][2].front()
-			if entrance.distance_to(Vector2(arrival[0], arrival[1])) > 0.01 or entrance.distance_to(Vector2(departure[0], departure[1])) > 0.01:
+			var arrival: Vector2 = streets.segments[inbound[-1]][2][-1]
+			var departure: Vector2 = streets.segments[outbound[0]][2][0]
+			if entrance.distance_to(arrival) > 0.01 or entrance.distance_to(departure) > 0.01:
 				return "The %s route misses the gas station entrance." % mode
 	# The bar and Punchline swap leases.
 	for stop in ["bar", "small_underground_casino"]:

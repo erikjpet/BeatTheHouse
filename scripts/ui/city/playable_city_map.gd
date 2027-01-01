@@ -739,8 +739,8 @@ func _apply_snapshot(warming := false) -> void:
 		var trip: Array = route_legs[id]
 		if stops_changed:
 			for leg: Array in trip:
-				for p: Array in leg[2]:
-					overview_points.append(Vector3(p[0], 0.58, p[1]))
+				for p: Vector2 in leg[2]:
+					overview_points.append(Vector3(p.x, 0.58, p.y))
 		if id == selected:
 			legs = trip
 		else:
@@ -1531,8 +1531,8 @@ func route_at(at: Vector2) -> String:
 		var distance := INF
 		for leg: Array in legs:
 			var previous := Vector2.INF
-			for point: Array in leg[2]:
-				var screen := _screen_position(Vector3(point[0], 0.58, point[1]))
+			for point: Vector2 in leg[2]:
+				var screen := _screen_position(Vector3(point.x, 0.58, point.y))
 				if previous.is_finite():
 					var on_route := Geometry2D.get_closest_point_to_segment(at, previous, screen)
 					distance = minf(distance, at.distance_squared_to(on_route))

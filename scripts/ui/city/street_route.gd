@@ -94,8 +94,8 @@ func prepare_trip(legs: Array) -> TripVisual:
 	var points := PackedVector3Array()
 	var length := 0.0
 	for leg: Array in legs:
-		for p: Array in leg[2]:
-			var point := Vector3(p[0], 0.58, p[1])
+		for p: Vector2 in leg[2]:
+			var point := Vector3(p.x, 0.58, p.y)
 			if not points.is_empty():
 				var distance := point.distance_to(points[-1])
 				if distance <= 0.02:
@@ -121,10 +121,10 @@ func _edges(routes: Array) -> Dictionary:
 	var edges := {}
 	for legs: Array in routes:
 		for leg: Array in legs:
-			var points: Array = leg[2]
+			var points: PackedVector2Array = leg[2]
 			for i in range(1,points.size()):
-				var a := Vector2(points[i-1][0],points[i-1][1])
-				var b := Vector2(points[i][0],points[i][1])
+				var a := points[i-1]
+				var b := points[i]
 				if a != b:
 					var key := Vector4(a.x,a.y,b.x,b.y) if a < b else Vector4(b.x,b.y,a.x,a.y)
 					edges[key] = true

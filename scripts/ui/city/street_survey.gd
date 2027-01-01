@@ -18,11 +18,16 @@ func _init() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/city_streets.json"))
 	# A walk, bus and taxi can follow the same street. Previews and rides
 	# read the shared path without changing it.
-	var points: Array = data.points
+	# Map, preview and ride all consume these coordinates as vectors.
+	var points := PackedVector2Array()
+	for pair: Array in data.points:
+		points.append(Vector2(pair[0], pair[1]))
 	var paths: Array = data.paths
-	for path: Array in paths:
+	for index in paths.size():
+		var path: Array = paths[index]
 		for i in path.size():
 			path[i] = points[int(path[i])]
+		paths[index] = PackedVector2Array(path)
 	for segment: Array in data.segments:
 		segment[2] = paths[int(segment[2])]
 	data.erase("points")
@@ -90,8 +95,10 @@ func route(origin: String, destination: String, method: String) -> Array:
 		return []
 	if GRAND_ROOMS.has(origin):
 		var entry := pin(origin)
-		legs.push_front(["Palace entrance","walk",[[entry.x,entry.z],site(origin).door]])
+		var door: Array = site(origin).door
+		legs.push_front(["Palace entrance","walk",PackedVector2Array([Vector2(entry.x,entry.z), Vector2(door[0],door[1])])])
 	if GRAND_ROOMS.has(destination):
 		var room := pin(destination)
-		legs.append(["Palace entrance","walk",[site(destination).door,[room.x,room.z]]])
+		var door: Array = site(destination).door
+		legs.append(["Palace entrance","walk",PackedVector2Array([Vector2(door[0],door[1]), Vector2(room.x,room.z)])])
 	return legs
