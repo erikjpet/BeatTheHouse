@@ -650,7 +650,7 @@ static func _money_story_with_recorded_heist_payout(run_data: Dictionary, story_
 		return story_log
 	var ending_index := -1
 	for index in range(story_log.size()):
-		var row := JsonCoerceScript._copy_dict(story_log[index])
+		var row: Dictionary = story_log[index]
 		if str(row.get("type", "")) != "demo_victory" or str(row.get("objective_id", "")) != "crew_heist": continue
 		if ending_index >= 0 or str(row.get("finale_event_id", "")) != "heist_finale" \
 				or str(row.get("demo_victory_route", "")) != "crew_heist" or not bool(row.get("ended", false)) \
@@ -660,8 +660,10 @@ static func _money_story_with_recorded_heist_payout(run_data: Dictionary, story_
 			if row.has(key): return story_log
 		ending_index = index
 	if ending_index < 0: return story_log
-	var report_story := story_log.duplicate(true)
-	report_story[ending_index].merge({"label": "Heist payout", "currency": "cash", "currency_delta": int(payout), "bankroll_delta": int(payout)}, true)
+	# Money Flow reads these rows immediately. Only the payout row changes.
+	var report_story := story_log.duplicate()
+	var ending: Dictionary = story_log[ending_index]
+	report_story[ending_index] = ending.merged({"label": "Heist payout", "currency": "cash", "currency_delta": int(payout), "bankroll_delta": int(payout)}, true)
 	return report_story
 
 
