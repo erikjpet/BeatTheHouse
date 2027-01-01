@@ -215,6 +215,7 @@ func _advance_web_save_step(drain: bool = false) -> void:
 		var text: String = _web_save_job["json_text"]
 		var offsets: PackedInt32Array = _web_save_job["room_offsets"]
 		var prefix := "{" + JSON.stringify(RunSaveCodecScript.REGISTRY_KEY) + ":{"
+		var batch_end := offsets[-1]
 		var started := Time.get_ticks_usec()
 		while offsets.size() > 1:
 			var end := offsets[-1] - 1
@@ -224,8 +225,13 @@ func _advance_web_save_step(drain: bool = false) -> void:
 			if text[start - 1] != delimiter or JSON.new().parse(prefix + text.substr(start, end - start) + "}}") != OK:
 				_fail_web_content_validation()
 				return
-			if not drain and offsets.size() > 1 and Time.get_ticks_usec() - started >= RunSaveCodecScript.WEB_SAVE_ENCODE_BUDGET_USEC:
-				return
+			if not drain and offsets.size() > 1:
+				# Estimate the batch including the next room at this frame's
+				# parse rate. A large member can use the entire budget on its own.
+				var elapsed := Time.get_ticks_usec() - started
+				var with_next := batch_end - offsets[-2]
+				if elapsed * with_next >= RunSaveCodecScript.WEB_SAVE_ENCODE_BUDGET_USEC * (batch_end - start):
+					return
 		_web_save_job.erase("json_text")
 		_web_save_job["phase"] = "prepare_install"
 		return
