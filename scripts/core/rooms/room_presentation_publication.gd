@@ -132,6 +132,16 @@ func snapshot() -> Dictionary:
 		# Doors use layer_transitions. The other floors' saved rooms stay private.
 		source.erase("layer_states")
 		source.erase("scenario_semantic_inventory")
+		# The catalog joins against the verified bindings in the proof.
+		# Keep cabinet configuration for the placement lookup.
+		source.erase("scenario_sequence_base_layout_object_rects")
+		source.erase("semantic_anchors")
+		source.erase("semantic_zones")
+		if source.get("layout") is Dictionary:
+			var layout: Dictionary = source.layout.duplicate(false)
+			layout.erase("slot_bindings")
+			layout.erase("object_rects")
+			source.layout = layout
 		if source.get("scenario_sequence_state") is Dictionary:
 			var state: Dictionary = source.scenario_sequence_state
 			source.scenario_sequence_state = {"scenario_id": state.get("scenario_id", "")}
