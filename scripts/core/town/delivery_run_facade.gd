@@ -417,10 +417,12 @@ func _delivery_pending_target_at(node_id: String, view: Dictionary) -> Dictionar
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
 	if not delivery_has_active_run():
 		return {}
-	var rollback_run = _run.to_dict()
-	var rollback_environment = _run.current_environment.duplicate(true)
-	var rollback_world_map = _run.world_map.duplicate(true)
-	var rollback_room_states = _run.grand_casino_room_states.duplicate(true)
+	var rollback := {
+		"run": _run.to_dict(),
+		"environment": _run.current_environment.duplicate(true),
+		"world": _run.world_map.duplicate(true),
+		"rooms": _run.grand_casino_room_states.duplicate(true),
+	}
 	var node_id = _run.current_world_node_id()
 	var physical_before := JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {}))
 	var source_node_id := str(physical_before.get("position_node_id", ""))
@@ -448,11 +450,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 				return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": ["delivery model rejected the authenticated local-room arrival"]}
 			var room_membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 			if not bool(room_membership.get("ok", false)):
-				_run.from_dict(rollback_run)
-				_run.current_environment = rollback_environment
-				_run.world_map = rollback_world_map
-				_run.grand_casino_room_states = rollback_room_states
-				return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(room_membership.get("errors", []))}
+				return _rollback_arrival(rollback, room_membership)
 		return {
 			"ok": true,
 			"resolved": false,
@@ -475,22 +473,14 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 	# Ordinary travel never enters here.
 	var advance_result = _run.advance_environment_turns(1)
 	if not bool(advance_result.get("ok", false)):
-		_run.from_dict(rollback_run)
-		_run.current_environment = rollback_environment
-		_run.world_map = rollback_world_map
-		_run.grand_casino_room_states = rollback_room_states
-		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(advance_result.get("errors", []))}
+		return _rollback_arrival(rollback, advance_result)
 	if not delivery_has_active_run():
 		# Expiry and capture must commit to survive rollback.
 		var resolution := JsonCoerceScript._copy_dict(active_delivery_run.get("resolution", {}))
 		var reason := str(resolution.get("reason", "failed"))
 		var resolved_membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 		if not bool(resolved_membership.get("ok", false)):
-			_run.from_dict(rollback_run)
-			_run.current_environment = rollback_environment
-			_run.world_map = rollback_world_map
-			_run.grand_casino_room_states = rollback_room_states
-			return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(resolved_membership.get("errors", []))}
+			return _rollback_arrival(rollback, resolved_membership)
 		return {
 			"ok": true,
 			"resolved": true,
@@ -503,25 +493,13 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 	var before_move := JSON.stringify(active_delivery_run)
 	active_delivery_run = DeliveryRunModelScript.apply_host_action(active_delivery_run, "move", move_receipt, move_context)
 	if JSON.stringify(active_delivery_run) == before_move:
-		_run.from_dict(rollback_run)
-		_run.current_environment = rollback_environment
-		_run.world_map = rollback_world_map
-		_run.grand_casino_room_states = rollback_room_states
-		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": ["delivery model rejected the authoritative travel arrival"]}
+		return _rollback_arrival(rollback, {"errors": ["delivery model rejected the authoritative travel arrival"]})
 	var applied: Dictionary = _run._apply_delivery_resolution()
 	if not bool(applied.get("ok", false)):
-		_run.from_dict(rollback_run)
-		_run.current_environment = rollback_environment
-		_run.world_map = rollback_world_map
-		_run.grand_casino_room_states = rollback_room_states
-		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(applied.get("errors", []))}
+		return _rollback_arrival(rollback, applied)
 	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 	if not bool(membership.get("ok", false)):
-		_run.from_dict(rollback_run)
-		_run.current_environment = rollback_environment
-		_run.world_map = rollback_world_map
-		_run.grand_casino_room_states = rollback_room_states
-		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
+		return _rollback_arrival(rollback, membership)
 	return {
 		"ok": true,
 		"resolved": not delivery_has_active_run(),
@@ -530,6 +508,14 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 		"route_id": str(route.get("id", route.get("target_node_id", node_id))),
 		"snapshot": delivery_snapshot(),
 	}
+
+
+func _rollback_arrival(rollback: Dictionary, failure: Dictionary) -> Dictionary:
+	_run.from_dict(rollback.run)
+	_run.current_environment = rollback.environment
+	_run.world_map = rollback.world
+	_run.grand_casino_room_states = rollback.rooms
+	return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(failure.get("errors", []))}
 
 
 func _membership_error(result: Dictionary, fallback: String) -> String:
