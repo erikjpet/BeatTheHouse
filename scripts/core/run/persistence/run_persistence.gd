@@ -133,13 +133,14 @@ static func schema_values(run: RunState) -> Dictionary:
 	return result
 
 
-# Keep the detached map for the worker. Only the frozen catalog surface
-# has a revision key, so look up its digest before copying.
+# A single-threaded save can keep the frozen surface and its cache
+# identity across frames. Placement edits replace the entire revision.
+# Workers still get a private map and the digest from capture.
 static func _autosave_placement(environment: Dictionary) -> Dictionary:
 	var surface := EnvironmentPlacementScript.surface_map(environment)
 	return {
 		"slot_map_digest": EnvironmentSlotBinder.cached_slot_map_digest(surface),
-		"surface_map": surface.duplicate(true),
+		"surface_map": surface if OS.has_feature("nothreads") and surface.is_read_only() else surface.duplicate(true),
 	}
 
 
