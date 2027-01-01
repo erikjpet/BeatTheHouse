@@ -203,7 +203,7 @@ static func packed_puck_near_mouth(packed: PackedInt64Array, machine_definition:
 	return false
 
 
-static func jammed_holes(state: Dictionary, bodies: Array, machine_definition: Dictionary) -> Array:
+static func jammed_holes(state: Dictionary, bodies: Array, machine_definition: Dictionary, remaining_features := -1) -> Array:
 	var apparatus: Dictionary = machine_definition.get("apparatus", {}) if typeof(machine_definition.get("apparatus", {})) == TYPE_DICTIONARY else {}
 	var holes: Array = apparatus.get("holes", []) if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else []
 	var mouth_y := _mouth_y(apparatus)
@@ -214,13 +214,19 @@ static func jammed_holes(state: Dictionary, bodies: Array, machine_definition: D
 			dud_ids[str((puck_value as Dictionary).get("id", ""))] = true
 	var result: Array = []
 	if dud_ids.is_empty(): return result
-	for body_value in bodies:
+	# Pucks enter after the opening coins. Scan from the back and stop
+	# only once every non-coin is accounted for. A negative count scans all.
+	for index in range(bodies.size() - 1, -1, -1):
+		if remaining_features == 0:
+			break
+		var body_value: Variant = bodies[index]
 		if not body_value is Dictionary:
 			continue
 		var body: Dictionary = body_value
 		var kind: Variant = body.get("kind", "")
 		if (kind if kind is String else str(kind)) != "puck":
 			continue
+		remaining_features -= 1
 		var metadata: Dictionary = body.get("meta", {}) if typeof(body.get("meta", {})) == TYPE_DICTIONARY else {}
 		if not bool(dud_ids.get(str(metadata.get("feature_id", "")), false)) or absi(int(body.get("y", 0)) - mouth_y) > radius:
 			continue

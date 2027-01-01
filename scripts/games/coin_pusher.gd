@@ -1933,15 +1933,21 @@ func _drop_refused(machine: Dictionary, for_display := false) -> bool:
 				and not packed.is_empty() and packed.size() % 9 == 0 \
 				and not JackpotRidgeScript.packed_puck_near_mouth(packed, definition):
 			return false
-		return _jammed_holes(machine, simulation).has(int(simulation.get("selected_hole", 0)))
+		# Only a current desktop projection bounds the number of pucks.
+		# A refill resets the native cache until the next physics step.
+		var feature_count := -1
+		if for_display and packed.is_empty() and not bool(session.get("native_cache_reset", true)) \
+				and int(session.get("presentation_view_serial", -1)) == int(session.get("liveness_ticks", 0)):
+			feature_count = int(session.get("presentation_feature_count", -1))
+		return _jammed_holes(machine, simulation, feature_count).has(int(simulation.get("selected_hole", 0)))
 	return false
 
 
-func _jammed_holes(machine: Dictionary, simulation: Dictionary) -> Array:
+func _jammed_holes(machine: Dictionary, simulation: Dictionary, feature_count := -1) -> Array:
 	if str(machine.get("variation_id", "")) != "jackpot_ridge":
 		return []
 	CoinPusherLiveSessionScript.sync_native_body_state(machine)
-	return JackpotRidgeScript.jammed_holes(_variation_state(machine), simulation.get("bodies", []), _definition_for_machine(machine))
+	return JackpotRidgeScript.jammed_holes(_variation_state(machine), simulation.get("bodies", []), _definition_for_machine(machine), feature_count)
 
 
 func _variation_motor_rate_fp(machine: Dictionary) -> int:
