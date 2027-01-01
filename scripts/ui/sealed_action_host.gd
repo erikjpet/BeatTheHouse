@@ -310,15 +310,13 @@ func _sealed_action_host_restored_candidate(snapshot: Dictionary, layout_context
 	return candidate
 
 
-func _sealed_action_host_publish(candidate: RunState, action_id: String = "", staging_spin := false) -> bool:
+func _sealed_action_host_publish(candidate: RunState, action_id: String = "", staging_table_action := false) -> bool:
 	if candidate == null or _foundation.run_state == null:
 		return false
 	if candidate == _foundation.run_state:
 		return _sealed_action_host_can_commit_in_place(action_id)
 	var run: RunState = _foundation.run_state
-	if staging_spin and run.get_script() == RunState and candidate.get_script() == RunState \
-			and _foundation.current_game.get_script().resource_path == GameModuleRegistry.SLOT_MODULE_PATH \
-			and not _ready_slot_key(run).is_empty():
+	if staging_table_action and candidate.get_script() == RunState:
 		# Issuing the pending wager cannot change the city. Keep the candidate's
 		# private map for settlement, which publishes the full turn as usual.
 		var staged := RunState.TurnTransaction.environment_turn_publish_snapshot(candidate)
@@ -508,9 +506,9 @@ func surface_intent_in_steps(surface_action: String, index: int, confirm_request
 			command["_sealed_action_host_delivery"] = delivery.duplicate(true)
 	if not step.is_null(): await step
 	_sealed_action_host_store_ledger(candidate, ledger)
-	var staging_spin: bool = step.is_null() and surface_action == "slot_spin" \
-			and command.get("action_id") == "spin" and command.has("_sealed_action_host_delivery")
-	if not _sealed_action_host_publish(candidate, surface_action, staging_spin):
+	var staging_table_action := step.is_null() and command.has("_sealed_action_host_delivery") \
+			and _can_stage_without_map(surface_action, str(command.get("action_id", "")))
+	if not _sealed_action_host_publish(candidate, surface_action, staging_table_action):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack host could not publish the staged action.")
 	if command.has("_sealed_action_host_delivery"):
 		command["_sealed_action_host_prepared"] = {
@@ -614,6 +612,21 @@ func _sealed_action_host_prepare_direct_resolution(command: Dictionary, candidat
 	var delivery: Dictionary = command.get("_sealed_action_host_delivery", {})
 	command["direct_resolve"] = true
 	command["set_stake"] = int(delivery.get("stake", 0))
+
+
+func _can_stage_without_map(surface_action: String, action: String) -> bool:
+	var run: RunState = _foundation.run_state
+	if run.get_script() != RunState:
+		return false
+	match surface_action:
+		"slot_spin":
+			return action == "spin" and _foundation.current_game.get_script().resource_path == GameModuleRegistry.SLOT_MODULE_PATH \
+					and not _ready_slot_key(run).is_empty()
+		"blackjack_deal":
+			return action == "blackjack_place_bet" and _ready_blackjack_quote(run)
+		"blackjack_stand":
+			return action == "play_basic" and _ready_blackjack_quote(run)
+	return false
 
 
 # Slot quotes and controls need a full transaction if room setup is
