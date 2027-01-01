@@ -195,6 +195,9 @@ const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"jackpot": true, "jackpot_buffalo": true, "jackpot_digital": true,
 	"lose": true,
 	"coin_pusher_coin_metal": true, "coin_pusher_tray": true, "coin_pusher_chirp": true,
+	"video_poker_button": true, "video_poker_deal": true, "video_poker_hold": true,
+	"video_poker_draw": true, "video_poker_cheat": true, "video_poker_cheat_beat": true,
+	"video_poker_double": true, "video_poker_win": true,
 }
 const MUSIC_DIRECTOR_CUES := {
 	"ticket_win": true,
