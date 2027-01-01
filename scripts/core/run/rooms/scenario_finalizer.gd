@@ -544,20 +544,14 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 		return {"ok": false, "errors": JsonCoerceScript._copy_array(reentry.get("errors", []))}
 	if not frame_boundary.is_null():
 		await frame_boundary
-	var candidate_layout := {
-		"ok": true,
-		"projection": JsonCoerceScript._copy_dict(reentry.get("projection", candidate.get("scenario_sequence_projection", {}))),
-		"layout_authority": JsonCoerceScript._copy_dict(reentry.get("layout_authority", candidate.get("scenario_layout_authority", {}))),
-		"layout_authority_digest": str(reentry.get("layout_authority_digest", candidate.get("scenario_layout_authority_digest", ""))),
-		"layout_audit": JsonCoerceScript._copy_dict(reentry.get("layout_audit", candidate.get("scenario_layout_audit", {}))),
-		"warnings": JsonCoerceScript._copy_array(reentry.get("warnings", [])),
-		"errors": [],
-	}
+	# Reentry already returned a detached state and layout. The result
+	# builder below makes the caller's copy.
+	var reentry_state := _dict_view(reentry.get("state"))
 	_commit_scenario_fields(run.current_environment, candidate, false)
-	RoomMembership.release_completed_engine_trouble_travel_lock(run.current_environment, JsonCoerceScript._copy_dict(reentry.get("state", {})), definition)
+	RoomMembership.release_completed_engine_trouble_travel_lock(run.current_environment, reentry_state, definition)
 	if not definition_id.is_empty(): run._scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
 	await RoomMembership.reconcile_manifest_in_steps(run, true, frame_boundary)
-	return _finalized_scenario_layout_result(run, false, next_digest, JsonCoerceScript._copy_dict(reentry.get("state", {})), stamped_records, candidate_layout)
+	return _finalized_scenario_layout_result(run, false, next_digest, reentry_state, stamped_records, reentry)
 
 
 static func _commit_scenario_fields(environment: Dictionary, candidate: Dictionary, refreshing: bool) -> void:
