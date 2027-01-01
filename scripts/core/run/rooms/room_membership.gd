@@ -113,9 +113,9 @@ static func _refresh_membership_in_steps(environment: Dictionary, frame_boundary
 static func reconcile_in_steps(run: RunState, environment: Dictionary, publish_current: bool, frame_boundary: Signal = Signal()) -> Dictionary:
 	var legacy_rejection := RunState._scratch_scalper_legacy_rejection_errors(environment)
 	if not legacy_rejection.is_empty():
-		return {"ok": false, "errors": legacy_rejection, "manifest": JsonCoerceScript._copy_dict(environment.get("object_manifest", {}))}
+		return {"ok": false, "errors": legacy_rejection}
 	if environment.is_empty():
-		return {"ok": false, "errors": ["Environment membership reconciliation requires an environment."], "manifest": {}}
+		return {"ok": false, "errors": ["Environment membership reconciliation requires an environment."]}
 	if is_same(environment, run.current_environment):
 		run._sync_grand_casino_showdown_event(environment)
 	sync_all_manifest_entries(run, environment)
@@ -125,11 +125,7 @@ static func reconcile_in_steps(run: RunState, environment: Dictionary, publish_c
 			run._room_presentation_publication = null
 		elif publish_current:
 			await publish_in_steps(run, frame_boundary)
-	return {
-		"ok": errors.is_empty(),
-		"errors": errors,
-		"manifest": JsonCoerceScript._copy_dict(environment.get("object_manifest", {})),
-	}
+	return {"ok": errors.is_empty(), "errors": errors}
 
 
 static func publish_scenario_candidate_in_steps(run: RunState, candidate: Dictionary, result_value: Dictionary, operation_label: String, frame_boundary: Signal) -> Dictionary:
@@ -249,9 +245,7 @@ static func prepare_in_steps(run: RunState, reuse_accepted_membership: bool, fra
 	if reuse_accepted_membership and run._room_presentation_publication != null \
 			and not run.is_layered_environment() and not run._is_grand_casino_environment(run.current_environment) \
 			and not run._room_presentation_publication.proof_for_live_environment(run.current_environment).is_empty():
-		return await _store_current_published_environment_membership(run, {
-			"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(run.current_environment.get("object_manifest", {})),
-		}, frame_boundary)
+		return await _store_current_published_environment_membership(run, frame_boundary)
 	var reconciled := await reconcile_in_steps(run, run.current_environment, false, frame_boundary)
 	if not bool(reconciled.get("ok", false)):
 		return reconciled
@@ -262,10 +256,11 @@ static func prepare_in_steps(run: RunState, reuse_accepted_membership: bool, fra
 		return publication
 	if not frame_boundary.is_null():
 		await frame_boundary
-	return await _store_current_published_environment_membership(run, reconciled, frame_boundary)
+	return await _store_current_published_environment_membership(run, frame_boundary)
 
 
-static func _store_current_published_environment_membership(run: RunState, reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
+static func _store_current_published_environment_membership(run: RunState, frame_boundary: Signal) -> Dictionary:
+	var reconciled := {"ok": true, "errors": []}
 	if run.is_layered_environment():
 		run._store_current_environment_layer_state_reconciled()
 	if run._is_grand_casino_environment(run.current_environment):
@@ -283,14 +278,12 @@ static func _store_current_published_environment_membership(run: RunState, recon
 		if not main_floor.is_empty():
 			var main_reconciled := run.reconcile_environment_object_membership(main_floor)
 			if not bool(main_reconciled.get("ok", false)):
-				var main_errors := JsonCoerceScript._copy_array(main_reconciled.get("errors", []))
-				return {"ok": false, "errors": main_errors, "manifest": reconciled.get("manifest", {})}
+				return main_reconciled
 			stored_environment = main_floor
 	# The Grand returns a detached Main Floor, including its layers.
 	var detached := not is_same(stored_environment, run.current_environment)
 	var stored := await RoomStorage.project_in_steps(stored_environment, not detached, false, {}, frame_boundary, detached)
 	run.world_map = WorldMap.store_runtime_environment(run.world_map, node_id, stored)
-	reconciled["stored_world_node_id"] = node_id
 	return reconciled
 
 
@@ -360,16 +353,16 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 		profile_stage_started_usec = Time.get_ticks_usec()
 
 	sync_all_manifest_entries(run, run.current_environment)
+	var reconciled := {"ok": true, "errors": []}
 	if run._room_presentation_publication != null:
 		var compiled: RefCounted = run._room_presentation_publication.publish_resolved_event_membership(run.current_environment, clean_event_id, next_archetype_additions)
 		if compiled != null:
 			run._room_presentation_publication = compiled
-			var compiled_result := {"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(run.current_environment.get("object_manifest", {})), "storage_deferred_until_departure": true}
 			if profile_stages:
 				profile_timing["owned_compilation"] = Time.get_ticks_usec() - profile_stage_started_usec
 				profile_timing["total"] = Time.get_ticks_usec() - profile_started_usec
-				compiled_result["debug_membership_usec"] = profile_timing
-			return compiled_result
+				reconciled["debug_membership_usec"] = profile_timing
+			return reconciled
 	EnvironmentInstance.reconcile_object_manifest(run.current_environment)
 	var manifest: Dictionary = run.current_environment.object_manifest
 	if profile_stages:
@@ -383,16 +376,6 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 	EnvironmentSlotBinderScript.release_event_bindings(run.current_environment, resolved_binding_ids, live_physical_ids)
 	if profile_stages:
 		profile_timing["binding_release"] = Time.get_ticks_usec() - profile_stage_started_usec
-		profile_stage_started_usec = Time.get_ticks_usec()
-
-	var reconciled := {
-		"ok": true,
-		"errors": [],
-		"manifest": JsonCoerceScript._copy_dict(manifest),
-	}
-	reconciled["storage_deferred_until_departure"] = true
-	if profile_stages:
-		profile_timing["defer_storage"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_timing["total"] = Time.get_ticks_usec() - profile_started_usec
 		reconciled["debug_membership_usec"] = profile_timing
 	run.publish_room_presentation()
