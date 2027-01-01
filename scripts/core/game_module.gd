@@ -1453,27 +1453,8 @@ func _is_cheat_action(action_id: String) -> bool:
 func _item_bonus(key: String, run_state: RunState, is_cheat: bool) -> int:
 	if run_state == null or library == null:
 		return 0
-	if run_state.has_method("item_effect_total"):
-		var action_kind := "cheat" if is_cheat else "legal"
-		return int(run_state.item_effect_total(key, get_family(), action_kind))
-	var total := 0
-	for inventory_entry in run_state.inventory:
-		var item_id := _inventory_item_id(inventory_entry)
-		if item_id.is_empty():
-			continue
-		var item := library.item(item_id)
-		if item.is_empty():
-			continue
-		var effect := _copy_dict(item.get("effect", {}))
-		total += int(effect.get(key, 0))
-		if is_cheat:
-			total += int(effect.get("cheat_%s" % key, 0))
-		else:
-			total += int(effect.get("legal_%s" % key, 0))
-		var families := _copy_dict(effect.get("families", {}))
-		var family_effect := _copy_dict(families.get(get_family(), {}))
-		total += int(family_effect.get(key, 0))
-	return total
+	var action_kind := "cheat" if is_cheat else "legal"
+	return run_state.item_effect_total(key, get_family(), action_kind)
 
 
 func skill_item_modifier_badges(run_state: RunState, effect_keys: Array) -> Array:
@@ -1558,7 +1539,7 @@ func _inventory_item_id(entry: Variant) -> String:
 func _item_effect_total(key: String, run_state: RunState) -> int:
 	if run_state == null:
 		return 0
-	return run_state.item_effect_total(key, get_family()) if run_state.has_method("item_effect_total") else 0
+	return run_state.item_effect_total(key, get_family())
 
 
 func _stable_hash(text: String) -> int:
