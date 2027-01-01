@@ -516,7 +516,7 @@ func focus_interactable_object_with_data(object_id: String, object_data: Diction
 	app.selected_object_id = object_id
 	app.focus_target_id = object_id
 	app.current_context_mode = str(object_data.get("object_type", FoundationMain.CONTEXT_MODE_ROOM))
-	app.camera_focus_rect = app._rect_from_dict(object_data.get("focus_rect", {}))
+	app.camera_focus_rect = FoundationMain.JsonCoerceScript.rect_from_dict(object_data.get("focus_rect", {}))
 	app.camera_focus_point = app.EnvironmentInteractionViewModelScript.vector2_from_dict(object_data.get("focus_point", {}), Vector2(0.5, 0.5))
 	_refresh_focus(object_id, object_data, refresh_stale_canvas, true)
 	acknowledge_interactable_object_focus(object_id)
@@ -774,7 +774,7 @@ func conclusion_animation_source_rect(object_id: String = "") -> Rect2:
 func _generated_object_interaction_rect(object_id: String) -> Rect2:
 	var layout := environment_layout_view()
 	var object_rects: Variant = layout.get("object_rects", {})
-	return app.EnvironmentInteractionViewModelScript.rect_from_dict((object_rects as Dictionary).get(object_id, {})) if typeof(object_rects) == TYPE_DICTIONARY and (object_rects as Dictionary).has(object_id) else Rect2()
+	return FoundationMain.JsonCoerceScript.rect_from_dict((object_rects as Dictionary).get(object_id, {})) if typeof(object_rects) == TYPE_DICTIONARY and (object_rects as Dictionary).has(object_id) else Rect2()
 
 
 func environment_layout_view() -> Dictionary:

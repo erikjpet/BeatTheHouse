@@ -89,8 +89,8 @@ func current_screen_snapshot() -> Dictionary:
 		"selected_world_map_node_id": app.selected_world_map_node_id,
 		"world_map_detail_text": app.world_map_detail_popup.summary_text() if app.world_map_detail_popup != null else "",
 		"world_map_detail_popup_visible": app.world_map_detail_popup != null and app.world_map_detail_popup.visible,
-		"world_map_detail_popup_rect": app._rect_to_dict(app.world_map_detail_popup.get_global_rect()) if app.world_map_detail_popup != null and app.world_map_detail_popup.visible else {},
-		"world_map_holder_rect": app._rect_to_dict(app.world_map_holder.get_global_rect()) if app.world_map_holder != null else {},
+		"world_map_detail_popup_rect": FoundationMain.JsonCoerceScript.rect_to_dict(app.world_map_detail_popup.get_global_rect()) if app.world_map_detail_popup != null and app.world_map_detail_popup.visible else {},
+		"world_map_holder_rect": FoundationMain.JsonCoerceScript.rect_to_dict(app.world_map_holder.get_global_rect()) if app.world_map_holder != null else {},
 		"world_map_detail_badge_count": map_detail_badges.size() if app.world_map_badge_slot != null and app.world_map_badge_slot.visible else 0,
 		"world_map_detail_badges": map_detail_badges,
 		"world_map_confirm_enabled": app.world_map_confirm_button != null and not app.world_map_confirm_button.disabled,
@@ -124,13 +124,13 @@ func current_start_menu_snapshot() -> Dictionary:
 		"menu_panel_size": app.main_menu_panel.size if app.main_menu_panel != null else Vector2.ZERO,
 	}
 	if app.main_menu_panel != null:
-		snapshot["menu_panel_rect"] = app._rect_to_dict(app.main_menu_panel.get_global_rect())
+		snapshot["menu_panel_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.main_menu_panel.get_global_rect())
 	if app.start_menu_stack != null and app.start_menu_stack.visible:
-		snapshot["start_menu_stack_rect"] = app._rect_to_dict(app.start_menu_stack.get_global_rect())
+		snapshot["start_menu_stack_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.start_menu_stack.get_global_rect())
 	if app.start_menu_intro != null and app.start_menu_intro.visible:
-		snapshot["start_menu_intro_rect"] = app._rect_to_dict(app.start_menu_intro.get_global_rect())
+		snapshot["start_menu_intro_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.start_menu_intro.get_global_rect())
 	if app.start_menu_controls != null and app.start_menu_controls.visible:
-		snapshot["start_menu_controls_rect"] = app._rect_to_dict(app.start_menu_controls.get_global_rect())
+		snapshot["start_menu_controls_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.start_menu_controls.get_global_rect())
 	return snapshot
 
 
@@ -155,11 +155,11 @@ func current_event_choice_popup_snapshot() -> Dictionary:
 		snapshot["interaction_kind"] = str(snapshot.get("interaction_kind", "blocking_decision"))
 		snapshot["dismissible"] = bool(snapshot.get("dismissible", false))
 		if app.event_choice_popup_panel != null:
-			snapshot["popup_rect"] = app._rect_to_dict(app.popup_choices.popup_rect())
+			snapshot["popup_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.popup_choices.popup_rect())
 		if app.event_choice_popup_overlay != null:
-			snapshot["screen_rect"] = app._rect_to_dict(app.event_choice_popup_overlay.get_global_rect())
+			snapshot["screen_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.event_choice_popup_overlay.get_global_rect())
 		if app.environment_canvas != null:
-			snapshot["environment_rect"] = app._rect_to_dict(app.environment_canvas.get_global_rect())
+			snapshot["environment_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.environment_canvas.get_global_rect())
 	return snapshot
 
 
@@ -170,11 +170,11 @@ func current_talk_dock_snapshot() -> Dictionary:
 	var snapshot: Dictionary = app.talk_dock.current_snapshot()
 	for key in ["panel_rect", "portrait_rect", "screen_rect"]:
 		if typeof(snapshot.get(key)) == TYPE_RECT2:
-			snapshot[key] = app._rect_to_dict(snapshot[key])
+			snapshot[key] = FoundationMain.JsonCoerceScript.rect_to_dict(snapshot[key])
 	if app.environment_canvas != null:
-		snapshot["environment_rect"] = app._rect_to_dict(app.environment_canvas.get_global_rect())
+		snapshot["environment_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.environment_canvas.get_global_rect())
 	if app.game_surface_canvas != null:
-		snapshot["game_surface_rect"] = app._rect_to_dict(app.game_surface_canvas.get_global_rect())
+		snapshot["game_surface_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.game_surface_canvas.get_global_rect())
 	return snapshot
 
 
@@ -185,7 +185,7 @@ func current_item_found_popup_snapshot() -> Dictionary:
 	snapshot["replaces_talk_portrait"] = app.item_found_talk_dock_suspended
 	for key in ["panel_rect", "screen_rect"]:
 		if typeof(snapshot.get(key)) == TYPE_RECT2:
-			snapshot[key] = app._rect_to_dict(snapshot[key])
+			snapshot[key] = FoundationMain.JsonCoerceScript.rect_to_dict(snapshot[key])
 	return snapshot
 
 
@@ -195,13 +195,13 @@ func current_environment_result_feedback_snapshot() -> Dictionary:
 	if app.environment_result_panel != null:
 		snapshot["visible"] = app.environment_result_panel.visible
 		if app.environment_result_panel.visible:
-			snapshot["popup_rect"] = app._rect_to_dict(app.environment_result_panel.get_global_rect())
+			snapshot["popup_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.environment_result_panel.get_global_rect())
 	if app.visual_panel_container != null:
-		snapshot["panel_rect"] = app._rect_to_dict(app.visual_panel_container.get_global_rect())
+		snapshot["panel_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.visual_panel_container.get_global_rect())
 	var surface_rect := app._active_play_surface_global_rect()
 	if surface_rect.size != Vector2.ZERO:
-		snapshot["surface_rect"] = app._rect_to_dict(surface_rect)
-		snapshot["environment_rect"] = app._rect_to_dict(surface_rect)
+		snapshot["surface_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(surface_rect)
+		snapshot["environment_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(surface_rect)
 	return snapshot
 
 
@@ -241,9 +241,9 @@ func current_run_inventory_snapshot() -> Dictionary:
 			var layout_rects: Dictionary = app.run_inventory_screen.layout_rects()
 			snapshot["spatial"] = FoundationMain.JsonCoerceScript._copy_dict(layout_rects.get("spatial", {}))
 			for key in ["popup_rect", "grid_rect", "detail_rect", "screen_rect"]:
-				snapshot[key] = app._rect_to_dict(app._rect_from_dict(layout_rects.get(key, Rect2())))
+				snapshot[key] = FoundationMain.JsonCoerceScript.rect_to_dict(FoundationMain.JsonCoerceScript.rect_from_dict(layout_rects.get(key, Rect2())))
 		if app.environment_canvas != null:
-			snapshot["environment_rect"] = app._rect_to_dict(app.environment_canvas.get_global_rect())
+			snapshot["environment_rect"] = FoundationMain.JsonCoerceScript.rect_to_dict(app.environment_canvas.get_global_rect())
 	return snapshot
 
 
@@ -256,7 +256,7 @@ func current_spatial_interaction_snapshot(include_objects: bool = true) -> Dicti
 		"hover_target_id": app.hover_target_id,
 		"focus_target_id": app.focus_target_id,
 		"selected_object_id": app.selected_object_id,
-		"camera_focus_rect": app._rect_to_dict(app.camera_focus_rect),
+		"camera_focus_rect": FoundationMain.JsonCoerceScript.rect_to_dict(app.camera_focus_rect),
 		"camera_focus_point": app._vector2_to_dict(app.camera_focus_point),
 		"current_context_mode": app.current_context_mode,
 		"selected_stake": app._current_selected_stake() if available and app.run_state != null else app.selected_stake,

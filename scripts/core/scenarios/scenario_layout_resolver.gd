@@ -1949,7 +1949,7 @@ static func _record_pixel_rect(record: Dictionary) -> Rect2:
 
 
 static func _normalized_or_pixel_rect(value: Variant) -> Rect2:
-	var rect := _rect(value)
+	var rect := JsonCoerceScript.rect_from_dict(value)
 	if not _finite_point(rect.position) or not _finite_point(rect.size) or rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return Rect2()
 	if rect.position.x <= 1.0 and rect.position.y <= 1.0 and rect.size.x <= 1.0 and rect.size.y <= 1.0:
@@ -2021,15 +2021,6 @@ static func _point(value: Variant) -> Vector2:
 	if typeof(value) == TYPE_DICTIONARY:
 		return Vector2(float((value as Dictionary).get("x", -1.0)), float((value as Dictionary).get("y", -1.0)))
 	return Vector2(-1.0, -1.0)
-
-
-static func _rect(value: Variant) -> Rect2:
-	if typeof(value) == TYPE_RECT2:
-		return value as Rect2
-	if typeof(value) != TYPE_DICTIONARY:
-		return Rect2()
-	var data := value as Dictionary
-	return Rect2(float(data.get("x", 0.0)), float(data.get("y", 0.0)), float(data.get("w", 0.0)), float(data.get("h", 0.0)))
 
 
 static func _dict(value: Variant) -> Dictionary:

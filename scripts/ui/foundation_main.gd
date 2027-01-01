@@ -3423,16 +3423,6 @@ func _current_environment_layout() -> Dictionary:
 	return room_catalog.environment_layout_view().duplicate(true)
 
 
-func _rect_to_dict(rect: Rect2) -> Dictionary:
-	if EnvironmentInteractionViewModelScript != null:
-		return EnvironmentInteractionViewModelScript.rect_to_dict(rect)
-	return JsonCoerceScript.rect_to_dict(rect)
-
-
-func _rect_from_dict(value: Variant) -> Rect2:
-	return EnvironmentInteractionViewModelScript.rect_from_dict(value)
-
-
 func _active_play_surface_global_rect() -> Rect2:
 	if game_surface_canvas != null and game_surface_canvas.visible:
 		return game_surface_canvas.get_global_rect()

@@ -590,7 +590,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 		anchor_rect = app.coach_overlay.active_anchor_rect()
 		var coach_snapshot: Dictionary = app.coach_overlay.current_snapshot()
 		for additional_rect_value in coach_snapshot.get("additional_anchor_rects", []):
-			var additional_rect := app._rect_from_dict(additional_rect_value)
+			var additional_rect := FoundationMain.JsonCoerceScript.rect_from_dict(additional_rect_value)
 			if additional_rect.has_area():
 				anchor_rect = anchor_rect.merge(additional_rect) if anchor_rect.has_area() else additional_rect
 		focus_x_hint = anchor_rect.get_center().x if anchor_rect.has_area() else -1.0
@@ -868,7 +868,7 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 					object_data.get("focus_rect", object_data.get("normalized_rect", {}))
 				)
 			if not rendered_rect.has_area():
-				var normalized_rect := app._rect_from_dict(object_data.get("focus_rect", object_data.get("normalized_rect", {})))
+				var normalized_rect := FoundationMain.JsonCoerceScript.rect_from_dict(object_data.get("focus_rect", object_data.get("normalized_rect", {})))
 				var anchor_surface := app.environment_canvas.get_global_rect()
 				if not anchor_surface.has_area():
 					anchor_surface = app.get_viewport().get_visible_rect()

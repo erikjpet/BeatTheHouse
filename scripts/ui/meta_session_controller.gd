@@ -571,7 +571,7 @@ func _environment_archetype(archetype_id: String) -> Dictionary:
 
 
 func _make_interactable_object(source: Dictionary, hover_target_id: String, focus_target_id: String, selected_object_id: String) -> Dictionary:
-	var focus_rect := _rect_from_dict(source.get("focus_rect", {}))
+	var focus_rect := JsonCoerceScript.rect_from_dict(source.get("focus_rect", {}))
 	var focus_point := focus_rect.position + focus_rect.size * 0.5
 	var enabled := bool(source.get("enabled", true))
 	var interactive := bool(source.get("interactive", true))
@@ -644,7 +644,7 @@ func _generated_object_interaction_rect(run_state: RunState, object_id: String) 
 	var object_rects: Variant = layout.get("object_rects", {})
 	if typeof(object_rects) != TYPE_DICTIONARY or not (object_rects as Dictionary).has(object_id):
 		return Rect2()
-	return _rect_from_dict((object_rects as Dictionary).get(object_id, {}))
+	return JsonCoerceScript.rect_from_dict((object_rects as Dictionary).get(object_id, {}))
 
 
 func _current_environment_layout(run_state: RunState) -> Dictionary:
@@ -689,18 +689,6 @@ func _normalized_interaction_rect(object_type: String, index: int) -> Rect2:
 			center = Vector2(0.50, 0.23)
 			size = Vector2(96.0 / board_size.x, 76.0 / board_size.y)
 	return Rect2(center - size * 0.5, size)
-
-
-func _rect_from_dict(value: Variant) -> Rect2:
-	if typeof(value) == TYPE_RECT2:
-		return value as Rect2
-	if typeof(value) != TYPE_DICTIONARY:
-		return Rect2()
-	var data: Dictionary = value
-	return Rect2(
-		Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))),
-		Vector2(float(data.get("w", 0.0)), float(data.get("h", 0.0)))
-	)
 
 
 func _vector2_to_dict(value: Vector2) -> Dictionary:

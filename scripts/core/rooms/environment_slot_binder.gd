@@ -790,7 +790,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			record["small_screen_rect"] = _normalized_rect(expanded_rect(slot_rect))
 			record["label_rect"] = _normalized_rect(label_rect)
 			record["small_screen_label_rect"] = _normalized_rect(label_rect)
-			var rect := _rect_from_dict(normalized)
+			var rect := JsonCoerceScript.rect_from_dict(normalized)
 			record["focus_point"] = {"x": rect.get_center().x, "y": rect.get_center().y}
 		else:
 			record["normalized_rect"] = {}
@@ -2210,18 +2210,6 @@ static func _normalized_rect(rect: Rect2) -> Dictionary:
 		"w": rect.size.x / BOARD_SIZE.x,
 		"h": rect.size.y / BOARD_SIZE.y,
 	}
-
-
-static func _rect_from_dict(value: Variant) -> Rect2:
-	if typeof(value) == TYPE_RECT2:
-		return value as Rect2
-	if typeof(value) != TYPE_DICTIONARY:
-		return Rect2()
-	var data := value as Dictionary
-	return Rect2(
-		Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))),
-		Vector2(float(data.get("w", 0.0)), float(data.get("h", 0.0)))
-	)
 
 
 static func _clamp_inside_board(rect: Rect2) -> Rect2:

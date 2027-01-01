@@ -104,6 +104,18 @@ static func _dictionary_array(value: Variant, deep_copy: bool = true) -> Array:
 	return result
 
 
+static func rect_from_dict(value: Variant) -> Rect2:
+	if typeof(value) == TYPE_RECT2:
+		return value as Rect2
+	if typeof(value) != TYPE_DICTIONARY:
+		return Rect2()
+	var data: Dictionary = value
+	return Rect2(
+		Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))),
+		Vector2(float(data.get("w", 0.0)), float(data.get("h", 0.0)))
+	)
+
+
 static func rect_to_dict(rect: Rect2) -> Dictionary:
 	return {"x": rect.position.x, "y": rect.position.y, "w": rect.size.x, "h": rect.size.y}
 
