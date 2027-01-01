@@ -15,6 +15,7 @@ const RESOLVED_SEQUENCE_CATALOG_MARKER := "__scenario_sequence_catalog_resolved"
 const TRUSTED_STATE_REFERENCE_KEY := "_scenario_trusted_state_digest"
 const TRUSTED_LAYOUT_INPUT_DIGEST_KEY := "_scenario_trusted_layout_input_digest"
 const SEQUENCE_SUPPRESSION_KEY := "sequence_suppressed"
+const NODE_BINDING_ERROR := "scenario progressed sequence state is bound to another world node; explicit migration is required"
 const EnvironmentSemanticInventoryScript := preload("res://scripts/core/rooms/environment_semantic_inventory.gd")
 const LEGACY_GALA_TERMINAL_PATH := "res://data/environments/scenario_sequence_compatibility/grand_casino_gala_night_v1.json"
 const LEGACY_GALA_TERMINAL_TEXT_SHA256 := "ebc129f575b5c286bd6989fdc8eb445dac7ba326f8dda4ca918680b54856aa93"
@@ -343,7 +344,7 @@ static func ensure_sequence_state(environment: Dictionary, definition: Dictionar
 				if bool(quarantine_cleanup.get("ok", false)):
 					state = JsonCoerceScript._copy_dict(quarantine_cleanup.get("state", state))
 				state["status"] = SequenceRuntimeScript.STATUS_CLEANED
-				state["errors"] = ["scenario progressed sequence state is bound to another world node; explicit migration is required"]
+				state["errors"] = [NODE_BINDING_ERROR]
 				if not bool(quarantine_cleanup.get("ok", false)):
 					state["errors"].append_array(JsonCoerceScript._copy_array(quarantine_cleanup.get("errors", [])))
 		var stored_semantic := _dict_view(state.get("semantic_state"))
@@ -752,9 +753,8 @@ static func sequence_command(environment: Dictionary, definition: Dictionary, co
 	var state := ensure_sequence_state(candidate, definition)
 	if state.is_empty():
 		return {"ok": false, "errors": ["No dynamic room sequence is active."]}
-	var quarantine := _node_binding_quarantine_result(state)
-	if not quarantine.is_empty():
-		return _commit_sequence_candidate(environment, candidate, definition, quarantine)
+	if is_node_binding_quarantined(state):
+		return _node_binding_quarantine_result(state)
 	var errors := ScenarioExtensionDispatchScript.command_errors(definition, command)
 	if not errors.is_empty():
 		return {"ok": false, "errors": errors, "state": state}
@@ -768,9 +768,8 @@ static func enqueue_sequence_fact(environment: Dictionary, definition: Dictionar
 	var state := ensure_sequence_state(candidate, definition)
 	if state.is_empty():
 		return {"ok": false, "errors": ["No dynamic room sequence is active."]}
-	var quarantine := _node_binding_quarantine_result(state)
-	if not quarantine.is_empty():
-		return _commit_sequence_candidate(environment, candidate, definition, quarantine)
+	if is_node_binding_quarantined(state):
+		return _node_binding_quarantine_result(state)
 	var result := SequenceRuntimeScript.enqueue_fact(state, definition, fact, true)
 	# Ingress only reports acceptance. The room owns the installed state.
 	var installed: Dictionary = _install_sequence_candidate_in_steps.call(environment, candidate, definition, result, Signal())
@@ -779,10 +778,12 @@ static func enqueue_sequence_fact(environment: Dictionary, definition: Dictionar
 	return {"ok": true, "duplicate": bool(installed.get("duplicate", false)), "errors": []}
 
 
+static func is_node_binding_quarantined(state: Dictionary) -> bool:
+	var errors: Variant = state.get("errors")
+	return str(state.get("status", "")) == SequenceRuntimeScript.STATUS_CLEANED and errors is Array and errors.has(NODE_BINDING_ERROR)
+
+
 static func _node_binding_quarantine_result(state: Dictionary) -> Dictionary:
-	var binding_error := "scenario progressed sequence state is bound to another world node; explicit migration is required"
-	if str(state.get("status", "")) != SequenceRuntimeScript.STATUS_CLEANED or not JsonCoerceScript._copy_array(state.get("errors", [])).has(binding_error):
-		return {}
 	return {"ok": false, "quarantine_kind": "node_binding", "errors": JsonCoerceScript._copy_array(state.get("errors", [])), "state": state.duplicate(true)}
 
 

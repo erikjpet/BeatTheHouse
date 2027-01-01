@@ -250,9 +250,7 @@ static func _node_binding_quarantine_state(run: RunState, candidate_environment:
 	var expected_environment := run.current_environment.duplicate(true)
 	var expected := ScenarioEngineScript.ensure_sequence_state(expected_environment, definition)
 	var candidate := JsonCoerceScript._copy_dict(candidate_environment.get("scenario_sequence_state", {}))
-	var binding_error := "scenario progressed sequence state is bound to another world node; explicit migration is required"
-	if str(expected.get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED \
-		or not JsonCoerceScript._copy_array(expected.get("errors", [])).has(binding_error) \
+	if not ScenarioEngineScript.is_node_binding_quarantined(expected) \
 		or ScenarioSequenceRuntimeScript.content_fingerprint(candidate) != ScenarioSequenceRuntimeScript.content_fingerprint(expected):
 		return {}
 	return expected.duplicate(true)
