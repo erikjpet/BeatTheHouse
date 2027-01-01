@@ -790,8 +790,7 @@ static func build_run_report_screen(host: Variant, parent: BoxContainer) -> void
 	host.run_report_screen.home_requested.connect(host.main_menu.on_run_report_home_requested)
 	host.run_report_screen.main_menu_requested.connect(host.main_menu.on_run_report_main_menu_requested)
 	host.run_report_screen.copy_seed_requested.connect(host.main_menu.on_run_report_copy_seed_requested)
-	host.run_report_screen.bag_claim_requested.connect(host.run_ending.claim_victory_collection_bag)
-	host.run_report_screen.take_home_item_claim_requested.connect(host.run_ending.claim_victory_container_item)
+	host.run_report_screen.reward_claim_requested.connect(host.run_ending.claim_report_reward)
 	parent.add_child(host.run_report_screen)
 
 

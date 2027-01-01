@@ -8,8 +8,7 @@ signal home_requested
 signal main_menu_requested
 signal copy_seed_requested(seed: String)
 signal ticket_shelf_requested
-signal bag_claim_requested(marker_id: String)
-signal take_home_item_claim_requested(item_id: String)
+signal reward_claim_requested(kind: String, id: String)
 
 const Tab := preload("res://scripts/ui/reports/run_report_tab.gd")
 const Model := preload("res://scripts/ui/reports/run_report_view_model.gd")
@@ -318,8 +317,7 @@ func _step_choice(amount: int) -> void:
 func _claim() -> void:
 	if not pending_choice: return
 	var choice: Dictionary = claim_options[claim_index]
-	if choice.kind=="bag_reward": bag_claim_requested.emit(choice.id)
-	else: take_home_item_claim_requested.emit(choice.id)
+	reward_claim_requested.emit(choice.kind, choice.id)
 
 
 func _jump_peak() -> void:

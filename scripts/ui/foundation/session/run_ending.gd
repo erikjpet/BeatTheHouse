@@ -561,10 +561,12 @@ func _process_terminal_meta_bag_drops() -> bool:
 	return true
 
 
-func claim_victory_collection_bag(marker_id: String) -> void:
+func claim_report_reward(kind: String, id: String) -> void:
 	if app.run_state == null or app.run_state.run_status != RunState.RUN_STATUS_ENDED:
 		return
-	var result := persist_victory_bag_claim(marker_id)
+	if kind != "bag_reward" and app._crt_practice_active():
+		return
+	var result := persist_victory_bag_claim(id) if kind == "bag_reward" else persist_victory_container_claim(id)
 	app._show_message(str(result.get("message", "Collection choice updated.")))
 	app.run_report_model_key = ""
 	render_run_report()
@@ -600,15 +602,6 @@ func persist_victory_bag_claim(marker_id: String, recover_only: bool = false) ->
 		return {"ok": false, "save_error": save_error, "message": app.save_status_message}
 	app.save_status_message = "Collection bag stored."
 	return result
-
-
-func claim_victory_container_item(item_id: String) -> void:
-	if app._crt_practice_active() or app.run_state == null or app.run_state.run_status != RunState.RUN_STATUS_ENDED:
-		return
-	var result := persist_victory_container_claim(item_id)
-	app._show_message(str(result.get("message", "Collection choice updated.")))
-	app.run_report_model_key = ""
-	render_run_report()
 
 
 func persist_victory_container_claim(item_id: String, recover_only: bool = false) -> Dictionary:
