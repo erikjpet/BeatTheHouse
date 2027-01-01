@@ -249,10 +249,13 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	if venue_callout:
 		# A route can cross every pin-adjacent slot. Include the clear space
 		# along the map edges before allowing the popup to cover a street.
+		var middle := (holder_size.y - popup_size.y) * 0.5
+		var bottom := bounds.end.y - popup_size.y
 		for x: float in [bounds.position.x, icon_keepout.position.x - popup_size.x - 12.0,
 				icon_keepout.end.x + 12.0, bounds.end.x - popup_size.x]:
-			for y: float in [bounds.position.y, (holder_size.y - popup_size.y) * 0.5, bounds.end.y - popup_size.y]:
-				candidates.append(Vector2(x, y))
+			candidates.append(Vector2(x, bounds.position.y))
+			candidates.append(Vector2(x, middle))
+			candidates.append(Vector2(x, bottom))
 	var best_rect := Rect2(preferred.clamp(bounds.position, limit), popup_size)
 	var best_score := INF
 	var has_reserved := reserved_rect.has_area()
