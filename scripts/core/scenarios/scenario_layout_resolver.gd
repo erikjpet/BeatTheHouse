@@ -409,15 +409,14 @@ static func resolve_in_steps(base_records: Array, projection: Dictionary, enviro
 			queue_entry["semantic"] = classified_semantic
 			queue_entry["placement_class"] = placement_class
 			placement_queue.append(queue_entry)
-	placement_queue.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := _dict(left_value)
-		var right := _dict(right_value)
+	# Each queue entry already owns its classified semantic record.
+	placement_queue.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
 		var left_priority := _placement_class_priority(str(left.get("placement_class", "")))
 		var right_priority := _placement_class_priority(str(right.get("placement_class", "")))
 		if left_priority != right_priority:
 			return left_priority < right_priority
-		var left_area := _semantic_visual_area(_dict(left.get("semantic", {})), bool(left.get("actor", false)))
-		var right_area := _semantic_visual_area(_dict(right.get("semantic", {})), bool(right.get("actor", false)))
+		var left_area := _semantic_visual_area(left.semantic, left.actor)
+		var right_area := _semantic_visual_area(right.semantic, right.actor)
 		return str(left.get("identity", "")) < str(right.get("identity", "")) if is_equal_approx(left_area, right_area) else left_area > right_area
 	)
 	if not frame_boundary.is_null(): await frame_boundary
@@ -801,11 +800,10 @@ static func _resolve_visual_queue(queue: Array, environment: Dictionary, base_by
 	var actors: Dictionary = {}
 	var visual_count := 0
 	var bind_entries: Array = []
-	for queue_value in queue:
-		var queue_entry := _dict(queue_value)
-		var identity := str(queue_entry.get("identity", ""))
+	for queue_entry: Dictionary in queue:
+		var identity: String = queue_entry.identity
 		var base_record: Dictionary = base_by_identity.get(identity, {})
-		var semantic := _dict(queue_entry.get("semantic", {}))
+		var semantic: Dictionary = queue_entry.semantic
 		if not _record_pixel_rect(base_record).has_area() or not str(semantic.get("route_id", "")).is_empty():
 			bind_entries.append(queue_entry)
 	var binding_result := EnvironmentSlotBinderScript.bind_scenario_visuals(environment, bind_entries, slot_occupancy)
@@ -813,16 +811,15 @@ static func _resolve_visual_queue(queue: Array, environment: Dictionary, base_by
 		queue_errors.append_array(_array(binding_result.get("errors", ["Scenario fixed-slot binding failed closed."])))
 	queue_warnings.append_array(_array(binding_result.get("warnings", [])))
 	var bindings := _dict(binding_result.get("slot_bindings", {}))
-	for queue_value in queue:
-		var queue_entry := _dict(queue_value)
-		var identity := str(queue_entry.get("identity", ""))
-		var semantic := _dict(queue_entry.get("semantic", {}))
+	for queue_entry: Dictionary in queue:
+		var identity: String = queue_entry.identity
+		var semantic: Dictionary = queue_entry.semantic
 		var actor := bool(queue_entry.get("actor", false))
 		var destination := actors if actor else scenes
 		if semantic.is_empty():
 			continue
 		if not bool(semantic.get("present", true)):
-			destination[identity] = semantic
+			destination[identity] = semantic.duplicate(true)
 			continue
 		visual_count += 1
 		if visual_count > MAX_VISUALS:
