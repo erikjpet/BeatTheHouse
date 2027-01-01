@@ -725,6 +725,8 @@ static func _retain_delivery_next_hops(host: Variant, ordinary_target_ids: Array
 	if typeof(target_values) != TYPE_ARRAY:
 		return result
 	var source_id: String = host.run_state.current_world_node_id()
+	# Fares and destination ranking already searched these visible roads.
+	var query := _world_route_path_query(host, source_id)
 	var required_next_hops: Array = []
 	var recovery_next_hop := ""
 	var physical_value: Variant = delivery.get("physical", {})
@@ -732,7 +734,7 @@ static func _retain_delivery_next_hops(host: Variant, ordinary_target_ids: Array
 		var physical: Dictionary = physical_value
 		var cargo_node_id := str(physical.get("cargo_node_id", "")).strip_edges()
 		if str(physical.get("cargo_state", "")) == "stashed" and not cargo_node_id.is_empty() and cargo_node_id != source_id:
-			var recovery_path: Array = host.WorldMapScript.path_between(host.run_state.world_map, source_id, cargo_node_id, true)
+			var recovery_path: Array = host.WorldMapScript.prepared_path(query, cargo_node_id)
 			if recovery_path.size() >= 2:
 				var candidate_hop := str(recovery_path[1]).strip_edges()
 				var recovery_route := _world_route_readonly(host, candidate_hop)
@@ -747,7 +749,7 @@ static func _retain_delivery_next_hops(host: Variant, ordinary_target_ids: Array
 		if str(target.get("status", "pending")) != "pending":
 			continue
 		var target_id := str(target.get("node_id", "")).strip_edges()
-		var path: Array = host.WorldMapScript.path_between(host.run_state.world_map, source_id, target_id, true)
+		var path: Array = host.WorldMapScript.prepared_path(query, target_id)
 		if path.size() < 2:
 			continue
 		var next_hop := str(path[1]).strip_edges()
