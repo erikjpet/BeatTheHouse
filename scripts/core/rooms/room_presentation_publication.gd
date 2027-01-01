@@ -367,8 +367,9 @@ func publish_resolved_event_membership(environment: Dictionary, event_id: String
 	publication._authority_game_inputs = game_inputs
 	publication._proof_reuse_safe = true
 	publication._surface_input = _surface_input
-	# Carry this private verified empty-batch receipt, never a caller-provided readiness token.
-	if _prepare_empty_flush_inputs():
+	# Resolving an event touches only fields excluded by _empty_flush_inputs.
+	# If next_archetypes could change, capture the original inputs before transfer.
+	if not _empty_flush_result.is_empty() and (next_archetype_additions.is_empty() or _prepare_empty_flush_inputs()):
 		publication._empty_flush_definition_bytes = _empty_flush_definition_bytes
 		publication._empty_flush_input_bytes = _empty_flush_input_bytes
 		publication._empty_flush_boundary = _empty_flush_boundary
