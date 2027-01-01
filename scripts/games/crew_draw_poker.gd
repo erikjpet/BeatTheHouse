@@ -166,7 +166,7 @@ func _select_table_crew(available_value: Array, residents_value: Array, bounds: 
 
 
 func legal_actions(run_state: RunState, environment: Dictionary) -> Array:
-	var state := _table_state(environment, true)
+	var state := _betting_state(environment)
 	if not _buy_in_open(run_state, state):
 		return []
 	if _ordered_engine(environment):
@@ -193,7 +193,7 @@ func cheat_actions(_run_state: RunState, _environment: Dictionary) -> Array:
 
 
 func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> int:
-	var state := _table_state(environment, true)
+	var state := _betting_state(environment)
 	var tuning := CrewPokerModelScript.config_view()
 	if _ordered_engine(environment):
 		match action_id:
@@ -228,7 +228,7 @@ func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState
 
 
 func wager_activity_incomplete(_run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> bool:
-	return ["before", "draw", "after", "preflop", "flop", "turn", "river"].has(str(_table_state(environment, true).get("phase", "idle")))
+	return ["before", "draw", "after", "preflop", "flop", "turn", "river"].has(str(_peek_table_state(environment).get("phase", "idle")))
 
 
 func surface_realtime_patch_preserves_host_state() -> bool:
@@ -584,7 +584,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 		return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true})
 	next.erase("poker_study")
 	next.erase("poker_animation")
-	var table := _table_state(environment, true)
+	var table := _betting_state(environment)
 	if surface_action == "poker_nick":
 		return _nick_command(index, next, table, _run_state)
 	for key in ["nick", "trick_verdict", "mark_fx", "cheat_beat"]:
@@ -2690,6 +2690,15 @@ func _table_state(environment: Dictionary, read_only := false) -> Dictionary:
 	empty_state["hand_lines"] = _neutral_hand_lines()
 	empty_state["dealer_member_id"] = _derived_dealer_member_id(empty_state, environment)
 	return empty_state
+
+
+# Betting queries only read the current table. These three defaults depend
+# on the room or its tuning, so let migration supply them for older hands.
+func _betting_state(environment: Dictionary) -> Dictionary:
+	var table := _peek_table_state(environment)
+	if table.has_all(["night_id", "last_raise_size", "player_stack"]):
+		return table
+	return _table_state(environment, true)
 
 
 func _peek_table_state(environment: Dictionary) -> Dictionary:
