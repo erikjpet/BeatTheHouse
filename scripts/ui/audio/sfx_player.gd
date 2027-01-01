@@ -1,7 +1,6 @@
 class_name SfxPlayer
 extends Node
 
-const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const AudioDeliveryScript := preload("res://scripts/ui/audio/audio_delivery.gd")
 const Shuffle := preload("res://scripts/games/cheats/shuffle.gd")
@@ -38,8 +37,6 @@ const RECORDING_PATHS := {
 }
 const PCM_BYTES_PER_FRAME := AudioDeliveryScript.PCM_BYTES_PER_FRAME
 const SLOT_CLASSIC_REEL_STOP_TIMES := [1.05, 1.55, 2.15]
-const SLOT_POST_REEL_BONUS_DELAY := 0.40
-const SLOT_BONUS_STEP_TIME := 0.72
 const ONE_SHOT_PLAYER_COUNT := 10
 const WEB_SURFACE_LOOP_ID := "sfx:surface_loop"
 const WEB_LOOP_RETRY_LIMIT := 2
@@ -750,7 +747,6 @@ func sync_slot_state(slot_state: Dictionary, timing: Dictionary) -> void:
 	var cue_stream := _slot_audio_cues(slot_state)
 	var reel_stop_times := _slot_reel_stop_times(slot_state)
 	var last_stop_time := float(reel_stop_times[reel_stop_times.size() - 1]) if not reel_stop_times.is_empty() else 0.0
-	var bonus_start_time := float(slot_state.get("slot_bonus_start_time", last_stop_time + SLOT_POST_REEL_BONUS_DELAY))
 	var elapsed := _timing_elapsed(timing, "animation_channel")
 	var animation_active := _timing_active(timing, "animation_channel")
 	if feature_active:
@@ -806,23 +802,7 @@ func sync_slot_state(slot_state: Dictionary, timing: Dictionary) -> void:
 	if not _feature_music_id.is_empty():
 		_feature_music_id = ""
 
-	# Only slots without a cue stream use the bonus history for audio.
-	if not cue_stream.is_empty():
-		return
-	var bonus_steps := JsonCoerceScript._dictionary_array(slot_state.get("slot_bonus_steps", []))
-	if not bonus_steps.is_empty():
-		_trigger("bonus_start", elapsed >= bonus_start_time, str(profile.get("bonus_start_event", "bonus_start")), -1.0, float(profile.get("bonus_pitch", 1.0)))
-		for i in range(bonus_steps.size()):
-			var step: Dictionary = bonus_steps[i]
-			var step_time := bonus_start_time + float(i) * SLOT_BONUS_STEP_TIME + 0.28
-			var event_id := str(profile.get("jackpot_step_event", "jackpot_hit")) if bool(step.get("jackpot", false)) else str(profile.get("step_event", "bumper"))
-			var pitch := float(profile.get("step_pitch", 0.92)) + float(i % 4) * float(profile.get("step_pitch_delta", 0.08))
-			_trigger("bonus_step_%d" % i, elapsed >= step_time, event_id, -2.0, pitch)
-
-	var final_time := last_stop_time + 0.35
-	if not bonus_steps.is_empty():
-		final_time = bonus_start_time + float(bonus_steps.size()) * SLOT_BONUS_STEP_TIME + 0.22
-	if animation_active and elapsed >= final_time:
+	if cue_stream.is_empty() and animation_active and elapsed >= last_stop_time + 0.35:
 		_trigger_final(slot_state, profile)
 
 

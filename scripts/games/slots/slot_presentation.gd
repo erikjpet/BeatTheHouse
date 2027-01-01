@@ -128,13 +128,11 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_animation_id": animation_id,
 		"slot_animation_duration_msec": animation_duration,
 		"slot_visual_time_msec": surface_time_msec,
-		"slot_bonus_start_time": _bonus_start_time(machine),
 		"slot_bonus_trigger_reveal_msec": trigger_reveal_msec,
 		"slot_bonus_trigger_reveal_pending": trigger_reveal_pending,
 		"slot_spin_elapsed_msec": spin_elapsed_msec,
 		"slot_audio_cues": _audio_cues(machine, landings),
 		"slot_feature_scene": _feature_scene(active_bonus),
-		"slot_bonus_steps": _surface_bonus_steps(active_bonus),
 		"slot_bonus_total": int(active_bonus.get("feature_total", active_bonus.get("pending_award", machine.get("last_bonus_total", 0)))),
 		"slot_payout": int(machine.get("last_payout", 0)),
 		"slot_stake_cost": int(machine.get("last_stake_cost", 0)),
@@ -304,9 +302,7 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"slot_animation_plan": {},
 		"slot_animation_id": animation_id,
 		"slot_animation_duration_msec": int(machine.get("slot_animation_duration_msec", 0)),
-		"slot_bonus_start_time": 0,
 		"slot_audio_cues": [],
-		"slot_bonus_steps": [],
 		"slot_payout": int(machine.get("last_payout", 0)),
 		"slot_stake_cost": int(machine.get("last_stake_cost", 0)),
 		"slot_net": int(machine.get("last_net", 0)),
@@ -547,18 +543,6 @@ func _reel_timeline(machine: Dictionary) -> Array:
 			"phase_order": ["spin_up", "decel", "settle"],
 		})
 	return result
-
-
-func _bonus_start_time(machine: Dictionary) -> float:
-	if machine.has("slot_bonus_start_time"):
-		return float(machine.get("slot_bonus_start_time", 0.0))
-	var plan := _animation_plan(machine)
-	if plan.has("bonus_start_time"):
-		return float(plan.get("bonus_start_time", 0.0))
-	var stops: Array = _reel_stop_times(machine)
-	if stops.is_empty():
-		return 0.90
-	return float(stops[stops.size() - 1]) + 0.40
 
 
 func _feature_channel_duration_msec(machine: Dictionary, active_bonus: Dictionary) -> int:
@@ -912,12 +896,6 @@ func _slot_surface_spec(spec: Dictionary) -> Dictionary:
 	spec["surface_state_labels"] = []
 	spec["surface_result_display"] = {}
 	return spec
-
-
-func _surface_bonus_steps(active_bonus: Dictionary) -> Array:
-	if str(active_bonus.get("family", "")) == "pinball":
-		return []
-	return JsonCoerceScript._copy_array(active_bonus.get("history", []))
 
 
 func _copy_dict_shallow(value: Variant) -> Dictionary:
