@@ -356,7 +356,7 @@ static func _catalog_slot_scope(slot_id: String, shared: Dictionary, scenario_id
 static func _ensure_catalog() -> void:
 	if not _catalog_loaded:
 		# The workshop can request coverage before the first room opens.
-		index_catalog(_read_resource_json(PLACEMENT_SURFACES_PATH), _read_resource_json(SCENARIO_LAYOUTS_PATH))
+		index_catalog(read_placement_catalog(PLACEMENT_SURFACES_PATH), read_placement_catalog(SCENARIO_LAYOUTS_PATH))
 
 
 static func index_catalog(surfaces: Dictionary, authority: Dictionary) -> void:
@@ -430,11 +430,28 @@ static func index_catalog(surfaces: Dictionary, authority: Dictionary) -> void:
 			_shared_slot_ids_by_room[map_id] = shared_ids
 
 
-static func _read_resource_json(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
+static func read_placement_catalog(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
 		return {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+	var catalog := _dict(JSON.parse_string(file.get_as_text()))
+	# Web exports store the field names once for each kind of slot.
+	# Restore the ordered dictionaries before indexing or validating either file.
+	if not catalog.has("web_slot_fields"):
+		return catalog
+	var fields: Array = catalog["web_slot_fields"]
+	for room: Dictionary in catalog.get("layouts", catalog.get("maps", [])):
+		for collection in ["fixed_slots", "event_slots", "scenario_slots", "exit_slots"]:
+			var slots: Array = room.get(collection, [])
+			for index in slots.size():
+				var values: Array = slots[index]
+				var keys: Array = fields[int(values[0])]
+				var slot := {}
+				for i in keys.size():
+					slot[keys[i]] = values[i + 1]
+				slots[index] = slot
+	catalog.erase("web_slot_fields")
+	return catalog
 
 
 static func _array_to_set(values: Array) -> Dictionary:

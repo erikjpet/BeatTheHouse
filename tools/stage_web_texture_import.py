@@ -110,6 +110,26 @@ def configure_travel_texture_imports(destination: Path) -> None:
 _JSON_STRING_OR_SPACE = re.compile(rb'"(?:[^"\\]|\\.)*"|[ \t\r\n]+')
 
 
+def compact_placement_slots(source: bytes) -> bytes:
+    # Keep the original key order, including slots with optional fields.
+    catalog = json.loads(source)
+    if "web_slot_fields" in catalog:
+        return source
+    if json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode() != source:
+        return source
+    fields = []
+    for room in catalog.get("layouts", catalog.get("maps", [])):
+        for collection in ("fixed_slots", "event_slots", "scenario_slots", "exit_slots"):
+            slots = room.get(collection, [])
+            for index, slot in enumerate(slots):
+                keys = list(slot)
+                if keys not in fields:
+                    fields.append(keys)
+                slots[index] = [fields.index(keys), *slot.values()]
+    catalog["web_slot_fields"] = fields
+    return json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 def compact_web_content_json(destination: Path) -> int:
     data = destination / "data"
     removed_bytes = 0
@@ -123,6 +143,8 @@ def compact_web_content_json(destination: Path) -> int:
         compacted = _JSON_STRING_OR_SPACE.sub(
             lambda match: match[0] if match[0].startswith(b'"') else b"", original
         )
+        if relative in ("environments/placement_surfaces.json", "environments/scenario_slot_layouts.json"):
+            compacted = compact_placement_slots(compacted)
         if len(compacted) != len(original):
             path.write_bytes(compacted)
             removed_bytes += len(original) - len(compacted)

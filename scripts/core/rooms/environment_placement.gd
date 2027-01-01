@@ -611,8 +611,7 @@ static func shadow_kind(placement_class: String) -> String:
 static func _read_source(path: String) -> Dictionary:
 	if _surface_sources.has(path):
 		return _surface_sources[path]
-	var file := FileAccess.open(path, FileAccess.READ)
-	return _dict(JSON.parse_string(file.get_as_text())) if file != null else {}
+	return DeveloperPlacementStoreScript.read_placement_catalog(path)
 
 
 # Desktop parses both files alongside the library. Web reads one per frame,
