@@ -472,7 +472,7 @@ static func flush_facts(run: RunState, boundary_serial: int = -1) -> Dictionary:
 	return flush_facts_in_steps.call(run, boundary_serial, Signal())
 
 
-static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boundary: Signal, cache_unchanged := true) -> Dictionary:
+static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boundary: Signal, return_snapshot := true) -> Dictionary:
 	if not run.current_environment.has("scenario_sequence_state") and not run.current_environment.has("scenario_sequence_pending_visit_id"):
 		return {"ok": false, "inactive": true, "processed": [], "errors": []}
 	var definition := sequence_definition_readonly(run)
@@ -489,16 +489,17 @@ static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boun
 	if run._room_presentation_publication != null \
 			and bool(prepared.get("unchanged_state", false)) \
 			and run._room_presentation_publication.matches_environment(run.current_environment):
-		# A one-off turn only needs the status. Cached results also need detached snapshots.
+		# Keep the repeat cache except on paid spins, which advance the boundary.
+		var cache_unchanged: bool = return_snapshot or run.current_environment.get("active_game_id") != "slot"
 		var unchanged := ScenarioEngineScript.unchanged_sequence_flush_result(candidate, prepared, cache_unchanged)
 		if not unchanged.is_empty():
 			if cache_unchanged:
 				run._room_presentation_publication.retain_verified_empty_flush(definition, target, unchanged)
 			return unchanged
 	if not frame_boundary.is_null(): await frame_boundary
-	# Slot turns discard the result. The engine trouble lock still needs the
-	# committed state during membership reconciliation.
-	var include_snapshot := cache_unchanged or run._owned_turn_publication_depth == 0 \
+	# Owned turns defer publication and only check status. Direct callers,
+	# immediate publication and the engine trouble lock need the full result.
+	var include_snapshot := return_snapshot or run._owned_turn_publication_depth == 0 \
 			or str(candidate.get("scenario_id", "")) == "delta_queen_engine_trouble"
 	var result := await ScenarioEngineScript.commit_sequence_candidate_in_steps(candidate, prepared["candidate"], prepared["definition"], prepared["result"], frame_boundary, include_snapshot)
 	if not frame_boundary.is_null(): await frame_boundary
