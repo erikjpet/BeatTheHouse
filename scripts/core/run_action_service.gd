@@ -1024,7 +1024,7 @@ func use_hook(kind: String, hook_id: String) -> Dictionary:
 		return _service_error(str(option.get("disabled_reason", "%s cannot be used right now." % kind.capitalize())))
 	var definition := hook_definition(kind, hook_id)
 	var transaction_price := maxi(0, int(option.get("cost", definition.get("cost", 0)))) if kind == "service" else 0
-	return _commit_hook_transaction(transaction_price, kind, hook_id, definition)
+	return _commit_money_transaction(transaction_price, kind, hook_id, definition)
 
 
 func _hook_present_in_current_environment(kind: String, hook_id: String) -> bool:
@@ -1039,11 +1039,9 @@ func _hook_present_in_current_environment(kind: String, hook_id: String) -> bool
 	return false
 
 
-# Rebuild the effect on the detached candidate.
-func _commit_money_transaction(price: int, transaction_kind: String, source_id: String) -> Dictionary:
-	var eligibility := runtime_item_purchase_eligibility(source_id)
-	if transaction_kind == "item" and not bool(eligibility.get("enabled", false)):
-		return _service_error(str(eligibility.get("reason", "Already carried.")))
+# Reserve cash before the turn or timed service, then recheck the offer
+# on the detached run. Only a fully settled room can replace the live one.
+func _commit_money_transaction(price: int, transaction_kind: String, source_id: String, definition: Dictionary = {}) -> Dictionary:
 	var candidate := run_state.detached_host_action_candidate()
 	if candidate == null:
 		return _service_error("The transaction could not create a safe state snapshot.")
@@ -1052,106 +1050,91 @@ func _commit_money_transaction(price: int, transaction_kind: String, source_id: 
 		return _service_error("The quoted price is no longer affordable.")
 	if quoted_price > 0:
 		candidate.change_bankroll(-quoted_price, true)
-	var boundary_result := candidate.advance_environment_turns(1)
+	var duration := maxi(0, int(definition.get("duration_minutes", 0))) if transaction_kind == "service" else 0
+	var boundary_result := candidate.advance_game_clock_minutes(duration) if duration > 0 else candidate.advance_environment_turns(1)
 	if not bool(boundary_result.get("ok", false)):
 		return _money_transaction_cancelled(boundary_result, "The transaction boundary could not advance safely.")
-	var candidate_service := get_script().new() as RunActionService
-	candidate_service.setup(library, candidate)
 	candidate.evaluate_immediate_terminal_state(quoted_price > 0)
 	if candidate.is_terminal() or candidate.closing_time_forced_travel_required():
 		return _service_error("The transaction was cancelled because the action boundary ended the run.")
-	var live_offer := candidate_service.item_offer(source_id)
-	if transaction_kind != "item" or live_offer.is_empty() or int(live_offer.get("price", -1)) != quoted_price:
+	var candidate_service := get_script().new() as RunActionService
+	candidate_service.setup(library, candidate)
+	var settled: Dictionary
+	if transaction_kind == "item":
+		settled = candidate_service._settle_item_purchase(source_id, quoted_price)
+	else:
+		settled = candidate_service._settle_hook_transaction(transaction_kind, source_id, quoted_price, definition)
+	if not settled.get("ok", false):
+		return settled
+	if not run_state.publish_host_action_candidate(candidate):
+		return _service_error("The transaction could not publish its completed state.")
+	return settled
+
+
+func _settle_item_purchase(source_id: String, quoted_price: int) -> Dictionary:
+	var live_offer := item_offer(source_id)
+	if live_offer.is_empty() or int(live_offer.get("price", -1)) != quoted_price:
 		return _service_error("The item offer changed before the purchase could commit.")
 	var item_definition := library.item(source_id)
-	if item_definition.is_empty() or not candidate_service._item_enabled_for_run(source_id):
+	if item_definition.is_empty() or not _item_enabled_for_run(source_id):
 		return _service_error("That item is no longer part of this run.")
-	var candidate_eligibility := candidate_service.runtime_item_purchase_eligibility(source_id)
+	var candidate_eligibility := runtime_item_purchase_eligibility(source_id)
 	if not bool(candidate_eligibility.get("enabled", false)):
 		return _service_error(str(candidate_eligibility.get("reason", "Already carried.")))
-	var result := candidate_service.purchase_item_result(item_definition, live_offer)
+	var result := purchase_item_result(item_definition, live_offer)
 	var applied_result := result.duplicate(true)
-	var applied_deltas := candidate_service.copy_result_deltas(applied_result.get("deltas", {}))
+	var applied_deltas := copy_result_deltas(applied_result.get("deltas", {}))
 	applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
 	applied_result["deltas"] = applied_deltas
 	applied_result["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0))
 	applied_result["defer_bankroll_zero_failure"] = quoted_price > 0
-	var applied := GameModule.apply_result(candidate, applied_result)
+	var applied := GameModule.apply_result(run_state, applied_result)
 	if not bool(applied.get("ok", false)):
 		return _service_error(str(applied.get("message", "The item purchase could not settle safely.")))
-	if not candidate.inventory.has(source_id):
+	if not run_state.inventory.has(source_id):
 		return _service_error("The purchased item could not be added safely.")
-	if candidate.is_terminal() or candidate.closing_time_forced_travel_required():
+	if run_state.is_terminal() or run_state.closing_time_forced_travel_required():
 		return _service_error("The item purchase was cancelled because its settlement ended the run.")
-	candidate.remove_item_offer(source_id)
-	if candidate_service._definition_is_active_item(item_definition):
-		candidate_service._auto_select_active_item_after_gain(source_id)
+	run_state.remove_item_offer(source_id)
+	if _definition_is_active_item(item_definition):
+		_auto_select_active_item_after_gain(source_id)
 	# Removing the offer already reconciles the room. Reuse that publication
 	# only if it still matches the candidate after selecting the item.
-	var membership: Dictionary = candidate.prepare_current_environment_membership_in_steps.call(true)
+	var membership: Dictionary = run_state.prepare_current_environment_membership_in_steps.call(true)
 	if not bool(membership.get("ok", false)):
 		return _service_error(_membership_reconciliation_error(membership, "The transaction could not update the room safely."))
-	if not run_state.publish_host_action_candidate(candidate):
-		return _service_error("The transaction could not publish its completed state.")
 	return _service_success(result)
 
 
-# All services and lenders therefore use the same detached transaction as paid hooks.
-func _commit_hook_transaction(price: int, transaction_kind: String, source_id: String, definition: Dictionary) -> Dictionary:
-	var candidate := run_state.detached_host_action_candidate()
-	if candidate == null:
-		return _service_error("The transaction could not create a safe state snapshot.")
-	var quoted_price := maxi(0, price)
-	if candidate.bankroll < quoted_price:
-		return _service_error("The quoted price is no longer affordable.")
-	if quoted_price > 0:
-		candidate.change_bankroll(-quoted_price, true)
-	var boundary_result := _advance_transaction_hook_clock(candidate, transaction_kind, definition)
-	if not bool(boundary_result.get("ok", false)):
-		return _money_transaction_cancelled(boundary_result, "The transaction boundary could not advance safely.")
-	# Exclude reserved cash from the boundary check.
-	candidate.evaluate_immediate_terminal_state(quoted_price > 0)
-	if candidate.is_terminal() or candidate.closing_time_forced_travel_required():
-		return _service_error("The transaction was cancelled because the action boundary ended the run.")
-	var candidate_service := get_script().new() as RunActionService
-	candidate_service.setup(library, candidate)
-	if not candidate_service._hook_present_in_current_environment(transaction_kind, source_id):
+func _settle_hook_transaction(transaction_kind: String, source_id: String, quoted_price: int, definition: Dictionary) -> Dictionary:
+	if not _hook_present_in_current_environment(transaction_kind, source_id):
 		return _service_error("The service location changed before the transaction could commit.")
-	var live_option := candidate_service.hook_option(transaction_kind, source_id, "", quoted_price)
+	var live_option := hook_option(transaction_kind, source_id, "", quoted_price)
 	if live_option.is_empty() or not bool(live_option.get("enabled", false)) or int(live_option.get("cost", -1)) != quoted_price:
 		return _service_error("The service changed before the transaction could commit.")
-	var result := candidate_service.hook_result(transaction_kind, source_id, quoted_price)
+	var result := hook_result(transaction_kind, source_id, quoted_price)
 	if result.is_empty():
 		return _service_error("This %s is only informational right now." % transaction_kind)
 	var applied_result := result.duplicate(true)
-	var applied_deltas := candidate_service.copy_result_deltas(applied_result.get("deltas", {}))
+	var applied_deltas := copy_result_deltas(applied_result.get("deltas", {}))
 	if quoted_price > 0:
 		applied_deltas["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0)) + quoted_price
 		applied_result["deltas"] = applied_deltas
 		applied_result["bankroll_delta"] = int(applied_deltas.get("bankroll_delta", 0))
 		# Honor the exact reserved price.
 		applied_result["defer_bankroll_zero_failure"] = true
-	var applied := GameModule.apply_result(candidate, applied_result)
+	var applied := GameModule.apply_result(run_state, applied_result)
 	if not bool(applied.get("ok", false)):
 		return _service_error(str(applied.get("message", "The service transaction could not settle safely.")))
-	if candidate.is_terminal() or candidate.closing_time_forced_travel_required():
+	if run_state.is_terminal() or run_state.closing_time_forced_travel_required():
 		return _service_error("The service transaction was cancelled because its settlement ended the run.")
 	if transaction_kind == "lender" and source_id == "the_crew":
-		candidate_service._apply_crew_loan_trust(definition)
-	candidate.scenario_publish_service_result(transaction_kind, source_id, applied_result)
-	var membership := candidate.prepare_current_environment_object_membership_for_publication()
+		_apply_crew_loan_trust(definition)
+	run_state.scenario_publish_service_result(transaction_kind, source_id, applied_result)
+	var membership := run_state.prepare_current_environment_object_membership_for_publication()
 	if not bool(membership.get("ok", false)):
 		return _service_error(_membership_reconciliation_error(membership, "The service could not update the room safely."))
-	if not run_state.publish_host_action_candidate(candidate):
-		return _service_error("The transaction could not publish its completed state.")
 	return _service_success(result)
-
-
-func _advance_transaction_hook_clock(candidate: RunState, kind: String, definition: Dictionary) -> Dictionary:
-	var duration_minutes := maxi(0, int(definition.get("duration_minutes", 0))) if kind == "service" else 0
-	if duration_minutes > 0:
-		return candidate.advance_game_clock_minutes(duration_minutes)
-	return candidate.advance_environment_turns(1)
 
 
 func _money_transaction_cancelled(boundary_result: Dictionary, fallback: String) -> Dictionary:
