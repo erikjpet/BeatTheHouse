@@ -18,7 +18,6 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/audio/music_o
 
 
 const MUSIC_BUS := UserSettings.MUSIC_BUS
-const SFX_BUS := UserSettings.SFX_BUS
 const AMBIENT_VERSION := 11
 const MUSIC_FX_GRAPH_VERSION := 7
 const MUSIC_STEM_CONTRACT_VERSION := 2
@@ -1740,7 +1739,7 @@ func _normalized_choreography_role_gains(value: Variant) -> Dictionary:
 	return result
 
 
-static func ensure_music_fx_bus_graph() -> Dictionary:
+static func ensure_music_fx_bus_graph() -> int:
 	var bus_index := UserSettings.ensure_audio_bus(MUSIC_BUS)
 	if not _music_fx_graph_matches(bus_index):
 		while AudioServer.get_bus_effect_count(bus_index) > 0:
@@ -1755,7 +1754,7 @@ static func ensure_music_fx_bus_graph() -> Dictionary:
 	else:
 		_set_music_fx_safety_enabled(bus_index)
 	ensure_music_send_bus_graph()
-	return music_fx_bus_graph_snapshot()
+	return bus_index
 
 
 func _ensure_music_fx_runtime_refs() -> int:
@@ -1765,8 +1764,7 @@ func _ensure_music_fx_runtime_refs() -> int:
 			and AudioServer.get_bus_effect_count(_music_fx_runtime_bus_index) == MUSIC_FX_EFFECT_ORDER.size() \
 			and _music_fx_runtime_indices.size() == MUSIC_FX_EFFECT_ORDER.size():
 		return _music_fx_runtime_bus_index
-	var graph := ensure_music_fx_bus_graph()
-	_music_fx_runtime_bus_index = int(graph.get("bus_index", -1))
+	_music_fx_runtime_bus_index = ensure_music_fx_bus_graph()
 	_music_fx_runtime_indices = {}
 	if _music_fx_runtime_bus_index < 0:
 		return -1
@@ -1776,31 +1774,7 @@ func _ensure_music_fx_runtime_refs() -> int:
 	return _music_fx_runtime_bus_index
 
 
-static func music_fx_bus_graph_snapshot() -> Dictionary:
-	var bus_index := AudioServer.get_bus_index(MUSIC_BUS)
-	var effects: Array = []
-	if bus_index >= 0:
-		for index in range(AudioServer.get_bus_effect_count(bus_index)):
-			var effect := AudioServer.get_bus_effect(bus_index, index)
-			effects.append({
-				"index": index,
-				"resource_name": effect.resource_name if effect != null else "",
-				"type": effect.get_class() if effect != null else "",
-				"enabled": AudioServer.is_bus_effect_enabled(bus_index, index),
-			})
-	return {
-		"version": MUSIC_FX_GRAPH_VERSION,
-		"bus": MUSIC_BUS,
-		"bus_index": bus_index,
-		"effect_count": effects.size(),
-		"effects": effects,
-		"effect_order": MUSIC_FX_EFFECT_ORDER.duplicate(true),
-		"idempotent": bus_index >= 0 and _music_fx_graph_matches(bus_index),
-		"send_buses": music_send_bus_graph_snapshot(),
-	}
-
-
-static func ensure_music_send_bus_graph() -> Dictionary:
+static func ensure_music_send_bus_graph() -> void:
 	UserSettings.ensure_audio_bus(MUSIC_BUS)
 	for effect_value in MUSIC_SEND_EFFECT_ORDER:
 		var effect_key := str(effect_value)
@@ -1819,24 +1793,6 @@ static func ensure_music_send_bus_graph() -> Dictionary:
 			_configure_music_fx_effect(effect_key, effect)
 			AudioServer.add_bus_effect(bus_index, effect)
 		AudioServer.set_bus_effect_enabled(bus_index, 0, true)
-	return music_send_bus_graph_snapshot()
-
-
-static func music_send_bus_graph_snapshot() -> Dictionary:
-	var buses := {}
-	for effect_value in MUSIC_SEND_EFFECT_ORDER:
-		var effect_key := str(effect_value)
-		var bus_name := _music_send_bus_name(effect_key)
-		var bus_index := AudioServer.get_bus_index(bus_name)
-		var effect := AudioServer.get_bus_effect(bus_index, 0) if bus_index >= 0 and AudioServer.get_bus_effect_count(bus_index) > 0 else null
-		buses[effect_key] = {
-			"bus": bus_name,
-			"bus_index": bus_index,
-			"send": AudioServer.get_bus_send(bus_index) if bus_index >= 0 else "",
-			"effect_type": effect.get_class() if effect != null else "",
-			"independent_role_sends": true,
-		}
-	return {"effects": MUSIC_SEND_EFFECT_ORDER.duplicate(true), "buses": buses}
 
 
 func _ensure_stem_players() -> void:
@@ -6846,51 +6802,13 @@ static func _set_audio_bus_send_if_changed(bus_index: int, send_bus: String) -> 
 	AudioServer.set_bus_send(bus_index, send_bus)
 
 
-static func music_bus_topology_snapshot() -> Dictionary:
-	var expected_sends := {
-		MUSIC_BUS: "Master",
-		SFX_BUS: "Master",
-	}
-	for effect_value in MUSIC_SEND_EFFECT_ORDER:
-		expected_sends[_music_send_bus_name(str(effect_value))] = MUSIC_BUS
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES:
-		expected_sends[_music_stem_bus_name(str(role_value))] = MUSIC_BUS
-	var missing: Array = []
-	var misrouted := {}
-	for bus_name_value in expected_sends:
-		var bus_name := str(bus_name_value)
-		var bus_index := AudioServer.get_bus_index(bus_name)
-		if bus_index < 0:
-			missing.append(bus_name)
-			continue
-		var actual_send := str(AudioServer.get_bus_send(bus_index))
-		var expected_send := str(expected_sends.get(bus_name, ""))
-		if actual_send != expected_send:
-			misrouted[bus_name] = {"expected": expected_send, "actual": actual_send}
-	return {
-		"bus_count": AudioServer.get_bus_count(),
-		"expected_bus_count": expected_sends.size() + 1,
-		"missing": missing,
-		"misrouted": misrouted,
-		"preconfigured": missing.is_empty() and misrouted.is_empty(),
-	}
-
-
-static func _ensure_music_stem_buses() -> Dictionary:
-	var music_index := UserSettings.ensure_audio_bus(MUSIC_BUS)
-	var result := {}
+static func _ensure_music_stem_buses() -> void:
+	UserSettings.ensure_audio_bus(MUSIC_BUS)
 	for role_value in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES:
 		var role := str(role_value)
 		var bus_name := _music_stem_bus_name(role)
 		var bus_index := UserSettings.ensure_audio_bus(bus_name)
 		_set_audio_bus_send_if_changed(bus_index, MUSIC_BUS)
-		result[role] = {
-			"bus": bus_name,
-			"bus_index": bus_index,
-			"send": MUSIC_BUS,
-			"music_bus_index": music_index,
-		}
-	return result
 
 
 static func _music_fx_graph_matches(bus_index: int) -> bool:
