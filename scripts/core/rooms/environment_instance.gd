@@ -633,7 +633,7 @@ static func refresh_and_check_layout_in_steps(environment_data: Dictionary, fram
 	var context := {"surface_map": surface}
 	var entries := reconcile_object_manifest(environment_data, null, context)
 	environment_data["layout"] = _generated_layout(environment_data, context)
-	return _check_manifest(environment_data, entries, surface)
+	return _check_manifest(environment_data, entries, surface, true)
 
 
 static func _generated_layout(environment_data: Dictionary, placement_context: Dictionary) -> Dictionary:
@@ -744,15 +744,19 @@ static func object_manifest_errors(environment_data: Dictionary, placement_conte
 	return _check_manifest(environment_data, entries, surface_map)
 
 
-static func _check_manifest(environment_data: Dictionary, entries: Array, surface_map: Dictionary) -> Array:
-	var errors := EnvironmentObjectManifestScript.validate_for_environment(
-		environment_data.get("object_manifest", {}),
-		environment_data,
-		entries,
-		surface_map
-	)
-	var value: Variant = environment_data.get("object_manifest")
+static func _check_manifest(environment_data: Dictionary, entries: Array, surface_map: Dictionary, just_reconciled := false) -> Array:
+	var value: Variant = environment_data.get("object_manifest", {})
 	var manifest: Dictionary = value if value is Dictionary else {}
+	var errors: Array
+	# With a live snapshot, reconciliation built or matched every row and
+	# its source digest from these exact inputs. Without it, saved rows can
+	# influence the next projection, so compare again with the installed rows.
+	if just_reconciled and EnvironmentObjectManifestScript.has_causal_scenario_renderer_snapshot(environment_data):
+		errors = EnvironmentObjectManifestScript.validate(value)
+		if errors.is_empty():
+			EnvironmentObjectManifestScript.append_owner_errors(manifest, environment_data, errors)
+	else:
+		errors = EnvironmentObjectManifestScript.validate_for_environment(value, environment_data, entries, surface_map)
 	if str(environment_data.get("object_manifest_digest", "")) != str(manifest.get("digest", "")):
 		errors.append("Environment object manifest digest mirror is stale.")
 	if int(environment_data.get("object_manifest_revision", 0)) != int(manifest.get("revision", 0)):

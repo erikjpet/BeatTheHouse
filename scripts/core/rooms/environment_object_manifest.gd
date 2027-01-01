@@ -271,11 +271,7 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 	return errors
 
 
-static func validate_for_environment(manifest_value: Variant, environment: Dictionary, active_entries: Array, surface_map: Dictionary) -> Array:
-	var errors := validate(manifest_value)
-	if not errors.is_empty():
-		return errors
-	var manifest := manifest_value as Dictionary
+static func append_owner_errors(manifest: Dictionary, environment: Dictionary, errors: Array) -> void:
 	var expected_environment_id := str(environment.get("id", environment.get("world_node_id", environment.get("archetype_id", "")))).strip_edges()
 	var expected_archetype_id := str(environment.get("archetype_id", "")).strip_edges()
 	var expected_layer_id := str(environment.get("current_layer_id", environment.get("layer_id", ""))).strip_edges()
@@ -285,6 +281,14 @@ static func validate_for_environment(manifest_value: Variant, environment: Dicti
 		errors.append("Environment object manifest belongs to a different archetype.")
 	if str(manifest.get("layer_id", "")) != expected_layer_id:
 		errors.append("Environment object manifest belongs to a different environment layer.")
+
+
+static func validate_for_environment(manifest_value: Variant, environment: Dictionary, active_entries: Array, surface_map: Dictionary) -> Array:
+	var errors := validate(manifest_value)
+	if not errors.is_empty():
+		return errors
+	var manifest := manifest_value as Dictionary
+	append_owner_errors(manifest, environment, errors)
 	var expected_source_digest := _source_digest(environment, active_entries, surface_map)
 	if str(manifest.get("source_digest", "")) != expected_source_digest:
 		errors.append("Environment object manifest source authority is stale.")
