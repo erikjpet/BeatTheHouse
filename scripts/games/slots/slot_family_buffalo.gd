@@ -8,6 +8,10 @@ const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
 
 const FAMILY_ID := "buffalo"
+const WEIGHT_FACTORS := {
+	"steady": {"replay": 1.08, "true_win": 0.96, "monster_feature": 0.88, "hold_and_spin": 0.88},
+	"volatile": {"zero_loss": 1.03, "replay": 0.90, "monster_feature": 1.25, "hold_and_spin": 1.25},
+}
 const CARD_SYMBOLS := ["A", "K", "Q", "J", "10"]
 const ANIMAL_SYMBOLS := ["EAGLE", "WOLF", "HORSE", "ELK"]
 const LOCK_SYMBOLS := ["BUFFALO", "CASH"]
@@ -93,7 +97,8 @@ func outcome_table(machine: Dictionary, definition: Dictionary, _free_spin: bool
 	var table: Array = JsonCoerceScript._dictionary_array(tables.get(table_id, []))
 	if format_id == "classic_3_reel":
 		table = _heritage_table(table)
-	return _adjusted_table(table, str(machine.get("math_variant_id", "standard")))
+	var math_id := str(machine.get("math_variant_id", "standard"))
+	return MathScript.normalize_weight_table(table, 10000, WEIGHT_FACTORS.get(math_id, {}))
 
 
 func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, rng: RngStream, definition: Dictionary) -> Array:
@@ -1480,29 +1485,6 @@ func _heritage_table(table: Array) -> Array:
 		free_entry["weight"] = maxi(1, int(free_entry.get("weight", 0)) + removed_weight)
 		result[free_index] = free_entry
 	return result
-
-
-func _adjusted_table(table: Array, math_id: String) -> Array:
-	# _dictionary_array already gave this spin private entries.
-	for entry: Dictionary in table:
-		var id := str(entry.get("id", ""))
-		var weight := int(entry.get("weight", 0))
-		if math_id == "steady":
-			if id == "replay":
-				weight = int(round(float(weight) * 1.08))
-			elif id == "true_win":
-				weight = int(round(float(weight) * 0.96))
-			elif id == "monster_feature" or id == "hold_and_spin":
-				weight = int(round(float(weight) * 0.88))
-		elif math_id == "volatile":
-			if id == "zero_loss":
-				weight = int(round(float(weight) * 1.03))
-			elif id == "replay":
-				weight = int(round(float(weight) * 0.90))
-			elif id == "monster_feature" or id == "hold_and_spin":
-				weight = int(round(float(weight) * 1.25))
-		entry["weight"] = maxi(0, weight)
-	return MathScript.normalize_weight_table(table, 10000)
 
 
 func _bonus_step_result(complete: bool, award: int, message: String, active: Dictionary) -> Dictionary:

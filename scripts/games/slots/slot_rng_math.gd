@@ -191,10 +191,17 @@ static func payline_cells_from(reel_count: int, row_count: int, line_index: int,
 	return cells
 
 
-static func normalize_weight_table(table: Array, target_total: int) -> Array:
+static func normalize_weight_table(table: Array, target_total: int, factors: Dictionary) -> Array:
+	# Each family passes private entries from _dictionary_array.
 	var total := 0
-	for entry_value in table:
-		total += maxi(0, int((entry_value as Dictionary).get("weight", 0)))
+	for entry: Dictionary in table:
+		var id := str(entry.get("id", ""))
+		var weight := int(entry.get("weight", 0))
+		if factors.has(id):
+			weight = int(round(float(weight) * float(factors[id])))
+		weight = maxi(0, weight)
+		entry["weight"] = weight
+		total += weight
 	var delta := target_total - total
 	for index in range(table.size()):
 		var entry: Dictionary = table[index]

@@ -8,6 +8,10 @@ const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
 
 const FAMILY_ID := "pinball"
+const WEIGHT_FACTORS := {
+	"steady": {"replay": 1.08, "true_win": 0.96, "bonus": 0.90},
+	"volatile": {"zero_loss": 1.04, "replay": 0.88, "bonus": 1.20},
+}
 const FEATURE_CLASS := "bonus"
 const MIN_LINE_MATCH := 3
 const FILL_REEL_SYMBOLS := [
@@ -31,7 +35,8 @@ static var feature_script: Script:
 func outcome_table(machine: Dictionary, definition: Dictionary, _free_spin: bool) -> Array:
 	var config: Dictionary = _pinball_config(definition)
 	var table: Array = JsonCoerceScript._dictionary_array(config.get("outcome_table", []))
-	return _adjusted_table(table, str(machine.get("math_variant_id", "standard")))
+	var math_id := str(machine.get("math_variant_id", "standard"))
+	return MathScript.normalize_weight_table(table, 1000, WEIGHT_FACTORS.get(math_id, {}))
 
 
 func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, rng: RngStream, definition: Dictionary) -> Array:
@@ -190,29 +195,6 @@ func _starting_balls(machine: Dictionary, stake: int) -> int:
 	if stake <= 15:
 		return 4
 	return 5
-
-
-func _adjusted_table(table: Array, math_id: String) -> Array:
-	# _dictionary_array already gave this spin private entries.
-	for entry: Dictionary in table:
-		var id := str(entry.get("id", ""))
-		var weight := int(entry.get("weight", 0))
-		if math_id == "steady":
-			if id == "replay":
-				weight = int(round(float(weight) * 1.08))
-			elif id == "true_win":
-				weight = int(round(float(weight) * 0.96))
-			elif id == "bonus":
-				weight = int(round(float(weight) * 0.90))
-		elif math_id == "volatile":
-			if id == "zero_loss":
-				weight = int(round(float(weight) * 1.04))
-			elif id == "replay":
-				weight = int(round(float(weight) * 0.88))
-			elif id == "bonus":
-				weight = int(round(float(weight) * 1.20))
-		entry["weight"] = maxi(0, weight)
-	return MathScript.normalize_weight_table(table, 1000)
 
 
 func _fill_nonpaying_grid(grid: Array, rng: RngStream = null) -> void:
