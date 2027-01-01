@@ -589,7 +589,8 @@ static func _replay_causal_records(initial: Dictionary, definition: Dictionary, 
 				var queued := SequenceRuntimeScript.enqueue_fact(state, definition, envelope)
 				if not bool(queued.get("ok", false)) or bool(queued.get("duplicate", false)):
 					return {"ok": false, "state": initial, "errors": ["scenario causal replay rejected a journaled fact: %s" % JSON.stringify(queued.get("errors", []))]}
-				state = JsonCoerceScript._copy_dict(queued.get("state", state))
+				# Replay owns the state returned by both queue operations.
+				state = queued.state
 				record_index += 1
 				batch_fact_index += 1
 			if batch_fact_index != expected_receipt_keys.size():
@@ -597,7 +598,7 @@ static func _replay_causal_records(initial: Dictionary, definition: Dictionary, 
 			var flushed := SequenceRuntimeScript.flush_facts(state, definition, requested_boundary)
 			if not bool(flushed.get("ok", false)):
 				return {"ok": false, "state": initial, "errors": ["scenario causal replay rejected a journaled fact batch: %s" % JSON.stringify(flushed.get("errors", []))]}
-			state = JsonCoerceScript._copy_dict(flushed.get("state", state))
+			state = flushed.state
 			delivery_errors = _restore_replayed_event_request_deliveries(state, delivered_history, delivery_receipts)
 			if not delivery_errors.is_empty():
 				return {"ok": false, "state": initial, "errors": delivery_errors}
