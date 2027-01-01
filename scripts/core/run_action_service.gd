@@ -2,6 +2,7 @@ class_name RunActionService
 extends RefCounted
 
 const ItemText := preload("res://scripts/core/items/item_text.gd")
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const IoResultScript := preload("res://scripts/core/io_result.gd")
@@ -59,6 +60,15 @@ func _item_offers_view() -> Array:
 	return offers if offers is Array else []
 
 
+static func _offer_description(definition: Dictionary, price: int, pickup: bool, display_name: String) -> Dictionary:
+	var item_context := definition.duplicate(true)
+	item_context["price"] = price
+	item_context["pickup"] = pickup
+	var words := ItemText.describe(item_context, {"name": display_name})
+	words["game_affinity"] = AttributeBadgesScript.item_game_affinity_id(item_context)
+	return words
+
+
 func item_offer_view_list(selected_item_id: String = "", only_item_id: String = "") -> Array:
 	if not is_ready():
 		return []
@@ -80,12 +90,11 @@ func item_offer_view_list(selected_item_id: String = "", only_item_id: String = 
 		var pickup := bool(offer_data.get("pickup", false))
 		if pickup:
 			price = 0
-		var item_context := item_definition.duplicate(true)
-		item_context["price"] = price
-		item_context["pickup"] = pickup
-		var game_affinity := AttributeBadgesScript.item_game_affinity_id(item_context)
 		var eligibility := runtime_item_purchase_eligibility(item_id)
-		var words := ItemText.describe(item_context, {"name": display_name})
+		# Interaction and display rebuild the same card. Only reuse its description.
+		var words: Dictionary = PureValueMemo.get_value(&"item_offer_words",
+			[item_definition, price, pickup, display_name],
+			_offer_description.bind(item_definition, price, pickup, display_name))
 		offers.append({
 			"id": item_id,
 			"display_name": words.name,
@@ -105,7 +114,7 @@ func item_offer_view_list(selected_item_id: String = "", only_item_id: String = 
 			"games": words.games,
 			"addition_count": maxi(0, words.lines.size() - 1),
 			"attribute_badges": words.badges,
-			"game_affinity": game_affinity,
+			"game_affinity": words.game_affinity,
 			"game_affinity_label": words.affinity,
 			"affordable": run_state.bankroll >= price,
 			"already_carried": not bool(eligibility.get("enabled", false)),
