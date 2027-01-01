@@ -405,10 +405,6 @@ func _sealed_action_host_player_text_params() -> Dictionary:
 	return {"provider_label": provider_label}
 
 
-func _sealed_action_host_surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
-	return surface_intent(surface_action, index, confirm_requested, surface_time_msec)
-
-
 func surface_intent_in_steps(surface_action: String, index: int, confirm_requested: bool, surface_time_msec: int, step: Signal) -> Dictionary:
 	if not _foundation._current_game_uses_action_authority() or _foundation.run_state == null or surface_action.is_empty():
 		return _sealed_action_host_rejection("invalid_intent", "Blackjack action intent is unavailable.")

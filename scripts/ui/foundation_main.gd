@@ -1449,7 +1449,7 @@ func _sealed_action_host_rollback_pending_delivery() -> Dictionary:
 
 
 func _sealed_action_host_surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
-	return _sealed_action_host._sealed_action_host_surface_intent(surface_action, index, confirm_requested, surface_time_msec)
+	return _sealed_action_host.surface_intent(surface_action, index, confirm_requested, surface_time_msec)
 
 
 func _sealed_action_host_needs_auto_tick(surface_time_msec: int) -> bool:
