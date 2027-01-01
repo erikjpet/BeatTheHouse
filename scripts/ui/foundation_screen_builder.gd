@@ -230,7 +230,7 @@ static func _build_room_actions(host: Variant) -> void:
 	host.inventory_button = room.add_action("inventory", "Inventory", "Browse your items", "Open Inventory",
 		host._portrait_menu_callback(Callable(host, "open_inventory_page")))
 	host.career_button = room.add_action("career", "Career", "View your run records", "View Records",
-		host._portrait_menu_callback(host.meta_items.open_career_stats_screen))
+		host._portrait_menu_callback(host.main_menu.open_career_stats_screen))
 	host.settings_button = room.add_action("settings", "Settings", "Adjust audio, video and controls.", "Open Settings",
 		host._portrait_menu_callback(host.settings.open_settings_menu))
 	host.exit_game_button = room.add_action("exit", "Exit Game", "Close the game", "Exit Game",

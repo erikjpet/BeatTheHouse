@@ -9,6 +9,7 @@ const GameAudio := preload("res://scripts/ui/foundation/presentation/game_audio.
 const InputPolicy := preload("res://scripts/ui/foundation/presentation/input_policy.gd")
 const LoadSession := preload("res://scripts/ui/foundation/session/load_session.gd")
 const MainMenu := preload("res://scripts/ui/foundation/menus/main_menu.gd")
+const StoreSaves := preload("res://scripts/ui/foundation/session/store_saves.gd")
 const MetaItems := preload("res://scripts/ui/foundation/menus/meta_items.gd")
 const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
 const PopupChoices := preload("res://scripts/ui/foundation/dialogue/popup_choices.gd")
@@ -712,7 +713,7 @@ var inventory_ui: RefCounted:
 		return inventory_ui
 var load_session: LoadSession = LoadSession.new(self)
 var main_menu: MainMenu = MainMenu.new(self)
-var store_saves := MetaItems.StoreSaves.new(self)
+var store_saves := StoreSaves.new(self)
 var meta_items: MetaItems = MetaItems.new(self)
 var numbers_desk: RefCounted:
 	get:
