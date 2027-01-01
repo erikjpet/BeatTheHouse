@@ -174,16 +174,7 @@ static func _authoritative_environment_for_finalization(run: RunState, definitio
 		var restored_event_ids := JsonCoerceScript._copy_array(persisted_event_source.get("event_ids", []))
 		if not bool(persisted_event_source.get("authenticated", false)):
 			restored_event_ids = JsonCoerceScript._copy_array(result.get("event_ids", []))
-			var physical_event_ids: Dictionary = {}
-			for row_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(result.get("object_manifest", {})).get("rows", [])):
-				var row := JsonCoerceScript._copy_dict(row_value)
-				var object_id := str(row.get("object_id", ""))
-				if object_id.begins_with("event:"): physical_event_ids[object_id.trim_prefix("event:")] = true
-			for resolved_event_id_value in JsonCoerceScript._copy_array(result.get("resolved_event_ids", [])):
-				var resolved_event_id := str(resolved_event_id_value).strip_edges()
-				if not physical_event_ids.has(resolved_event_id): continue
-				if not resolved_event_id.is_empty() and not restored_event_ids.has(resolved_event_id):
-					restored_event_ids.append(resolved_event_id)
+			_append_resolved_physical_events(result, restored_event_ids)
 		result["event_ids"] = restored_event_ids
 		result["resolved_event_ids"] = []
 	var semantic := _semantic_state_view(run.current_environment)
@@ -264,6 +255,24 @@ static func _authoritative_environment_for_finalization(run: RunState, definitio
 		layout["object_rects"] = canonical_rects_value
 		result["layout"] = layout
 	return result
+
+
+static func _append_resolved_physical_events(environment: Dictionary, event_ids: Array) -> void:
+	var resolved: Variant = environment.get("resolved_event_ids")
+	if resolved is not Array or resolved.is_empty():
+		return
+	var rows: Variant = _dict_view(environment.get("object_manifest")).get("rows")
+	if rows is not Array:
+		return
+	var physical_event_ids: Dictionary = {}
+	for row in rows:
+		var object_id := str(_dict_view(row).get("object_id", ""))
+		if object_id.begins_with("event:"):
+			physical_event_ids[object_id.trim_prefix("event:")] = true
+	for value in resolved:
+		var event_id := str(value).strip_edges()
+		if not event_id.is_empty() and physical_event_ids.has(event_id) and not event_ids.has(event_id):
+			event_ids.append(event_id)
 
 
 static func _sealed_crew_baseline_layout_ids(run: RunState) -> Array[String]:
