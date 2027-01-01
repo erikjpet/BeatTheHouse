@@ -97,7 +97,7 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 		if cells.size() >= mini(3, maxi(1, grid.size())):
 			var safe_stake := maxi(1, stake)
 			var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
-			var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
+			var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
 			var line_symbols: Array = []
 			for cell_value in cells:
 				var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
@@ -109,7 +109,7 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictionary = {}, definition: Dictionary = {}) -> int:
 	var safe_stake := maxi(1, stake)
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
-	var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
+	var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
 	var row_count := MathScript.first_reel_height(grid)
 	var best := 0
 	for line_index in range(MathScript.payline_count(row_count)):
@@ -217,7 +217,7 @@ func _pinball_win_symbol_for_count(win_count: int, format_id: String, rng: RngSt
 func _pinball_true_win_plan(reel_count: int, format_id: String, rng: RngStream, definition: Dictionary) -> Dictionary:
 	var safe_reels := maxi(1, reel_count)
 	var config: Dictionary = _pinball_config(definition)
-	var symbols: Dictionary = _symbol_lookup(config)
+	var symbols: Dictionary = CatalogScript.symbols_by_id(config)
 	var profiles_by_format: Dictionary = JsonCoerceScript._copy_dict(config.get("true_win_profiles", {}))
 	var raw_profiles: Array = JsonCoerceScript._dictionary_array(profiles_by_format.get(format_id, []))
 	if raw_profiles.is_empty() and format_id != "classic_3_reel":
@@ -290,7 +290,7 @@ func _sanitize_pinball_grid(grid: Array, definition: Dictionary, protected_cells
 
 
 func _break_pinball_win(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> bool:
-	var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
+	var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
 	var row_count := MathScript.first_reel_height(grid)
 	for line_index in range(MathScript.payline_count(row_count)):
 		var line_symbols := _payline_symbols(grid, row_count, line_index)
@@ -453,20 +453,6 @@ func _pinball_multiplier(symbol: String) -> int:
 	if symbol == "DOUBLE" or symbol == "DOUBLE_7":
 		return 2
 	return 1
-
-
-func _symbol_lookup(config: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	var symbols_value: Variant = config.get("symbols", [])
-	if typeof(symbols_value) != TYPE_ARRAY:
-		return result
-	# Symbol definitions are immutable game data.
-	for symbol_value in symbols_value as Array:
-		if typeof(symbol_value) != TYPE_DICTIONARY:
-			continue
-		var symbol: Dictionary = symbol_value as Dictionary
-		result[str(symbol.get("id", ""))] = symbol
-	return result
 
 
 func _pinball_config(definition: Dictionary) -> Dictionary:

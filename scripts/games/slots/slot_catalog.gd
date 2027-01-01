@@ -35,6 +35,17 @@ func skin_for_machine(machine: Dictionary, definition: Dictionary) -> Dictionary
 	}
 
 
+# The index is local to a play. Its symbol records are immutable definitions.
+static func symbols_by_id(config: Dictionary, require_pay3 := false) -> Dictionary:
+	var result := {}
+	var symbols: Variant = config.get("symbols", [])
+	if symbols is Array:
+		for symbol in symbols:
+			if symbol is Dictionary and (not require_pay3 or int(symbol.get("pay3", 0)) > 0):
+				result[str(symbol.get("id", ""))] = symbol
+	return result
+
+
 static func variant_by_id(entries_value: Variant, variant_id: String) -> Dictionary:
 	if entries_value is Array:
 		for entry in entries_value:

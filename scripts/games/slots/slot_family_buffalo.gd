@@ -1679,18 +1679,8 @@ func _wild_multiplier(symbol: String) -> int:
 
 
 func _buffalo_symbol_lookup(config: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	var symbols_value: Variant = config.get("symbols", [])
-	if typeof(symbols_value) != TYPE_ARRAY:
-		return result
-	# Definitions are immutable for the lifetime of a SlotGame.
-	for symbol_value in symbols_value as Array:
-		if typeof(symbol_value) != TYPE_DICTIONARY:
-			continue
-		var symbol: Dictionary = symbol_value as Dictionary
-		if int(symbol.get("pay3", 0)) > 0:
-			result[str(symbol.get("id", ""))] = symbol
-	if result.is_empty():
+	var result := CatalogScript.symbols_by_id(config, true)
+	if result.is_empty() and config.get("symbols", []) is Array:
 		result = {
 			"BUFFALO": {"id": "BUFFALO", "pay3": 1, "pay4": 3, "pay5": 8},
 			"EAGLE": {"id": "EAGLE", "pay3": 1, "pay4": 2, "pay5": 5},
