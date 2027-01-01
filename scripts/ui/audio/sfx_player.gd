@@ -122,24 +122,6 @@ const WEB_CRITICAL_PREWARM_EVENTS := [
 	"crt_move",
 	"crt_select",
 ]
-const WEB_DELIVERY_EVENT_IDS := [
-	"button", "button_buffalo", "button_digital",
-	"drink_consumed", "phone_call", "phone_out_of_service", "heat_gain", "scratch_paper_foley_loop", "scratch_box_pop",
-	"lever", "lever_buffalo", "lever_digital", "nudge", "nudge_buffalo", "nudge_digital",
-	"reel_loop", "reel_loop_buffalo", "reel_loop_digital",
-	"reel_stop", "reel_stop_buffalo", "reel_stop_digital",
-	"gold_coin_tease", "double_gold_coin_tease",
-	"bonus_start", "bonus_start_buffalo", "bonus_start_digital",
-	"bumper", "pinball_money_ding", "bonus_step_buffalo", "bonus_step_digital",
-	"jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital", "payout", "payout_digital",
-	"bonus_total", "bonus_total_buffalo", "bonus_total_digital", "jackpot", "jackpot_buffalo", "jackpot_digital", "lose",
-	"pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel",
-	"blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction",
-	"video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win",
-	"roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_felt_sweep", "roulette_rotor_launch",
-	"roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout",
-	"coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_chirp", "coin_pusher_alarm",
-]
 const EVENT_SECONDS := {
 	"crt_move": 0.095, "crt_select": 0.380, "phone_call": 1.08, "phone_out_of_service": 1.72,
 	"drink_consumed": 0.56, "heat_gain": 0.30, "scratch_paper_foley_loop": 0.28,
@@ -2028,9 +2010,13 @@ func _native_delivery_event_stream(event_id: String) -> AudioStreamWAV:
 	return AudioDeliveryScript.load_native(event_id)
 
 
+static func web_uses_native_pcm(event_id: String) -> bool:
+	return event_id in ["coin_flood", "coin_flood_big"] or CRT_PREWARM_EVENTS.has(event_id)
+
+
 func _web_delivery_event_stream(event_id: String) -> AudioStreamWAV:
 	# Keep the original 16-bit samples and the same bridge payload as synthesis.
-	if event_id in ["coin_flood", "coin_flood_big"] or CRT_PREWARM_EVENTS.has(event_id):
+	if web_uses_native_pcm(event_id):
 		var stream := _native_delivery_event_stream(event_id)
 		if stream != null:
 			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream)

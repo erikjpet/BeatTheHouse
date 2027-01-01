@@ -9,7 +9,12 @@ func _init() -> void:
 	var player := SfxPlayerScript.new()
 	var total_bytes := 0
 	var count := 0
-	for event_value in SfxPlayerScript.WEB_DELIVERY_EVENT_IDS:
+	# Roulette has its own native masters. Web uses compressed copies of
+	# both banks except for the cues it plays directly from PCM.
+	var events := SfxPlayerScript.NATIVE_SLOT_DELIVERY_EVENTS.keys() + SfxPlayerScript.ROULETTE_PREWARM_EVENTS
+	for event_value in events:
+		if SfxPlayerScript.web_uses_native_pcm(event_value):
+			continue
 		var event_id := str(event_value)
 		var stream: AudioStreamWAV = player.preview_event_stream(event_id)
 		if stream == null or stream.format != AudioStreamWAV.FORMAT_16_BITS or stream.data.is_empty():
