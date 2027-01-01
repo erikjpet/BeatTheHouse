@@ -51,8 +51,10 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 		var verified: Variant = _verified_manifests.get(key) if not key.is_empty() else null
 		if verified != null and verified.normalized and verified.input == existing_value:
 			return _reconcile(environment, active_entries, surface_map, existing_value.duplicate(true), source_digest, false, true)
-	var existing := normalize_persisted(existing_value)
-	return _reconcile(environment, active_entries, surface_map, existing, source_digest, fresh_projection, _validate(existing, true).is_empty())
+	var rejected_rows: Array = []
+	var existing := normalize_persisted(existing_value, rejected_rows)
+	var valid := rejected_rows.is_empty() and _validate(existing, true).is_empty()
+	return _reconcile(environment, active_entries, surface_map, existing, source_digest, fresh_projection, valid)
 
 
 static func _inventory_rows(
@@ -173,7 +175,7 @@ static func _reconcile(
 
 
 # Manifest versions and ordinals must be exact integers.
-static func normalize_persisted(manifest_value: Variant) -> Dictionary:
+static func normalize_persisted(manifest_value: Variant, rejected_rows: Array = []) -> Dictionary:
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return {}
 	# The row normalizer rebuilds every field except metadata. Detach the
@@ -189,10 +191,12 @@ static func normalize_persisted(manifest_value: Variant) -> Dictionary:
 	var normalized_rows: Array = result["rows"]
 	for row_value in _array(source.get("rows", [])):
 		if typeof(row_value) != TYPE_DICTIONARY:
+			rejected_rows.append(normalized_rows.size())
 			normalized_rows.append(row_value.duplicate(true) if row_value is Array else row_value)
 			continue
 		var normalized := _normalize_row(row_value as Dictionary)
 		if normalized.is_empty():
+			rejected_rows.append(normalized_rows.size())
 			normalized_rows.append((row_value as Dictionary).duplicate(true))
 		else:
 			normalized["metadata"] = normalized["metadata"].duplicate(true)
@@ -238,10 +242,13 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 			errors.append("Environment object manifest row %d must be a dictionary." % row_index)
 			continue
 		var row := source_rows[row_index] as Dictionary
-		var normalized := _normalize_row(row)
-		if normalized.is_empty() or normalized != row:
-			errors.append("Environment object manifest row %d is malformed or non-canonical." % row_index)
-			continue
+		# Reconciliation already normalized every dictionary row and
+		# rejected the envelope if any of those conversions failed.
+		if not from_normalizer:
+			var normalized := _normalize_row(row)
+			if normalized.is_empty() or normalized != row:
+				errors.append("Environment object manifest row %d is malformed or non-canonical." % row_index)
+				continue
 		var instance_id := str(row.get("instance_object_id", ""))
 		var presentation_id := str(row.get("presentation_object_id", ""))
 		if instance_ids.has(instance_id):
