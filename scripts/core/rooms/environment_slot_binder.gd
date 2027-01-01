@@ -1061,6 +1061,14 @@ static func scenario_visual_art_key(surface_map: Dictionary, entry: Dictionary) 
 	return ""
 
 
+# Autosave capture must not compute a cold digest on the game thread.
+static func cached_slot_map_digest(surface_map: Dictionary) -> String:
+	var key: Variant = EnvironmentPlacementScript.surface_memo_key(surface_map, {})
+	if key is not Array:
+		return ""
+	return PureValueMemo.get_value(&"slot_map_digest", key, func() -> String: return "", PureValueMemo.Mode.LOOKUP_ONLY)
+
+
 static func slot_map_digest(surface_map: Dictionary) -> String:
 	# The placement surface also carries art and editor data. Only cache
 	# the inputs actually serialized for this check.

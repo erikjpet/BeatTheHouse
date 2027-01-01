@@ -133,6 +133,16 @@ static func schema_values(run: RunState) -> Dictionary:
 	return result
 
 
+# Keep the detached map for the worker. Only the frozen catalog surface
+# has a revision key, so look up its digest before copying.
+static func _autosave_placement(environment: Dictionary) -> Dictionary:
+	var surface := EnvironmentPlacementScript.surface_map(environment)
+	return {
+		"slot_map_digest": EnvironmentSlotBinder.cached_slot_map_digest(surface),
+		"surface_map": surface.duplicate(true),
+	}
+
+
 static func queue_autosave_room(rooms: Array[Dictionary], owner: Dictionary, key: Variant, active: bool) -> void:
 	var body: Variant = owner.get(key)
 	if not body is Dictionary or body.is_empty():
@@ -143,9 +153,9 @@ static func queue_autosave_room(rooms: Array[Dictionary], owner: Dictionary, key
 		if layer is Dictionary:
 			var layer_shell: Dictionary = layer.duplicate(false)
 			layer_shell.erase("layer_states")
-			layers[layer_id] = {"surface_map": EnvironmentPlacementScript.surface_map(layer_shell).duplicate(true)}
+			layers[layer_id] = _autosave_placement(layer_shell)
 	rooms.append({"owner": owner, "key": key, "active": active, "authority": {
-		"room": {"surface_map": EnvironmentPlacementScript.surface_map(body).duplicate(true)},
+		"room": _autosave_placement(body),
 		"layers": layers,
 	}})
 
