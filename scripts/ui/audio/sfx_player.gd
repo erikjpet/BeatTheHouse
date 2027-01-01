@@ -2083,20 +2083,25 @@ func _event_stream(event_id: String) -> AudioStreamWAV:
 
 
 func _synthesized_event_stream(normalized: String) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	var first_frame := 0
 	if normalized == _prewarm_active_event_id:
+		# The cue was requested mid-prewarm. Take its buffer before clearing
+		# the cursor and finish only the samples that are still missing.
+		data = _prewarm_active_data
+		first_frame = _prewarm_active_frame_cursor
 		_clear_prewarm_event()
 	var seconds := _event_seconds(normalized)
 	var sample_rate := _event_sample_rate(normalized)
 	var frames := maxi(1, int(seconds * float(sample_rate)))
-	var data := _synthesize_event_pcm(normalized, seconds, sample_rate, frames)
+	data = _synthesize_event_pcm(normalized, seconds, sample_rate, frames, data, first_frame)
 	return _audio_stream_from_pcm(normalized, sample_rate, frames, data)
 
 
-func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, frames: int) -> PackedByteArray:
-	var data := PackedByteArray()
+func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, frames: int, data := PackedByteArray(), first_frame := 0) -> PackedByteArray:
 	data.resize(frames * PCM_BYTES_PER_FRAME)
 	var sample := Samples.event_sampler(event_id)
-	for i in range(frames):
+	for i in range(first_frame, frames):
 		var t := float(i) / float(sample_rate)
 		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, _soft_limit(sample.call(t, i, seconds)))
 	return data
