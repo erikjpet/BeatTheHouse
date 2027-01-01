@@ -87,6 +87,8 @@ Include the in-game steps and what the player sees.
   waiting longer for the first practice spin.
 - Decide whether shorter pauses while loading Craps on Web are worth a longer wait to
   Continue at the Grand.
+- Decide whether a lighter Web title is worth an extra pause after Play while
+  Home and Sal’s shop load.
 - After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
   are less likely to affect another.
 - Check Windows Compatibility startup on lower-end GPUs.
