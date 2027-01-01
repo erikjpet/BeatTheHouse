@@ -1051,7 +1051,7 @@ func _commit_money_transaction(price: int, transaction_kind: String, source_id: 
 	if quoted_price > 0:
 		candidate.change_bankroll(-quoted_price, true)
 	var duration := maxi(0, int(definition.get("duration_minutes", 0))) if transaction_kind == "service" else 0
-	var boundary_result := candidate.advance_game_clock_minutes(duration) if duration > 0 else candidate.advance_environment_turns(1)
+	var boundary_result := candidate.advance_game_clock_minutes(duration) if duration > 0 else candidate.advance_environment_turns_with_external_rollback(1)
 	if not bool(boundary_result.get("ok", false)):
 		return _money_transaction_cancelled(boundary_result, "The transaction boundary could not advance safely.")
 	candidate.evaluate_immediate_terminal_state(quoted_price > 0)
