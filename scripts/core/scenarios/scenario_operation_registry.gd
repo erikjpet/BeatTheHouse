@@ -267,7 +267,8 @@ static func operation_fingerprint(operation: Dictionary) -> String:
 
 static func validate_bounded_variant(label: String, value: Variant) -> Array:
 	var errors: Array = []
-	_validate_bounded_variant(label, value, 0, [], errors)
+	# Treat the root as one value so only nested containers need recursive calls.
+	_validate_bounded_children(label, [value], 0, [], errors)
 	return errors
 
 
@@ -1361,51 +1362,54 @@ static func _canonical_variant_inner(value: Variant, ancestors: Array) -> Varian
 	return value
 
 
-static func _validate_bounded_variant(label: String, value: Variant, count: int, ancestors: Array, errors: Array) -> int:
-	if errors.size() >= 16:
-		return count
-	count += 1
-	if count > MAX_VARIANT_VALUES:
-		errors.append("%s exceeds the bounded value count." % label)
-		return count
-	if ancestors.size() > MAX_VARIANT_DEPTH:
-		errors.append("%s exceeds the bounded nesting depth." % label)
-		return count
-	var value_type := typeof(value)
-	if value_type == TYPE_DICTIONARY or value_type == TYPE_ARRAY:
-		for ancestor in ancestors:
-			if is_same(ancestor, value):
+static func _validate_bounded_children(label: String, container: Variant, count: int, ancestors: Array, errors: Array) -> int:
+	var keyed := container is Dictionary
+	var depth := ancestors.size()
+	for entry in container:
+		var value: Variant = entry
+		if keyed:
+			if typeof(entry) != TYPE_STRING:
+				errors.append("%s contains a non-string dictionary key." % label)
+				continue
+			var key: String = entry
+			if key.length() > MAX_VARIANT_TEXT:
+				errors.append("%s contains dictionary key exceeding %d characters." % [label, MAX_VARIANT_TEXT])
+				continue
+			value = container[key]
+		if errors.size() >= 16:
+			continue
+		count += 1
+		if count > MAX_VARIANT_VALUES:
+			errors.append("%s exceeds the bounded value count." % label)
+			continue
+		if depth > MAX_VARIANT_DEPTH:
+			errors.append("%s exceeds the bounded nesting depth." % label)
+			continue
+		var value_type := typeof(value)
+		if value_type == TYPE_DICTIONARY or value_type == TYPE_ARRAY:
+			var recursive := false
+			for ancestor in ancestors:
+				if is_same(ancestor, value):
+					recursive = true
+					break
+			if recursive:
 				errors.append("%s contains a recursive container cycle." % label)
-				return count
-		var size := (value as Dictionary).size() if value_type == TYPE_DICTIONARY else (value as Array).size()
-		if size > MAX_VARIANT_COLLECTION:
-			errors.append("%s contains a collection exceeding %d entries." % [label, MAX_VARIANT_COLLECTION])
-			return count
-		ancestors.append(value)
-		if value_type == TYPE_DICTIONARY:
-			var dictionary: Dictionary = value
-			for key_value in dictionary:
-				if typeof(key_value) != TYPE_STRING:
-					errors.append("%s contains a non-string dictionary key." % label)
-					continue
-				var key: String = key_value
-				if key.length() > MAX_VARIANT_TEXT:
-					errors.append("%s contains dictionary key exceeding %d characters." % [label, MAX_VARIANT_TEXT])
-					continue
-				count = _validate_bounded_variant(label, dictionary[key], count, ancestors, errors)
-		else:
-			for nested in value as Array:
-				count = _validate_bounded_variant(label, nested, count, ancestors, errors)
-		ancestors.pop_back()
-	elif value_type == TYPE_STRING:
-		var text: String = value
-		if text.length() > MAX_VARIANT_TEXT:
-			errors.append("%s contains text exceeding %d characters." % [label, MAX_VARIANT_TEXT])
-	elif value_type == TYPE_FLOAT:
-		if not is_finite(value):
-			errors.append("%s contains a non-finite number." % label)
-	elif value_type != TYPE_NIL and value_type != TYPE_BOOL and value_type != TYPE_INT:
-		errors.append("%s contains unsupported Variant type %d." % [label, value_type])
+				continue
+			if value.size() > MAX_VARIANT_COLLECTION:
+				errors.append("%s contains a collection exceeding %d entries." % [label, MAX_VARIANT_COLLECTION])
+				continue
+			ancestors.append(value)
+			count = _validate_bounded_children(label, value, count, ancestors, errors)
+			ancestors.pop_back()
+		elif value_type == TYPE_STRING:
+			var text: String = value
+			if text.length() > MAX_VARIANT_TEXT:
+				errors.append("%s contains text exceeding %d characters." % [label, MAX_VARIANT_TEXT])
+		elif value_type == TYPE_FLOAT:
+			if not is_finite(value):
+				errors.append("%s contains a non-finite number." % label)
+		elif value_type != TYPE_NIL and value_type != TYPE_BOOL and value_type != TYPE_INT:
+			errors.append("%s contains unsupported Variant type %d." % [label, value_type])
 	return count
 
 
