@@ -1527,7 +1527,11 @@ func _refresh_runtime_environment_views() -> void:
 func _current_game_surface_status() -> Dictionary:
 	if game_surface_canvas == null:
 		return {}
-	return game_surface_canvas.surface_runtime_status()
+	# Actions need channel progress and Scratch's two display flags.
+	var status: Dictionary = game_surface_canvas.surface_realtime_ui_status()
+	status["small_screen_mode"] = game_surface_canvas.small_screen_mode
+	status["reduce_motion"] = game_surface_canvas.reduce_motion
+	return status
 
 
 func _reset_game_surface_runtime_state(checkpoint_source: bool = true, preserve_terminal_surface: bool = false) -> void:
