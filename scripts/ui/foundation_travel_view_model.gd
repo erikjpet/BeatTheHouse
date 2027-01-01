@@ -409,15 +409,18 @@ static func travel_choice_view_list(host: Variant) -> Array:
 	if host.run_state == null:
 		return []
 	var topology_key: String = host._travel_base_cache_key()
-	var availability := _travel_availability(host, topology_key)
+	# Share quotes made during this list build only. Selecting or taking a
+	# route still checks the current fare and restrictions independently.
+	var fresh_quotes := {}
+	var availability := _travel_availability(host, topology_key, fresh_quotes)
 	var cache_key = "%s|selected:%s|availability:%d|heat:%d|scout:%d|day:%d" % [topology_key, host.selected_travel_target_id, availability["revision"], host.run_state.suspicion_level(), host.run_state.travel_scouting_level(), host.run_state.game_day()]
 	if host.travel_choice_cache_key == cache_key:
 		_refresh_travel_choice_countdowns(host)
 		return host.travel_choice_cache
-	var ids = host._travel_target_ids()
+	var ids := travel_target_ids(host, fresh_quotes)
 	var choices: Array = []
 	for target_id in ids:
-		var choice = travel_choice(host, target_id, ids)
+		var choice = travel_choice(host, target_id, ids, true, fresh_quotes.get(target_id, {}))
 		if choice.is_empty():
 			continue
 		choice["selected"] = target_id == host.selected_travel_target_id
@@ -459,8 +462,8 @@ static func choice_method_kind(choice: Dictionary) -> String:
 	return WorldMap.travel_method_kind(choice, str(choice.get("distance", "near")))
 
 
-static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = [], include_preview := true) -> Dictionary:
-	var choice: Dictionary = _build_travel_choice(host, target_id, known_target_ids, include_preview)
+static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = [], include_preview := true, quote: Dictionary = {}) -> Dictionary:
+	var choice: Dictionary = _build_travel_choice(host, target_id, known_target_ids, include_preview, quote)
 	if choice.is_empty():
 		return choice
 	var method_kind := choice_method_kind(choice)
@@ -477,7 +480,7 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 	return choice
 
 
-static func _build_travel_choice(host: Variant, target_id: String, known_target_ids: Array, include_preview: bool) -> Dictionary:
+static func _build_travel_choice(host: Variant, target_id: String, known_target_ids: Array, include_preview: bool, quote: Dictionary) -> Dictionary:
 	if host._is_meta_session():
 		return host._meta_travel_choice(target_id)
 	var target_ids = known_target_ids if not known_target_ids.is_empty() else host._travel_target_ids()
@@ -528,7 +531,7 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		choice["risk_decay"] = int(route.get("risk_decay", 0))
 	if route.has("condition_text"):
 		choice["condition_text"] = str(route.get("condition_text", ""))
-	var status = host.run_state.travel_route_status(route)
+	var status = host.run_state.travel_route_status(route) if forced_walk or quote.is_empty() else quote
 	var arrival_minute = arrival_minute_for_route(host, route, forced_walk)
 	var open_status = host._environment_open_status_at(archetype, arrival_minute)
 	choice["open_status"] = open_status.duplicate(true)
@@ -647,7 +650,7 @@ static func _add_travel_decisions(choices: Array) -> void:
 		choice["preview_lines"] = decision_lines + preview_lines
 
 
-static func travel_target_ids(host: Variant) -> Array:
+static func travel_target_ids(host: Variant, fresh_quotes: Dictionary = {}) -> Array:
 	if host.run_state == null:
 		return []
 	if FirstNightDemo.enabled():
@@ -655,7 +658,7 @@ static func travel_target_ids(host: Variant) -> Array:
 	if host._is_meta_session():
 		return host._meta_travel_target_ids()
 	var topology_key: String = host._travel_base_cache_key()
-	var availability := _travel_availability(host, topology_key)
+	var availability := _travel_availability(host, topology_key, fresh_quotes)
 	var cache_key := "%s|eligibility:%d" % [topology_key, availability["target_revision"]]
 	if host.travel_target_ids_cache_key == cache_key:
 		return host.travel_target_ids_cache.duplicate()
@@ -686,13 +689,13 @@ static func travel_target_ids(host: Variant) -> Array:
 	var closing_walk_target_id = closing_time_walk_fallback_target_id(host)
 	if not closing_walk_target_id.is_empty() and not result.has(closing_walk_target_id):
 		result.append(closing_walk_target_id)
-	result = _remove_hidden_world_targets(host, result)
+	result = _remove_hidden_world_targets(host, result, fresh_quotes)
 	host.travel_target_ids_cache_key = cache_key
 	host.travel_target_ids_cache = result.duplicate()
 	return result
 
 
-static func _remove_hidden_world_targets(host: Variant, target_ids: Array) -> Array:
+static func _remove_hidden_world_targets(host: Variant, target_ids: Array, fresh_quotes: Dictionary) -> Array:
 	var result: Array = []
 	for target_id_value in target_ids:
 		var target_id := str(target_id_value).strip_edges()
@@ -701,8 +704,12 @@ static func _remove_hidden_world_targets(host: Variant, target_ids: Array) -> Ar
 		if not host._local_parent_home_door_travel_choice(target_id).is_empty():
 			result.append(target_id)
 			continue
-		var route := _world_route_readonly(host, target_id)
-		if route.is_empty() or bool(host.run_state.travel_route_status(route).get("hidden", false)):
+		if not fresh_quotes.has(target_id):
+			var route := _world_route_readonly(host, target_id)
+			if route.is_empty():
+				continue
+			fresh_quotes[target_id] = host.run_state.travel_route_status(route)
+		if bool(fresh_quotes[target_id].get("hidden", false)):
 			continue
 		result.append(target_id)
 	return result
@@ -839,7 +846,7 @@ static func invalidate_travel_view_cache(host: Variant) -> void:
 	host.world_map_canvas_snapshot_key = ""
 
 
-static func _travel_availability(host: Variant, topology_key: String) -> Dictionary:
+static func _travel_availability(host: Variant, topology_key: String, fresh_quotes: Dictionary = {}) -> Dictionary:
 	var run: RunState = host.run_state
 	var state_key := [topology_key, run.bankroll, run.game_clock_minutes, run.suspicion_level(),
 		int(run.current_environment.get("turns", 0)), hash(run.narrative_flags), hash(run.crew_heist_state),
@@ -873,6 +880,7 @@ static func _travel_availability(host: Variant, topology_key: String) -> Diction
 		if route.is_empty():
 			continue
 		var status := run.travel_route_status(route)
+		fresh_quotes[id] = status
 		var archetype: Dictionary = environment_archetype(host, id)
 		var remaining: int = host.TutorialFlowScript.open_minutes_remaining(run, archetype, arrival_minute_for_route(host, route, false))
 		var open := remaining > 0
