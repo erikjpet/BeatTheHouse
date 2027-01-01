@@ -3753,15 +3753,8 @@ func _render_ambient_mix(context: Dictionary, start_frame: int, frames: int, sam
 		# Preserve each mix's floating-point addition order.
 		var bed := pad + bass + lead + drums + heartbeat
 		var mixed := (bed + siren + texture if web else bed + texture + siren) * volume * loop_edge
-		var source_byte_index := (i - start_frame) * PCM_BYTES_PER_FRAME
-		AudioDeliveryScript.write_pcm_sample(data, source_byte_index, _soft_limit(mixed))
-		var low_byte := data[source_byte_index]
-		var high_byte := data[source_byte_index + 1]
-		var repeat_count := mini(render_stride, end_frame - i)
-		for repeat_index in range(1, repeat_count):
-			var byte_index := source_byte_index + repeat_index * PCM_BYTES_PER_FRAME
-			data[byte_index] = low_byte
-			data[byte_index + 1] = high_byte
+		var byte_index := (i - start_frame) * PCM_BYTES_PER_FRAME
+		AudioDeliveryScript.write_pcm_sample(data, byte_index, _soft_limit(mixed), mini(render_stride, end_frame - i))
 		i += render_stride
 	return data
 
@@ -4139,27 +4132,17 @@ func _ambient_stem_pcm_data(context: Dictionary, token: int = -1) -> Dictionary:
 		var siren := _music_siren(t) * siren_gain
 		var tension := (heartbeat + siren) * stem_scale
 		var texture := _ambient_texture_sample(texture_kind, texture_rate, t, i, texture_seed) * texture_gain * stem_scale
-		var pad_sample := _soft_limit(pad)
-		var bass_sample := _soft_limit(bass)
-		var bass_dark_sample := _soft_limit(bass_dark)
-		var lead_sample := _soft_limit(lead)
-		var drums_low_sample := _soft_limit(drums_low)
-		var drums_high_sample := _soft_limit(drums_high)
-		var drums_high_double_sample := _soft_limit(drums_high_double)
-		var tension_sample := _soft_limit(tension)
-		var texture_sample := _soft_limit(texture)
+		var byte_index := i * PCM_BYTES_PER_FRAME
 		var repeat_count := mini(render_stride, frames - i)
-		for repeat_index in range(repeat_count):
-			var byte_index := (i + repeat_index) * PCM_BYTES_PER_FRAME
-			AudioDeliveryScript.write_pcm_sample(pad_data, byte_index, pad_sample)
-			AudioDeliveryScript.write_pcm_sample(bass_data, byte_index, bass_sample)
-			AudioDeliveryScript.write_pcm_sample(bass_dark_data, byte_index, bass_dark_sample)
-			AudioDeliveryScript.write_pcm_sample(lead_data, byte_index, lead_sample)
-			AudioDeliveryScript.write_pcm_sample(drums_low_data, byte_index, drums_low_sample)
-			AudioDeliveryScript.write_pcm_sample(drums_high_data, byte_index, drums_high_sample)
-			AudioDeliveryScript.write_pcm_sample(drums_high_double_data, byte_index, drums_high_double_sample)
-			AudioDeliveryScript.write_pcm_sample(tension_data, byte_index, tension_sample)
-			AudioDeliveryScript.write_pcm_sample(texture_data, byte_index, texture_sample)
+		AudioDeliveryScript.write_pcm_sample(pad_data, byte_index, _soft_limit(pad), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(bass_data, byte_index, _soft_limit(bass), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(bass_dark_data, byte_index, _soft_limit(bass_dark), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(lead_data, byte_index, _soft_limit(lead), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(drums_low_data, byte_index, _soft_limit(drums_low), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(drums_high_data, byte_index, _soft_limit(drums_high), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(drums_high_double_data, byte_index, _soft_limit(drums_high_double), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(tension_data, byte_index, _soft_limit(tension), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(texture_data, byte_index, _soft_limit(texture), repeat_count)
 		i += render_stride
 	return {
 		"pad": pad_data,
