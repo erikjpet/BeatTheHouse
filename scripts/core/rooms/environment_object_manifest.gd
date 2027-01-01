@@ -951,12 +951,36 @@ static func _has_plain_metadata(rows: Array) -> bool:
 	return true
 
 
+# Native equality ignores dictionary order, as does sorted JSON. Only use
+# it for ordinary fields with exact equality and bounded depth.
+static func _plain_digest_fields(value: Variant, depth := 0) -> bool:
+	if depth > 32:
+		return false
+	var keyed := value is Dictionary
+	for entry in value:
+		if keyed and entry is not String:
+			return false
+		var child: Variant = value[entry] if keyed else entry
+		if child is Array or child is Dictionary:
+			if not _plain_digest_fields(child, depth + 1):
+				return false
+		elif child is float or typeof(child) > TYPE_STRING:
+			return false
+	return true
+
+
 static func _fingerprint(value: Dictionary, frozen_surface: Variant = null) -> Dictionary:
 	var key := _memo_key(value)
 	if not key.is_empty():
 		var cached: Variant = _fingerprints.get(key)
 		if cached != null and cached.input == value:
 			return cached
+		# Continue can reorder keys without changing the sorted digest.
+		# Keep the existing detached proof for either order.
+		for prior in _fingerprints.values():
+			if prior.input == value and _plain_digest_fields(value) and _plain_digest_fields(prior.input):
+				_remember(_fingerprints, key, prior)
+				return prior
 	# Expand the full authored fields only on a miss. The stored digest
 	# must be identical for a catalog map and its detached copy.
 	var body := value
