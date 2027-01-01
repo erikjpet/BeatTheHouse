@@ -36,10 +36,6 @@ func use_service_hook(service_id: String) -> bool:
 	var option := _available_service_hook(service_id)
 	if option.is_empty():
 		return false
-	if not bool(option.get("mutation_supported", false)):
-		app._show_message(str(option.get("status", "This service is not usable yet.")))
-		app._refresh()
-		return false
 	if not bool(option.get("enabled", true)):
 		app._show_message(str(option.get("disabled_reason", "Service cannot be used right now.")))
 		app._refresh()
@@ -99,10 +95,6 @@ func use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_i
 	var option := lender_hook(lender_id)
 	if option.is_empty():
 		app._show_message("That lender is not available.")
-		return false
-	if not bool(option.get("mutation_supported", false)):
-		app._show_message(str(option.get("status", "This lender is not usable yet.")))
-		app._refresh()
 		return false
 	if not bool(option.get("enabled", true)):
 		app._show_message(str(option.get("disabled_reason", "Lender cannot be used right now.")))

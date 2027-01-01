@@ -477,8 +477,8 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 
 func _add_context_service_actions(card: VBoxContainer, service_id: String) -> void:
 	var option: Dictionary = app.transactions.service_hook(service_id)
-	if option.is_empty() or not bool(option.get("mutation_supported", false)):
-		card.add_child(app._muted_label(str(option.get("status", "Not usable yet.")), 13))
+	if option.is_empty():
+		card.add_child(app._muted_label("Not usable yet.", 13))
 		return
 	if not bool(option.get("enabled", true)):
 		card.add_child(app._muted_label(str(option.get("disabled_reason", "Service cannot be used right now.")), 13))
@@ -491,8 +491,8 @@ func _add_context_service_actions(card: VBoxContainer, service_id: String) -> vo
 
 func _add_context_lender_actions(card: VBoxContainer, lender_id: String) -> void:
 	var option: Dictionary = app.transactions.lender_hook(lender_id)
-	if option.is_empty() or not bool(option.get("mutation_supported", false)):
-		card.add_child(app._muted_label(str(option.get("status", "Not usable yet.")), 13))
+	if option.is_empty():
+		card.add_child(app._muted_label("Not usable yet.", 13))
 		return
 	if app.transactions.lender_is_pawn_counter(lender_id):
 		var quotes := app.run_action_service.pawn_quote_options(lender_id)
