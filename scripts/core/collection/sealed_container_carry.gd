@@ -213,9 +213,9 @@ static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectib
 	return contents * Market.Factors.wrapper_multiplier(run,bag,minute)
 
 
-static func bid(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func bid(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1, print_averages := {}) -> int:
 	if seal_broken(run,bag): return 0
-	var value := market_value(run,bag,resolver,minute)
+	var value := market_value(run,bag,resolver,minute,print_averages)
 	if not Paper.PRODUCTS.has(bag.get("product","")) or value <= 0: return value
 	return Trade.Terms.dealer_bid(run, value, minute, true)
 

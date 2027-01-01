@@ -80,7 +80,7 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 		binder.append(table_items.get(id,{}) if tickets.has(id) else {})
 	for id: String in run.narrative_flags.get(Stock.Cargo.CARGO,{}):
 		var box: Dictionary=run.narrative_flags[Stock.Cargo.CARGO][id]
-		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":_direct_quote(id,"Cargo")}
+		var row:={"id":id,"name":box.display_name,"label":box.display_name,"detail":"Sealed consignment · one sale per set","product":box.get("product",""),"cargo":true,"owned":true,"box":true,"side":"Cargo","price":_direct_quote(id,"Cargo",print_averages)}
 		_box_attributes(row,box,print_averages)
 		table_items[id]=row
 		wallet.append(row)
@@ -140,7 +140,7 @@ func _quote(id: String,side: String,base: bool=false,print_averages := {}) -> in
 		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
 		var desk := Trade.set_for(run)
 		if box.is_empty() or desk.used.has("sealed"): return 0
-		var listed := Stock.Cargo.bid(run,box,resolver)
+		var listed := Stock.Cargo.bid(run,box,resolver,-1,print_averages)
 		return listed if base else Trade.Terms.price(run,id,side,desk.period,listed)
 	if side=="Box":
 		var listed := Stock.box_price(run, id, resolver, -1, print_averages)
@@ -202,11 +202,11 @@ func _response(id: String, label: String, enabled := true) -> Dictionary:
 	return {"id":id, "label":label, "enabled":enabled}
 
 
-func _direct_quote(id: String, side: String) -> int:
+func _direct_quote(id: String, side: String, print_averages := {}) -> int:
 	var run: RunState = host.run_state
 	if not Trade.Terms.at_table(run): return 0
 	if side in ["Ask", "Box", "Vince", "Cargo"] and Trade.Terms.trip(run) >= 0: return 0
-	return _quote(id,side)
+	return _quote(id,side,false,print_averages)
 
 
 func _sale_choice(id: String, side: String) -> Dictionary:
