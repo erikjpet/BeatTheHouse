@@ -1,8 +1,8 @@
 class_name TravelPresentationCatalog
 extends RefCounted
 
-const LEGACY_KEY := "back_alley_bar_typical_v1"
-const STANDARD_KEY := "standard_travel_typical_v1"
+const LEGACY_KEY := TravelJourneyReceipt.PRESENTATION_KEY
+const STANDARD_KEY := TravelJourneyReceipt.STANDARD_PRESENTATION_KEY
 const MODES := ["walk", "bus", "taxi", "night_cab"]
 # Keep the first bus ride ready even when the practice station is unavailable.
 const BUS_ART := preload("res://assets/art/travel/back_alley_bar/bus_arrival.png")

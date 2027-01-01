@@ -239,7 +239,7 @@ func _prepare_destination(trip: Trip, travel_run: RunState) -> Dictionary:
 		app.travel_cinematic_overlay.queue_departure_art({
 			"effective_destination_archetype_id": destination_archetype,
 			"travel_method_kind": trip.method_kind,
-			"presentation_key": FoundationMain.TravelJourneyReceiptScript.PRESENTATION_KEY if trip.origin.get("archetype_id") == "back_alley" and destination_archetype == "bar" else FoundationMain.TravelJourneyReceiptScript.STANDARD_PRESENTATION_KEY,
+			"presentation_key": FoundationMain.TravelJourneyReceiptScript.presentation_for_route(trip.origin.get("archetype_id"), destination_archetype),
 			"route_risk": trip.risk,
 		}, app.travel_transition.should_use_atomic_web_travel_transition())
 	var offered_ride := trip.offered_ride()

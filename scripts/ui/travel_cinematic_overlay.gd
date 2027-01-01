@@ -2,7 +2,6 @@ extends Control
 
 signal completed(journey_id: String)
 
-const PRESENTATION_KEY := "back_alley_bar_typical_v1"
 const ArrivalTimelineScript := preload("res://scripts/ui/travel_arrival_timeline.gd")
 const DURATION_SECONDS := ArrivalTimelineScript.DURATION_SECONDS
 const AvatarViewScript := preload("res://scripts/ui/character_avatar_view.gd")

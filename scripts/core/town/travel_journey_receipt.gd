@@ -16,6 +16,10 @@ const MAX_PATH_STOPS := 64
 const MAX_EXACT_NUMBER := 9007199254740991
 
 
+static func presentation_for_route(origin: Variant, destination: String) -> String:
+	return PRESENTATION_KEY if origin == "back_alley" and destination == "bar" else STANDARD_PRESENTATION_KEY
+
+
 static func build(run_state: Object, previous_environment: Dictionary, destination_environment: Dictionary, target_id: String, route: Dictionary, departure_route_status: Dictionary, route_risk: Dictionary, travel_result: Dictionary) -> Dictionary:
 	if run_state == null or not _is_world_journey(previous_environment, destination_environment, route):
 		return {}
@@ -32,6 +36,8 @@ static func build(run_state: Object, previous_environment: Dictionary, destinati
 	var travel_count := _integer(run_state.call("environment_travel_count"), 0) if run_state.has_method("environment_travel_count") else 0
 	var method_kind := _committed_method_kind(route)
 	var risk := _risk_snapshot(route_risk)
+	var origin_archetype := _archetype(previous_environment)
+	var destination_archetype := _archetype(destination_environment)
 	var receipt := {
 		"schema_version": SCHEMA_VERSION,
 		"journey_id": "travel_" + JSON.stringify([
@@ -40,12 +46,12 @@ static func build(run_state: Object, previous_environment: Dictionary, destinati
 		]).sha256_text(),
 		"origin_environment_id": origin_id,
 		"origin_node_id": origin_node,
-		"origin_archetype_id": _archetype(previous_environment),
+		"origin_archetype_id": origin_archetype,
 		"origin_label": _environment_label(previous_environment),
 		"intended_destination_id": intended_id,
 		"effective_destination_environment_id": destination_id,
 		"effective_destination_node_id": destination_node,
-		"effective_destination_archetype_id": _archetype(destination_environment),
+		"effective_destination_archetype_id": destination_archetype,
 		"destination_label": _environment_label(destination_environment),
 		"travel_count": travel_count,
 		"travel_method_kind": method_kind,
@@ -62,7 +68,7 @@ static func build(run_state: Object, previous_environment: Dictionary, destinati
 		"route_risk": risk,
 		"outcome_label": _outcome_label(risk),
 		"receipt_text": _text(travel_result.get("message"), MAX_TEXT_LENGTH),
-		"presentation_key": PRESENTATION_KEY if _archetype(previous_environment) == "back_alley" and _archetype(destination_environment) == "bar" else STANDARD_PRESENTATION_KEY,
+		"presentation_key": presentation_for_route(origin_archetype, destination_archetype),
 		"commit_status": "committed",
 		"receipt_pending": true,
 	}
@@ -96,7 +102,7 @@ static func normalize(value: Variant) -> Dictionary:
 			or result["origin_environment_id"].is_empty() or result["effective_destination_environment_id"].is_empty() \
 			or result["intended_destination_id"].is_empty():
 		return {}
-	var legacy_pair: bool = result["origin_archetype_id"] == "back_alley" and result["effective_destination_archetype_id"] == "bar"
+	var legacy_pair := presentation_for_route(result["origin_archetype_id"], result["effective_destination_archetype_id"]) == PRESENTATION_KEY
 	if version == LEGACY_SCHEMA_VERSION:
 		# Do not invent frozen labels that were never stored by an old save.
 		if not legacy_pair:
