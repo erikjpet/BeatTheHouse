@@ -664,12 +664,15 @@ static func build_canonical_owned_action_result(payload: Dictionary = {}) -> Dic
 
 
 static func _build_action_result(payload: Dictionary, take_delta_ownership: bool) -> Dictionary:
-	var source_deltas := _owned_dict(payload.get("deltas", {})) if take_delta_ownership else _copy_dict(payload.get("deltas", {}))
+	# Only top-level keys change before normalization detaches each retained field.
+	var source_deltas := _owned_dict(payload.get("deltas"))
+	if not take_delta_ownership:
+		source_deltas = source_deltas.duplicate(false)
 	for key in ["bankroll_delta", "suspicion_delta", "alcohol_intake", "drunk_delta", "pending_drunk_absorption_delta", "drunk_distortion_suppression_turns", "heat_cooldown_actions", "heat_cooldown_per_action", "alcoholic_delta", "baseline_luck_delta", "ended"]:
 		if payload.has(key) and not source_deltas.has(key):
 			source_deltas[key] = payload[key]
 	if payload.has("messages") and not source_deltas.has("messages"):
-		source_deltas["messages"] = _owned_array(payload.get("messages", [])) if take_delta_ownership else _copy_array(payload.get("messages", []))
+		source_deltas["messages"] = _owned_array(payload.get("messages"))
 	var deltas := _normalize_result_deltas(source_deltas, take_delta_ownership)
 	var message := str(payload.get("message", ""))
 	if message.is_empty() and not deltas["messages"].is_empty():
@@ -1743,7 +1746,11 @@ static func _default_skill_accuracy(skill_grade: String, action_kind: String, wo
 
 
 static func _normalize_result_deltas(value: Variant, take_ownership: bool = false) -> Dictionary:
-	var source := _owned_dict(value) if take_ownership else _copy_dict(value)
+	var source := _owned_dict(value)
+	if not take_ownership:
+		# Legacy aliases are added to the root. Travel edits use a private
+		# dictionary below, and the output owns its arrays and dictionaries.
+		source = source.duplicate(false)
 	if source.has("bankroll") and not source.has("bankroll_delta"):
 		source["bankroll_delta"] = source["bankroll"]
 	if source.has("suspicion") and not source.has("suspicion_delta"):
