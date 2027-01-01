@@ -41,7 +41,12 @@ func apply_talk_dock_environment_reserve() -> void:
 			app.interactable_object_view_cache_valid = false
 	if app.world_map_overlay_controller != null:
 		if app.input_policy.world_map_overlay_is_visible():
-			app.city_travel.position_world_map_detail_popup(app.FoundationTravelViewModelScript.world_map_snapshot(app))
+			# Once the pin buttons are bound, the popup uses their order.
+			# Only a pending rebuild needs to look up the current stops.
+			var snapshot := app.world_map_layout_snapshot
+			if app.world_map_overlay_controller.button_layout_size.x < 0.0:
+				snapshot = app.FoundationTravelViewModelScript.world_map_snapshot(app, true)
+			app.city_travel.position_world_map_detail_popup(snapshot)
 			sync_coach_world_map_anchor_geometry(false)
 
 
@@ -627,7 +632,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 	if app.input_policy.world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
 		var map_focus_id := app.selected_world_map_node_id.strip_edges()
 		if map_focus_id.is_empty():
-			var map_snapshot: Dictionary = app.FoundationTravelViewModelScript.world_map_snapshot(app)
+			var map_snapshot: Dictionary = app.FoundationTravelViewModelScript.world_map_snapshot(app, true)
 			var enabled_ids: Array = map_snapshot.get("travel_enabled_node_ids", []) if typeof(map_snapshot.get("travel_enabled_node_ids", [])) == TYPE_ARRAY else []
 			for node_value in map_snapshot.get("nodes", []):
 				if typeof(node_value) != TYPE_DICTIONARY:
