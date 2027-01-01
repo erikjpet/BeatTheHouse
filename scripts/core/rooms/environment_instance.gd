@@ -637,7 +637,8 @@ static func refresh_and_check_layout_in_steps(environment_data: Dictionary, fram
 
 
 static func _generated_layout(environment_data: Dictionary, placement_context: Dictionary) -> Dictionary:
-	var layout := JsonCoerceScript._copy_dict(environment_data.get("layout", {}))
+	var source: Variant = environment_data.get("layout")
+	var layout: Dictionary = source.duplicate(false) if source is Dictionary else {}
 	# Rebuild after town modifiers add catalog objects.
 	var placement_environment := environment_data.duplicate(false)
 	placement_environment["layout"] = layout
@@ -660,10 +661,17 @@ static func _generated_layout(environment_data: Dictionary, placement_context: D
 			and str(layout.get("slot_map_digest", "")) == current_slot_map_digest:
 		var persisted_slot_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(placement_environment, [], false, validation_context, false)
 		if bool(persisted_slot_authority.get("ok", false)):
-			return layout
+			return layout.duplicate(true)
 	var room_slot_occupancy: Dictionary = {}
 	# The binder owns fresh records, including copies of retained item slots.
 	var binding_result := EnvironmentSlotBinderScript.bind_base_layout(placement_environment, active_entries, room_slot_occupancy, validation_context)
+	# The binder has finished reading the prior slots. Keep field order,
+	# but detach only the data that survives the rebuild.
+	if layout.has("slot_bindings"):
+		layout["slot_bindings"] = {}
+	if layout.has("object_rects"):
+		layout["object_rects"] = {}
+	layout = layout.duplicate(true)
 	if not bool(binding_result.get("ok", false)):
 		layout["object_rects"] = {}
 		layout["slot_bindings"] = {}
