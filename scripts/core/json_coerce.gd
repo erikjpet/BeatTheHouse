@@ -67,6 +67,15 @@ static func _literal_string_array(value: Variant) -> Array:
 
 
 static func _unique_string_array(value: Variant) -> Array:
+	# Long receipt lists would scan every earlier ID for each new entry.
+	# Dictionary keys keep first-seen order, including after trimming.
+	if value is Array and value.size() >= 32:
+		var seen := {}
+		for item in value:
+			var entry := str(item).strip_edges()
+			if not entry.is_empty():
+				seen[entry] = true
+		return seen.keys()
 	return _string_array(value, true)
 
 
