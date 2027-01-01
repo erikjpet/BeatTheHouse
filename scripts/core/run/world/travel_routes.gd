@@ -39,7 +39,9 @@ static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
 # Ranking destinations and checking for an affordable exit need the same
 # rules as a displayed quote, without the weather, risk preview or hints.
 static func route_availability(run: RunState, route_data: Dictionary) -> Dictionary:
-	var cost := _route_cost(run, route_data)
+	var tutorial_override := _tutorial_travel_route_cost_override(run, route_data)
+	var regular_cost := _regular_route_cost(run, route_data)
+	var cost := tutorial_override if tutorial_override >= 0 else regular_cost
 	var status := {
 		"available": true,
 		"disabled_reason": "",
@@ -53,10 +55,8 @@ static func route_availability(run: RunState, route_data: Dictionary) -> Diction
 		"requires_travel_count_min": maxi(0, int(route_data.get("requires_travel_count_min", 0))),
 		"travel_count": run.environment_travel_count(),
 	}
-	if run.is_tutorial_run():
-		var regular_cost := _regular_route_cost(run, route_data)
-		if cost != regular_cost:
-			status["regular_cost"] = regular_cost
+	if cost != regular_cost:
+		status["regular_cost"] = regular_cost
 	var route_target_id := str(route_data.get(
 		"target_node_id",
 		route_data.get("destination_archetype", route_data.get("id", ""))
@@ -110,13 +110,6 @@ static func route_availability(run: RunState, route_data: Dictionary) -> Diction
 	return status
 
 
-static func _route_cost(run: RunState, route_data: Dictionary) -> int:
-	var tutorial_override := _tutorial_travel_route_cost_override(run, route_data)
-	if tutorial_override >= 0:
-		return tutorial_override
-	return _regular_route_cost(run, route_data)
-
-
 static func _regular_route_cost(run: RunState, route_data: Dictionary) -> int:
 	var base_cost := maxi(0, int(route_data.get("cost", 0)))
 	if bool(route_data.get("local_casino_room", false)):
@@ -148,11 +141,8 @@ static func _regular_route_cost(run: RunState, route_data: Dictionary) -> int:
 static func _tutorial_travel_route_cost_override(run: RunState, route_data: Dictionary) -> int:
 	if not run.is_tutorial_run() or bool(route_data.get("local_casino_room", false)):
 		return -1
-	var modifiers := run.challenge_modifiers()
-	var overrides_value: Variant = modifiers.get("tutorial_travel_cost_overrides", {})
-	if typeof(overrides_value) != TYPE_DICTIONARY:
-		return -1
-	var overrides: Dictionary = overrides_value
+	var modifiers := _dict_view(run.challenge_config.get("modifiers"))
+	var overrides := _dict_view(modifiers.get("tutorial_travel_cost_overrides"))
 	var target_id := str(route_data.get(
 		"destination_archetype",
 		route_data.get("target_node_id", route_data.get("id", ""))
