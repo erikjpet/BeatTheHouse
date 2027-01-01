@@ -2011,7 +2011,13 @@ static func _without_ingress(value: Dictionary) -> Dictionary:
 
 
 static func _fingerprint(value: Variant) -> String:
-	return PureValueMemo.get_value(&"scenario_fingerprint", value, _fingerprint_uncached.bind(value))
+	# Room state and placement both contain the semantic records. Narrow
+	# the lookup before comparing the entire state, even within one turn.
+	var lookup: Variant = null
+	if value is Dictionary and value.has("semantic_state") and value.has("scenario_id"):
+		lookup = [value.scenario_id, value.get("phase_id"), value.get("boundary_serial"), value.get("fact_serial_next")]
+	return PureValueMemo.get_value(&"scenario_fingerprint", value, _fingerprint_uncached.bind(value),
+		PureValueMemo.Mode.COPY, lookup)
 
 
 static func _fingerprint_uncached(value: Variant) -> String:
