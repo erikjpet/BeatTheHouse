@@ -134,7 +134,8 @@ static func world_map_snapshot(host: Variant, read_only_nodes := false) -> Dicti
 		return meta_snapshot
 	var topology_key: String = host._travel_base_cache_key()
 	var fresh_quotes := {}
-	var cache_key = "%s|availability:%d|heat:%d" % [topology_key, _travel_availability(host, topology_key, fresh_quotes)["revision"], host.run_state.suspicion_level()]
+	var availability := _travel_availability(host, topology_key, fresh_quotes)
+	var cache_key = "%s|availability:%d|heat:%d" % [topology_key, availability["revision"], host.run_state.suspicion_level()]
 	var enriched: Dictionary
 	if host.world_map_snapshot_cache_key == cache_key:
 		enriched = host.world_map_snapshot_cache.duplicate(not read_only_nodes)
@@ -145,7 +146,7 @@ static func world_map_snapshot(host: Variant, read_only_nodes := false) -> Dicti
 			host._world_map_topology_key = topology_key
 		var snapshot: Dictionary = host._world_map_topology_snapshot.duplicate(false)
 		snapshot["selected_node_id"] = ""
-		enriched = enriched_world_map_snapshot(host, snapshot, fresh_quotes)
+		enriched = enriched_world_map_snapshot(host, snapshot, fresh_quotes, availability)
 		host.world_map_snapshot_cache_key = cache_key
 		host.world_map_snapshot_cache = enriched.duplicate(true)
 	var selected := str(host.selected_world_map_node_id).strip_edges()
@@ -157,7 +158,7 @@ static func world_map_snapshot(host: Variant, read_only_nodes := false) -> Dicti
 	return enriched
 
 
-static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary, fresh_quotes: Dictionary) -> Dictionary:
+static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary, fresh_quotes: Dictionary, availability: Dictionary) -> Dictionary:
 	if host.run_state == null or not host.run_state.has_world_map():
 		return snapshot
 	var enriched = snapshot.duplicate(true)
@@ -165,7 +166,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary, fre
 	var current_id = host.run_state.current_world_node_id()
 	# Only reuse quotes computed while building this map. A selection
 	# or a departure can still change the fare.
-	var target_ids := travel_target_ids(host, fresh_quotes)
+	var target_ids := travel_target_ids(host, fresh_quotes, availability)
 	var closing_walk_target_id = closing_time_walk_fallback_target_id(host)
 	var travel_enabled_ids: Array = []
 	var travel_disabled_ids: Array = []
@@ -409,7 +410,7 @@ static func travel_choice_view_list(host: Variant) -> Array:
 	if host.travel_choice_cache_key == cache_key:
 		_refresh_travel_choice_countdowns(host)
 		return host.travel_choice_cache
-	var ids := travel_target_ids(host, fresh_quotes)
+	var ids := travel_target_ids(host, fresh_quotes, availability)
 	var choices: Array = []
 	for target_id in ids:
 		var choice = travel_choice(host, target_id, ids, true, fresh_quotes.get(target_id, {}))
@@ -642,16 +643,17 @@ static func _add_travel_decisions(choices: Array) -> void:
 		choice["preview_lines"] = decision_lines + preview_lines
 
 
-static func travel_target_ids(host: Variant, fresh_quotes: Dictionary = {}) -> Array:
+static func travel_target_ids(host: Variant, fresh_quotes: Dictionary = {}, availability: Dictionary = {}) -> Array:
 	if host.run_state == null:
 		return []
 	if FirstNightDemo.enabled():
 		return FirstNightDemo.targets(host.run_state.world_map)
 	if host._is_meta_session():
 		return host._meta_travel_target_ids()
-	var topology_key: String = host._travel_base_cache_key()
-	var availability := _travel_availability(host, topology_key, fresh_quotes)
-	var cache_key := "%s|eligibility:%d" % [topology_key, availability["target_revision"]]
+	# The map and route list already checked availability for this build.
+	if availability.is_empty():
+		availability = _travel_availability(host, host._travel_base_cache_key(), fresh_quotes)
+	var cache_key: String = availability["target_cache_key"]
 	if host.travel_target_ids_cache_key == cache_key:
 		return host.travel_target_ids_cache.duplicate()
 	var result: Array = []
@@ -887,7 +889,8 @@ static func _travel_availability(host: Variant, topology_key: String, fresh_quot
 	var revision := int(previous.get("revision", 0)) + int(rows != previous.get("rows", {}))
 	var target_revision := int(previous.get("target_revision", 0)) + int(enabled != previous.get("enabled", []) or visible != previous.get("visible", []))
 	host._travel_availability_memo = {"state_key": state_key, "rows": rows, "enabled": enabled,
-		"visible": visible, "revision": revision, "target_revision": target_revision}
+		"visible": visible, "revision": revision, "target_revision": target_revision,
+		"target_cache_key": "%s|eligibility:%d" % [topology_key, target_revision]}
 	return host._travel_availability_memo
 
 
