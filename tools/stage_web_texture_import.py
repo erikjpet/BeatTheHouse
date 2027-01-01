@@ -54,8 +54,19 @@ def stage(source: Path, destination: Path) -> None:
     shutil.copytree(source / extension, destination / extension,
                     ignore=shutil.ignore_patterns(".git", ".godot", "*.pdb"))
     configure_travel_texture_imports(destination)
+    # The Web audio bridge needs PCM16 for recorded effects.
+    for wav in recorded_effects(destination):
+        wav.with_suffix(".wav.import").write_text(
+            '[remap]\n\nimporter="wav"\ntype="AudioStreamWAV"\n\n'
+            '[params]\n\ncompress/mode=0\n', encoding="utf-8")
     stage_table_prints(destination)
     compact_web_content_json(destination)
+
+
+def recorded_effects(project: Path):
+    audio = project / "assets/audio"
+    yield from audio.glob("slot_*.wav")
+    yield from audio.glob("craps/*.wav")
 
 
 def table_prints(project: Path):
@@ -121,13 +132,16 @@ def compact_web_content_json(destination: Path) -> int:
 def imported_settings(destination: Path, source: Path) -> str:
     sidecar = Path(str(source) + ".import")
     content = sidecar.read_text(encoding="utf-8")
-    imported = re.search(r'^path="res://(\.godot/imported/[^"]+\.ctex)"$', content, re.M)
+    imported = re.search(r'^path="res://(\.godot/imported/[^"]+\.(?:ctex|sample))"$', content, re.M)
     if not imported or not (destination / imported[1]).is_file():
-        raise ValueError(f"Missing imported Web texture: {source}")
+        raise ValueError(f"Missing imported Web resource: {source}")
     return content
 
 
 def verify(destination: Path) -> None:
+    for wav in recorded_effects(destination):
+        if not re.search(r"^compress/mode=0$", imported_settings(destination, wav), re.M):
+            raise ValueError(f"Web recording did not import as PCM: {wav}")
     index = destination / "data/environments/punchline_interiors.json"
     room = json.loads(index.read_text(encoding="utf-8"))["punchline_club"]
     for sheet in {layer["sheet"] for layer in room["layers"]}:
