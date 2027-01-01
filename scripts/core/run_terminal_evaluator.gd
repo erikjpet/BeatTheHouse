@@ -154,7 +154,8 @@ static func _recovery_game(library: ContentLibrary, game_id: String, flag: Strin
 	var definition := library.game(game_id)
 	if not bool(definition.get(flag, false)):
 		return null
-	return GameModuleRegistryScript.create_module(definition, library)
+	# Both ticket counters expose pending payouts and recovery hooks in the room.
+	return GameModuleRegistryScript.create_room_source(definition, library)
 
 
 static func _has_deferred_bankroll_zero_failure(run_state: RunState, library: ContentLibrary) -> bool:
