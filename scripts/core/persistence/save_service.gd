@@ -386,7 +386,7 @@ static func _payload_dictionary_loadable(payload: Dictionary, source_check: Thre
 
 
 func load_run(slot_id: String = "autosave") -> Variant:
-	return _load_run_steps.call(slot_id)
+	return load_run_in_steps.call(slot_id, Signal())
 
 
 # Only a full restore records Home gear and terminal status. A write
@@ -428,10 +428,6 @@ static func _home_gear(saved: RunState) -> Dictionary:
 
 
 func load_run_in_steps(slot_id: String, frame_boundary: Signal) -> Variant:
-	return await _load_run_steps(slot_id, frame_boundary)
-
-
-func _load_run_steps(slot_id: String, frame_boundary: Signal = Signal()) -> Variant:
 	if async_save_in_flight():
 		wait_for_async_save()
 	var clean_slot := _slot_id(slot_id)
@@ -614,11 +610,7 @@ func _run_data_from_payload(payload: Dictionary, validation_proof: Dictionary, f
 		if not frame_boundary.is_null():
 			await frame_boundary
 		validation_proof["loadable"] = true
-		var copied_run_data: Dictionary
-		if frame_boundary.is_null():
-			copied_run_data = RunSaveCodecScript.decode(unpacked_run_data)
-		else:
-			copied_run_data = await RunSaveCodecScript.decode_in_steps(unpacked_run_data, frame_boundary)
+		var copied_run_data := await RunSaveCodecScript.decode_in_steps(unpacked_run_data, frame_boundary)
 		if not copied_run_data.has("act"):
 			copied_run_data["act"] = maxi(1, int(payload.get("act", 1)))
 		return copied_run_data

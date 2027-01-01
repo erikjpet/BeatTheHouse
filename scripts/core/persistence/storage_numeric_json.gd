@@ -15,15 +15,7 @@ const NUMBER_PREFIX := "~bth-json-number:"
 const ZERO_PREFIX := "~bth-json-negative-zero:"
 
 
-static func parse(text: String) -> Dictionary:
-	return _parse_steps.call(text)
-
-
 static func parse_in_steps(text: String, frame_boundary: Signal, split_key := "") -> Dictionary:
-	return await _parse_steps(text, frame_boundary, split_key)
-
-
-static func _parse_steps(text: String, frame_boundary: Signal = Signal(), split_key := "") -> Dictionary:
 	var staged := not frame_boundary.is_null()
 	var frame_started := Time.get_ticks_usec() if staged else 0
 	var original_checked := false

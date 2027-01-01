@@ -224,15 +224,7 @@ static func _finish_encoding(encoded: Dictionary, registry: Dictionary) -> Dicti
 	return encoded
 
 
-static func decode(saved_state: Dictionary) -> Dictionary:
-	return _decode_steps.call(saved_state)
-
-
 static func decode_in_steps(saved_state: Dictionary, frame_boundary: Signal) -> Dictionary:
-	return await _decode_steps(saved_state, frame_boundary)
-
-
-static func _decode_steps(saved_state: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
 	if int(saved_state.get(CODEC_KEY, 0)) <= 0:
 		var legacy: Variant = _restore_exact_integer_markers(saved_state)
 		return legacy as Dictionary if typeof(legacy) == TYPE_DICTIONARY else {}
@@ -542,18 +534,12 @@ static func storage_envelope_valid(value: Dictionary) -> bool:
 
 
 static func unpack_from_storage_in_steps(stored_state: Dictionary, frame_boundary: Signal) -> Dictionary:
-	return await _unpack_from_storage_steps(stored_state, true, frame_boundary)
-
-
-static func _unpack_from_storage_steps(stored_state: Dictionary, preserve_legacy_authority_integers: bool, frame_boundary: Signal = Signal()) -> Dictionary:
 	if not stored_state.has(STORAGE_MARKER_KEY):
 		return stored_state.duplicate(true)
 	var source := _validated_storage_source(stored_state)
 	if source.is_empty():
 		return {}
-	var json_text := source.get_string_from_utf8()
-	if preserve_legacy_authority_integers:
-		json_text = preserve_blackjack_ledger_integer_tokens(json_text)
+	var json_text := preserve_blackjack_ledger_integer_tokens(source.get_string_from_utf8())
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var parsed := await StorageNumericJsonScript.parse_in_steps(json_text, frame_boundary, REGISTRY_KEY)
