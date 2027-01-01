@@ -192,8 +192,9 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 			await frame_boundary
 		# The final pass below replaces this manifest. Only shop items can
 		# reserve slots in a fresh room before the final catalog is known.
+		# Floor transitions are added after this pass, with the layer metadata.
 		if scenario_environment["item_offers"].is_empty() and construction_render_snapshot.is_empty() \
-				and not archetype.has("current_layer_id") and not environment.layout.has("slot_bindings"):
+				and not environment.layout.has("slot_bindings"):
 			environment = _read_environment(scenario_environment, scenario_environment["layout"])
 		else:
 			environment = from_dict(scenario_environment)
