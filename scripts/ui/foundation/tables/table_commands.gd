@@ -189,17 +189,7 @@ func _current_game_bound_surface_action(action: String, index: int) -> Dictionar
 	if surface_state.is_empty():
 		surface_state = app.current_game.surface_state(app.run_state, app.run_state.current_environment, app._current_game_surface_ui_state())
 	var bindings: Dictionary = surface_state.get("surface_action_bindings", {}) if typeof(surface_state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
-	var binding_value: Variant = bindings.get(action, {})
-	if typeof(binding_value) != TYPE_DICTIONARY or (binding_value as Dictionary).is_empty():
-		return {"action": action, "index": index}
-	var binding: Dictionary = binding_value
-	var resolved_action := str(binding.get("action", action))
-	if resolved_action.is_empty():
-		resolved_action = action
-	return {
-		"action": resolved_action,
-		"index": int(binding.get("index", index)),
-	}
+	return GameModule.resolve_surface_binding(action, index, bindings.get(action))
 
 
 func on_game_surface_pointer_action(action: String, index: int, phase: String, board_position: Vector2) -> void:

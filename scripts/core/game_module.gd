@@ -550,6 +550,19 @@ static func _is_skill_action_kind(action_kind: String) -> bool:
 	return action_kind == "cheat" or action_kind == "risky" or action_kind == "advantage"
 
 
+static func resolve_surface_binding(action: String, index: int, binding_value: Variant) -> Dictionary:
+	if typeof(binding_value) != TYPE_DICTIONARY or (binding_value as Dictionary).is_empty():
+		return {"action": action, "index": index}
+	var binding: Dictionary = binding_value
+	var resolved_action := str(binding.get("action", action))
+	if resolved_action.is_empty():
+		resolved_action = action
+	return {
+		"action": resolved_action,
+		"index": int(binding.get("index", index)),
+	}
+
+
 static func surface_command(payload: Dictionary = {}, zero_copy_transient: bool = false) -> Dictionary:
 	var command := payload.duplicate(not zero_copy_transient)
 	command["handled"] = bool(command.get("handled", true))

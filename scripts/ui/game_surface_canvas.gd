@@ -2026,16 +2026,7 @@ func _resolved_surface_action_binding(action: String, index: int) -> Dictionary:
 	if binding_missing and (action == "surface_legal" or action == "surface_cheat"):
 		var kind := "legal" if action == "surface_legal" else "cheat"
 		binding_value = bindings.get(kind, {})
-	if typeof(binding_value) != TYPE_DICTIONARY:
-		return {"action": action, "index": index}
-	var binding: Dictionary = binding_value
-	var resolved_action := str(binding.get("action", action))
-	if resolved_action.is_empty():
-		resolved_action = action
-	return {
-		"action": resolved_action,
-		"index": int(binding.get("index", index)),
-	}
+	return GameModule.resolve_surface_binding(action, index, binding_value)
 
 
 func _set_hovered_surface_region(local_position: Vector2) -> void:
