@@ -256,6 +256,19 @@ func event_summary_tracks_live_conditions(event_id: String) -> bool:
 	return not str(event_payload.get("active_count_missing_line", "")).strip_edges().is_empty()
 
 
+func _queue_conversation(event_id: String, source: String, context: Dictionary, speaker: Dictionary, fallback_name: String) -> bool:
+	if not app.run_state.enqueue_triggered_event(event_id, source, context, {
+		"presentation": "talk",
+		"speaker": speaker,
+	}):
+		app._show_message("Conversation is already queued.")
+		app._refresh()
+		return false
+	app.talk_queue.refresh_talk_dock()
+	app._show_message("Talking to %s." % str(speaker.get("name", fallback_name)))
+	return true
+
+
 func start_person_event_conversation(event_id: String) -> bool:
 	if app.run_state == null or app.library == null:
 		return false
@@ -301,15 +314,8 @@ func start_person_event_conversation(event_id: String) -> bool:
 		"summary_override": str(event_option.get("summary", "")).strip_edges(),
 		"summary_tracks_live_conditions": event_summary_tracks_live_conditions(event_id),
 	}
-	if not app.run_state.enqueue_triggered_event(event_id, "event_object", context, {
-		"presentation": "talk",
-		"speaker": speaker,
-	}):
-		app._show_message("Conversation is already queued.")
-		app._refresh()
+	if not _queue_conversation(event_id, "event_object", context, speaker, str(event_option.get("display_name", "the room"))):
 		return false
-	app.talk_queue.refresh_talk_dock()
-	app._show_message("Talking to %s." % str(speaker.get("name", event_option.get("display_name", "the room"))))
 	app.autosaves.save_run("Autosaved.")
 	app._refresh()
 	return true
@@ -1005,15 +1011,8 @@ func start_lender_conversation(lender_id: String, mode: String, manual_request: 
 		context["source"] = "event_object"
 	var lender_line_key := "loan_offer" if clean_mode == "borrow" else "loan_repayment" if clean_mode == "repay" else "pawn_offer"
 	speaker = app._resolve_character_speaker(app.talk_queue.normalized_talk_speaker(speaker), clean_id, lender_line_key)
-	if not app.run_state.enqueue_triggered_event(event_id, "lender", context, {
-		"presentation": "talk",
-		"speaker": speaker,
-	}):
-		app._show_message("Conversation is already queued.")
-		app._refresh()
+	if not _queue_conversation(event_id, "lender", context, speaker, str(definition.get("display_name", "Unknown"))):
 		return false
-	app.talk_queue.refresh_talk_dock()
-	app._show_message("Talking to %s." % str(speaker.get("name", definition.get("display_name", "Unknown"))))
 	app.autosaves.queue_save("Autosaved.", 1)
 	app._refresh_after_environment_selection()
 	return true
