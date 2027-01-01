@@ -1200,15 +1200,6 @@ func _bar_dice_ritual_authority(run_state: RunState, environment: Dictionary, st
 	}
 
 
-func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
-	return GameModule.surface_command({
-		"handled": true,
-		"ui_state": ui_state,
-		"preserve_surface_ui_state": true,
-		"message": message,
-	})
-
-
 func _action_def(action_id: String) -> Dictionary:
 	for action_value in definition.get("legal_actions", []):
 		if typeof(action_value) == TYPE_DICTIONARY and str((action_value as Dictionary).get("id", "")) == action_id:

@@ -246,6 +246,15 @@ func environment_state_generated(_run_state: RunState, _environment: Dictionary,
 	pass
 
 
+func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
+	return surface_command({
+		"handled": true,
+		"ui_state": ui_state,
+		"preserve_surface_ui_state": true,
+		"message": message,
+	})
+
+
 func surface_action_command(_surface_action: String, _index: int, _confirm_requested: bool, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> Dictionary:
 	return {"handled": false}
 

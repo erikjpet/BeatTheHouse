@@ -2689,15 +2689,6 @@ func _immediate_action_command(action_id: String, action_kind: String, ui_state:
 	})
 
 
-func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
-	return GameModule.surface_command({
-		"handled": true,
-		"ui_state": ui_state,
-		"preserve_surface_ui_state": true,
-		"message": message,
-	})
-
-
 func _selected_surface_actions(ui_state: Dictionary) -> Array:
 	var action_id := str(ui_state.get("selected_action_id", ""))
 	var action_kind := str(ui_state.get("selected_action_kind", ""))
