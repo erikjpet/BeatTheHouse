@@ -71,6 +71,19 @@ static func clone_grid(grid: Array) -> Array:
 	return result
 
 
+static func fill_nonpaying_grid(grid: Array, rng: RngStream, seed: int, fill_symbol: Callable) -> void:
+	# Both families draw once per cell, in reel order, before placing the outcome.
+	for reel_index in grid.size():
+		if grid[reel_index] is not Array:
+			continue
+		var column: Array = grid[reel_index]
+		for row_index in column.size():
+			var cell_seed := seed
+			if rng != null:
+				cell_seed = posmod(seed + rng.randi_range(0, 100000), 100003)
+			column[row_index] = fill_symbol.call(reel_index, row_index, cell_seed)
+
+
 static func grid_seed(grid: Array, reel_weight: int, row_weight: int, modulus: int) -> int:
 	var seed := 0
 	for reel_index in range(grid.size()):

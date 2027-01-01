@@ -46,7 +46,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 	var center_row := clampi(row_count / 2, 0, row_count - 1)
 	var classification := str(entry.get("classification", "zero_loss"))
 	var placement: Dictionary = {}
-	_fill_nonpaying_grid(result, rng)
+	MathScript.fill_nonpaying_grid(result, rng, MathScript.grid_seed(result, 17, 31, 9973), _pinball_fill_symbol)
 	match classification:
 		"near_miss":
 			var line_info := _random_payline(reel_count, row_count, mini(3, reel_count), rng)
@@ -195,20 +195,6 @@ func _starting_balls(machine: Dictionary, stake: int) -> int:
 	if stake <= 15:
 		return 4
 	return 5
-
-
-func _fill_nonpaying_grid(grid: Array, rng: RngStream = null) -> void:
-	var seed := MathScript.grid_seed(grid, 17, 31, 9973)
-	for reel_index in range(grid.size()):
-		if typeof(grid[reel_index]) != TYPE_ARRAY:
-			continue
-		var column: Array = grid[reel_index] as Array
-		for row_index in range(column.size()):
-			var cell_seed := seed
-			if rng != null:
-				cell_seed = posmod(cell_seed + rng.randi_range(0, 100000), 100003)
-			column[row_index] = _pinball_fill_symbol(reel_index, row_index, cell_seed)
-		grid[reel_index] = column
 
 
 func _pinball_win_symbol_for_count(win_count: int, format_id: String, rng: RngStream) -> String:

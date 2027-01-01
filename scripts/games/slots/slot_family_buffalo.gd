@@ -108,7 +108,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 	var center_row := clampi(row_count / 2, 0, row_count - 1)
 	var classification := str(entry.get("classification", "zero_loss"))
 	var placement: Dictionary = {}
-	_fill_nonpaying_grid(result, rng)
+	MathScript.fill_nonpaying_grid(result, rng, _grid_seed(result), _buffalo_fill_symbol)
 	match classification:
 		"near_miss":
 			var cells_near: Array = MathScript.random_line_cells(reel_count, row_count, mini(3, reel_count), rng)
@@ -1492,20 +1492,6 @@ func _bonus_step_result(complete: bool, award: int, message: String, active: Dic
 		# The resolver detaches the machine from this step when it normalizes the result.
 		"active_bonus": active,
 	}
-
-
-func _fill_nonpaying_grid(grid: Array, rng: RngStream = null) -> void:
-	var seed := _grid_seed(grid)
-	for reel_index in range(grid.size()):
-		if typeof(grid[reel_index]) != TYPE_ARRAY:
-			continue
-		var column: Array = grid[reel_index] as Array
-		for row_index in range(column.size()):
-			var cell_seed := seed
-			if rng != null:
-				cell_seed = posmod(cell_seed + rng.randi_range(0, 100000), 100003)
-			column[row_index] = _buffalo_fill_symbol(reel_index, row_index, cell_seed)
-		grid[reel_index] = column
 
 
 func _sanitize_buffalo_grid(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> void:
