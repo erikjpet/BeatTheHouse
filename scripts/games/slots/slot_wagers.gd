@@ -379,21 +379,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		return _empty_slot_result(normalized_action, environment, "Trip the plug first.")
 	if normalized_action != "spin" and normalized_action != Token.ACTION:
 		return _empty_slot_result(normalized_action, environment, "That slot action is not available.")
-	var selected_bet: Dictionary = StateScript.selected_bet(machine)
-	# Normalize once at the final machine write.
-	var resolved: Dictionary = resolver.resolve_spin(FunctionOptions.SlotResolveOptions.from({
-		"machine": machine,
-		"action_id": normalized_action,
-		"selected_bet": selected_bet,
-		"rng": rng,
-		"definition": definition,
-		"environment": environment,
-		"normalize_machine": false,
-		"audit_metrics_mode": false,
-		"run_state": run_state,
-		"item_effects": _slot_cross_game_item_effects(run_state, machine, true) if normalized_action == Token.ACTION else _spin_item_effects(run_state, machine),
-		"ui_state": _ui_state,
-	}))
+	var resolved := _resolve_machine_spin(machine, run_state, environment, rng, true, normalized_action, _ui_state)
 	var resolved_machine_value: Variant = resolved.get("machine", machine)
 	var resolved_machine: Dictionary = resolved_machine_value as Dictionary if typeof(resolved_machine_value) == TYPE_DICTIONARY else machine
 	resolved = _apply_tutorial_first_night_match(resolved, resolved_machine, normalized_action, run_state)
@@ -412,11 +398,27 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	return _cabinet_result(result_value, environment) if result_value is Dictionary else {}
 
 
-func _spin_item_effects(run_state: RunState, machine: Dictionary) -> Dictionary:
-	var effects := _slot_cross_game_item_effects(run_state, machine, false)
-	if run_state != null:
+func _resolve_machine_spin(machine: Dictionary, run_state: RunState, environment: Dictionary, rng: RngStream,
+		present: bool, action_id: String = "spin", ui_state: Dictionary = {}) -> Dictionary:
+	var selected_bet: Dictionary = StateScript.selected_bet(machine)
+	var effects := _slot_cross_game_item_effects(run_state, machine, action_id == Token.ACTION)
+	if present and action_id != Token.ACTION and run_state != null:
 		effects["slot_nudge_perfect_msec_bonus"] = run_state.item_effect_total("slot_nudge_perfect_msec_bonus", get_family(), "cheat")
-	return effects
+	# Normalize once at the final machine write.
+	return resolver.resolve_spin(FunctionOptions.SlotResolveOptions.from({
+		"machine": machine,
+		"action_id": action_id,
+		"selected_bet": selected_bet,
+		"rng": rng,
+		"definition": definition,
+		"environment": environment,
+		"normalize_machine": false,
+		"audit_metrics_mode": false,
+		"run_state": run_state,
+		"item_effects": effects,
+		"ui_state": ui_state,
+		"include_presentation_payload": present,
+	}))
 
 
 func _apply_tutorial_first_night_match(resolved: Dictionary, machine: Dictionary, action_id: String, run_state: RunState) -> Dictionary:
@@ -523,21 +525,7 @@ func environment_runtime_tick(run_state: RunState, environment: Dictionary, rng:
 		return {"handled": true, "message": "Autoplay paused. Choose a smaller bet to keep playing."}
 	machine["slot_autoplay_next_msec"] = now_msec + _slot_autoplay_delay_msec(machine)
 	_write_machine(environment, machine)
-	var selected_bet: Dictionary = StateScript.selected_bet(machine)
-	var resolved: Dictionary = resolver.resolve_spin(FunctionOptions.SlotResolveOptions.from({
-		"machine": machine,
-		"action_id": "spin",
-		"selected_bet": selected_bet,
-		"rng": rng,
-		"definition": definition,
-		"environment": environment,
-		"normalize_machine": false,
-		"audit_metrics_mode": false,
-		"run_state": run_state,
-		"item_effects": _slot_cross_game_item_effects(run_state, machine, false),
-		"ui_state": {},
-		"include_presentation_payload": false,
-	}))
+	var resolved := _resolve_machine_spin(machine, run_state, environment, rng, false)
 	var resolved_machine_value: Variant = resolved.get("machine", machine)
 	var resolved_machine: Dictionary = resolved_machine_value as Dictionary if typeof(resolved_machine_value) == TYPE_DICTIONARY else machine
 	var feature_pending := StateScript.active_bonus_incomplete(resolved_machine)
