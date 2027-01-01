@@ -48,12 +48,16 @@ var _indexed_buildings := 0
 # own render instance, bounds, materials and LOD. Hold its resource until
 # the group leaves the world, including when city installation is cancelled.
 class SceneryGroup extends Node3D:
-	var draws: Dictionary
+	var geometry: Array
+	var poses: Array
+	var baked: PackedByteArray
 	var instances: Array[RID] = []
 	var positioned_at: Transform3D
 
 	func _init(source: Dictionary) -> void:
-		draws = source
+		geometry = source.geometry
+		poses = source.poses
+		baked = source.baked
 		name = source.name
 		set_notify_transform(true)
 
@@ -62,14 +66,14 @@ class SceneryGroup extends Node3D:
 			NOTIFICATION_ENTER_WORLD:
 				var scenario := get_world_3d().scenario
 				var shown := is_visible_in_tree()
-				instances.resize(draws.geometry.size())
+				instances.resize(geometry.size())
 				for i in instances.size():
-					var mesh: Resource = draws.geometry[i]
+					var mesh: Resource = geometry[i]
 					var instance := RenderingServer.instance_create2(mesh.get_rid(), scenario)
 					instances[i] = instance
 					RenderingServer.instance_set_layer_mask(instance, 1)
 					RenderingServer.instance_geometry_set_cast_shadows_setting(instance, RenderingServer.SHADOW_CASTING_SETTING_ON)
-					RenderingServer.instance_geometry_set_flag(instance, RenderingServer.INSTANCE_FLAG_USE_BAKED_LIGHT, draws.baked[i] != 0)
+					RenderingServer.instance_geometry_set_flag(instance, RenderingServer.INSTANCE_FLAG_USE_BAKED_LIGHT, baked[i] != 0)
 					RenderingServer.instance_set_visible(instance, shown)
 				_position_instances()
 			NOTIFICATION_TRANSFORM_CHANGED:
@@ -88,7 +92,8 @@ class SceneryGroup extends Node3D:
 	func _position_instances() -> void:
 		positioned_at = global_transform
 		for i in instances.size():
-			RenderingServer.instance_set_transform(instances[i], positioned_at * draws.poses[i])
+			var pose: Transform3D = poses[i]
+			RenderingServer.instance_set_transform(instances[i], positioned_at * pose)
 
 
 func _can_block_venue(box: AABB) -> bool:
