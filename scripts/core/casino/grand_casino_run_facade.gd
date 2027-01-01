@@ -792,7 +792,7 @@ func grand_casino_staff_member_for_game_preview(game_id: String, environment: Di
 	var source = _run.current_environment if environment.is_empty() else environment
 	if not _run._is_grand_casino_environment(source):
 		return {}
-	var staffing := _grand_casino_staffing_projection(source)
+	var staffing := _grand_casino_staffing_projection(source, false)
 	var role_id := "bartender" if game_id == "bar_dice" else game_id.strip_edges()
 	var assignments: Dictionary = staffing.get("assignments", {}) if typeof(staffing.get("assignments", {})) == TYPE_DICTIONARY else {}
 	var assignment: Variant = assignments.get(role_id, {})
@@ -803,10 +803,10 @@ func grand_casino_staff_profile_rng(role_id: String, assignment_id: String, day_
 	return _run._create_seeded_run_rng("gc_staff_profile:%s:%s:%d" % [role_id.strip_edges(), assignment_id.strip_edges(), maxi(1, day_index)])
 
 
-func _grand_casino_staffing_projection(environment: Dictionary) -> Dictionary:
+func _grand_casino_staffing_projection(environment: Dictionary, copy_current: bool = true) -> Dictionary:
 	var current_day = _run.game_day()
 	if int(grand_casino_staffing.get("day", 0)) == current_day and not _grand_casino_staff_assignments(grand_casino_staffing).is_empty():
-		return grand_casino_staffing.duplicate(true)
+		return grand_casino_staffing.duplicate(true) if copy_current else grand_casino_staffing
 	var projected := _grand_casino_staffing_for_day(current_day, _grand_casino_staff_config(environment))
 	projected["entry_cue"] = JsonCoerceScript._copy_dict(grand_casino_staffing.get("entry_cue", {}))
 	projected["rotation_cue_shown_day"] = maxi(0, int(grand_casino_staffing.get("rotation_cue_shown_day", 0)))
