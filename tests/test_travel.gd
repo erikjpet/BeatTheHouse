@@ -106,6 +106,8 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
+			failure = _check_delivery_retry(app.library)
+		if failure.is_empty():
 			# Choose the Web viewport policy before the first trip. Subsequent
 			# rides reuse the same city, including after a skipped departure.
 			app.world_map_nodes_layer.share_ride_view = true
@@ -543,6 +545,34 @@ func _resume_state(run: RunState, machine_key: String) -> Dictionary:
 		"coin_in": int(machine.get("coin_in", -1)),
 		"coin_out": int(machine.get("coin_out", -1)),
 	}
+
+
+class DeliveryRun extends RunState:
+	var reject_publication := false
+
+	func prepare_current_environment_object_membership_for_publication() -> Dictionary:
+		if reject_publication:
+			return {"ok": false, "errors": ["Room unavailable"]}
+		return super.prepare_current_environment_object_membership_for_publication()
+
+
+func _check_delivery_retry(library: ContentLibrary) -> String:
+	var run := DeliveryRun.new()
+	run.start_new("PLAYTEST-CATALOG-01", {"modifiers": {"home_archetype_id": "back_alley"}})
+	run.begin_act(1)
+	var generator := RunGenerator.new(library)
+	generator.next_environment(run)
+	if not generator.travel_environment_result(run, "motel", true).ok:
+		return "Could not reach the motel for a delivery."
+	if not run.delivery_begin_package({"initial_cargo_state": "carried", "deadline_actions": 24}).ok:
+		return "Could not accept a package at the motel."
+	run.reject_publication = true
+	if run.delivery_apply_physical_action("stash", "store").ok or run.inventory.count("crew_package") != 1:
+		return "A rejected stash lost the carried package."
+	run.reject_publication = false
+	if not run.delivery_apply_physical_action("stash", "store").ok or run.inventory.has("crew_package"):
+		return "The motel could not accept the package on retry."
+	return ""
 
 
 func _check_expired_scenario_reentry(app) -> String:

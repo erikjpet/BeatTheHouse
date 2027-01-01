@@ -123,7 +123,7 @@ func _delivery_begin(spec: Dictionary, mode: String) -> Dictionary:
 		return {"ok": false, "message": "Finish the route already under your coat."}
 	if not _run.has_world_map():
 		return {"ok": false, "message": "There is no real town route for that job."}
-	var rollback_run: Dictionary = _run.to_dict()
+	var rollback_run: Dictionary = _run.capture_runtime_rollback()
 	var normalized := spec.duplicate(true)
 	normalized["mode"] = mode
 	if mode != DeliveryRunModelScript.MODE_MULTI_STOP:
@@ -158,7 +158,7 @@ func _delivery_begin(spec: Dictionary, mode: String) -> Dictionary:
 	_delivery_add_inventory_cargo()
 	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 	if not bool(membership.get("ok", false)):
-		_run.from_dict(rollback_run)
+		_run.restore_runtime_rollback(rollback_run)
 		return {"ok": false, "message": _membership_error(membership, "That route cannot be placed in this room safely."), "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
 	var view := delivery_snapshot()
 	var target: Dictionary = view.targets[0]
@@ -282,7 +282,7 @@ func delivery_apply_physical_action(verb: String, idempotency_key: String) -> Di
 		"signal": signal_id = "%s::delivery_signal" % node_id
 	var host_context := _delivery_host_context(node_id, "", target_id, place_id, cover_id, signal_id, action)
 	var before := JSON.stringify(active_delivery_run)
-	var rollback_run = _run.to_dict()
+	var rollback_run = _run.capture_runtime_rollback()
 	var candidate := DeliveryRunModelScript.apply_host_action(
 		active_delivery_run,
 		action,
@@ -299,11 +299,11 @@ func delivery_apply_physical_action(verb: String, idempotency_key: String) -> Di
 		_delivery_remove_inventory_cargo()
 	var applied = _run._apply_delivery_resolution()
 	if not bool(applied.get("ok", false)):
-		_run.from_dict(rollback_run)
+		_run.restore_runtime_rollback(rollback_run)
 		return {"ok": false, "message": "The street consequence could not be committed.", "errors": JsonCoerceScript._copy_array(applied.get("errors", []))}
 	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 	if not bool(membership.get("ok", false)):
-		_run.from_dict(rollback_run)
+		_run.restore_runtime_rollback(rollback_run)
 		return {"ok": false, "message": _membership_error(membership, "The street object could not be updated safely."), "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
 	return {"ok": true, "resolved": not delivery_has_active_run(), "snapshot": delivery_snapshot(), "message": str(_delivery_physical_action_message(action))}
 
@@ -370,7 +370,7 @@ func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = n
 	if _delivery_target_room_blocked(view):
 		return {"ok": false, "message": _delivery_required_room_message()}
 	var before := JSON.stringify(view)
-	var rollback_run = _run.to_dict()
+	var rollback_run = _run.capture_runtime_rollback()
 	var receipt_key := "handoff:%s:%s:%d" % [str(active_delivery_run.get("run_id", "delivery")), str(target.get("id", "target")), maxi(0, _run._crew_action_index())]
 	active_delivery_run = DeliveryRunModelScript.apply_host_action(
 		active_delivery_run,
@@ -384,14 +384,14 @@ func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = n
 	_delivery_remove_inventory_cargo()
 	var applied = _run._apply_delivery_resolution()
 	if not bool(applied.get("ok", false)):
-		_run.from_dict(rollback_run)
+		_run.restore_runtime_rollback(rollback_run)
 		var apply_errors := JsonCoerceScript._copy_array(applied.get("errors", []))
 		return {"ok": false, "message": str(apply_errors[0]) if not apply_errors.is_empty() else "The delivery consequence could not be committed.", "errors": apply_errors}
 	if library != null:
 		_run.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(_run.current_environment, library)
 	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 	if not bool(membership.get("ok", false)):
-		_run.from_dict(rollback_run)
+		_run.restore_runtime_rollback(rollback_run)
 		return {"ok": false, "message": _membership_error(membership, "The handoff could not update the room safely."), "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
 	var receipt := JsonCoerceScript._copy_dict(active_delivery_run.get("receipt", {}))
 	var handoff_message := str(receipt.get("payment_note", "The package changes hands. Nothing else does."))
