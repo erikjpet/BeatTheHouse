@@ -98,9 +98,23 @@ static func advance_candidate_in_steps(run: RunState, amount: int, frame_boundar
 	var previous_turns := int(run.current_environment.get("turns", 0))
 	var next_turns := previous_turns + safe_amount
 	run.current_environment["turns"] = next_turns
-	_advance_published_turn_counter(run, previous_turns, next_turns)
+	# A simple room can advance its two clocks in one publication. Keep the
+	# layered, mounted and travel-lock reconciliation paths separate.
+	var mounts: Variant = run.current_environment.get("world_sequence_instances", {})
+	var check_phase: bool = scenario_facts_active and not run.is_layered_environment() \
+			and run.current_environment.get("scenario_id") != "delta_queen_engine_trouble" \
+			and mounts is Dictionary and mounts.is_empty() \
+			and run.current_environment.has("scenario_phase_action_counter")
+	# The engine replaces scenario_state. Keep the pre-phase view for the
+	# ordinary turn check if the phase changes or the comparison fails.
+	var before_phase := run.current_environment.duplicate(false) if check_phase else {}
+	if not check_phase:
+		_advance_published_turn_counter(run, previous_turns, next_turns)
 	_advance_environment_layer_ambient(run.current_environment, next_turns)
-	if ScenarioEngineScript.advance_environment(run.current_environment, safe_amount):
+	var phase_changed := ScenarioEngineScript.advance_environment(run.current_environment, safe_amount)
+	if check_phase:
+		_advance_published_turn_counter(run, previous_turns, next_turns, before_phase, phase_changed)
+	if phase_changed:
 		run.current_environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(run.current_environment, null, {}, frame_boundary)
 	_advance_travel_lock(run.current_environment, safe_amount)
 	forced_failure = _environment_turn_test_failure(run, "environment")
@@ -175,10 +189,15 @@ static func advance_candidate_in_steps(run: RunState, amount: int, frame_boundar
 	return {"ok": true, "applied": safe_amount > 0, "errors": []}
 
 
-static func _advance_published_turn_counter(run: RunState, previous: int, next: int) -> void:
+static func _advance_published_turn_counter(run: RunState, previous: int, next: int, before_phase: Dictionary = {}, phase_changed: bool = false) -> void:
 	if run._room_presentation_publication == null:
 		return
-	var advanced: RefCounted = run._room_presentation_publication.advanced_turn_counter(run.current_environment, previous, next)
+	var advanced: RefCounted
+	if not before_phase.is_empty() and not phase_changed:
+		advanced = run._room_presentation_publication.advanced_turn_counter(run.current_environment, previous, next, true)
+	if advanced == null:
+		var room := run.current_environment if before_phase.is_empty() else before_phase
+		advanced = run._room_presentation_publication.advanced_turn_counter(room, previous, next)
 	if advanced != null:
 		run._room_presentation_publication = advanced
 

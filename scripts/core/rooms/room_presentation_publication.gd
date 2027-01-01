@@ -14,7 +14,8 @@ var _proof: Dictionary
 var _authority_game_inputs: Dictionary = {}
 var _proof_reuse_safe := false
 var _surface_input: Variant
-var _slot_room_bytes := PackedByteArray()
+var _turn_room_bytes := PackedByteArray()
+var _tracks_phase := false
 var _empty_flush_definition_bytes := PackedByteArray()
 var _empty_flush_input_bytes := PackedByteArray()
 var _empty_flush_boundary := -1
@@ -190,16 +191,22 @@ func proof_for_live_environment(environment: Dictionary) -> Dictionary:
 	return _proof.duplicate(true)
 
 
-# Both counters have already been checked as integers. Keep their keys
+# The counters have already been checked as integers. Keep their keys
 # in place so the comparison still covers the order and type of every field.
-static func _slot_room_inputs(room: Dictionary) -> PackedByteArray:
+static func _turn_room_inputs(room: Dictionary, phase_write: bool) -> PackedByteArray:
 	var stable := room.duplicate(false)
 	stable["turns"] = 0
-	stable["environment_runtime_revision"] = 0
+	if phase_write:
+		var state := _dict(stable["scenario_state"]).duplicate(false)
+		state["phase_action_counter"] = 0
+		stable["scenario_state"] = state
+		stable["scenario_phase_action_counter"] = 0
+	else:
+		stable["environment_runtime_revision"] = 0
 	return var_to_bytes(stable)
 
 
-func advanced_turn_counter(environment: Dictionary, previous: int, next: int) -> RefCounted:
+func advanced_turn_counter(environment: Dictionary, previous: int, next: int, phase_write: bool = false) -> RefCounted:
 	# Match every unrelated field against the accepted publication.
 	if previous < 0 or next <= previous \
 			or typeof(_environment.get("turns")) != TYPE_INT \
@@ -218,18 +225,29 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 			and environment.get("active_game_id") == "slot" \
 			and (not _environment.has("active_game_id") or _environment["active_game_id"] == "slot") \
 			and bool(_dict(_authority_game_inputs.get("slot")).get("installed", false))
-	if slot_write:
+	if phase_write:
+		var counter: Variant = _environment.get("scenario_phase_action_counter")
+		var state := _dict(_environment.get("scenario_state"))
+		if slot_write or not counter is int or counter < 0 or not is_same(state.get("phase_action_counter"), counter) \
+				or not shell.get("scenario_phase_action_counter") is int \
+				or not _dict(shell.get("scenario_state")).get("phase_action_counter") is int:
+			return null
+		var updated := state.duplicate(false)
+		updated["phase_action_counter"] = counter + (next - previous)
+		expected["scenario_state"] = updated
+		expected["scenario_phase_action_counter"] = updated["phase_action_counter"]
+	elif slot_write:
 		expected["active_game_id"] = "slot"
 		expected["environment_runtime_revision"] = revision
 	var game_inputs := _game_authority_input_view(environment)
 	if not _proof_reuse_safe or shell != expected or game_inputs != _authority_game_inputs:
 		return null
-	var slot_bytes := PackedByteArray()
-	if slot_write:
+	var turn_bytes := PackedByteArray()
+	if slot_write or phase_write:
 		if not bool(_proof.get("ok", false)):
 			return null
-		slot_bytes = _slot_room_bytes if not _slot_room_bytes.is_empty() else _slot_room_inputs(expected)
-		if _slot_room_inputs(shell) != slot_bytes \
+		turn_bytes = _turn_room_bytes if phase_write == _tracks_phase and not _turn_room_bytes.is_empty() else _turn_room_inputs(expected, phase_write)
+		if _turn_room_inputs(shell, phase_write) != turn_bytes \
 				or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
 				or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)):
 			return null
@@ -239,9 +257,10 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int) ->
 	publication._proof = _proof
 	publication._authority_game_inputs = _authority_game_inputs
 	publication._proof_reuse_safe = _proof_reuse_safe
-	# Retain at most one encoded room across consecutive spins.
-	if slot_write and slot_bytes.size() <= 256 * 1024:
-		publication._slot_room_bytes = slot_bytes
+	# Retain at most one encoded room across consecutive turns.
+	if turn_bytes.size() <= 256 * 1024:
+		publication._turn_room_bytes = turn_bytes
+		publication._tracks_phase = phase_write
 	publication._surface_input = _surface_input
 	return publication
 
