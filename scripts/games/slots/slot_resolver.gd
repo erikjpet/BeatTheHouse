@@ -1364,41 +1364,28 @@ func _symbol_multiplier(symbol: String) -> int:
 	return 1
 
 
-func _ways_hint(grid: Array, symbol_id: String) -> int:
-	var ways := 1
-	for reel_index in range(grid.size()):
-		var column: Array = grid[reel_index] if typeof(grid[reel_index]) == TYPE_ARRAY else []
-		var matches := 0
-		for symbol_value in column:
-			var symbol := str(symbol_value)
-			if symbol == symbol_id or _wild_symbol(symbol, "buffalo"):
-				matches += 1
-		if matches <= 0:
-			break
-		ways *= matches
-	return maxi(1, ways)
-
-
 func _ways_hint_for_cells(grid: Array, symbol_id: String, cells: Array) -> int:
-	if cells.is_empty():
-		return _ways_hint(grid, symbol_id)
 	var reel_lookup := {}
 	for cell_value in cells:
 		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
 		var reel_index := int(cell.get("reel", -1))
 		if reel_index >= 0 and reel_index < grid.size():
 			reel_lookup[reel_index] = true
-	if reel_lookup.is_empty():
-		return _ways_hint(grid, symbol_id)
+	# Explicit winning cells can span gaps. Without them, count consecutive
+	# matching reels from the left.
+	var explicit_reels := not reel_lookup.is_empty()
 	var ways := 1
-	for reel_value in reel_lookup.keys():
-		var reel_index := int(reel_value)
+	for reel_index in range(grid.size()):
+		if explicit_reels and not reel_lookup.has(reel_index):
+			continue
 		var column: Array = grid[reel_index] if typeof(grid[reel_index]) == TYPE_ARRAY else []
 		var matches := 0
 		for symbol_value in column:
 			var symbol := str(symbol_value)
 			if symbol == symbol_id or _wild_symbol(symbol, "buffalo"):
 				matches += 1
+		if matches == 0 and not explicit_reels:
+			break
 		ways *= maxi(1, matches)
 	return maxi(1, ways)
 
