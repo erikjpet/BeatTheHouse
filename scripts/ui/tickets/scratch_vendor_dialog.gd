@@ -140,7 +140,7 @@ func _quote(id: String,side: String,base: bool=false,print_averages := {}) -> in
 		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
 		var desk := Trade.set_for(run)
 		if box.is_empty() or desk.used.has("sealed"): return 0
-		var listed := Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver)
+		var listed := Stock.Cargo.bid(run,box,resolver)
 		return listed if base else Trade.Terms.price(run,id,side,desk.period,listed)
 	if side=="Box":
 		var listed := Stock.box_price(run, id, resolver, -1, print_averages)
@@ -156,7 +156,7 @@ func _reference(id: String, side: String, minute: int) -> int:
 	var run: RunState = host.run_state
 	if side == "Cargo":
 		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
-		return 0 if box.is_empty() else Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver,minute)
+		return 0 if box.is_empty() else Stock.Cargo.bid(run,box,resolver,minute)
 	if side == "Box":
 		return Stock.box_price(run, id, resolver, minute)
 	var catalog: Dictionary = run.narrative_flags.get(Trade.Market.PRINTS, {})

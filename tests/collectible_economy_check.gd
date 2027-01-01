@@ -150,10 +150,10 @@ func _run() -> void:
 	var quote := int(app.ticket_desk.table_items[str(pack.instance_id)].price)
 	var period := int(Paper.Trade.set_for(run).period)
 	var cash := run.bankroll
-	Cargo.sell(run, str(pack.instance_id), quote + 1, period, types, resolver)
+	Cargo.sell(run, str(pack.instance_id), quote + 1, period, resolver)
 	check(run.bankroll == cash, "Stale sealed quote spent")
-	var sale_result := Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
-	Cargo.sell(run, str(pack.instance_id), quote, period, types, resolver)
+	var sale_result := Cargo.sell(run, str(pack.instance_id), quote, period, resolver)
+	Cargo.sell(run, str(pack.instance_id), quote, period, resolver)
 	cargo = run.narrative_flags[Cargo.CARGO]
 	check(run.bankroll == cash + quote and cargo.size() == 1 and cargo.has(str(ordinary.instance_id)), "Sealed sale %s. Bid %d, cash %d to %d, %d in cargo." % [sale_result, quote, cash, run.bankroll, cargo.size()])
 	var absent_key := Catalog.instance_key(named.profile_namespace, pack.instance_id)

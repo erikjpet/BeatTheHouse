@@ -494,12 +494,12 @@ func _run() -> void:
 			await capture("pack-tampered",mat)
 			seal_key(mat,KEY_ESCAPE)
 			check(mat.browsing_hand and cargo.has(foil_pack) and not mat.seal.visible,"Backing out of a peek consumed the pack")
-			check(Stock.Cargo.bid(run,cargo[foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"A tampered pack retained sealed resale")
+			check(Stock.Cargo.bid(run,cargo[foil_pack],desk.resolver)==0,"A tampered pack retained sealed resale")
 			var replay := RunState.new()
 			replay.from_dict(run.to_dict())
 			replay.narrative_flags[Stock.Cargo.CARGO][foil_pack].erase("seal_broken")
 			Stock.Cargo.reconcile(app.meta_collection_service,replay)
-			check(Stock.Cargo.bid(replay,replay.narrative_flags[Stock.Cargo.CARGO][foil_pack],Stock.Paper.Series.catalog(),desk.resolver)==0,"Rewinding the run restored a sealed bid")
+			check(Stock.Cargo.bid(replay,replay.narrative_flags[Stock.Cargo.CARGO][foil_pack],desk.resolver)==0,"Rewinding the run restored a sealed bid")
 			mat._select(mat.ids.size()+mat.wrappers.keys().find(foil_pack))
 			if mat.lift and mat.lift.is_running(): await mat.lift.finished
 			# Let earlier purchase notifications leave before checking this pack's reveals.
@@ -991,7 +991,7 @@ func test_sealed_negotiation(app, original: RunState, id: String) -> void:
 	check(str(deal.id).begins_with("deal/"),"A sealed seller could not negotiate a cash bid")
 	var price := int(str(deal.id).get_slice("/",1))
 	var period := int(Trade.set_for(run).period)
-	Stock.Cargo.sell(run,id,price+1,period,Stock.Paper.Series.catalog(),desk.resolver)
+	Stock.Cargo.sell(run,id,price+1,period,desk.resolver)
 	check(run.bankroll==initial and cargo.has(id),"A stale sealed bid changed ownership")
 	var restored := RunState.new()
 	restored.from_dict(run.to_dict())

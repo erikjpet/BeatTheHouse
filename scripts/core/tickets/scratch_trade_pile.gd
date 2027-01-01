@@ -30,7 +30,7 @@ static func quote(run: RunState, ids: Array, resolver: CollectionItemResolver) -
 			var ticket: Dictionary = tickets[id]
 			bid = Trade.listed_price(run,ticket,Series.definition(ticket.type_id),"Vince")
 		elif cargo.has(id) and not desk.used.has("sealed"):
-			bid = Cargo.bid(run,cargo[id],Series.catalog(),resolver)
+			bid = Cargo.bid(run,cargo[id],resolver)
 		if bid <= 0: return {}
 		bids[id] = bid
 		total += bid

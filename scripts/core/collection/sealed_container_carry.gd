@@ -213,14 +213,14 @@ static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectib
 	return contents * Market.Factors.wrapper_multiplier(run,bag,minute)
 
 
-static func bid(run: RunState, bag: Dictionary, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func bid(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	if seal_broken(run,bag): return 0
 	var value := market_value(run,bag,resolver,minute)
 	if not Paper.PRODUCTS.has(bag.get("product","")) or value <= 0: return value
 	return Trade.Terms.dealer_bid(run, value, minute, true)
 
 
-static func sell(run: RunState, id: String, displayed: int, period: int, definitions: Array, resolver: CollectionItemResolver) -> String:
+static func sell(run: RunState, id: String, displayed: int, period: int, resolver: CollectionItemResolver) -> String:
 	if run.is_terminal() or run.current_environment.get("archetype_id") != "small_underground_casino" or run.current_environment.get("current_layer_id") != "club":
 		return "Bring the container to the Punchline Swap Table."
 	if Trade.Terms.trip(run)>=0: return "Vince has stepped out."
@@ -228,7 +228,7 @@ static func sell(run: RunState, id: String, displayed: int, period: int, definit
 	var cargo: Dictionary = run.narrative_flags.get(CARGO, {})
 	if not cargo.has(id) or period != int(desk.period) or desk.used.has("sealed"):
 		return "That sealed order is closed."
-	var price := Trade.Terms.price(run,id,"Cargo",period,bid(run,cargo[id],definitions,resolver))
+	var price := Trade.Terms.price(run,id,"Cargo",period,bid(run,cargo[id],resolver))
 	if price <= 0 or displayed != price:
 		return "The sealed bid has changed."
 	var paid := int(cargo[id].get("purchase_cash", -1))

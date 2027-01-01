@@ -1296,7 +1296,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		var result: String
 		match side:
 			"Box": result = Stock.buy_box(run, c.id, price, period, resolver)
-			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,Collection.Series.catalog(),resolver)
+			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,resolver)
 			_: result = Trade.transact(run,c.id,side,price,period,Collection.Series.catalog())
 		_finish_trade(run,c,result)
 		return
@@ -1317,7 +1317,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 			var message: String
 			match c.side:
 				"Box": message = Stock.buy_box(run, c.id, deal.price, live.period, resolver)
-				"Cargo": message = Stock.Cargo.sell(run,c.id,deal.price,live.period,Collection.Series.catalog(),resolver)
+				"Cargo": message = Stock.Cargo.sell(run,c.id,deal.price,live.period,resolver)
 				_: message = Trade.transact(run,c.id,c.side,deal.price,live.period,Collection.Series.catalog())
 			_finish_trade(run,c,message)
 			return

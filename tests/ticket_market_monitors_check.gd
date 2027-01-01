@@ -247,7 +247,7 @@ func _check_daily_appreciation() -> void:
 				var item := Cargo.Paper.metadata(product,"daily quote","Blue",series)
 				item.bagdef_id = pool
 				var paid := Stock.wrapper_ask(run,item,resolver,0)
-				profits[product] += int(Cargo.bid(run,item,[],resolver) > paid)
+				profits[product] += int(Cargo.bid(run,item,resolver) > paid)
 			total += 1
 		if seed_index != 0: continue
 		for value: int in [1,2,9,16,17,50,100,500]:
