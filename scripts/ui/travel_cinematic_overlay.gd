@@ -27,6 +27,7 @@ var elapsed := 0.0
 var _receipt: Dictionary = {}
 var _scene: Dictionary = {}
 var _mode := "bus"
+var _arrival_geometry := {}
 var _frame_choreography: Dictionary = {}
 var _sampled_elapsed := -1.0
 var _completion_latched := false
@@ -268,6 +269,7 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	_receipt = receipt.duplicate(true)
 	_scene = CatalogScript.profile(_receipt)
 	_mode = str(_scene["mode"])
+	_arrival_geometry = ArrivalTimelineScript.prepare_geometry(_mode, _scene.get("motion", {}))
 	active = true
 	_completion_latched = false
 	elapsed = 0.0
@@ -829,9 +831,9 @@ func _update_scene_views() -> void:
 # Explicit samples belong to the caller. Only the live frame shares its sample.
 func _choreography(seconds: float = -1.0) -> Dictionary:
 	if seconds >= 0.0:
-		return ArrivalTimelineScript.sample(seconds, _mode, _scene.get("motion", {}))
+		return ArrivalTimelineScript.sample(seconds, _mode, _scene.get("motion", {}), _arrival_geometry)
 	if _sampled_elapsed != elapsed:
-		_frame_choreography = ArrivalTimelineScript.sample(elapsed, _mode, _scene.get("motion", {}))
+		_frame_choreography = ArrivalTimelineScript.sample(elapsed, _mode, _scene.get("motion", {}), _arrival_geometry)
 		_sampled_elapsed = elapsed
 	return _frame_choreography
 

@@ -40,14 +40,14 @@ const WALK_START_UV := Vector2(0.06, 0.94)
 const MODES := ["bus", "walk", "taxi", "night_cab"]
 
 
-static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {}) -> Dictionary:
+static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {}, geometry: Dictionary = {}) -> Dictionary:
 	var t := clampf(seconds, 0.0, DURATION_SECONDS) if not is_nan(seconds) else 0.0
-	var resolved_mode := mode if mode in MODES else "bus"
-	var geometry := _vehicle_geometry(resolved_mode, profile)
-	var destination := _profile_vector2(profile, "destination_anchor_uv", BAR_DOOR_UV)
-	var inside := _profile_vector2(profile, "destination_inside_uv", destination + Vector2(0.0, -0.055))
-	var entrance_kind := str(profile.get("entrance_kind", "door"))
-	if entrance_kind not in ["door", "open", "passage", "dock"]: entrance_kind = "open"
+	if geometry.is_empty():
+		geometry = prepare_geometry(mode, profile)
+	var resolved_mode: String = geometry["mode"]
+	var destination: Vector2 = geometry["destination_anchor_uv"]
+	var inside: Vector2 = geometry["destination_inside_uv"]
+	var entrance_kind: String = geometry["entrance_kind"]
 	var has_door := entrance_kind == "door"
 	var on_foot := resolved_mode == "walk"
 	var start_left: float = geometry["start_left_uv"]
@@ -60,13 +60,11 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var departing := departure_time * departure_time
 	var dropoff := _smooth(_range(t, DROPOFF_SECONDS, DOOR_CLOSE_SECONDS))
 	var curb: Vector2 = geometry["player_curb_uv"]
-	if on_foot:
-		curb = _profile_vector2(profile, "player_curb_uv", Vector2(destination.x - 0.12, 0.94))
-	var walk_start := WALK_TRANSIT_SECONDS if on_foot else BUS_DEPARTURE_SECONDS + sqrt(clampf((curb.x + 0.02 - stop_left) / departure_distance, 0.0, 1.0)) * (WALK_SECONDS - BUS_DEPARTURE_SECONDS)
+	var walk_start: float = geometry["walk_start"]
 	var walking := _range(t, walk_start, DOOR_REACH_SECONDS)
 	var approach_path := _sample_approach(curb, destination, walking, profile)
 	var entering := _smooth(_range(t, ENTER_SECONDS, ENTRY_INSIDE_SECONDS)) if has_door else _smooth(_range(t, DOOR_REACH_SECONDS, DESTINATION_CLOSE_SECONDS))
-	var camera_end := clampf(_profile_number(profile, "camera_end_uv", CAMERA_END_UV), 0.001, 0.25)
+	var camera_end: float = geometry["camera_end_uv"]
 	var camera_approach := minf(0.07, camera_end * 0.32)
 	var camera := camera_approach * approach + (camera_end - camera_approach) * t / DURATION_SECONDS
 	if profile.has("city_camera_start_uv"):
@@ -217,8 +215,14 @@ static func _sample_approach(start: Vector2, destination: Vector2, progress: flo
 		"direction": destination - waypoint if second > 0.000001 else waypoint - start, "length": length}
 
 
-static func _vehicle_geometry(mode: String, profile: Dictionary) -> Dictionary:
-	var is_bus := mode == "bus"
+# Vehicle and entrance geometry stay fixed while the city handoff sets the camera.
+static func prepare_geometry(mode: String, profile: Dictionary) -> Dictionary:
+	var resolved_mode := mode if mode in MODES else "bus"
+	var destination := _profile_vector2(profile, "destination_anchor_uv", BAR_DOOR_UV)
+	var inside := _profile_vector2(profile, "destination_inside_uv", destination + Vector2(0.0, -0.055))
+	var entrance_kind := str(profile.get("entrance_kind", "door"))
+	if entrance_kind not in ["door", "open", "passage", "dock"]: entrance_kind = "open"
+	var is_bus := resolved_mode == "bus"
 	var width := clampf(_profile_number(profile, "vehicle_width_uv", BUS_WIDTH_UV if is_bus else CAR_WIDTH_UV, true), 0.1, 0.8)
 	var stop_left := clampf(_profile_number(profile, "vehicle_stop_left_uv", BUS_STOP_LEFT_UV if is_bus else CAR_STOP_LEFT_UV), -0.1, 0.8)
 	var road := clampf(_profile_number(profile, "vehicle_road_y_uv", BUS_ROAD_Y_UV), 0.1, 1.0)
@@ -228,12 +232,22 @@ static func _vehicle_geometry(mode: String, profile: Dictionary) -> Dictionary:
 	var start_left := -width - 0.08
 	var departure_distance := maxf(1.10 - stop_left, 0.1)
 	var player_start := Vector2(stop_left + width * door_center, step_y)
-	var player_curb := _profile_vector2(profile, "player_curb_uv", PLAYER_CURB_UV if is_bus else CAR_PLAYER_CURB_UV)
+	var curb_default := PLAYER_CURB_UV if is_bus else CAR_PLAYER_CURB_UV
+	if resolved_mode == "walk":
+		curb_default = Vector2(destination.x - 0.12, 0.94)
+	var player_curb := _profile_vector2(profile, "player_curb_uv", curb_default)
 	if is_bus and width == BUS_WIDTH_UV and stop_left == BUS_STOP_LEFT_UV and door_center == 0.8828:
 		start_left = BUS_START_LEFT_UV
 		departure_distance = BUS_DEPARTURE_DISTANCE_UV
 		player_start = Vector2(PLAYER_START_UV.x, step_y)
+	var walk_start := WALK_TRANSIT_SECONDS if resolved_mode == "walk" else BUS_DEPARTURE_SECONDS + sqrt(clampf((player_curb.x + 0.02 - stop_left) / departure_distance, 0.0, 1.0)) * (WALK_SECONDS - BUS_DEPARTURE_SECONDS)
 	return {
+		"mode": resolved_mode,
+		"destination_anchor_uv": destination,
+		"destination_inside_uv": inside,
+		"entrance_kind": entrance_kind,
+		"walk_start": walk_start,
+		"camera_end_uv": clampf(_profile_number(profile, "camera_end_uv", CAMERA_END_UV), 0.001, 0.25),
 		"width_uv": width,
 		"road_y_uv": road,
 		"stop_left_uv": stop_left,
