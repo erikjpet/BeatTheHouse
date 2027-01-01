@@ -143,12 +143,7 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 		"pit_boss_heat_bonus": int(heat.get("pit_boss_heat_bonus", 0)),
 		"environment_id": str(environment.get("id", "")),
 	}
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
-	deltas["story_log"] = [story_entry]
-	deltas["messages"] = [message]
-	deltas["ended"] = bool(heat.get("ended", false))
+	var deltas := _counter_deltas(bankroll_delta, suspicion_delta, [story_entry], message, bool(heat.get("ended", false)))
 	var result := _counter_action_result(environment, "tab_detector_scan", 0, message, deltas)
 	result["pull_tab_detector_active"] = next_active
 	result["pull_tab_peek_succeeded"] = peek_succeeded
@@ -863,11 +858,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		"xray_target_consumed": bool(item_effects.get("xray_target_consumed", false)),
 		"environment_id": str(environment.get("id", "")),
 	}
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
-	deltas["story_log"] = [story_entry]
-	deltas["messages"] = [message]
+	var deltas := _counter_deltas(bankroll_delta, suspicion_delta, [story_entry], message)
 	var result := _counter_action_result(environment, action_id, price, message, deltas)
 	_add_ticket_result_fields(result, ticket, deal, payout, price)
 	result["defer_bankroll_zero_failure"] = _should_defer_bankroll_zero_failure(run_state, bankroll_delta, machine)
@@ -878,6 +869,16 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	_advance_action_rng(rng)
 	GameModule.apply_result(run_state, result, rng)
 	return result
+
+
+func _counter_deltas(bankroll_delta: int, suspicion_delta: int, story_log: Array, message: String, ended := false) -> Dictionary:
+	var deltas := GameModule.empty_result_deltas()
+	deltas["bankroll_delta"] = bankroll_delta
+	deltas["suspicion_delta"] = suspicion_delta
+	deltas["story_log"] = story_log
+	deltas["messages"] = [message]
+	deltas["ended"] = ended
+	return deltas
 
 
 func _counter_action_result(environment: Dictionary, action_id: String, stake: int, message: String, deltas: Dictionary) -> Dictionary:
@@ -1009,12 +1010,7 @@ func _resolve_ticket_set_purchase(run_state: RunState, environment: Dictionary, 
 	var security_message := str(detector_heat.get("security_message", ""))
 	if not security_message.is_empty():
 		message = "%s %s" % [message, security_message]
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = total_suspicion_delta
-	deltas["story_log"] = story_log
-	deltas["messages"] = [message]
-	deltas["ended"] = bool(detector_heat.get("ended", false))
+	var deltas := _counter_deltas(bankroll_delta, total_suspicion_delta, story_log, message, bool(detector_heat.get("ended", false)))
 	var result := _counter_action_result(environment, PULL_TAB_BUY_SET_ACTION, total_price, message, deltas)
 	_add_ticket_result_fields(result, tickets[0], ticket_deals[0], int((tickets[0] as Dictionary).get("payout", 0)), total_price)
 	result["pull_tab_tickets"] = _copy_array(tickets)
@@ -1205,12 +1201,7 @@ func _resolve_winner_redemption(run_state: RunState, environment: Dictionary, rn
 		"environment_id": str(environment.get("id", "")),
 		"message": message,
 	}
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
-	deltas["story_log"] = [story_entry]
-	deltas["messages"] = [message]
-	deltas["ended"] = bool(redemption_context.get("ended", false))
+	var deltas := _counter_deltas(bankroll_delta, suspicion_delta, [story_entry], message, bool(redemption_context.get("ended", false)))
 	var result := GameModule.build_action_result({
 		"ok": true,
 		"type": "game_hook",
