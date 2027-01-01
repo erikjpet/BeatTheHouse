@@ -215,14 +215,8 @@ func load_and_publish_script_prewarm_path(
 		join_active_script_prewarm_worker()
 	var loaded_script := app.game_module_script_cache.get(script_path) as Script
 	if loaded_script == null:
-		loaded_script = app.script_prewarm_terminal_results.get(script_path) as Script
-	if loaded_script == null:
-		loaded_script = _installed_run_ui_script_for_path(script_path)
-	if loaded_script == null and app.script_prewarm_terminal_results.has(script_path):
-		run_ui_script_prewarm_requests.erase(script_path)
-		app.game_module_script_prewarm_requests.erase(script_path)
-		return null
-	if loaded_script == null:
+		loaded_script = _resolved_ui_script(script_path)
+	if loaded_script == null and not app.script_prewarm_terminal_results.has(script_path):
 		loaded_script = ResourceLoader.load(script_path) as Script
 	_publish_script_prewarm_result(script_path, loaded_script, publish_game_module)
 	return loaded_script
@@ -234,7 +228,10 @@ func _run_ui_script_path(field_name: String) -> String:
 	return str(FoundationMain.RUN_UI_SCRIPT_PATHS.get(field_name, ""))
 
 
-func _installed_run_ui_script_for_path(script_path: String) -> Script:
+func _resolved_ui_script(script_path: String) -> Script:
+	var loaded_script := app.script_prewarm_terminal_results.get(script_path) as Script
+	if loaded_script != null:
+		return loaded_script
 	# The base canvas can be a dependency of the 3D map or its replacement.
 	var field: Variant = "WorldMapCanvasScript" if script_path == MAP_CANVAS else FoundationMain.RUN_UI_SCRIPT_PATHS.find_key(script_path)
 	if field == null or _run_ui_script_path(field) != script_path:
@@ -327,9 +324,7 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 			if app.generator != null:
 				GameModuleRegistry.cache_script(module_path, app.game_module_script_cache.get(module_path) as Script)
 			continue
-		var resolved_ui_script := app.script_prewarm_terminal_results.get(module_path) as Script
-		if resolved_ui_script == null:
-			resolved_ui_script = _installed_run_ui_script_for_path(module_path)
+		var resolved_ui_script := _resolved_ui_script(module_path)
 		if resolved_ui_script != null:
 			cache_game_module_script(module_path, resolved_ui_script)
 			continue
