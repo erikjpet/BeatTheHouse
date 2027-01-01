@@ -2033,7 +2033,7 @@ static func base_interaction_action_authority_digest(records: Array) -> String:
 			for key in ["id", "cost", "handler", "inputs", "requires_objective_steps", "requires_local", "action_origin_owner_namespace", "action_origin_stable_object_id", "action_origin_receipt_key", "action_origin_boundary_id", "action_origin_fingerprint"]:
 				if source.has(key): action[key] = source.get(key)
 			actions.append(action)
-		actions.sort_custom(func(a: Variant, b: Variant) -> bool: return OperationRegistryScript.canonical_json(a) < OperationRegistryScript.canonical_json(b))
+		JsonCoerceScript.sort_by_json(actions, OperationRegistryScript.canonical_json)
 		authority.append({
 			"owner_namespace": str(record.get("owner_namespace", "")),
 			"stable_object_id": str(record.get("stable_object_id", "")),
@@ -2047,7 +2047,7 @@ static func base_interaction_action_authority_digest(records: Array) -> String:
 
 static func _sorted_action_digest(authority: Array) -> String:
 	var ordered := authority.duplicate(false)
-	ordered.sort_custom(func(a: Variant, b: Variant) -> bool: return OperationRegistryScript.canonical_json(a) < OperationRegistryScript.canonical_json(b))
+	JsonCoerceScript.sort_by_json(ordered, OperationRegistryScript.canonical_json)
 	return _fingerprint_uncached(ordered)
 
 

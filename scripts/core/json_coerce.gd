@@ -66,6 +66,19 @@ static func _literal_string_array(value: Variant) -> Array:
 	return result
 
 
+# Compute one key per row, using the same JSON rules as the caller's digest.
+static func sort_by_json(records: Array, encode: Callable = Callable()) -> void:
+	if records.size() < 2:
+		return
+	var keyed: Array = []
+	for record in records:
+		var key: String = JSON.stringify(record) if encode.is_null() else encode.call(record)
+		keyed.append([key, record])
+	keyed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for index in keyed.size():
+		records[index] = keyed[index][1]
+
+
 static func _unique_string_array(value: Variant) -> Array:
 	# Long receipt lists would scan every earlier ID for each new entry.
 	# Dictionary keys keep first-seen order, including after trimming.

@@ -271,7 +271,7 @@ static func normalized_signature_uncached(definition: Dictionary) -> Dictionary:
 		for family in ["scene_ops", "interaction_ops", "actor_ops", "transition_ops"]:
 			for op_value in _array(phase_data.get(family, [])):
 				operation_features.append(_normalized_operation_feature(family, _dict(op_value)))
-		_sort_by_json(operation_features)
+		JsonCoerceScript.sort_by_json(operation_features)
 		var branches: Array = []
 		for branch_value in _array(phase_data.get("branches", [])):
 			var branch := _dict(branch_value)
@@ -281,7 +281,7 @@ static func normalized_signature_uncached(definition: Dictionary) -> Dictionary:
 				"edge": "phase" if not str(branch.get("next_phase", "")).is_empty() else "outcome",
 				"objective_outcomes": _sorted_strings(_dict(branch.get("objective_outcomes", {})).values()),
 			})
-		_sort_by_json(branches)
+		JsonCoerceScript.sort_by_json(branches)
 		phase_features.append({
 			"ops": operation_features,
 			"branches": branches,
@@ -289,7 +289,7 @@ static func normalized_signature_uncached(definition: Dictionary) -> Dictionary:
 			"terminal": bool(phase_data.get("terminal", false)),
 			"advance_after_actions": maxi(0, int(phase_data.get("advance_after_actions", 0))),
 		})
-	_sort_by_json(phase_features)
+	JsonCoerceScript.sort_by_json(phase_features)
 	var objective_features: Array = []
 	for objective_value in _array(authored.get("objectives", [])):
 		var objective := _dict(objective_value)
@@ -297,18 +297,18 @@ static func normalized_signature_uncached(definition: Dictionary) -> Dictionary:
 		for step_value in _array(objective.get("steps", [])):
 			var step := _dict(step_value)
 			steps.append({"kind": str(step.get("kind", "")), "source": str(step.get("fact_type", "world" if str(step.get("kind", "")) == "world_boundary" else "command"))})
-		_sort_by_json(steps)
+		JsonCoerceScript.sort_by_json(steps)
 		objective_features.append({"steps": steps, "outcome_count": JsonCoerceScript._unique_string_array(objective.get("outcomes", [])).size()})
-	_sort_by_json(objective_features)
+	JsonCoerceScript.sort_by_json(objective_features)
 	var aftermath_features: Array = []
 	for aftermath_value in _dict(authored.get("aftermath", {})).values():
 		aftermath_features.append(_normalized_aftermath_effect(_dict(aftermath_value)))
-	_sort_by_json(aftermath_features)
+	JsonCoerceScript.sort_by_json(aftermath_features)
 	var cleanup_features: Array = []
 	for operation_value in _array(_dict(authored.get("cleanup", {})).get("operations", [])):
 		var operation := _dict(operation_value)
 		cleanup_features.append(_normalized_operation_feature(str(operation.get("family", "")), operation))
-	_sort_by_json(cleanup_features)
+	JsonCoerceScript.sort_by_json(cleanup_features)
 	return {
 		"phase_count": phase_features.size(),
 		"phases": phase_features,
@@ -1488,7 +1488,7 @@ static func _normalized_aftermath_effect(aftermath: Dictionary) -> Dictionary:
 		var features: Array = []
 		for operation_value in _array(aftermath.get(family, [])):
 			features.append(_normalized_operation_feature(family, _dict(operation_value)))
-		_sort_by_json(features)
+		JsonCoerceScript.sort_by_json(features)
 		if not features.is_empty():
 			result[family] = features
 	return result
@@ -1555,7 +1555,7 @@ static func _normalized_topology(graph: Dictionary) -> Array:
 						feature_by_id[target] = target_feature
 						pending.append(target)
 	var result := feature_by_id.values()
-	_sort_by_json(result)
+	JsonCoerceScript.sort_by_json(result)
 	return result
 
 
@@ -1706,7 +1706,7 @@ static func calculated_completion_contract(definition: Dictionary) -> Dictionary
 					semantic_changes["%s:%s:%s" % [family, str(operation.get("owner_namespace", "")), str(operation.get("stable_object_id", ""))]] = true
 				if family in ["service_ops", "game_ops", "route_ops"]: has_world_route = true
 		if not material_effect.is_empty():
-			_sort_by_json(material_effect)
+			JsonCoerceScript.sort_by_json(material_effect)
 			material_aftermath_signatures[JSON.stringify(material_effect)] = true
 	var reentry := _dict(authored.get("reentry_policy", {}))
 	var expiry := _dict(authored.get("expiry", {}))
@@ -1993,17 +1993,6 @@ static func _valid_boundary_id(value: String) -> bool:
 
 # Each comparison can otherwise encode two entire phases, including
 # their operations and branches. Keep the original records for ties.
-static func _sort_by_json(records: Array) -> void:
-	if records.size() < 2:
-		return
-	var keyed: Array = []
-	for record in records:
-		keyed.append([JSON.stringify(record), record])
-	keyed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	for index in keyed.size():
-		records[index] = keyed[index][1]
-
-
 static func _sorted_strings(value: Variant) -> Array:
 	var result := JsonCoerceScript._unique_string_array(value)
 	result.sort()

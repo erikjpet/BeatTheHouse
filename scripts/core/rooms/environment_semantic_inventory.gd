@@ -1476,16 +1476,8 @@ static func _layer_transition_ids(value: Variant) -> Array:
 	return result
 
 
-# Keep the existing save order without serializing both records at every comparison.
 static func _sort_authority(records: Array) -> Array:
-	if records.size() < 2:
-		return records
-	var keyed: Array = []
-	for record in records:
-		keyed.append([JSON.stringify(_canonical(record)), record])
-	keyed.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	for index in keyed.size():
-		records[index] = keyed[index][1]
+	JsonCoerceScript.sort_by_json(records, func(record: Variant) -> String: return JSON.stringify(_canonical(record)))
 	return records
 
 
