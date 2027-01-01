@@ -728,7 +728,7 @@ func _select(index: int, origins := {}) -> void:
 		_focus_ticket(origins)
 		return
 	var run: RunState = host.run_state
-	var ticket: Dictionary = host.meta_collection_service.ticket_shelf().copies.get(selected_copy, {}).duplicate(true) if home else Trade.take(run,selected_copy)
+	var ticket: Dictionary = Cargo.Paper.detached_print(host.meta_collection_service.ticket_shelf().copies.get(selected_copy, {})) if home else Trade.take(run,selected_copy)
 	if ticket.is_empty():
 		_browse("This print is no longer in your hand.")
 		return
@@ -1341,7 +1341,7 @@ func _save(message: String) -> bool:
 			if not shelf.hand_tickets.has(home_copy): return false
 			if previous == ticket: return true
 			var previous_frames: Array = shelf.frames.duplicate()
-			shelf.copies[home_copy]=ticket.duplicate(true)
+			shelf.copies[home_copy]=Cargo.Paper.detached_print(ticket)
 			if ticket.get("settled",false): shelf.hand_tickets.erase(home_copy)
 			if host.meta_collection_service.save() != OK:
 				host.meta_collection_service.ticket_shelf().hand_tickets[home_copy] = true
