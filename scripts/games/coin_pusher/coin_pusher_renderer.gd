@@ -1189,16 +1189,11 @@ func _button(surface, state: Dictionary, rect: Rect2, action: String, title: Str
 func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 	skin.control_shelf(surface)
 	var bindings: Dictionary = state.get("surface_action_bindings", {}) if typeof(state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
-	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
 	var layout := _entry_hardware_layout(state)
-	if str(apparatus.get("type", "rail_slot")) == "hole_set":
-		var targets: Array = layout.get("targets", []) if typeof(layout.get("targets", [])) == TYPE_ARRAY else []
-		for target_value in targets:
-			if typeof(target_value) != TYPE_DICTIONARY:
-				continue
-			var target: Dictionary = target_value
-			var hole_index := int(target.get("index", 0))
-			var hole_rect: Rect2 = target.get("rect", Rect2())
+	if layout.type == "hole_set":
+		for target: Dictionary in layout.targets:
+			var hole_index: int = target.index
+			var hole_rect: Rect2 = target.rect
 			var selected := hole_index == int(state.get("coin_pusher_selected_hole", 0))
 			var center := hole_rect.get_center()
 			surface.draw_circle(center, 22.0, Cabinet.DARK)
@@ -1209,7 +1204,7 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 			surface.surface_label_centered_plain(str(hole_index + 1), hole_rect, 14, colors.light)
 			if selected:
 				surface.draw_colored_polygon(PackedVector2Array([center + Vector2(-7, -33), center + Vector2(7, -33), center + Vector2(0, -23)]), colors.light)
-			var hole_action := "coin_pusher_hole_%d" % hole_index
+			var hole_action: String = target.action
 			if bindings.get(hole_action,{}).get("jammed",false):
 				surface.draw_line(hole_rect.get_center()-Vector2(13,13),hole_rect.get_center()+Vector2(13,13),Cabinet.RED,4)
 		surface.surface_label_centered_plain("PICK A", Rect2(54, 354, 86, 17), 11, colors.trim)
@@ -1248,18 +1243,13 @@ func _draw_feature_hardware(surface, state: Dictionary, bindings: Dictionary, co
 func _register_hardware_hits(surface, state: Dictionary) -> void:
 	surface.surface_add_exact_hit(Cabinet.EXIT,"surface_back")
 	var bindings: Dictionary = state.get("surface_action_bindings", {}) if typeof(state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
-	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
 	var layout := _entry_hardware_layout(state)
-	if str(apparatus.get("type", "rail_slot")) == "hole_set":
-		var targets: Array = layout.get("targets", []) if typeof(layout.get("targets", [])) == TYPE_ARRAY else []
-		for target_value in targets:
-			if typeof(target_value) != TYPE_DICTIONARY:
-				continue
-			var target: Dictionary = target_value
-			var hole_index := int(target.get("index", 0))
-			var hole_action := "coin_pusher_hole_%d" % hole_index
+	if layout.type == "hole_set":
+		for target: Dictionary in layout.targets:
+			var hole_index: int = target.index
+			var hole_action: String = target.action
 			if _binding_enabled(bindings, hole_action):
-				surface.surface_add_exact_hit(target.get("rect", Rect2()), hole_action, hole_index)
+				surface.surface_add_exact_hit(target.rect, hole_action, hole_index)
 	else:
 		var drag_enabled := _binding_enabled(bindings, "coin_pusher_carriage_left") and _binding_enabled(bindings, "coin_pusher_carriage_right")
 		if drag_enabled:
