@@ -11,13 +11,18 @@ const BUFFALO_FAMILY_PATH := "res://scripts/games/slots/slot_family_buffalo.gd"
 const PINBALL_SIM_PATH := "res://scripts/games/slots/pinball/pinball_sim.gd"
 const PINBALL_RENDERER_PATH := "res://scripts/games/slots/pinball/pinball_renderer.gd"
 const PINBALL_SEQUENCER_PATH := "res://scripts/games/slots/pinball/pinball_sequencer.gd"
+const PINBALL_BOARDS_PATH := "res://scripts/games/slots/pinball/pinball_boards.gd"
+const PINBALL_BOARD_PATH := "res://scripts/games/slots/pinball/pinball_board.gd"
 const SLOT_FAMILY_PATHS := [
-	PINBALL_SIM_PATH, PINBALL_SEQUENCER_PATH, PINBALL_FEATURE_PATH, PINBALL_FAMILY_PATH, PINBALL_RENDERER_PATH,
+	PINBALL_SIM_PATH, PINBALL_SEQUENCER_PATH, PINBALL_BOARDS_PATH, PINBALL_BOARD_PATH,
+	PINBALL_FEATURE_PATH, PINBALL_FAMILY_PATH, PINBALL_RENDERER_PATH,
 	BUFFALO_FAMILY_PATH,
 ]
 const SLOT_MODULE_LOAD_ORDER := [
 	PINBALL_SIM_PATH,
 	PINBALL_SEQUENCER_PATH,
+	PINBALL_BOARDS_PATH,
+	PINBALL_BOARD_PATH,
 	PINBALL_FEATURE_PATH,
 	PINBALL_FAMILY_PATH,
 	PINBALL_RENDERER_PATH,
