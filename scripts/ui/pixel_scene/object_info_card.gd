@@ -38,6 +38,7 @@ const GAP := 8.0
 const PADDING_X := RoomObjectGuide.INFO_PADDING
 const BODY_Y := 35.0
 const BADGE_RAISE := 5.0
+const BADGE_GLYPH_SIZE := 16
 const ACTION_HEIGHT := 23.0
 const ACTION_GAP := 5.0
 const INLINE_ACTION_HEIGHT := 19.0
@@ -136,14 +137,13 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 		lines = [_fallback_object_description(object_data)]
 	var badges := RoomObjects.array_view(object_data.get("attribute_badges", []))
 	if expanded and not badges.is_empty():
-		var badge_entries := _selected_info_badge_entries_for_rect(object_data, card, y)
-		var row_rect := AttributeBadgeRowScript.draw_canvas(ink, badges, Vector2(card.position.x + PADDING_X, y - BADGE_RAISE), card.size.x - PADDING_X * 2.0, 16, opacity)
+		var badge_entries := _selected_info_badge_entries_for_rect(object_data, card, y, ink, opacity)
 		for badge: Dictionary in badge_entries:
 			var badge_rect: Rect2 = badge.get("rect", Rect2())
 			badge["rect"] = reveal * badge_rect
 		if current:
 			_badge_hit_entries = badge_entries
-		y += row_rect.size.y + 4.0
+		y += AttributeBadgeRowScript.canvas_height(BADGE_GLYPH_SIZE) + 4.0
 	var action_area_height := _selected_info_action_area_height(object_data, card.size.x - PADDING_X * 2.0) if expanded else 0.0
 	var body_bottom := card.end.y - BOTTOM_PADDING
 	if action_area_height > 0.0:
@@ -832,16 +832,19 @@ func _selected_info_action_snapshot_list(entries: Array) -> Array:
 	return snapshots
 
 
-func _selected_info_badge_entries_for_rect(object_data: Dictionary, card: Rect2, y: float) -> Array:
+func _selected_info_badge_entries_for_rect(object_data: Dictionary, card: Rect2, y: float, painter: PaintLayers = null, opacity: float = 1.0) -> Array:
 	var badges := RoomObjects.array_view(object_data.get("attribute_badges", []))
-	if badges.is_empty() or card.size.x <= 0.0:
+	if badges.is_empty() or (card.size.x <= 0.0 and painter == null):
 		return []
-	return AttributeBadgeRowScript.canvas_hit_entries(
+	var entries := AttributeBadgeRowScript.canvas_row(
 		badges,
 		Vector2(card.position.x + PADDING_X, y - BADGE_RAISE),
 		card.size.x - PADDING_X * 2.0,
-		16
+		BADGE_GLYPH_SIZE,
+		painter,
+		opacity
 	)
+	return entries if card.size.x > 0.0 else []
 
 
 func _selected_info_badge_snapshot_list(entries: Array) -> Array:
