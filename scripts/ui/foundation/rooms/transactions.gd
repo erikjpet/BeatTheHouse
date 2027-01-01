@@ -7,14 +7,18 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func select_service_hook(service_id: String) -> bool:
-	if app.scene_overlays.guard_player_input_route():
-		return false
-	if app.service_hook_resolution_locked:
-		return false
+func _available_service_hook(service_id: String) -> Dictionary:
+	if app.scene_overlays.guard_player_input_route() or app.service_hook_resolution_locked:
+		return {}
 	var option := service_hook(service_id)
 	if option.is_empty():
 		app._show_message("That service is not available.")
+	return option
+
+
+func select_service_hook(service_id: String) -> bool:
+	var option := _available_service_hook(service_id)
+	if option.is_empty():
 		return false
 	app.selected_service_hook_id = service_id
 	app.selected_service_hook_label = str(option.get("display_name", service_id))
@@ -29,13 +33,8 @@ func select_service_hook(service_id: String) -> bool:
 func use_service_hook(service_id: String) -> bool:
 	if not app.room_catalog.room_action_authority_available():
 		return false
-	if app.scene_overlays.guard_player_input_route():
-		return false
-	if app.service_hook_resolution_locked:
-		return false
-	var option := service_hook(service_id)
+	var option := _available_service_hook(service_id)
 	if option.is_empty():
-		app._show_message("That service is not available.")
 		return false
 	if not bool(option.get("mutation_supported", false)):
 		app._show_message(str(option.get("status", "This service is not usable yet.")))
