@@ -399,7 +399,7 @@ func _advance_city_installation() -> void:
 				break
 			var batch: Array = batches[_next_scenery_batch]
 			var parent := city.get_node(batch[0])
-			var part := (batch[2] as PackedScene).instantiate()
+			var part: Node = Buildings.SceneryGroup.new(batch[2]) if batch[2] is Dictionary else batch[2].instantiate()
 			parent.add_child(part)
 			parent.move_child(part, batch[1])
 			_next_scenery_batch += 1

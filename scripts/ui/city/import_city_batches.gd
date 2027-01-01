@@ -150,11 +150,43 @@ func _pack_scenery(scene: Node, scenery: Dictionary) -> void:
 			for item in part.get_children():
 				item.owner = scene
 			continue
-		batches.append([scene.get_path_to(part.get_parent()), part.get_index(), packed])
+		batches.append([scene.get_path_to(part.get_parent()), part.get_index(), _scenery_data(packed)])
 	for part in groups:
 		if part.owner == null:
 			part.free()
 	scene.set_meta("city_scenery", batches)
+
+
+# Keep only the render data for plain static leaves. If the artist adds
+# any other property or behavior, preserve the complete scene instead.
+func _scenery_data(packed: PackedScene) -> Variant:
+	var state := packed.get_state()
+	if state.get_connection_count() != 0:
+		return packed
+	var geometry: Array[Resource] = []
+	var poses: Array[Transform3D] = []
+	var baked := PackedByteArray()
+	for i in range(1, state.get_node_count()):
+		if state.get_node_type(i) not in [&"MeshInstance3D", &"MultiMeshInstance3D"] or not state.get_node_groups(i).is_empty():
+			return packed
+		var mesh: Resource
+		var pose := Transform3D.IDENTITY
+		var gi := GeometryInstance3D.GI_MODE_STATIC
+		for j in state.get_node_property_count(i):
+			var value: Variant = state.get_node_property_value(i, j)
+			match state.get_node_property_name(i, j):
+				&"mesh", &"multimesh": mesh = value
+				&"transform": pose = value
+				&"gi_mode": gi = value
+				&"skeleton":
+					if not value.is_empty(): return packed
+				_: return packed
+		if mesh == null or gi == GeometryInstance3D.GI_MODE_DYNAMIC:
+			return packed
+		geometry.append(mesh)
+		poses.append(pose)
+		baked.append(int(gi == GeometryInstance3D.GI_MODE_STATIC))
+	return {"name": state.get_node_name(0), "geometry": geometry, "poses": poses, "baked": baked}
 
 
 # Static batches never block a venue. Only a material conversion or a

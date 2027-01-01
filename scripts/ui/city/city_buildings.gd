@@ -44,6 +44,50 @@ var _placement_seed: Variant
 var _indexed_buildings := 0
 
 
+# One node follows the parent for a whole group. Each mesh still has its
+# own render instance, bounds, materials and LOD. Hold its resource until
+# the group leaves the world, including when city installation is cancelled.
+class SceneryGroup extends Node3D:
+	var draws: Dictionary
+	var instances: Array[RID] = []
+
+	func _init(source: Dictionary) -> void:
+		draws = source
+		name = source.name
+		set_notify_transform(true)
+
+	func _notification(what: int) -> void:
+		match what:
+			NOTIFICATION_ENTER_WORLD:
+				var scenario := get_world_3d().scenario
+				var shown := is_visible_in_tree()
+				instances.resize(draws.geometry.size())
+				for i in instances.size():
+					var mesh: Resource = draws.geometry[i]
+					var instance := RenderingServer.instance_create2(mesh.get_rid(), scenario)
+					instances[i] = instance
+					RenderingServer.instance_set_layer_mask(instance, 1)
+					RenderingServer.instance_geometry_set_cast_shadows_setting(instance, RenderingServer.SHADOW_CASTING_SETTING_ON)
+					RenderingServer.instance_geometry_set_flag(instance, RenderingServer.INSTANCE_FLAG_USE_BAKED_LIGHT, draws.baked[i] != 0)
+					RenderingServer.instance_set_visible(instance, shown)
+				_position_instances()
+			NOTIFICATION_TRANSFORM_CHANGED:
+				_position_instances()
+			NOTIFICATION_VISIBILITY_CHANGED:
+				var shown := is_visible_in_tree()
+				for instance in instances:
+					RenderingServer.instance_set_visible(instance, shown)
+			NOTIFICATION_EXIT_WORLD:
+				for instance in instances:
+					RenderingServer.free_rid(instance)
+				instances.clear()
+
+	func _position_instances() -> void:
+		var pose := global_transform
+		for i in instances.size():
+			RenderingServer.instance_set_transform(instances[i], pose * draws.poses[i])
+
+
 func _can_block_venue(box: AABB) -> bool:
 	return box.size.y >= 1.8 and maxf(box.size.x, box.size.z) < 135
 
