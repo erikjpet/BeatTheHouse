@@ -108,7 +108,7 @@ func _run() -> void:
 		quit(1)
 		return
 	album.pressed.emit()
-	check(app.ticket_desk.show_album and app.ticket_desk.rows.get_child_count() > 3, "Collection album did not display discoveries")
+	check(app.ticket_desk.shelf_page == app.ticket_desk.ALBUM and app.ticket_desk.rows.get_child_count() > 3, "Collection album did not display discoveries")
 	app.ticket_desk.hide()
 	var entered: Dictionary = app._enter_meta_location("start_run")
 	check(entered.get("ok", false), "Home Start Run failed")

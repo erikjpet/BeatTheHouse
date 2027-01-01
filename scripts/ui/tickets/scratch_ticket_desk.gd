@@ -21,6 +21,10 @@ var sal_machine: GameSurfaceCanvas
 var sal_calendar_day := -1
 var sal_clock := Timer.new()
 const SAL_TICKET_COUNTER := "Sal's ticket counter"
+const WALL := "Wall frame"
+const ALL_TICKETS := "All tickets"
+const BINDERS := "Master binders"
+const ALBUM := "Collection album"
 const Display := preload("res://scripts/ui/tickets/scratch_vendor_display.gd")
 const MAT_PATH := "res://scripts/ui/tickets/portable_scratch_mat.gd"
 const TAB_MAT_PATH := "res://scripts/ui/tickets/pull_tab_mat.gd"
@@ -43,8 +47,7 @@ var notice := Label.new()
 var screen_mode := ""
 var quote_step := -1
 var market_revision := -1
-var show_album := false
-var show_binders := false
+var shelf_page := WALL
 var binder_bookmark := {}
 var filed_hand_copy := ""
 var binder_closing := false
@@ -54,7 +57,6 @@ var ticket_box_page := 0
 var discovery_queue: Array[Dictionary] = []
 var discovery_layer: PanelContainer
 var retire_id := ""
-var ticket_index := false
 var sort_by := 0
 var filter_by := ""
 var clearing := []
@@ -106,7 +108,7 @@ func install(app, header: HBoxContainer) -> void:
 	body.add_child(notice)
 	window_input.connect(_binder_input)
 	close_requested.connect(func():
-		if show_binders: _close_collection())
+		if shelf_page == BINDERS: _close_collection())
 
 
 func location() -> String:
@@ -274,7 +276,7 @@ func _resume_scratch_mat(id: String, message: String) -> void:
 
 
 func _binder_input(event: InputEvent) -> void:
-	if show_binders and event.is_action_pressed("ui_cancel"):
+	if shelf_page == BINDERS and event.is_action_pressed("ui_cancel"):
 		set_input_as_handled()
 		_close_collection()
 
@@ -282,7 +284,7 @@ func _binder_input(event: InputEvent) -> void:
 func _close_collection() -> void:
 	if not visible: return
 	var destination := _resume_after_filing if not filed_hand_copy.is_empty() else hide
-	if show_binders: _put_binder_away(destination)
+	if shelf_page == BINDERS: _put_binder_away(destination)
 	else: destination.call()
 
 
@@ -300,16 +302,16 @@ func _put_binder_away(after: Callable) -> void:
 
 func _open_desk(mode: String, binders := false) -> void:
 	screen_mode = mode
-	ticket_index = mode == "Ticket Shelf" and not host.meta_session_active
+	shelf_page = BINDERS if binders else WALL
+	if mode == "Ticket Shelf" and not host.meta_session_active:
+		shelf_page = ALL_TICKETS
 	filter_by = ""
 	clearing = []
-	show_album = false
-	show_binders = binders
 	binder_closing = false
 	retire_id = ""
 	if screen_mode.is_empty():
 		return
-	title = "Master binders" if show_binders else SalPrints.LABELS.get(screen_mode, screen_mode)
+	title = BINDERS if shelf_page == BINDERS else SalPrints.LABELS.get(screen_mode, screen_mode)
 	notice.text = ""
 	refresh()
 	var viewport_size: Vector2 = host.get_viewport_rect().size
@@ -325,7 +327,7 @@ func refresh(reuse_tickets := false) -> void:
 	var sales := {}
 	var tickets := {}
 	for child in rows.get_children():
-		if reuse_tickets and ticket_index and child.has_meta(&"ticket_row"):
+		if reuse_tickets and shelf_page == ALL_TICKETS and child.has_meta(&"ticket_row"):
 			tickets[child.get_meta(&"ticket_row")] = child
 			continue
 		if visible and screen_mode == "Sealed stock" and child.has_meta(&"sealed_sale"):
@@ -347,15 +349,15 @@ func refresh(reuse_tickets := false) -> void:
 				var definition := Collection.Series.definition(ticket.type_id)
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
-			if ticket_index:
+			if shelf_page == ALL_TICKETS:
 				_all_tickets(service, tickets)
 				return
-			if show_binders:
+			if shelf_page == BINDERS:
 				var binder := MasterBinder.new()
 				rows.add_child(binder)
 				binder.setup(self, service)
 				return
-			if show_album:
+			if shelf_page == ALBUM:
 				_album(service)
 				return
 			var gallery := ShelfGallery.new()
@@ -524,7 +526,7 @@ func _at_counter() -> bool:
 func _home_chrome() -> void:
 	var home := _at_counter()
 	borderless = home
-	dialog_close_on_escape = not show_binders
+	dialog_close_on_escape = shelf_page != BINDERS
 	if home and collection_panel.texture == null:
 		collection_panel.texture = Counter.Decision.MAT
 	add_theme_stylebox_override("panel", collection_panel if home else standard_panel)
@@ -548,8 +550,8 @@ func _home_chrome() -> void:
 	if not host.meta_session_active:
 		_button(home_bar, "Close", _close_collection)
 		return
-	for section: String in ["Wall frame", "All tickets", "Master binders", "Collection album"]:
-		var active := section == ("All tickets" if ticket_index else "Master binders" if show_binders else "Collection album" if show_album else "Wall frame")
+	for section: String in [WALL, ALL_TICKETS, BINDERS, ALBUM]:
+		var active := section == shelf_page
 		var tab := Counter.tab(section, _select_home.bind(section), 2 if active else 0, 14, 42)
 		tab.custom_minimum_size.x = tab.unwrapped_width()
 		tab.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -566,21 +568,19 @@ func _home_chrome() -> void:
 
 
 func _scratch_from_collection() -> void:
-	if show_binders: _put_binder_away(open_inventory.bind(false))
+	if shelf_page == BINDERS: _put_binder_away(open_inventory.bind(false))
 	else: open_inventory(false)
 
 
 func _select_home(section: String) -> void:
-	if ticket_index == (section == "All tickets") and show_binders == (section == "Master binders") and show_album == (section == "Collection album"): return
-	if show_binders:
+	if section == shelf_page: return
+	if shelf_page == BINDERS:
 		_put_binder_away(_show_home_section.bind(section))
 	else: _show_home_section(section)
 
 
 func _show_home_section(section: String) -> void:
-	show_binders = section == "Master binders"
-	show_album = section == "Collection album"
-	ticket_index = section == "All tickets"
+	shelf_page = section
 	clearing.clear()
 	title = section
 	retire_id = ""
@@ -588,14 +588,10 @@ func _show_home_section(section: String) -> void:
 	shelf_scroll.scroll_vertical = 0
 	refresh()
 	Counter.turn_page(rows, host._reduce_motion_enabled())
-	if show_binders:
+	if shelf_page == BINDERS:
 		var binder := rows.get_child(0) as MasterBinder
 		binder.play(true)
 		play_paper(false)
-
-
-func _toggle_binders() -> void:
-	_select_home("Wall frame" if show_binders else "Master binders")
 
 
 func announce_discoveries(discoveries: Array) -> void:
@@ -881,7 +877,7 @@ func _file_shelf_copy(id: String) -> void:
 	var previous := str(shelf.binder_slots.get(slot,""))
 	if previous.is_empty():
 		message = service.change_binder_slot(series,copy.get("edition","Original"),copy.get("foil",false),copy.type_id,id,false)
-	_select_home("Master binders")
+	_select_home(BINDERS)
 	if not previous.is_empty() and Collection.marked(shelf.copies[previous]) and not Collection.marked(copy):
 		rows.get_child(0)._confirm_discard(slot,previous,id)
 	notice.text = message

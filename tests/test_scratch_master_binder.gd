@@ -137,7 +137,7 @@ func _run() -> void:
 	service.load()
 	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Refiling repaid gold")
 	app.ticket_desk.open()
-	app.ticket_desk._toggle_binders()
+	app.ticket_desk._select_home(app.ticket_desk.BINDERS)
 	var binder = app.ticket_desk.rows.get_child(0)
 	check(binder.get_script() == preload("res://scripts/ui/tickets/scratch_master_binder.gd"), "Home frame binder entry")
 	var foil_key := Paper.slot_key(title, Edition.NORMAL, true)
@@ -154,7 +154,7 @@ func _run() -> void:
 	check(Paper.loose_count(service.ticket_shelf()) == 0 and binder.pockets[foil_key].mount.motion == null, "Immediate refiling in Reduce Motion")
 	check(int(service.snapshot().gold_balance) == initial_gold + Paper.page_bonus(true), "Rapid refiling paid twice")
 	binder._change(foil_key, title, true)
-	app.ticket_desk._toggle_binders()
+	app.ticket_desk._select_home(app.ticket_desk.WALL)
 	app.ticket_desk._toggle(title, "frames")
 	check(service.ticket_shelf().frames.has(title) and app.ticket_desk.wall.ids.has(title), "Wall mount did not receive the returned copy")
 	app.ticket_desk._toggle(title, "frames")
@@ -541,7 +541,7 @@ func _check_hand_filing(app, service: MetaCollectionService) -> void:
 	check(mat.visible and shelf.hand_tickets.has(copy.copy_id) and not shelf.binder_slots.has(slot),"A failed filing removed the held foil")
 	mat.add_to_binder.pressed.emit()
 	await process_frame
-	if not desk.visible or not desk.show_binders:
+	if not desk.visible or desk.shelf_page != desk.BINDERS:
 		check(false,"Hand filing did not open the master binder")
 		return
 	var binder = desk.rows.get_child(0)
