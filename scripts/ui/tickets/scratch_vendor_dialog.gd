@@ -106,8 +106,12 @@ func _box_attributes(row: Dictionary, box: Dictionary, print_averages: Dictionar
 			row.info = "About %.0f%% of this collection’s tickets pay no prize. Foils carry a market premium and double winning scratch prizes." % (blank_total/titles.size())
 
 
+func _minutes_to_next_set(run: RunState) -> int:
+	return Trade.Market.SET_MINUTES - Trade.Market.elapsed_minutes(run) % Trade.Market.SET_MINUTES
+
+
 func _market_clock_text(run: RunState) -> String:
-	return "Cash $%d · %d min until the next set" % [run.bankroll, Trade.Market.SET_MINUTES - Trade.Market.elapsed_minutes(run) % Trade.Market.SET_MINUTES]
+	return "Cash $%d · %d min until the next set" % [run.bankroll, _minutes_to_next_set(run)]
 
 
 func _request_name(request: Dictionary) -> String:
@@ -281,14 +285,14 @@ func _browse_option(c: Dictionary) -> Dictionary:
 				elif c.side=="Cargo" and Stock.Cargo.seal_broken(run,run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(c.id,{})):
 					summary += "That seal has been opened. Finish it on your scratch mat."
 				elif c.side=="Cargo" and Trade.set_for(run).used.has("sealed"):
-					summary += "I’ve filled my sealed order. Try me in %d game minutes." % (Trade.Market.SET_MINUTES-Trade.Market.elapsed_minutes(run)%Trade.Market.SET_MINUTES)
+					summary += "I’ve filled my sealed order. Try me in %d game minutes." % _minutes_to_next_set(run)
 				elif c.side=="Vince" and str(item.get("condition","")).begins_with("Winner"):
 					summary += "That’s a winning ticket. I can cash your winners for $%d per ticket." % Trade.VINCE_REDEMPTION_FEE
 					choices.append(_response("redeem","Cash my winners"))
 				elif c.side=="Vince" and item.get("condition","Untouched")!="Untouched":
 					summary += "I buy untouched tickets. This one is a keepsake." if item.get("condition")!="Partly scratched" else "Finish this one on your scratch mat first. A winner can be cashed."
 				elif c.side=="Vince":
-					summary += "I’ve bought my two ticket lots this set. Try another buyer or come back in %d game minutes." % (Trade.Market.SET_MINUTES-Trade.Market.elapsed_minutes(run)%Trade.Market.SET_MINUTES)
+					summary += "I’ve bought my two ticket lots this set. Try another buyer or come back in %d game minutes." % _minutes_to_next_set(run)
 				else: summary += "There’s no standing offer for this one."
 			else:
 				var dollars := int(str(offer.id).get_slice("/",3))
