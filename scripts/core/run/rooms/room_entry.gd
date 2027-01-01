@@ -218,27 +218,33 @@ static func _retain_world_sequences_bound_to_environment(environment: Dictionary
 		environment[CrewWorldSequenceAdapterScript.CONTAINER_KEY] = retained
 
 
+static func _has_layer(run: RunState, layer_id: String) -> bool:
+	return run.is_layered_environment() and JsonCoerceScript._string_array(run.current_environment.get("layer_ids")).has(layer_id)
+
+
 static func layer_access_status(run: RunState, target_layer_id: String) -> Dictionary:
 	var target_id := target_layer_id.strip_edges()
-	if not run.is_layered_environment() or not JsonCoerceScript._string_array(JsonCoerceScript._copy_array(run.current_environment.get("layer_ids", []))).has(target_id):
+	if not _has_layer(run, target_id):
 		return {"available": false, "hidden": true, "reason": "That room is not part of this venue."}
 	if target_id == str(run.current_environment.get("current_layer_id", "")):
 		return {"available": false, "hidden": true, "reason": "You are already here."}
 	var transition: Dictionary = {}
-	for transition_value in JsonCoerceScript._copy_array(run.current_environment.get("layer_transitions", [])):
-		if typeof(transition_value) == TYPE_DICTIONARY and str((transition_value as Dictionary).get("target_layer_id", "")) == target_id:
-			transition = (transition_value as Dictionary).duplicate(true)
+	for candidate: Dictionary in JsonCoerceScript._dictionary_array(run.current_environment.get("layer_transitions"), false):
+		if str(candidate.get("target_layer_id", "")) == target_id:
+			transition = candidate
 			break
 	if transition.is_empty():
 		return {"available": false, "hidden": true, "reason": "There is no door that way."}
-	var discovery := JsonCoerceScript._copy_dict(run.current_environment.get("layer_discovery", {}))
+	var saved: Variant = run.current_environment.get("layer_discovery")
+	var discovery: Dictionary = saved if saved is Dictionary else {}
 	var already_discovered := bool(discovery.get(target_id, false))
-	if already_discovered and not bool(transition.get("requires_current_access", false)) or not bool(transition.get("requires_discovered", false)) and JsonCoerceScript._copy_array(transition.get("access_paths", [])).is_empty():
+	var raw_paths: Variant = transition.get("access_paths")
+	var paths: Array = raw_paths if raw_paths is Array else []
+	if already_discovered and not bool(transition.get("requires_current_access", false)) or not bool(transition.get("requires_discovered", false)) and paths.is_empty():
 		return {"available": true, "hidden": false, "access_method": "discovered" if already_discovered else "open", "discover_on_enter": false}
-	for path_value in JsonCoerceScript._copy_array(transition.get("access_paths", [])):
-		if typeof(path_value) != TYPE_DICTIONARY:
+	for path in paths:
+		if not path is Dictionary:
 			continue
-		var path: Dictionary = path_value
 		if not _environment_layer_access_path_allows(run, path, discovery, target_id):
 			continue
 		return {
@@ -258,13 +264,15 @@ static func layer_access_status(run: RunState, target_layer_id: String) -> Dicti
 
 static func discover_layer(run: RunState, layer_id: String, method: String = "discovery") -> bool:
 	var clean_id := layer_id.strip_edges()
-	if not run.is_layered_environment() or not JsonCoerceScript._string_array(JsonCoerceScript._copy_array(run.current_environment.get("layer_ids", []))).has(clean_id):
+	if not _has_layer(run, clean_id):
 		return false
 	var discovery := JsonCoerceScript._copy_dict(run.current_environment.get("layer_discovery", {}))
 	var was_discovered := bool(discovery.get(clean_id, false))
 	discovery[clean_id] = true
 	run.current_environment["layer_discovery"] = discovery
-	var states := JsonCoerceScript._copy_dict(run.current_environment.get("layer_states", {}))
+	# Each layer is detached once below, before updating its discovery map.
+	var source: Variant = run.current_environment.get("layer_states")
+	var states: Dictionary = source.duplicate(false) if source is Dictionary else {}
 	for state_id_value in states.keys():
 		var state := JsonCoerceScript._copy_dict(states.get(state_id_value, {}))
 		state["layer_discovery"] = discovery.duplicate(true)
@@ -330,10 +338,10 @@ static func _environment_layer_access_path_allows(run: RunState, path: Dictionar
 		var rank_ids := CrewStateModelScript.RANK_IDS
 		if not rank_ids.has(minimum_rank) or rank_ids.find(str(run.crew_standing().get("rank", "stranger"))) < rank_ids.find(minimum_rank):
 			return false
-	for flag_id in JsonCoerceScript._string_array(JsonCoerceScript._copy_array(path.get("flags_all", []))):
+	for flag_id in JsonCoerceScript._string_array(path.get("flags_all")):
 		if not _environment_layer_flag_truthy(run, flag_id):
 			return false
-	var flags_any := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(path.get("flags_any", [])))
+	var flags_any := JsonCoerceScript._string_array(path.get("flags_any"))
 	if not flags_any.is_empty():
 		var found := false
 		for flag_id in flags_any:
