@@ -221,15 +221,8 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 		var layer_ids := JsonCoerceScript._string_array(layers.keys())
 		if layer_ids.is_empty():
 			return {}
-		var configured_default := str(archetype.get("default_layer_id", layer_ids[0])).strip_edges()
-		var modifiers := JsonCoerceScript._copy_dict(challenge_config.get("modifiers", {}))
-		var overrides := JsonCoerceScript._copy_dict(modifiers.get("environment_layer_overrides", {}))
-		var default_id := str(overrides.get(str(archetype.get("id", "")), configured_default)).strip_edges()
-		if not layer_ids.has(default_id):
-			default_id = configured_default if layer_ids.has(configured_default) else str(layer_ids[0])
-		var primary_id := str(archetype.get("compatibility_primary_layer_id", default_id)).strip_edges()
-		if not layer_ids.has(primary_id):
-			primary_id = default_id
+		var default_id := _default_layer_id(archetype, layer_ids, challenge_config)
+		var primary_id := _primary_layer_id(archetype, layer_ids, default_id)
 		# Fork other floors before generating the primary floor.
 		var layer_rng := rng if default_id == primary_id else rng.fork("environment_layer:%s:%s" % [str(archetype.get("id", "")), default_id])
 		return travel_preview_from_archetype(_archetype_for_layer(archetype, default_id), p_depth, layer_rng, library, challenge_config, selected_scenario)
@@ -512,22 +505,31 @@ static func _durable_layer_states(value: Variant) -> Dictionary:
 	return result
 
 
-static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal) -> EnvironmentInstance:
-	var ids := JsonCoerceScript._string_array(_layer_definitions(archetype).keys())
-	if ids.is_empty():
-		return EnvironmentInstance.new()
+# Preview and arrival must agree on the entrance and which floor uses the main RNG.
+static func _default_layer_id(archetype: Dictionary, ids: Array, challenge_config: Dictionary) -> String:
 	var configured_default := str(archetype.get("default_layer_id", ids[0])).strip_edges()
 	var modifiers := JsonCoerceScript._copy_dict(challenge_config.get("modifiers", {}))
 	var overrides := JsonCoerceScript._copy_dict(modifiers.get("environment_layer_overrides", {}))
 	var default_id := str(overrides.get(str(archetype.get("id", "")), configured_default)).strip_edges()
 	if not ids.has(default_id):
 		default_id = configured_default if ids.has(configured_default) else str(ids[0])
+	return default_id
+
+
+static func _primary_layer_id(archetype: Dictionary, ids: Array, default_id: String) -> String:
+	var primary_id := str(archetype.get("compatibility_primary_layer_id", default_id)).strip_edges()
+	return primary_id if ids.has(primary_id) else default_id
+
+
+static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: RngStream, library: ContentLibrary, challenge_config: Dictionary, selected_scenario: Dictionary, frame_boundary: Signal) -> EnvironmentInstance:
+	var ids := JsonCoerceScript._string_array(_layer_definitions(archetype).keys())
+	if ids.is_empty():
+		return EnvironmentInstance.new()
+	var default_id := _default_layer_id(archetype, ids, challenge_config)
 	var discovery := JsonCoerceScript._copy_dict(archetype.get("layer_discovery_defaults", {}))
 	discovery[default_id] = true
 	var generated_states: Dictionary = {}
-	var primary_layer_id := str(archetype.get("compatibility_primary_layer_id", default_id)).strip_edges()
-	if not ids.has(primary_layer_id):
-		primary_layer_id = default_id
+	var primary_layer_id := _primary_layer_id(archetype, ids, default_id)
 	var forked_rngs: Dictionary = {}
 	for layer_id_value in ids:
 		var layer_id := str(layer_id_value)
