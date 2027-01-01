@@ -339,16 +339,7 @@ static func resolve_in_steps(base_records: Array, projection: Dictionary, enviro
 		passive_audit["sealed_passive"] = true
 		passive_audit["authority_count"] = 0
 		passive_audit["authority_digest"] = passive_digest
-		return {
-			"ok": true,
-			"projection": resolved_projection,
-			"errors": [],
-			"warnings": [],
-			"layout_authority": passive_authority,
-			"layout_authority_digest": passive_digest,
-			"fallback_authority": _fallback_authority(),
-			"layout_audit": passive_audit,
-		}
+		return _resolved_result(resolved_projection, passive_authority, [], passive_audit)
 	if environment.is_empty():
 		return _failed_result(resolved_projection, ["An active scenario presentation requires the current validated room layout."], [], passive_audit)
 	# The active projection is the authoritative scenario identity for placement overrides.
@@ -472,36 +463,17 @@ static func resolve_in_steps(base_records: Array, projection: Dictionary, enviro
 		"deterministic_z_order": true,
 	}
 	if not errors.is_empty():
-		if bool(context.get("authoring_preview", false)):
-			audit["authoring_preview"] = true
-			audit["gameplay_valid"] = false
-			audit["authoring_error_count"] = errors.size()
-			audit["authoring_errors"] = errors.duplicate(true)
-			for error_value in errors:
-				var warning := str(error_value).strip_edges()
-				if not warning.is_empty() and not warnings.has(warning):
-					warnings.append(warning)
-			return {
-				"ok": true,
-				"projection": resolved_projection,
-				"errors": [],
-				"warnings": warnings,
-				"layout_authority": authority,
-				"layout_authority_digest": authority_digest,
-				"fallback_authority": _fallback_authority(),
-				"layout_audit": audit,
-			}
-		return _failed_result(resolved_projection, errors, warnings, audit)
-	return {
-		"ok": true,
-		"projection": resolved_projection,
-		"errors": [],
-		"warnings": warnings,
-		"layout_authority": authority,
-		"layout_authority_digest": authority_digest,
-		"fallback_authority": _fallback_authority(),
-		"layout_audit": audit,
-	}
+		if not bool(context.get("authoring_preview", false)):
+			return _failed_result(resolved_projection, errors, warnings, audit)
+		audit["authoring_preview"] = true
+		audit["gameplay_valid"] = false
+		audit["authoring_error_count"] = errors.size()
+		audit["authoring_errors"] = errors.duplicate(true)
+		for error_value in errors:
+			var warning := str(error_value).strip_edges()
+			if not warning.is_empty() and not warnings.has(warning):
+				warnings.append(warning)
+	return _resolved_result(resolved_projection, authority, warnings, audit)
 
 
 # Expose nonvisual scenario commands on their related visible actors or fixtures.
@@ -1500,6 +1472,19 @@ static func _authority_record(options: Dictionary) -> Dictionary:
 		"z_order": int(options.get("z_order", 0)),
 		"visual_kind": str(options.get("visual_kind", "")),
 		"source": str(options.get("source", "")),
+	}
+
+
+static func _resolved_result(projection: Dictionary, authority: Dictionary, warnings: Array, audit: Dictionary) -> Dictionary:
+	return {
+		"ok": true,
+		"projection": projection,
+		"errors": [],
+		"warnings": warnings,
+		"layout_authority": authority,
+		"layout_authority_digest": audit["authority_digest"],
+		"fallback_authority": _fallback_authority(),
+		"layout_audit": audit,
 	}
 
 
