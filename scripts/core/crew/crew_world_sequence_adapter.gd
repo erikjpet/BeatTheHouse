@@ -114,24 +114,24 @@ static func mount(environment: Dictionary, source: Dictionary, public_instance_t
 	return {"ok": true, "replayed": false, "owner_token": token, "registration_marker": marker, "projection": SequenceRuntimeScript.public_projection(state, definition), "errors": []}
 
 
-static func snapshot(environment: Dictionary, token: String, definition: Dictionary = {}) -> Dictionary:
-	var entry := _dict(_container(environment).get(token, {}))
+static func registration_snapshot(environment: Dictionary, token: String) -> Dictionary:
+	var entry := _dict_view(_dict_view(environment.get(CONTAINER_KEY)).get(token))
 	if entry.is_empty():
 		return {}
-	var result := {
-		"schema_version": int(entry.get("schema_version", 0)),
-		"owner_token": str(entry.get("owner_token", "")),
-		"source": _public_source(_dict(entry.get("source", {}))),
-		"public_instance_token": str(entry.get("public_instance_token", "")),
-		"node_id": str(entry.get("node_id", "")),
-		"registration_marker": str(entry.get("registration_marker", "")),
+	var acknowledgements := _dict(entry.get("outcome_acknowledgements"))
+	var receipts := _dict_view(entry.get("outcome_receipts"))
+	var pending: Array = []
+	var ids := receipts.keys()
+	ids.sort()
+	for receipt_id_value in ids:
+		var receipt_id := str(receipt_id_value)
+		if not acknowledgements.has(receipt_id):
+			pending.append(_dict(receipts.get(receipt_id)))
+	return {
 		"lifecycle": str(entry.get("lifecycle", "")),
-		"outcome_receipts": _dict(entry.get("outcome_receipts", {})),
-		"outcome_acknowledgements": _dict(entry.get("outcome_acknowledgements", {})),
+		"outcome_acknowledgements": acknowledgements,
+		"pending_outcomes": pending,
 	}
-	if SequenceSchemaScript.is_sequence(definition):
-		result["projection"] = SequenceRuntimeScript.public_projection(_dict(entry.get("state", {})), definition)
-	return result
 
 
 static func projection(environment: Dictionary, token: String, definition: Dictionary) -> Dictionary:
@@ -166,20 +166,6 @@ static func sync_owner(environment: Dictionary, token: String, definition: Dicti
 	return _apply_runtime_result(environment, token, definition, func(state: Dictionary) -> Dictionary:
 		return SequenceRuntimeScript._apply_cleanup(state, definition, reason)
 	, LIFECYCLE_CLEANED)
-
-
-static func pending_outcomes(environment: Dictionary, token: String) -> Array:
-	var entry := _dict(_container(environment).get(token, {}))
-	var acknowledgements := _dict(entry.get("outcome_acknowledgements", {}))
-	var receipts := _dict(entry.get("outcome_receipts", {}))
-	var result: Array = []
-	var ids := receipts.keys()
-	ids.sort()
-	for receipt_id_value in ids:
-		var receipt_id := str(receipt_id_value)
-		if not acknowledgements.has(receipt_id):
-			result.append(_dict(receipts.get(receipt_id, {})))
-	return result
 
 
 static func preview_outcome(environment: Dictionary, token: String, definition: Dictionary, outcome: String, owner_cause: Dictionary = {}) -> Dictionary:

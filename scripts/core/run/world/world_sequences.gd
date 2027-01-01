@@ -359,15 +359,18 @@ static func delivery_owner_cause(run: RunState, token: String, outcome: String) 
 
 static func refresh_registration(run: RunState, token: String, preserve_pending: bool = true) -> void:
 	if not run.world_sequence_registrations.has(token): return
-	var snapshot := CrewWorldSequenceAdapterScript.snapshot(run.current_environment, token, registered_definition(run, token))
+	# A restored registration can precede its cached definition.
+	if not run._world_sequence_definition_cache.has(token):
+		registered_definition(run, token)
+	var snapshot := CrewWorldSequenceAdapterScript.registration_snapshot(run.current_environment, token)
 	if snapshot.is_empty(): return
 	var registration := JsonCoerceScript._copy_dict(run.world_sequence_registrations.get(token, {}))
 	var adapter_lifecycle := str(snapshot.get("lifecycle", ""))
 	registration["lifecycle"] = "mounted" if adapter_lifecycle == "active" else adapter_lifecycle if not adapter_lifecycle.is_empty() else str(registration.get("lifecycle", "mounted"))
-	registration["outcome_acknowledgements"] = JsonCoerceScript._copy_dict(snapshot.get("outcome_acknowledgements", {}))
-	var live_pending := CrewWorldSequenceAdapterScript.pending_outcomes(run.current_environment, token)
+	registration["outcome_acknowledgements"] = snapshot.outcome_acknowledgements
+	var live_pending: Array = snapshot.pending_outcomes
 	if not live_pending.is_empty() or not preserve_pending:
-		registration["pending_outcomes"] = live_pending.duplicate(true)
+		registration["pending_outcomes"] = live_pending
 	run.world_sequence_registrations[token] = registration
 
 
