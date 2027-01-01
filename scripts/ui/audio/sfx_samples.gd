@@ -898,12 +898,15 @@ static func _win_bell(local: float, frame: int, seed: int, base_frequency: float
 
 
 static func _clay_chip_clack(local: float, frame: int, seed: int, strength: float) -> float:
-	if local < 0.0:
+	# The ring is the last part of a chip hit to fade out.
+	const RING_SECONDS := 0.16
+	if local < 0.0 or local > RING_SECONDS:
 		return 0.0
-	var edge := _soft_noise(frame, seed, 3) * 0.070 * _pulse_window(local, 0.0, 0.030)
+	var contact := _pulse_window(local, 0.0, 0.030)
+	var edge := _soft_noise(frame, seed, 3) * 0.070 * contact if contact != 0.0 else 0.0
 	var body := _warm_tone(local, 176.0 + float(seed % 37), 0.16) * 0.085 * _decay_env(local, 0.13, 0.001, 0.095)
 	var low := _body_thump(local, 0.14, 118.0 + float(seed % 23), 0.20)
-	var faint_ring := sin(TAU * (330.0 + float(seed % 71)) * local) * 0.030 * _decay_env(local, 0.16, 0.002, 0.110)
+	var faint_ring := sin(TAU * (330.0 + float(seed % 71)) * local) * 0.030 * _decay_env(local, RING_SECONDS, 0.002, 0.110)
 	return (edge + body + low + faint_ring) * strength
 
 
