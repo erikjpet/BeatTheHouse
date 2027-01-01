@@ -581,25 +581,24 @@ static func _replay_causal_records(initial: Dictionary, definition: Dictionary, 
 			if batch_ordinal != expected_fact_batch_ordinal or int(batch.get("batch_ordinal", -1)) != batch_ordinal or requested_boundary < 0 or target_boundary < 0:
 				return {"ok": false, "state": initial, "errors": ["scenario causal fact batches are missing, duplicated, or reordered"]}
 			var batch_fact_index := 0
+			var queue_checked := false
 			while record_index < causal_records.size() and str(JsonCoerceScript._copy_dict(causal_records[record_index]).get("kind", "")) == "fact" and int(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(causal_records[record_index]).get("record", {})).get("flush_batch_ordinal", -1)) == batch_ordinal:
 				var fact_record := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(causal_records[record_index]).get("record", {}))
 				if batch_fact_index >= expected_receipt_keys.size() or str(fact_record.get("receipt_key", "")) != str(expected_receipt_keys[batch_fact_index]) or int(fact_record.get("flush_boundary_serial", -1)) != target_boundary:
 					return {"ok": false, "state": initial, "errors": ["scenario causal fact batch contains conflicting flush boundaries"]}
 				var envelope := JsonCoerceScript._copy_dict(fact_record.get("envelope", {}))
-				# The first enqueue and the flush normalize the entire state.
-				# Between them only the checked queue and its serial grow.
-				var reuse_state := batch_fact_index > 0 \
-						and OperationRegistryScript.validate_bounded_variant("scenario runtime state", state).is_empty()
-				var queued := SequenceRuntimeScript.enqueue_fact(state, definition, envelope, reuse_state)
+				var queued := SequenceRuntimeScript.enqueue_fact(state, definition, envelope, queue_checked)
 				if not bool(queued.get("ok", false)) or bool(queued.get("duplicate", false)):
 					return {"ok": false, "state": initial, "errors": ["scenario causal replay rejected a journaled fact: %s" % JSON.stringify(queued.get("errors", []))]}
-				# Replay owns the state returned by both queue operations.
+				# The first enqueue normalizes the whole room. Only the checked
+				# queue and serial change before flush. Recheck the size limits.
 				state = queued.state
+				queue_checked = OperationRegistryScript.validate_bounded_variant("scenario runtime state", state).is_empty()
 				record_index += 1
 				batch_fact_index += 1
 			if batch_fact_index != expected_receipt_keys.size():
 				return {"ok": false, "state": initial, "errors": ["scenario causal fact batch delimiter count does not match its facts"]}
-			var flushed := SequenceRuntimeScript.flush_facts(state, definition, requested_boundary)
+			var flushed := SequenceRuntimeScript.flush_facts(state, definition, requested_boundary, queue_checked)
 			if not bool(flushed.get("ok", false)):
 				return {"ok": false, "state": initial, "errors": ["scenario causal replay rejected a journaled fact batch: %s" % JSON.stringify(flushed.get("errors", []))]}
 			state = flushed.state
