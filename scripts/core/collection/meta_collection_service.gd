@@ -1428,14 +1428,17 @@ func commit_missing_victory_prize(run_receipt: String, prize: Dictionary) -> Dic
 
 
 func _commit_terminal_prize(receipt: String, intent_json: String, plan: Dictionary, sequence: int) -> Dictionary:
-	var receipts := JsonCoerceScript._copy_dict(_store.get("terminal_special_outcomes", {}))
+	var history: Variant = _store.get("terminal_special_outcomes")
+	var receipts: Dictionary = history if history is Dictionary else {}
 	if receipts.has(receipt):
 		var recorded := JsonCoerceScript._copy_dict(receipts[receipt])
 		if str(recorded.get("intent_json", "")) != intent_json or typeof(recorded.get("result")) != TYPE_DICTIONARY or not bool(recorded["result"].get("ok", false)):
 			return {"ok": false, "message": PlayerTextScript.support_message("The terminal collection receipt does not match its outcome.")}
-		var reused := _terminal_special_result(JsonCoerceScript._copy_dict(recorded["result"]))
+		var reused := _terminal_special_result(recorded["result"])
 		reused["reused"] = true
 		return reused
+	# Only the new entry changes. Save detaches all records from old views.
+	receipts = receipts.duplicate(false)
 	var before := _ticket_rollback()
 	_store["next_terminal_special_receipt_id"] = maxi(int(_store.get("next_terminal_special_receipt_id", 1)), sequence + 1)
 	var result := _terminal_special_result(stage_terminal_special_outcome(plan))
