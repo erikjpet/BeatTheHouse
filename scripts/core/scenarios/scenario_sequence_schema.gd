@@ -544,6 +544,7 @@ static func _validate_phase_graph(label: String, authored: Dictionary, graph: Di
 		errors.append("%s phase_graph exceeds %d phases." % [label, MAX_PHASES])
 	var ids: Dictionary = {}
 	var branch_ids: Dictionary = {}
+	var persistent_exit := _has_persistent_initial_safe_exit(authored)
 	for phase_value in phases:
 		if typeof(phase_value) != TYPE_DICTIONARY:
 			errors.append("%s phase must be a dictionary." % label)
@@ -570,7 +571,8 @@ static func _validate_phase_graph(label: String, authored: Dictionary, graph: Di
 				elif operation_registry != null and operation_registry.has_method("validate_operation"):
 					for operation_error in operation_registry.call("validate_operation", family, operation_value as Dictionary):
 						errors.append("%s phase %s: %s" % [label, phase_id, str(operation_error)])
-		_validate_phase_safe_exit(label, authored, phase_data, errors)
+		if not persistent_exit:
+			_validate_phase_safe_exit(label, authored, phase_data, errors)
 		var branches := _array(phase_data.get("branches", []))
 		if branches.is_empty():
 			errors.append("%s phase %s is a dead end without a terminal branch." % [label, phase_id])
@@ -798,7 +800,7 @@ static func verified_declared_targets(definition: Dictionary, target_inventory: 
 
 
 static func _validate_phase_safe_exit(label: String, authored: Dictionary, phase_data: Dictionary, errors: Array) -> void:
-	var has_safe_exit := _has_persistent_initial_safe_exit(authored)
+	var has_safe_exit := false
 	var blocked_targets: Dictionary = {}
 	var alternate_commands: Dictionary = {}
 	for operation_value in _array(phase_data.get("interaction_ops", [])):
