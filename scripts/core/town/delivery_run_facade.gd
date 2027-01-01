@@ -155,17 +155,17 @@ func _delivery_begin(spec: Dictionary, mode: String) -> Dictionary:
 	# Accepting a job uses unlock_nodes, which already detached every room.
 	_run.world_map = resolved_targets["world_map"]
 	active_delivery_run = state
-	if str(JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {})).get("cargo_state", "")) == DeliveryRunModelScript.CARGO_CARRIED:
-		_delivery_add_inventory_cargo()
+	_delivery_add_inventory_cargo()
 	var membership: Dictionary = _run.prepare_current_environment_object_membership_for_publication()
 	if not bool(membership.get("ok", false)):
 		_run.from_dict(rollback_run)
 		return {"ok": false, "message": _membership_error(membership, "That route cannot be placed in this room safely."), "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
-	var target := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_array(delivery_snapshot().get("targets", []))[0])
+	var view := delivery_snapshot()
+	var target: Dictionary = view.targets[0]
 	var message := "The route is marked. Find %s at %s." % [str(target.get("contact_label", "the marked contact")), str(target.get("label", "the destination"))]
 	if str(active_delivery_run.get("deadline_kind", DeliveryRunModelScript.DEADLINE_ACTIONS)) == DeliveryRunModelScript.DEADLINE_CLOCK:
 		message = "Package accepted. %s" % CrewDeliveryScheduleScript.timing_text(active_delivery_run, true)
-	return {"ok": true, "snapshot": delivery_snapshot(), "message": message}
+	return {"ok": true, "snapshot": view, "message": message}
 
 
 func delivery_physical_interactions() -> Array:
@@ -293,8 +293,7 @@ func delivery_apply_physical_action(verb: String, idempotency_key: String) -> Di
 	if JSON.stringify(candidate) == before:
 		return {"ok": false, "message": "The route no longer accepts that action."}
 	active_delivery_run = candidate
-	var cargo_after := str(JsonCoerceScript._copy_dict(delivery_snapshot().get("physical", {})).get("cargo_state", ""))
-	if action == "retrieve" and cargo_after == DeliveryRunModelScript.CARGO_CARRIED:
+	if action == "retrieve":
 		_delivery_add_inventory_cargo()
 	elif action in ["stash", "ditch"]:
 		_delivery_remove_inventory_cargo()
@@ -720,7 +719,7 @@ func _delivery_contact_label(node: Dictionary) -> String:
 
 
 func _delivery_add_inventory_cargo() -> void:
-	if str(active_delivery_run.get("cargo_id", "")) == "crew_package":
+	if str(active_delivery_run.get("cargo_id", "")) == "crew_package" and bool(delivery_snapshot().get("carrying_contraband", false)):
 		RunState.ItemGrants.grant(_run, "crew_package", "story")
 
 
