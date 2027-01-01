@@ -224,44 +224,52 @@ static func _finish_encoding(encoded: Dictionary, registry: Dictionary) -> Dicti
 	return encoded
 
 
+class RoomRegistry:
+	var source: Dictionary = {}
+	var shared: Dictionary = {}
+	var decoded: Dictionary = {}
+
+
+# Takes ownership of the private JSON tree returned by the unpacker.
 static func decode_in_steps(saved_state: Dictionary, frame_boundary: Signal) -> Dictionary:
 	if int(saved_state.get(CODEC_KEY, 0)) <= 0:
 		var legacy: Variant = _restore_exact_integer_markers(saved_state)
 		return legacy as Dictionary if typeof(legacy) == TYPE_DICTIONARY else {}
 	var registry_value: Variant = saved_state.get(REGISTRY_KEY, {})
-	var registry: Dictionary = _expand_environment_registry_deltas(registry_value as Dictionary) if typeof(registry_value) == TYPE_DICTIONARY else {}
+	var rooms := RoomRegistry.new()
+	if registry_value is Dictionary:
+		rooms.source = _expand_environment_registry_deltas(registry_value, rooms.shared)
 	var root: Dictionary = saved_state.duplicate(false)
 	root.erase(CODEC_KEY)
 	root.erase(REGISTRY_KEY)
-	var decoded_rooms: Dictionary = {}
 	if frame_boundary.is_null() or root.has(SCENARIO_DEFINITION_REF_KEY) or root.size() == 1:
-		var decoded: Variant = _decode_value(root, registry, decoded_rooms)
+		var decoded: Variant = _decode_value(root, rooms)
 		return decoded as Dictionary if typeof(decoded) == TYPE_DICTIONARY else {}
 	var decoded_state: Dictionary = {}
 	var frame_started := Time.get_ticks_usec()
 	for key in root:
 		var value: Variant = root[key]
 		if key == "town_state":
-			decoded_state[key] = await _decode_town_in_steps(value, registry, decoded_rooms, frame_boundary)
+			decoded_state[key] = await _decode_town_in_steps(value, rooms, frame_boundary)
 		else:
-			decoded_state[key] = _decode_value(value, registry, decoded_rooms)
+			decoded_state[key] = _decode_value(value, rooms)
 		if Time.get_ticks_usec() - frame_started >= 6000:
 			await frame_boundary
 			frame_started = Time.get_ticks_usec()
 	return decoded_state
 
 
-static func _decode_town_in_steps(value: Variant, registry: Dictionary, decoded_rooms: Dictionary, frame_boundary: Signal, depth: int = 0) -> Variant:
+static func _decode_town_in_steps(value: Variant, rooms: RoomRegistry, frame_boundary: Signal, depth: int = 0) -> Variant:
 	if value is not Dictionary or value.has(SCENARIO_DEFINITION_REF_KEY) \
 			or (value.size() == 1 and (value.has(ENVIRONMENT_REF_KEY) or value.get(EXACT_INT_KEY) is String)):
-		return _decode_value(value, registry, decoded_rooms)
+		return _decode_value(value, rooms)
 	var result: Dictionary = {}
 	var frame_started := Time.get_ticks_usec()
 	for key in value:
 		if depth < TOWN_DEFINITIONS_PATH.size() and key == TOWN_DEFINITIONS_PATH[depth]:
-			result[key] = await _decode_town_in_steps(value[key], registry, decoded_rooms, frame_boundary, depth + 1)
+			result[key] = await _decode_town_in_steps(value[key], rooms, frame_boundary, depth + 1)
 		else:
-			result[key] = _decode_value(value[key], registry, decoded_rooms)
+			result[key] = _decode_value(value[key], rooms)
 		if Time.get_ticks_usec() - frame_started >= 6000:
 			await frame_boundary
 			frame_started = Time.get_ticks_usec()
@@ -338,7 +346,7 @@ static func _delta_is_smaller(delta: Dictionary, environment: Dictionary) -> boo
 	return false
 
 
-static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionary:
+static func _expand_environment_registry_deltas(source: Dictionary, shared: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
 	for ref_value in source.keys():
 		var value: Variant = source.get(ref_value)
@@ -350,6 +358,10 @@ static func _expand_environment_registry_deltas(source: Dictionary) -> Dictionar
 		var base_value: Variant = result.get(base_ref)
 		if typeof(base_value) != TYPE_DICTIONARY:
 			return {}
+		# A delta can share unchanged subtrees with an earlier room.
+		# Detach each room on first use, in either reference order.
+		shared[base_ref] = true
+		shared[ref_value] = true
 		result[ref_value] = _apply_dictionary_patch(base_value, entry.get(SCENARIO_DEFINITION_PATCH_KEY, {})) if entry.has(SCENARIO_DEFINITION_PATCH_KEY) else base_value
 	return result
 
@@ -903,7 +915,7 @@ static func _compact_slot_game_states(environment: Dictionary) -> void:
 	environment["game_states"] = states
 
 
-static func _decode_value(value: Variant, registry: Dictionary, decoded_rooms: Dictionary) -> Variant:
+static func _decode_value(value: Variant, rooms: RoomRegistry) -> Variant:
 	if typeof(value) == TYPE_DICTIONARY:
 		var source: Dictionary = value
 		if source.has(SCENARIO_DEFINITION_REF_KEY):
@@ -912,23 +924,29 @@ static func _decode_value(value: Variant, registry: Dictionary, decoded_rooms: D
 			return int(str(source.get(EXACT_INT_KEY, "0")))
 		if source.size() == 1 and source.has(ENVIRONMENT_REF_KEY):
 			var ref := str(source.get(ENVIRONMENT_REF_KEY, ""))
-			if not decoded_rooms.has(ref):
-				var stored: Variant = registry.get(ref, {})
-				var room: Variant = _decode_value(stored, registry, decoded_rooms) if typeof(stored) == TYPE_DICTIONARY else {}
-				decoded_rooms[ref] = room
+			if not rooms.decoded.has(ref):
+				var stored: Variant = rooms.source.get(ref, {})
+				if stored is Dictionary and rooms.shared.has(ref):
+					stored = stored.duplicate(true)
+				var room: Variant = _decode_value(stored, rooms) if stored is Dictionary else {}
+				rooms.decoded[ref] = room
 				return room
-			var decoded: Variant = decoded_rooms[ref]
+			var decoded: Variant = rooms.decoded[ref]
 			return decoded.duplicate(true) if decoded is Dictionary or decoded is Array else decoded
-		var result: Dictionary = {}
+		# The unpacker supplies a private JSON tree. Only nested containers
+		# can hold markers or room references.
 		for key in source:
 			var child: Variant = source[key]
-			result[key] = _decode_value(child, registry, decoded_rooms) if child is Dictionary or child is Array else child
-		return result
+			if child is Dictionary or child is Array:
+				source[key] = _decode_value(child, rooms)
+		return source
 	if typeof(value) == TYPE_ARRAY:
-		var result: Array = []
-		for child in value as Array:
-			result.append(_decode_value(child, registry, decoded_rooms) if child is Dictionary or child is Array else child)
-		return result
+		var items: Array = value
+		for index in items.size():
+			var child: Variant = items[index]
+			if child is Dictionary or child is Array:
+				items[index] = _decode_value(child, rooms)
+		return items
 	return value
 
 
@@ -1020,7 +1038,7 @@ static func _decode_seeded_scenario_definition(entry: Dictionary) -> Dictionary:
 	if definition.is_empty():
 		return {}
 	if entry.has(SCENARIO_DEFINITION_PATCH_KEY):
-		var decoded_patch: Variant = _decode_value(entry.get(SCENARIO_DEFINITION_PATCH_KEY), {}, {})
+		var decoded_patch: Variant = _decode_value(entry.get(SCENARIO_DEFINITION_PATCH_KEY), RoomRegistry.new())
 		var patched: Variant = _apply_dictionary_patch(definition, decoded_patch)
 		return patched as Dictionary if typeof(patched) == TYPE_DICTIONARY else {}
 	return definition
@@ -1091,8 +1109,8 @@ static func _apply_dictionary_patch(base: Variant, patch: Variant) -> Variant:
 		return patch_dict.get(PATCH_VALUE_KEY)
 	if typeof(base) != TYPE_DICTIONARY:
 		return base
-	# Registry entries are read only until decode builds each room. Scenario
-	# definitions arrive as private copies. Only patched dictionaries change.
+	# Delta expansion tracks shared branches until the first room lookup.
+	# Scenario definitions arrive as private copies.
 	var result := (base as Dictionary).duplicate(false)
 	var changed_value: Variant = patch_dict.get(PATCH_DICTIONARY_KEY, {})
 	if typeof(changed_value) == TYPE_DICTIONARY:
