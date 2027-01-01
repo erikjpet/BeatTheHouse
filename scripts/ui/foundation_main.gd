@@ -13,7 +13,6 @@ const StoreSaves := preload("res://scripts/ui/foundation/session/store_saves.gd"
 const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
 const Practice := preload("res://scripts/ui/foundation/menus/practice.gd")
 const RoomCatalog := preload("res://scripts/ui/foundation/rooms/room_catalog.gd")
-const RoomRuntime := preload("res://scripts/ui/foundation/rooms/room_runtime.gd")
 const RunConfiguration := preload("res://scripts/ui/foundation/session/run_configuration.gd")
 const RunStart := preload("res://scripts/ui/foundation/session/run_start.gd")
 const SceneOverlays := preload("res://scripts/ui/foundation/presentation/scene_overlays.gd")
@@ -215,6 +214,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"SfxPlayerScript": "res://scripts/ui/audio/sfx_player.gd",
 	"EnvironmentInteractionViewModelScript": "res://scripts/ui/rooms/environment_interaction_view_model.gd",
 	"TransactionsScript": "res://scripts/ui/foundation/rooms/transactions.gd",
+	"RoomRuntimeScript": "res://scripts/ui/foundation/rooms/room_runtime.gd",
 	"RoomInteractionScript": "res://scripts/ui/foundation/rooms/room_interaction.gd",
 	"EnvironmentInteractionControllerScript": "res://scripts/ui/rooms/environment_interaction_controller.gd",
 	"FoundationActionViewModelScript": "res://scripts/ui/foundation_action_view_model.gd",
@@ -752,7 +752,12 @@ var room_interaction: RefCounted:
 		if room_interaction == null:
 			room_interaction = script_loader.create_controller("RoomInteractionScript")
 		return room_interaction
-var room_runtime: RoomRuntime = RoomRuntime.new(self)
+var RoomRuntimeScript: Script
+var room_runtime: RefCounted:
+	get:
+		if room_runtime == null:
+			room_runtime = script_loader.create_controller("RoomRuntimeScript")
+		return room_runtime
 var room_workshop: RefCounted:
 	get:
 		if room_workshop == null:
@@ -814,7 +819,6 @@ func _init() -> void:
 	_advance_game_surface_automation_callable = Callable(self, "_advance_game_surface_automation")
 	_advance_game_surface_realtime_callable = Callable(self, "_advance_game_surface_realtime_state")
 	_advance_presented_bankroll_callable = Callable(self, "_advance_presented_bankroll")
-	_advance_environment_game_runtime_callable = room_runtime.advance
 	_flush_pending_autosave_callable = autosaves.flush_if_ready
 
 
@@ -975,7 +979,7 @@ func _advance_clock_in_steps(delta: float, frame_boundary: Signal) -> void:
 		return
 	var scratch_env := run_state.current_environment
 	var scratch_machine: Dictionary = scratch_env.get("game_states", {}).get("scratch_tickets", {})
-	var room_refresh_needed := not scratch_machine.is_empty() and room_runtime.advance_ticket_line(scratch_machine, delta)
+	var room_refresh_needed: bool = not scratch_machine.is_empty() and room_runtime.advance_ticket_line(scratch_machine, delta)
 	var minutes_per_second := FirstNightDemo.MINUTES_PER_SECOND if FirstNightDemo.enabled() else GAME_CLOCK_MINUTES_PER_REAL_SECOND
 	environment_clock_fractional_minutes += maxf(0.0, delta) * minutes_per_second
 	var elapsed_minutes := int(floor(environment_clock_fractional_minutes))

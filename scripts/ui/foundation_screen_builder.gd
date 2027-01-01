@@ -459,6 +459,7 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 		return false
 	match host.run_ui_build_stage:
 		0:
+			host._advance_environment_game_runtime_callable = host.room_runtime.advance
 			host.run_screen = Control.new()
 			host.run_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 			host.run_screen.clip_contents = true
