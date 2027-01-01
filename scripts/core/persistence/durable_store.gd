@@ -255,14 +255,17 @@ static func _remove_if_exists(absolute_path: String) -> Error:
 
 
 static func _result(ok: bool, error: Error, error_code: String, outcome: String, data: Dictionary = {}) -> Dictionary:
-	var extra := {
-		KeysScript.OUTCOME: outcome,
-		"data": data,
-	}
+	var extra := {KeysScript.OUTCOME: outcome, "data": {}}
+	var result: Dictionary
 	if ok:
-		return IoResultScript.ok(extra)
-	var message := error_code.replace("_", " ").capitalize()
-	return IoResultScript.failed(error, error_code, message, extra)
+		result = IoResultScript.ok(extra)
+	else:
+		var message := error_code.replace("_", " ").capitalize()
+		result = IoResultScript.failed(error, error_code, message, extra)
+	# IoResult copies its extras. The parser owns a fresh tree and validators
+	# only inspect it, so transfer that tree to the reader after building status.
+	result["data"] = data
+	return result
 
 
 static func _merge_status(result: Dictionary, primary: Dictionary, backup: Dictionary) -> void:
