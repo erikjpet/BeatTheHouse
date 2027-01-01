@@ -918,18 +918,7 @@ func hover_badge(local_position: Vector2) -> bool:
 
 
 func activate_at_local_position(local_position: Vector2) -> bool:
-	var action_entry := _selected_info_action_entry_at_local_position(local_position)
-	if action_entry.is_empty() or not bool(action_entry.get("enabled", false)):
-		return false
-	var info := selection()
-	var object_id := str(info.get("object_id", canvas.selected_object_id))
-	if object_id.is_empty():
-		return false
-	canvas.set_selected_object(object_id)
-	canvas.object_focused.emit(object_id)
-	var emit_object_id := str(action_entry.get("emit_object_id", "")).strip_edges()
-	canvas.object_activated.emit(emit_object_id if not emit_object_id.is_empty() else object_id)
-	return true
+	return _activate_selected_info_action_entry(_selected_info_action_entry_at_local_position(local_position))
 
 
 func activate_by_index() -> bool:
