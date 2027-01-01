@@ -342,7 +342,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 		return {"ok": true, "bag": recorded, "reused": true}
 	if int(marker.get("bagdef_id", -1)) < 0 or str(marker.get("marker_id", "")).is_empty():
 		return {"ok": false, "message": "That bag cannot be extracted."}
-	var before := snapshot()
+	var before := _ticket_rollback()
 	var bag := existing_bag.duplicate(true)
 	if bag.is_empty():
 		bag = grant_bag(int(marker.get("bagdef_id", -1)), str(marker.get("rng_seed", "")), marker)
@@ -352,7 +352,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	var save_error := save()
 	if save_error != OK:
 		# Discard uncommitted staging without restoring older state.
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return {"ok": false, "save_error": save_error, "message": "Collection bag could not be saved. Please try again."}
 	return {"ok": true, "bag": bag, "reused": not existing_bag.is_empty()}
 
@@ -1083,7 +1083,7 @@ func commit_terminal_container_claim(run_receipt: String, item_id: String, loade
 	var existing := terminal_container_claim(run_receipt)
 	if not existing.is_empty():
 		return {"ok": true, "container": existing}
-	var before := snapshot()
+	var before := _ticket_rollback()
 	var container := grant_container(item_id)
 	if container.is_empty():
 		CollectionItemResolverScript.prepare_keepsakes(loaded_items)
@@ -1096,7 +1096,7 @@ func commit_terminal_container_claim(run_receipt: String, item_id: String, loade
 	var claims: Dictionary = _store["terminal_container_claims"]
 	claims[run_receipt] = container
 	if save() != OK:
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return {"ok": false, "message": "Your item could not be saved. Choose it again to retry."}
 	return {"ok": true, "container": container}
 
@@ -1436,14 +1436,14 @@ func _commit_terminal_prize(receipt: String, intent_json: String, plan: Dictiona
 		var reused := _terminal_special_result(JsonCoerceScript._copy_dict(recorded["result"]))
 		reused["reused"] = true
 		return reused
-	var before := snapshot()
+	var before := _ticket_rollback()
 	_store["next_terminal_special_receipt_id"] = maxi(int(_store.get("next_terminal_special_receipt_id", 1)), sequence + 1)
 	var result := _terminal_special_result(stage_terminal_special_outcome(plan))
 	receipts[receipt] = {"intent_json": intent_json, "result": result.duplicate(true)}
 	_store["terminal_special_outcomes"] = receipts
 	var save_error := save()
 	if save_error != OK:
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return {"ok": false, "save_error": save_error, "message": "Collection changes could not be saved. Choose Save to retry."}
 	return result
 
