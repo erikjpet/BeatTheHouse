@@ -1041,9 +1041,8 @@ static func _add_rendered_identity(collections: Dictionary, presentation_ids: Di
 
 
 static func _add(collections: Dictionary, collection_key: String, identity: String) -> void:
-	var values := _array(collections.get(collection_key, []))
+	var values: Array = collections[collection_key]
 	if not values.has(identity): values.append(identity)
-	collections[collection_key] = values
 
 
 static func _remove_guaranteed_from_possible(guaranteed: Dictionary, possible: Dictionary) -> void:
