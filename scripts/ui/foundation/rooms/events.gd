@@ -158,11 +158,11 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	if event_definition.is_empty():
 		app._show_message("Event definition is missing.")
 		return {"terminal_result": {"ok": false, "errors": ["Event definition is missing."]}}
-	var event_module := app.talk_queue.crew_delivery_event_module(event_definition)
+	var event_module: EventModule = app.talk_queue.crew_delivery_event_module(event_definition)
 	var event_context := _pending_event_trigger_context(event_id)
 	if resolving_talk:
 		event_context = FoundationMain.JsonCoerceScript._copy_dict(talk_entry.get("context", {}))
-	var event_environment := app.talk_queue.event_environment_for_context(event_context)
+	var event_environment: Dictionary = app.talk_queue.event_environment_for_context(event_context)
 	if not event_module.can_trigger(app.run_state, event_environment, event_context):
 		app._show_message("Event cannot trigger right now.")
 		if resolving_talk and app.run_state != null and not app.conversations.event_is_person_conversation(event_id):
@@ -185,7 +185,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 			return {"terminal_result": {"ok": false, "errors": ["That game is unavailable."]}}
 		destination = targets[requested]
 		choice_id = "change_table"
-	var popup_rect := app.talk_queue.talk_dock_panel_rect() if resolving_talk else app.popup_choices.popup_rect()
+	var popup_rect: Rect2 = app.talk_queue.talk_dock_panel_rect() if resolving_talk else app.popup_choices.popup_rect()
 	var had_event_popup := bool(app.pending_event_choice_popup_snapshot.get("visible", false))
 	var popup_type := str(app.pending_event_choice_popup_snapshot.get("popup_type", ""))
 	var was_triggered_popup := popup_type == "triggered_event"

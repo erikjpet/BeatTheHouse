@@ -24,7 +24,6 @@ const StatusHud := preload("res://scripts/ui/foundation/presentation/status_hud.
 const SurfaceClock := preload("res://scripts/ui/foundation/tables/surface_clock.gd")
 const SurfaceRefresh := preload("res://scripts/ui/foundation/tables/surface_refresh.gd")
 const TableCommands := preload("res://scripts/ui/foundation/tables/table_commands.gd")
-const TalkQueue := preload("res://scripts/ui/foundation/dialogue/talk_queue.gd")
 const TravelTransition := preload("res://scripts/ui/foundation/travel/travel_transition.gd")
 const UiRecovery := preload("res://scripts/ui/foundation/session/ui_recovery.gd")
 const UiStyle := preload("res://scripts/ui/foundation/presentation/ui_style.gd")
@@ -199,6 +198,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"HeatGainFeedbackOverlayScript": "res://scripts/ui/hud/heat_gain_feedback_overlay.gd",
 	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
+	"TalkQueueScript": "res://scripts/ui/foundation/dialogue/talk_queue.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"ConversationsScript": "res://scripts/ui/foundation/dialogue/conversations.gd",
 	"RoomEventsScript": "res://scripts/ui/foundation/rooms/events.gd",
@@ -768,7 +768,12 @@ var status_hud: StatusHud = StatusHud.new(self)
 var surface_clock: SurfaceClock = SurfaceClock.new(self)
 var surface_refresh: SurfaceRefresh = SurfaceRefresh.new(self)
 var table_commands: TableCommands = TableCommands.new(self)
-var talk_queue: TalkQueue = TalkQueue.new(self)
+var TalkQueueScript: Script
+var talk_queue: RefCounted:
+	get:
+		if talk_queue == null:
+			talk_queue = script_loader.create_controller("TalkQueueScript")
+		return talk_queue
 var TransactionsScript: Script
 var transactions: RefCounted:
 	get:
@@ -790,8 +795,6 @@ var wager_gate: WagerGate = WagerGate.new(self)
 
 func _init() -> void:
 	cabinet_entry.practice_exited.connect(practice.return_to_crt_selector)
-	talk_queue.entry_presented.connect(coach_guidance.sync_coach_panel_for_talk_dock)
-	talk_queue.entry_presented.connect(coach_guidance.sync_talk_dock_coach_avoid_rect)
 	financial_hud_refresh_callable = status_hud.refresh_financial_hud_if_dirty
 	_apply_run_screen_layout_callable = Callable(self, "_apply_run_screen_layout")
 	_advance_run_game_clock_callable = Callable(self, "_advance_run_game_clock_for_frame")
@@ -1750,7 +1753,7 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 		talk_queue.refresh_talk_dock()
 		return true
 	debug_stage_started_usec = Time.get_ticks_usec() if debug_enabled else 0
-	var unavoidable_triggered := talk_queue.maybe_trigger_unavoidable_event(source)
+	var unavoidable_triggered: bool = talk_queue.maybe_trigger_unavoidable_event(source)
 	if debug_enabled:
 		debug_timing["interrupt_unavoidable_event"] = Time.get_ticks_usec() - debug_stage_started_usec
 	return unavoidable_triggered

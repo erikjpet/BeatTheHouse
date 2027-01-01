@@ -567,7 +567,7 @@ func resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 			app.ticket_desk.open_sal_ticket_counter()
 		return
 	var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
-	var event_environment := app.talk_queue.event_environment_for_context(context)
+	var event_environment: Dictionary = app.talk_queue.event_environment_for_context(context)
 	var event_module := EventModule.new()
 	event_module.setup(_dialogue_choice_event_definition(entry, option, choice_definition, effects), app.library)
 	var inventory_before: Dictionary = app.inventory_ui.run_inventory_id_set()

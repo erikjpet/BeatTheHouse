@@ -89,7 +89,7 @@ func _roll(id: String) -> bool:
 	run.event_cadence.visit_should_fire = true
 	run.event_cadence.visit_min_action = 0
 	run.event_cadence.rng_state = 1741 # First roll is 12.
-	var context := app.talk_queue._event_action_trigger_context("game_action")
+	var context: Dictionary = app.talk_queue._event_action_trigger_context("game_action")
 	context.turns = 3
 	app.talk_queue.enqueue_triggered_events_for_context("game_action", context, room)
 	return run.triggered_event_pending(id)

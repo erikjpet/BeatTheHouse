@@ -454,7 +454,6 @@ func initialize_foundation(slot_check: Thread = null) -> void:
 	app.library.load_start_menu()
 	EnvironmentHours.cache_authored_schedules(app.library.environment_archetypes)
 	_web_start_content_frame = Engine.get_process_frames() + 1
-	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
 	app._mark_boot_event("content_validation_deferred")
 	app._mark_boot_event("attribute_glyph_warm_deferred")
@@ -538,7 +537,6 @@ func ensure_full_content_library_loaded() -> void:
 
 
 func _refresh_loaded_content() -> void:
-	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
 	_rebuild_run_generator()
 	app._refresh_run_action_service()

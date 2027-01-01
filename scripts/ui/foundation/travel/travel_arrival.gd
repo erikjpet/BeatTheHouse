@@ -474,7 +474,7 @@ func _present_arrival(trip: Trip, travel_result: Dictionary, destination_name: S
 		"travel_method": FoundationMain.WorldMapScript.travel_method_label(trip.method_kind),
 		"turns": int(trip.origin.get("turns", 0)),
 	}
-	var queued_events := app.talk_queue.enqueue_triggered_events_for_context("travel", travel_context, trip.origin, trip.departure_cadence)
+	var queued_events: bool = app.talk_queue.enqueue_triggered_events_for_context("travel", travel_context, trip.origin, trip.departure_cadence)
 	if queued_events:
 		app.autosaves.save_run("Autosaved.")
 		if not app.talk_queue.show_next_pending_triggered_event():

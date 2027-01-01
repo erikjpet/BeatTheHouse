@@ -735,7 +735,7 @@ func _check_rourke_warning(app: FoundationMain) -> String:
 				return "Rourke's note in %s changed the terms of %s." % [room, spoken.id]
 			if reply.label == spoken.label or reply.text == spoken.text:
 				return "Rourke's note in %s kept a face-to-face reply for %s." % [room, spoken.id]
-		var abandoned := app.talk_queue.pending_talk_entries()
+		var abandoned: Array = app.talk_queue.pending_talk_entries()
 		if abandoned.size() != 1 or abandoned[0].speaker.voice_line_key != note.voice_line_key:
 			return "Leaving %s did not preserve the unanswered matchbook." % room
 		app._refresh_talk_dock()

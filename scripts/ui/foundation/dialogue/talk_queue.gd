@@ -18,6 +18,9 @@ var triggered_event_module_cache_generation := -1
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+	entry_presented.connect(app.coach_guidance.sync_coach_panel_for_talk_dock)
+	entry_presented.connect(app.coach_guidance.sync_talk_dock_coach_avoid_rect)
+	rebuild_triggered_event_module_cache()
 
 
 func ensure_closing_time_departure_talk(manual_reopen: bool = false) -> bool:

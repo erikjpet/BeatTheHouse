@@ -206,7 +206,8 @@ func open_settings_menu() -> void:
 	app.settings_menu.open()
 	if app.modal_focus_scope != null:
 		app.modal_focus_scope.call("refresh_scope", app.settings_overlay, app.get_viewport().gui_get_focus_owner())
-	app.talk_queue.refresh_talk_dock()
+	if app.talk_dock != null:
+		app.talk_queue.refresh_talk_dock()
 
 
 func close_settings_menu() -> void:
@@ -222,7 +223,8 @@ func close_settings_menu() -> void:
 		app.run_configuration.restore_after_overlay()
 	else:
 		app.status_hud.refresh_run_menu()
-	app.talk_queue.refresh_talk_dock()
+	if app.talk_dock != null:
+		app.talk_queue.refresh_talk_dock()
 
 
 func on_settings_applied() -> void:
