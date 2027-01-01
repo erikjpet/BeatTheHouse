@@ -909,18 +909,20 @@ static func _validate_interaction_payload(payload: Dictionary, errors: Array) ->
 		errors.append("interaction requires enabled state.")
 	elif not bool(payload.get("enabled", false)) and str(payload.get("disabled_reason", "")).strip_edges().is_empty():
 		errors.append("disabled interaction requires disabled_reason.")
-	if typeof(payload.get("available_actions", [])) != TYPE_ARRAY:
+	var raw_actions: Variant = payload.get("available_actions", [])
+	if raw_actions is not Array:
 		errors.append("interaction available_actions must be an array.")
-	if _array(payload.get("available_actions", [])).is_empty() and bool(payload.get("enabled", false)):
+	var actions: Array = raw_actions if raw_actions is Array else []
+	if actions.is_empty() and bool(payload.get("enabled", false)):
 		errors.append("enabled interaction requires available_actions.")
-	if _array(payload.get("available_actions", [])).size() > MAX_ACTIONS_PER_INTERACTION:
+	if actions.size() > MAX_ACTIONS_PER_INTERACTION:
 		errors.append("interaction exceeds the bounded action count.")
 	var action_ids: Dictionary = {}
-	for action_value in _array(payload.get("available_actions", [])):
+	for action_value in actions:
 		if typeof(action_value) != TYPE_DICTIONARY:
 			errors.append("interaction action must be a dictionary.")
 			continue
-		var action := _dict(action_value)
+		var action := action_value as Dictionary
 		JsonCoerceScript.append_unknown_keys("interaction action", action, ["id", "label", "input_action", "non_color_state", "cost", "handler", "inputs", "requires_objective_steps", "requires_local"], errors)
 		var action_id := str(action.get("id", "")).strip_edges()
 		if not _valid_id(action_id) or action_ids.has(action_id) or str(action.get("label", "")).strip_edges().is_empty() or not _valid_id(str(action.get("input_action", ""))) or str(action.get("non_color_state", "")).strip_edges().is_empty():
@@ -957,10 +959,10 @@ static func _validate_interaction_payload(payload: Dictionary, errors: Array) ->
 		if action.has("requires_local") and typeof(action.get("requires_local")) != TYPE_ARRAY:
 			errors.append("interaction local preconditions must be an array.")
 	var input_actions := _strict_id_array(payload.get("input_actions", []))
-	var actions_empty := _array(payload.get("available_actions", [])).is_empty()
-	if (input_actions.is_empty() and not (actions_empty and not bool(payload.get("enabled", false)))) or input_actions.size() != _array(payload.get("input_actions", [])).size() or str(payload.get("non_color_state", "")).strip_edges().is_empty():
+	var requires_input := not actions.is_empty() or bool(payload.get("enabled", false))
+	if (input_actions.is_empty() and requires_input) or input_actions.size() != _array(payload.get("input_actions", [])).size() or str(payload.get("non_color_state", "")).strip_edges().is_empty():
 		errors.append("interaction requires input_actions and a non-color state.")
-	for action_value in _array(payload.get("available_actions", [])):
+	for action_value in actions:
 		if typeof(action_value) == TYPE_DICTIONARY and not input_actions.has(str((action_value as Dictionary).get("input_action", ""))):
 			errors.append("interaction action input_action must be declared in input_actions.")
 	if not _finite_number(payload.get("focus_order")) or float(payload.get("focus_order", -1.0)) != floorf(float(payload.get("focus_order", -1.0))) or int(payload.get("focus_order", -1)) < 0:
