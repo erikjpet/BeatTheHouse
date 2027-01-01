@@ -264,9 +264,7 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 		app._refresh()
 		return true
 	if bool(result.get("ok", false)):
-		if not app._advance_environment_turns_checked(1):
-			app.run_state.restore_runtime_rollback(boundary_rollback_run)
-			app.room_runtime.refresh_runtime_environment_views()
+		if not app._advance_transaction_turn(boundary_rollback_run):
 			return false
 		GameModule.apply_result(app.run_state, result, rng)
 		_enqueue_game_hook_followup_dialogue(result, game_id, hook_id)
@@ -331,9 +329,7 @@ func activate_cage_atm_action(object_id: String) -> bool:
 	else:
 		return false
 	if bool(result.get("ok", false)):
-		if not app._advance_environment_turns_checked(1):
-			app.run_state.restore_runtime_rollback(rollback_run)
-			app.room_runtime.refresh_runtime_environment_views()
+		if not app._advance_transaction_turn(rollback_run):
 			return false
 		app.autosaves.save_run("Autosaved.")
 	app._show_message(str(result.get("message", "The ATM declines the transaction.")))

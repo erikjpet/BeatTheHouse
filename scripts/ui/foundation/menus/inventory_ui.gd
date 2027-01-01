@@ -331,9 +331,7 @@ func _use_active_item(item_id: String) -> bool:
 	var result: Dictionary = command.get("result", {})
 	if not result.is_empty():
 		if bool(result.get("ok", false)):
-			if not app._advance_environment_turns_checked(1):
-				app.run_state.restore_runtime_rollback(boundary_rollback_run)
-				app.room_runtime.refresh_runtime_environment_views()
+			if not app._advance_transaction_turn(boundary_rollback_run):
 				return false
 		GameModule.apply_result(app.run_state, result, app.run_state.create_rng("active_item_apply:%s" % item_id))
 		app.game_audio.play_result_drink_audio_cue(result)

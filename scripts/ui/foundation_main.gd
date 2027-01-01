@@ -1036,6 +1036,14 @@ func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionar
 	return _check_environment_turn_result(result, debug_timing)
 
 
+func _advance_transaction_turn(rollback: Dictionary) -> bool:
+	if _advance_environment_turns_checked(1):
+		return true
+	run_state.restore_runtime_rollback(rollback)
+	room_runtime.refresh_runtime_environment_views()
+	return false
+
+
 func _check_environment_turn_result(result: Dictionary, debug_timing: Dictionary) -> bool:
 	if not debug_timing.is_empty() and typeof(result.get("debug_turn_transaction_usec", {})) == TYPE_DICTIONARY:
 		debug_timing["host_turn_transaction_usec"] = (result.get("debug_turn_transaction_usec", {}) as Dictionary).duplicate(true)

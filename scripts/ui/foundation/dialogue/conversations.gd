@@ -1148,9 +1148,7 @@ func buy_cage_chips(amount: int) -> bool:
 	var rollback_run := app.run_state.capture_runtime_rollback()
 	var result := app.run_state.buy_grand_casino_chips(amount, app.run_state.grand_casino_chip_exchange_rate())
 	if bool(result.get("ok", false)):
-		if not app._advance_environment_turns_checked(1):
-			app.run_state.restore_runtime_rollback(rollback_run)
-			app.room_runtime.refresh_runtime_environment_views()
+		if not app._advance_transaction_turn(rollback_run):
 			return false
 		if app.coach_overlay != null: app.coach_overlay.notify_action("cage:buy_chips")
 		app.autosaves.save_run("Autosaved.")
@@ -1166,9 +1164,7 @@ func _cash_out_cage_chips() -> void:
 	var rollback_run := app.run_state.capture_runtime_rollback()
 	var result := app.run_state.cash_out_grand_casino_chips(-1, app.run_state.grand_casino_chip_exchange_rate())
 	if bool(result.get("ok", false)):
-		if not app._advance_environment_turns_checked(1):
-			app.run_state.restore_runtime_rollback(rollback_run)
-			app.room_runtime.refresh_runtime_environment_views()
+		if not app._advance_transaction_turn(rollback_run):
 			return
 		if app.coach_overlay != null: app.coach_overlay.notify_action("cage:cash_out")
 		app.autosaves.save_run("Autosaved.")
@@ -1187,9 +1183,7 @@ func complete_cage_players_card_review() -> void:
 		app.talk_queue.refresh_talk_dock()
 		return
 	if not bool(claim_result.get("review_required", false)):
-		if not app._advance_environment_turns_checked(1):
-			app.run_state.restore_runtime_rollback(rollback_run)
-			app.room_runtime.refresh_runtime_environment_views()
+		if not app._advance_transaction_turn(rollback_run):
 			return
 		if app.coach_overlay != null: app.coach_overlay.notify_action("cage:review")
 		app.autosaves.save_run("Autosaved.")
@@ -1226,9 +1220,7 @@ func _use_cage_players_card_comp(comp_id: String) -> void:
 				app.room_runtime.refresh_runtime_environment_views()
 				return
 		else:
-			if not app._advance_environment_turns_checked(1):
-				app.run_state.restore_runtime_rollback(rollback_run)
-				app.room_runtime.refresh_runtime_environment_views()
+			if not app._advance_transaction_turn(rollback_run):
 				return
 		app.last_hook_result = result.duplicate(true)
 		app.room_runtime.advance_alcohol_absorption()
