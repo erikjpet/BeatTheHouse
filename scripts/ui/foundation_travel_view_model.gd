@@ -133,7 +133,8 @@ static func world_map_snapshot(host: Variant, read_only_nodes := false) -> Dicti
 		host.world_map_snapshot_cache = meta_snapshot.duplicate(true)
 		return meta_snapshot
 	var topology_key: String = host._travel_base_cache_key()
-	var cache_key = "%s|availability:%d|heat:%d" % [topology_key, _travel_availability(host, topology_key)["revision"], host.run_state.suspicion_level()]
+	var fresh_quotes := {}
+	var cache_key = "%s|availability:%d|heat:%d" % [topology_key, _travel_availability(host, topology_key, fresh_quotes)["revision"], host.run_state.suspicion_level()]
 	var enriched: Dictionary
 	if host.world_map_snapshot_cache_key == cache_key:
 		enriched = host.world_map_snapshot_cache.duplicate(not read_only_nodes)
@@ -144,7 +145,7 @@ static func world_map_snapshot(host: Variant, read_only_nodes := false) -> Dicti
 			host._world_map_topology_key = topology_key
 		var snapshot: Dictionary = host._world_map_topology_snapshot.duplicate(false)
 		snapshot["selected_node_id"] = ""
-		enriched = enriched_world_map_snapshot(host, snapshot)
+		enriched = enriched_world_map_snapshot(host, snapshot, fresh_quotes)
 		host.world_map_snapshot_cache_key = cache_key
 		host.world_map_snapshot_cache = enriched.duplicate(true)
 	var selected := str(host.selected_world_map_node_id).strip_edges()
@@ -156,13 +157,15 @@ static func world_map_snapshot(host: Variant, read_only_nodes := false) -> Dicti
 	return enriched
 
 
-static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> Dictionary:
+static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary, fresh_quotes: Dictionary) -> Dictionary:
 	if host.run_state == null or not host.run_state.has_world_map():
 		return snapshot
 	var enriched = snapshot.duplicate(true)
 	enriched["city_seed"] = host.run_state.seed_value
 	var current_id = host.run_state.current_world_node_id()
-	var target_ids = host._travel_target_ids()
+	# Only reuse quotes computed while building this map. A selection
+	# or a departure can still change the fare.
+	var target_ids := travel_target_ids(host, fresh_quotes)
 	var closing_walk_target_id = closing_time_walk_fallback_target_id(host)
 	var travel_enabled_ids: Array = []
 	var travel_disabled_ids: Array = []
@@ -199,7 +202,9 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 		var is_current = node_id == current_id
 		var is_target = target_ids.has(node_id)
 		var route = _world_route_readonly(host, node_id) if is_target and not is_current else {}
-		var status = host.run_state.travel_route_status(route) if not route.is_empty() else {}
+		var status := {}
+		if not route.is_empty():
+			status = fresh_quotes[node_id] if fresh_quotes.has(node_id) else host.run_state.travel_route_status(route)
 		var route_hidden = bool(status.get("hidden", false))
 		var route_locked = bool(status.get("locked", false))
 		var closing_walk_choice: Dictionary = {}
