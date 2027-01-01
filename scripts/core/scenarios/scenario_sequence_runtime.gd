@@ -798,17 +798,14 @@ static func public_projection(state_value: Dictionary, definition: Dictionary = 
 	elif str(state.get("status", "")) == STATUS_CLEANED:
 		for presentation_collection in ["scene_objects", "actors", "interactions"]:
 			public_semantics[presentation_collection] = {}
-	var public_interactions := _dict(public_semantics.get("interactions", {}))
-	for identity_value in public_interactions.keys():
-		var interaction := _dict(public_interactions.get(identity_value, {}))
+	# Resolution owns these records and their actions. Filter them before
+	# the final JSON projection detaches the public result.
+	for interaction: Dictionary in public_semantics.interactions.values():
 		var available_actions: Array = []
-		for action_value in _array(interaction.get("available_actions", [])):
-			var action := _dict(action_value)
+		for action: Dictionary in interaction.get("available_actions", []):
 			if _action_preconditions_publicly_available(state, definition, action):
 				available_actions.append(action)
 		interaction["available_actions"] = available_actions
-		public_interactions[identity_value] = interaction
-	public_semantics["interactions"] = public_interactions
 	var projection := {
 		"scenario_id": str(state.get("scenario_id", "")),
 		"node_id": str(state.get("node_id", "")),
