@@ -9,6 +9,8 @@ const StorageNumericJsonScript := preload("res://scripts/core/persistence/storag
 
 # Save-only projection.
 
+enum FieldEncoding { PLAIN, EXACT, SEEDED }
+
 const CODEC_VERSION := 2
 const ENVIRONMENT_REF_KEY := "__bth_environment_ref"
 const REGISTRY_KEY := "environment_registry"
@@ -126,7 +128,7 @@ static func _plain_record(record: Dictionary) -> bool:
 		return false
 	for key in record:
 		var value: Variant = record[key]
-		if typeof(value) > TYPE_STRING or (value is int and _uses_exact_integer_encoding(record, key)):
+		if typeof(value) > TYPE_STRING or (value is int and _field_encoding(record, key, value) == FieldEncoding.EXACT):
 			return false
 	return true
 
@@ -156,34 +158,41 @@ static func advance_snapshot_encoding(job: Dictionary, drain: bool = false) -> D
 		var value: Variant = source[key]
 		var encoded: Variant
 		var split: bool = bool(frame["split"]) or (pending.size() == 1 and key in ["world_map", "town_state", "grand_casino_room_states"])
-		var seeded: bool = source is Dictionary and key == SEEDED_SCENARIO_DEFINITIONS_KEY and value is Dictionary
-		if value is String or value is bool or value is float or value == null:
+		var unchanged := value is String or value is bool or value is float or value == null
+		var encoding := _field_encoding(source, key, value) if not unchanged and source is Dictionary else FieldEncoding.PLAIN
+		if unchanged:
 			encoded = value
-		elif frame.has("room_ref"):
-			encoded = _encode_dictionary_child(source, key, value, registry, fingerprints, true)
 		elif bool(frame["seeded"]):
 			encoded = _encode_seeded_scenario_definition(value)
-		elif seeded and split:
-			encoded = {}
-			pending.append(_encoding_container(value, encoded, true, true))
-		elif not seeded and value is Dictionary and not _uses_exact_integer_encoding(source, key) and _looks_like_environment(value):
+		elif encoding == FieldEncoding.SEEDED:
+			if split:
+				encoded = {}
+				pending.append(_encoding_container(value, encoded, true, true))
+			else:
+				encoded = _encode_seeded_scenario_definitions(value)
+		elif encoding == FieldEncoding.EXACT:
+			encoded = _encode_exact_integers(value)
+		elif value is int:
+			encoded = value
+		elif frame.has("room_ref"):
+			encoded = _encode_value(value, registry, fingerprints, true)
+		elif value is Dictionary and _looks_like_environment(value):
 			# The parent keeps this placeholder private until encoding finishes.
 			encoded = {}
 			var room_frame := _encoding_container(value, {})
 			room_frame["room_ref"] = encoded
 			pending.append(room_frame)
-		elif split and value is Dictionary and not _uses_exact_integer_encoding(source, key):
+		elif split and value is Dictionary:
 			if _plain_record(value):
 				encoded = value.duplicate(false)
 			else:
 				encoded = {}
 				pending.append(_encoding_container(value, encoded, true))
-		elif split and value is Array and not _uses_exact_integer_encoding(source, key):
+		elif split and value is Array:
 			encoded = []
 			pending.append(_encoding_container(value, encoded, true))
 		else:
-			encoded = _encode_dictionary_child(source, key, value, registry, fingerprints, false) if source is Dictionary \
-				else _encode_value(value, registry, fingerprints, false)
+			encoded = _encode_value(value, registry, fingerprints, false)
 		var target: Variant = frame["target"]
 		if target is Dictionary:
 			target[key] = encoded
@@ -817,7 +826,13 @@ static func _encode_value(value: Variant, registry: Dictionary, fingerprints: Di
 			if child is String or child is bool or child is float or child == null:
 				encoded_dict[key_value] = child
 			else:
-				encoded_dict[key_value] = _encode_dictionary_child(source, key_value, child, registry, fingerprints, inside_environment)
+				var encoding := _field_encoding(source, key_value, child)
+				if encoding == FieldEncoding.EXACT:
+					encoded_dict[key_value] = _encode_exact_integers(child)
+				elif encoding == FieldEncoding.SEEDED:
+					encoded_dict[key_value] = _encode_seeded_scenario_definitions(child)
+				else:
+					encoded_dict[key_value] = child if child is int else _encode_value(child, registry, fingerprints, inside_environment)
 		return encoded_dict
 	if typeof(value) == TYPE_ARRAY:
 		var source_array: Array = value
@@ -830,21 +845,14 @@ static func _encode_value(value: Variant, registry: Dictionary, fingerprints: Di
 	return value
 
 
-static func _encode_dictionary_child(source: Dictionary, key_value: Variant, child: Variant, registry: Dictionary, fingerprints: Dictionary, inside_environment: bool) -> Variant:
-	var key := str(key_value)
+static func _field_encoding(source: Dictionary, key_value: Variant, child: Variant) -> FieldEncoding:
+	var key: String = key_value if key_value is String else str(key_value)
 	if key == SEEDED_SCENARIO_DEFINITIONS_KEY and child is Dictionary:
-		return _encode_seeded_scenario_definitions(child)
-	if _uses_exact_integer_encoding(source, key):
-		return _encode_exact_integers(child)
-	return child if child is int else _encode_value(child, registry, fingerprints, inside_environment)
-
-
-static func _uses_exact_integer_encoding(source: Variant, key_value: Variant) -> bool:
-	if source is not Dictionary:
-		return false
-	var key := str(key_value)
-	var crew_encounters: bool = key == "encounters" and source.has("recruitment_schema_version")
-	return key.begins_with("scenario_") or key in EXACT_INTEGER_ROOT_KEYS or key == BLACKJACK_LEDGER_KEY or crew_encounters
+		return FieldEncoding.SEEDED
+	if key.begins_with("scenario_") or key in EXACT_INTEGER_ROOT_KEYS or key == BLACKJACK_LEDGER_KEY \
+			or (key == "encounters" and source.has("recruitment_schema_version")):
+		return FieldEncoding.EXACT
+	return FieldEncoding.PLAIN
 
 
 static func _owned_encoded_leaf(value: Variant) -> Variant:
