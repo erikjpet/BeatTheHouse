@@ -4,7 +4,6 @@ extends Control
 
 const Autosaves := preload("res://scripts/ui/foundation/session/autosaves.gd")
 const CabinetEntry := preload("res://scripts/ui/foundation/tables/cabinet_entry.gd")
-const CityTravel := preload("res://scripts/ui/foundation/travel/city_travel.gd")
 const CoachGuidance := preload("res://scripts/ui/foundation/dialogue/coach_guidance.gd")
 const Events := preload("res://scripts/ui/foundation/rooms/events.gd")
 const GameAudio := preload("res://scripts/ui/foundation/presentation/game_audio.gd")
@@ -190,6 +189,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"RourkeEscortScript": "res://scripts/ui/rourke/escort.gd",
 	"EndlessRushScript": "res://scripts/ui/rourke/endless_rush.gd",
 	"CrtPracticeMenuScript": "res://scripts/ui/crt_practice_menu.gd",
+	"CityTravelScript": "res://scripts/ui/foundation/travel/city_travel.gd",
 	"MapControlsScript": "res://scripts/ui/city/map_controls.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
 	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
@@ -687,7 +687,14 @@ var accessibility_tree_transform_active := false
 # Each controller belongs to one scene. Coroutines and worker entry points stay here.
 var autosaves: Autosaves = Autosaves.new(self)
 var cabinet_entry: CabinetEntry = CabinetEntry.new(self)
-var city_travel: CityTravel = CityTravel.new(self)
+var CityTravelScript: Script
+var city_travel: RefCounted:
+	get:
+		if city_travel == null:
+			if CityTravelScript == null:
+				script_loader.ensure_scripts(["CityTravelScript"])
+			city_travel = CityTravelScript.new(self)
+		return city_travel
 var coach_guidance: CoachGuidance = CoachGuidance.new(self)
 var ConversationsScript: Script
 var conversations: RefCounted:

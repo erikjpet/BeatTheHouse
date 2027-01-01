@@ -60,7 +60,7 @@ const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	7: ["MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],
 	8: ["RunJournalViewModelScript"],
 	9: ["TravelCinematicOverlayScript"],
-	10: ["MapControlsScript", "WorldMapCanvasScript", "WorldMapOverlayControllerScript", "FoundationTravelViewModelScript"],
+	10: ["CityTravelScript", "MapControlsScript", "WorldMapCanvasScript", "WorldMapOverlayControllerScript", "FoundationTravelViewModelScript"],
 	11: ["ItemFoundPopupScript"],
 	12: ["CoachViewModelScript", "CoachOverlayScript", "CrystalBallRevealScript", "CrystalBallServiceScript"],
 }
