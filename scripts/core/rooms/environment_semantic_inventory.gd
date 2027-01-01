@@ -479,7 +479,6 @@ static func _validate_inventory(inventory: Dictionary, generated_digest: bool = 
 		for stored_error_value in inventory.get("errors", []) as Array:
 			if typeof(stored_error_value) != TYPE_STRING or str(stored_error_value).strip_edges().is_empty(): errors.append("semantic inventory errors must contain non-empty strings.")
 			else: errors.append(str(stored_error_value))
-	var collisions: Dictionary = {}
 	var expected_records: Dictionary = {}
 	for collection_name in ["guaranteed", "possible"]:
 		var collections := _validated_collection_map(collection_name, inventory.get(collection_name), errors)
@@ -491,8 +490,7 @@ static func _validate_inventory(inventory: Dictionary, generated_digest: bool = 
 				var identity := str(identity_value)
 				if not _valid_identity(identity): errors.append("semantic inventory contains invalid %s identity %s." % [collection_key, identity])
 				var collision_key := "%s|%s" % [collection_key, identity]
-				if collisions.has(collision_key): errors.append("semantic inventory contains duplicate/colliding identity %s." % identity)
-				collisions[collision_key] = true
+				if expected_records.has(collision_key): errors.append("semantic inventory contains duplicate/colliding identity %s." % identity)
 				expected_records[collision_key] = collection_name
 	if str(inventory.get("kind", "")) == "instance":
 		for collection_key in COLLECTION_KEYS:
