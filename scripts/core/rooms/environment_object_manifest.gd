@@ -355,6 +355,26 @@ static func active_rows_view(manifest_value: Variant, family: String = "") -> Ar
 	return result
 
 
+# Event resolution accepts legacy rows with missing active or physical flags.
+# Both the instance and the visible object can own a binding.
+static func physical_ids(manifest_value: Variant, event_id: String = "", event_bindings: Dictionary = {}) -> Dictionary:
+	var ids := {}
+	for row in _array(_dict(manifest_value).get("rows")):
+		if row is not Dictionary or not bool(row.get("active", true)) or not bool(row.get("physical", true)):
+			continue
+		var instance_id := str(row.get("instance_object_id", "")).strip_edges()
+		var presentation_id := str(row.get("presentation_object_id", row.get("object_id", instance_id))).strip_edges()
+		var matches_event := not event_id.is_empty() and str(row.get("family", "")) == "event" \
+				and str(row.get("source_id", "")).strip_edges() == event_id
+		for id in [instance_id, presentation_id]:
+			if id.is_empty():
+				continue
+			ids[id] = true
+			if matches_event:
+				event_bindings[id] = true
+	return ids
+
+
 static func _row_from_entry(environment_id: String, entry: Dictionary, family: String, surface_map: Dictionary, declaration: Dictionary) -> Dictionary:
 	var presentation_id := str(entry.get("object_id", entry.get("presentation_object_id", ""))).strip_edges()
 	var action_ids := _strings(entry.get("action_ids", [presentation_id]))

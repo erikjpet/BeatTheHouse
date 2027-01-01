@@ -351,27 +351,8 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 	if clean_event_id.is_empty() or run.current_environment.is_empty() \
 			or run.is_layered_environment() or run._is_grand_casino_environment(run.current_environment):
 		return run.prepare_current_environment_object_membership_for_publication()
-	var prior_manifest := JsonCoerceScript._copy_dict(run.current_environment.get("object_manifest", {}))
-	var prior_rows := JsonCoerceScript._copy_array(prior_manifest.get("rows", []))
-	var prior_physical_ids: Dictionary = {}
-	var resolved_binding_ids: Dictionary = {}
-	for row_value in prior_rows:
-		if typeof(row_value) != TYPE_DICTIONARY:
-			continue
-		var row := row_value as Dictionary
-		if not bool(row.get("active", true)) or not bool(row.get("physical", true)):
-			continue
-		var instance_id := str(row.get("instance_object_id", "")).strip_edges()
-		var presentation_id := str(row.get("presentation_object_id", row.get("object_id", instance_id))).strip_edges()
-		if not instance_id.is_empty():
-			prior_physical_ids[instance_id] = true
-		if not presentation_id.is_empty():
-			prior_physical_ids[presentation_id] = true
-		if str(row.get("family", "")) == "event" and str(row.get("source_id", "")).strip_edges() == clean_event_id:
-			if not instance_id.is_empty():
-				resolved_binding_ids[instance_id] = true
-			if not presentation_id.is_empty():
-				resolved_binding_ids[presentation_id] = true
+	var resolved_binding_ids := {}
+	var prior_physical_ids := EnvironmentObjectManifest.physical_ids(run.current_environment.get("object_manifest"), clean_event_id, resolved_binding_ids)
 	if profile_stages:
 		profile_timing["prior_manifest"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
@@ -392,19 +373,7 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 	if profile_stages:
 		profile_timing["manifest_reconcile"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
-	var live_physical_ids: Dictionary = {}
-	for row_value in JsonCoerceScript._copy_array(manifest.get("rows", [])):
-		if typeof(row_value) != TYPE_DICTIONARY:
-			continue
-		var row := row_value as Dictionary
-		if not bool(row.get("active", true)) or not bool(row.get("physical", true)):
-			continue
-		var instance_id := str(row.get("instance_object_id", "")).strip_edges()
-		var presentation_id := str(row.get("presentation_object_id", row.get("object_id", instance_id))).strip_edges()
-		if not instance_id.is_empty():
-			live_physical_ids[instance_id] = true
-		if not presentation_id.is_empty():
-			live_physical_ids[presentation_id] = true
+	var live_physical_ids := EnvironmentObjectManifest.physical_ids(manifest)
 	for physical_id_value in live_physical_ids.keys():
 		if not prior_physical_ids.has(physical_id_value):
 			return run.prepare_current_environment_object_membership_for_publication()

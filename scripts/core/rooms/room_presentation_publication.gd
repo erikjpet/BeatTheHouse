@@ -333,34 +333,16 @@ func compile_resolved_event_membership(environment: Dictionary, event_id: String
 		if bool(game.get("installed", false)):
 			machines[id] = {"environment_hooks": game.get("environment_hooks", []), "scalper_present": game.get("scalper_present", false)}
 	candidate["game_states"] = machines
-	var prior_rows := _array(_dict(input.get("object_manifest", {})).get("rows", []))
-	var prior_ids: Dictionary = {}
-	var resolved_ids: Dictionary = {}
-	for value in prior_rows:
-		var row := _dict(value)
-		if not bool(row.get("active", true)) or not bool(row.get("physical", true)): continue
-		var instance := str(row.get("instance_object_id", "")).strip_edges()
-		var presentation := str(row.get("presentation_object_id", row.get("object_id", instance))).strip_edges()
-		for id in [instance, presentation]:
-			if id.is_empty(): continue
-			prior_ids[id] = true
-			if str(row.get("family", "")) == "event" and str(row.get("source_id", "")).strip_edges() == event_id:
-				resolved_ids[id] = true
+	var resolved_ids := {}
+	var prior_ids := EnvironmentObjectManifestScript.physical_ids(input.get("object_manifest"), event_id, resolved_ids)
 	var entries := EnvironmentInstanceScript._physical_manifest_layout_entries(candidate, surface)
 	var canonical := EnvironmentObjectManifestScript.reconcile(candidate, entries, surface, _dict(candidate.get("object_manifest", {})))
 	candidate["object_manifest"] = canonical
 	candidate["object_manifest_digest"] = str(canonical.get("digest", ""))
 	candidate["object_manifest_revision"] = maxi(0, int(canonical.get("revision", 0)))
-	var live_ids: Dictionary = {}
-	for value in _array(canonical.get("rows", [])):
-		var row := _dict(value)
-		if not bool(row.get("active", true)) or not bool(row.get("physical", true)): continue
-		var instance := str(row.get("instance_object_id", "")).strip_edges()
-		var presentation := str(row.get("presentation_object_id", row.get("object_id", instance))).strip_edges()
-		for id in [instance, presentation]:
-			if id.is_empty(): continue
-			if not prior_ids.has(id): return null
-			live_ids[id] = true
+	var live_ids := EnvironmentObjectManifestScript.physical_ids(canonical)
+	for id in live_ids:
+		if not prior_ids.has(id): return null
 	var layout := _dict(candidate.get("layout", {})).duplicate(true)
 	var bindings := _dict(layout.get("slot_bindings", {})).duplicate(true)
 	var rects := _dict(layout.get("object_rects", {})).duplicate(true)
