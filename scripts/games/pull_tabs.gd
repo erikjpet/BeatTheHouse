@@ -1417,31 +1417,9 @@ func _should_defer_bankroll_zero_failure(run_state: RunState, bankroll_delta: in
 func _pull_tab_peek_heat(base_heat: int, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var exact_heat := maxi(0, base_heat)
 	if run_state == null:
-		return {
-			"suspicion_delta": exact_heat,
-			"base_suspicion_delta": exact_heat,
-			"bankroll_delta": 0,
-			"security_message": "",
-			"ended": false,
-			"pit_boss_watched": false,
-			"pit_boss_heat_bonus": 0,
-		}
+		return _pull_tab_heat_result(exact_heat, exact_heat, {}, {})
 	var pressure: Dictionary = run_state.security_action_pressure("cheat", 1, run_state.suspicion_level() + exact_heat) if exact_heat > 0 else {}
-	var pit_boss_status: Dictionary = run_state.pit_boss_watch_status(environment)
-	var security_message := str(pressure.get("message", ""))
-	var pit_boss_summary := str(pit_boss_status.get("summary", "")) if bool(pit_boss_status.get("active", false)) else ""
-	if not pit_boss_summary.is_empty():
-		security_message = "%s %s" % [pit_boss_summary, security_message]
-		security_message = security_message.strip_edges()
-	return {
-		"suspicion_delta": exact_heat,
-		"base_suspicion_delta": exact_heat,
-		"bankroll_delta": int(pressure.get("bankroll_delta", 0)),
-		"security_message": security_message,
-		"ended": bool(pressure.get("ended", false)),
-		"pit_boss_watched": bool(pit_boss_status.get("watched", false)),
-		"pit_boss_heat_bonus": 0,
-	}
+	return _pull_tab_heat_result(exact_heat, exact_heat, pressure, run_state.pit_boss_watch_status(environment))
 
 
 func _suspicious_cashout_dialogue_node(redemption_context: Dictionary) -> String:

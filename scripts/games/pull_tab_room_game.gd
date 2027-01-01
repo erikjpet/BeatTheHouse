@@ -1424,20 +1424,16 @@ func _pull_tab_cheat_heat(base_heat: int, stake: int, run_state: RunState, envir
 			"pit_boss_heat_bonus": int(zero_heat_watch.get("cheat_heat_bonus", 0)) if bool(zero_heat_watch.get("active", false)) else 0,
 		}
 	if run_state == null:
-		return {
-			"suspicion_delta": maxi(0, base_heat),
-			"base_suspicion_delta": maxi(0, base_heat),
-			"bankroll_delta": 0,
-			"security_message": "",
-			"ended": false,
-			"pit_boss_watched": false,
-			"pit_boss_heat_bonus": 0,
-		}
+		return _pull_tab_heat_result(base_heat, base_heat, {}, {})
 	var pit_boss_status: Dictionary = run_state.pit_boss_watch_status(environment)
 	var pit_boss_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if bool(pit_boss_status.get("active", false)) else 0
 	var raw_heat := maxi(0, base_heat + _item_bonus("cheat_suspicion_delta", run_state, true) + run_state.security_risk_bonus("cheat") + pit_boss_bonus)
 	var suspicion_delta := run_state.alcohol_adjusted_suspicion_delta(raw_heat) if raw_heat > 0 else 0
 	var pressure: Dictionary = run_state.security_action_pressure("cheat", maxi(1, stake), run_state.suspicion_level() + suspicion_delta) if suspicion_delta > 0 else {}
+	return _pull_tab_heat_result(base_heat, suspicion_delta, pressure, pit_boss_status, pit_boss_bonus)
+
+
+static func _pull_tab_heat_result(base_heat: int, suspicion_delta: int, pressure: Dictionary, pit_boss_status: Dictionary, pit_boss_bonus := 0) -> Dictionary:
 	var security_message := str(pressure.get("message", ""))
 	var pit_boss_summary := str(pit_boss_status.get("summary", "")) if bool(pit_boss_status.get("active", false)) else ""
 	if not pit_boss_summary.is_empty():
