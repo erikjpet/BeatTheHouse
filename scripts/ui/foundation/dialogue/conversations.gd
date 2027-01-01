@@ -22,6 +22,15 @@ func pending_talk_event_entry(event_id: String) -> Dictionary:
 	return app.run_state.pending_talk_event(event_id)
 
 
+func _show_pending_conversation(event_id: String) -> bool:
+	if app.run_state.pending_talk_event(event_id).is_empty():
+		return false
+	app.talk_queue.refresh_talk_dock()
+	app._show_message("Conversation is already open.")
+	app._refresh()
+	return true
+
+
 func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_room_request: bool = false) -> bool:
 	if app.run_state == null or app.library == null:
 		return false
@@ -35,10 +44,7 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 	var event_id := str(source_data.get("event_id", "")).strip_edges()
 	if event_id.is_empty():
 		event_id = "dialogue:%s" % clean_id
-	if not app.run_state.pending_talk_event(event_id).is_empty():
-		app.talk_queue.refresh_talk_dock()
-		app._show_message("Conversation is already open.")
-		app._refresh()
+	if _show_pending_conversation(event_id):
 		return true
 	var context := {
 		"trigger": "dialogue",
@@ -284,10 +290,7 @@ func start_person_event_conversation(event_id: String) -> bool:
 		app._show_message("Nothing is happening here right now.")
 		app._refresh()
 		return false
-	if not app.run_state.pending_talk_event(event_id).is_empty():
-		app.talk_queue.refresh_talk_dock()
-		app._show_message("Conversation is already open.")
-		app._refresh()
+	if _show_pending_conversation(event_id):
 		return true
 	app._clear_recent_result_feedback()
 	var speaker: Dictionary = event_option.get("speaker", {}) if typeof(event_option.get("speaker", {})) == TYPE_DICTIONARY else {}
@@ -994,10 +997,7 @@ func start_lender_conversation(lender_id: String, mode: String, manual_request: 
 		app._show_message("That lender is not available.")
 		return false
 	var event_id := "lender_conversation:%s:%s" % [clean_mode, clean_id]
-	if not app.run_state.pending_talk_event(event_id).is_empty():
-		app.talk_queue.refresh_talk_dock()
-		app._show_message("Conversation is already open.")
-		app._refresh()
+	if _show_pending_conversation(event_id):
 		return true
 	var speaker: Dictionary = definition.get("speaker", {}) if typeof(definition.get("speaker", {})) == TYPE_DICTIONARY else {}
 	if speaker.is_empty():
