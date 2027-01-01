@@ -180,30 +180,25 @@ func show_home_container_popup(container_id: String) -> bool:
 
 func store_home_container_item_from_popup(container_id: String, item_id: String) -> void:
 	var result: Dictionary = app.run_state.transfer_item_to_home_container(container_id, item_id) if app.run_state != null else {"ok": false, "message": "No active home."}
-	app._show_message(str(result.get("message", "Transfer failed.")))
-	app.autosaves.save_run("Autosaved.")
-	if app._run_inventory_popup_is_visible():
-		open_run_inventory_popup("home_container", container_id)
-		return
-	app._refresh()
+	_finish_home_transfer(result, container_id)
 
 
 func take_home_container_item_from_popup(container_id: String, item_id: String) -> void:
 	var result: Dictionary = app.run_state.transfer_item_from_home_container(container_id, item_id) if app.run_state != null else {"ok": false, "message": "No active home."}
-	app._show_message(str(result.get("message", "Transfer failed.")))
-	app.autosaves.save_run("Autosaved.")
-	if app._run_inventory_popup_is_visible():
-		open_run_inventory_popup("home_container", container_id)
-		return
-	app._refresh()
+	_finish_home_transfer(result, container_id)
 
 
 func transfer_home_container_item_from_popup(from_container_id: String, to_container_id: String, item_id: String) -> void:
 	var result: Dictionary = app.run_state.transfer_item_between_home_containers(from_container_id, to_container_id, item_id) if app.run_state != null else {"ok": false, "message": "No active home."}
+	var reopen_id := str(result.get("to_container_id", to_container_id)) if bool(result.get("ok", false)) else from_container_id
+	_finish_home_transfer(result, reopen_id)
+
+
+func _finish_home_transfer(result: Dictionary, container_id: String) -> void:
 	app._show_message(str(result.get("message", "Transfer failed.")))
 	app.autosaves.save_run("Autosaved.")
 	if app._run_inventory_popup_is_visible():
-		open_run_inventory_popup("home_container", str(result.get("to_container_id", to_container_id)) if bool(result.get("ok", false)) else from_container_id)
+		open_run_inventory_popup("home_container", container_id)
 		return
 	app._refresh()
 
