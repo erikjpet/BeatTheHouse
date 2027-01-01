@@ -1527,9 +1527,7 @@ func _dynamic_lender_status(definition: Dictionary, base_status: Dictionary) -> 
 	if lender_type == "pawn":
 		var collateral := _pawn_collateral_option(profile)
 		if collateral.is_empty() and not _portable_ticket_cashout_available():
-			status["available"] = false
-			status["disabled_reason"] = "Sal needs a sellable item as collateral."
-			status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
+			return RunState._unavailable_hook(status, "Sal needs a sellable item as collateral.", RunState.AVAILABILITY_TRANSIENT_BLOCKED)
 		elif not collateral.is_empty():
 			status["collateral_item_id"] = str(collateral.get("item_id", ""))
 			status["collateral_item_name"] = str(collateral.get("item_name", ""))
@@ -1849,46 +1847,27 @@ func _jazz_service_status(service_id: String, definition: Dictionary, reserved_b
 	if service_id == JAZZ_SHOW_GLASSES_SERVICE_ID:
 		status["cost"] = 0
 		if not run_state.inventory.has(JAZZ_DRUMMER_GLASSES_ITEM_ID):
-			status["available"] = false
-			status["disabled_reason"] = "You do not have the drummer's glasses."
-			status["availability_class"] = RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE
-			return status
+			return RunState._unavailable_hook(status, "You do not have the drummer's glasses.")
 		var location_id := run_state.current_suspicion_location_id()
 		if bool(run_state.narrative_flags.get(_jazz_glasses_used_flag(location_id), false)):
-			status["available"] = false
-			status["disabled_reason"] = "The glasses have already cooled heat here tonight."
-			status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
-			return status
+			return RunState._unavailable_hook(status, "The glasses have already cooled heat here tonight.", RunState.AVAILABILITY_TRANSIENT_BLOCKED)
 		if run_state.suspicion_level() <= 0:
-			status["available"] = false
-			status["disabled_reason"] = "No local heat needs cooling."
-			status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
+			return RunState._unavailable_hook(status, "No local heat needs cooling.", RunState.AVAILABILITY_TRANSIENT_BLOCKED)
 		return status
 	if not _is_jazz_club_environment():
-		status["available"] = false
-		status["disabled_reason"] = "That jazz contact is not here."
-		status["availability_class"] = RunState.AVAILABILITY_CATEGORICAL_UNAVAILABLE
-		return status
+		return RunState._unavailable_hook(status, "That jazz contact is not here.")
 	if _has_jazz_reward_item() and service_id != JAZZ_TIP_JAR_SERVICE_ID:
 		status["cost"] = 0
 	var musician_id := _jazz_musician_for_service(service_id)
 	var reward_claimed := bool(run_state.narrative_flags.get(_jazz_local_flag("reward_claimed"), false))
 	if reward_claimed and (service_id == JAZZ_TIP_JAR_SERVICE_ID or not musician_id.is_empty()):
-		status["available"] = false
-		status["disabled_reason"] = "The trio has given all it can tonight."
-		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
-	elif not musician_id.is_empty() and bool(run_state.narrative_flags.get(_jazz_no_item_flag(musician_id), false)):
-		status["available"] = false
-		status["disabled_reason"] = "%s has already told you there is nothing to give." % _jazz_musician_name(musician_id)
-		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
-	elif not musician_id.is_empty() and run_state.inventory.has(_jazz_item_for_musician(musician_id)):
-		status["available"] = false
-		status["disabled_reason"] = "You already carry that musician's keepsake."
-		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
-	elif int(status.get("cost", 0)) > run_state.bankroll + maxi(0, reserved_bankroll_credit):
-		status["available"] = false
-		status["disabled_reason"] = "Not enough bankroll for this round."
-		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
+		return RunState._unavailable_hook(status, "The trio has given all it can tonight.", RunState.AVAILABILITY_TRANSIENT_BLOCKED)
+	if not musician_id.is_empty() and bool(run_state.narrative_flags.get(_jazz_no_item_flag(musician_id), false)):
+		return RunState._unavailable_hook(status, "%s has already told you there is nothing to give." % _jazz_musician_name(musician_id), RunState.AVAILABILITY_TRANSIENT_BLOCKED)
+	if not musician_id.is_empty() and run_state.inventory.has(_jazz_item_for_musician(musician_id)):
+		return RunState._unavailable_hook(status, "You already carry that musician's keepsake.", RunState.AVAILABILITY_TRANSIENT_BLOCKED)
+	if int(status.get("cost", 0)) > run_state.bankroll + maxi(0, reserved_bankroll_credit):
+		return RunState._unavailable_hook(status, "Not enough bankroll for this round.", RunState.AVAILABILITY_TRANSIENT_BLOCKED)
 	return status
 
 
