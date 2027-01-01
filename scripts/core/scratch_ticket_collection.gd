@@ -94,6 +94,17 @@ static func set_for_print(ticket: Dictionary) -> String:
 	return Trade.Market.Factors.set_of(str(ticket.get("type_id", "")))
 
 
+# Coating samples are numbers. A separate array isolates the next stroke
+# without recursively copying every sample. Keep all other fields private.
+static func detached_print(ticket: Dictionary) -> Dictionary:
+	var mask: Variant = ticket.get("latex_mask")
+	if not mask is Array or mask.is_empty():
+		return ticket.duplicate(true)
+	var copy := ticket.merged({"latex_mask": []}, true).duplicate(true)
+	copy.latex_mask = mask.duplicate(false)
+	return copy
+
+
 static func for_storage(shelf: Dictionary) -> Dictionary:
 	var saved := shelf.duplicate(false)
 	var copies: Dictionary = shelf.copies.duplicate(false)

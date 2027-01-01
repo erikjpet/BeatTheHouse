@@ -167,7 +167,13 @@ func _preserve_original(path: String, data: Dictionary) -> Error:
 
 
 func save() -> Error:
-	_replace_store(_normalize_store(_store))
+	var records := _store.duplicate(false)
+	records.ticket_shelf = _store.ticket_shelf.merged({"copies": {}}, true)
+	records = records.duplicate(true)
+	var copies: Dictionary = _store.ticket_shelf.copies
+	for id in copies:
+		records.ticket_shelf.copies[id] = TicketCollection.detached_print(copies[id])
+	_replace_store(_normalize_store(records, true))
 	return _write_current_store()
 
 
