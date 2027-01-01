@@ -734,7 +734,7 @@ func sync_slot_state(slot_state: Dictionary, timing: Dictionary) -> void:
 		return
 	_ensure_players()
 	var profile := _slot_audio_profile(slot_state)
-	var cue_stream := _slot_audio_cues(slot_state)
+	var cue_stream: Array = slot_state.get("slot_audio_cues", [])
 	var reel_stop_times := _slot_reel_stop_times(slot_state)
 	var last_stop_time := float(reel_stop_times[reel_stop_times.size() - 1]) if not reel_stop_times.is_empty() else 0.0
 	var elapsed := _channel_elapsed(spin)
@@ -753,16 +753,16 @@ func sync_slot_state(slot_state: Dictionary, timing: Dictionary) -> void:
 				var start_event := str(profile.get("lever_event", "lever"))
 				_play(start_event, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
 			var loop_cue := _cue_by_phase(cue_stream, "spin_loop")
-			var loop_event := _cue_id(loop_cue, str(profile.get("loop_event", "reel_loop"))) if not loop_cue.is_empty() else str(profile.get("loop_event", "reel_loop"))
+			var loop_event := str(loop_cue.get("cue_id", profile.get("loop_event", "reel_loop")))
 			if not slot_state.get("slot_animation_plan", {}).has("nudge"):
 				_start_reel_loop(loop_event, float(profile.get("loop_volume_db", -13.0)), float(profile.get("loop_pitch", 1.0)))
 
 	var has_stop_cues := false
 	for cue: Dictionary in cue_stream:
-		if str(cue.get("phase", "")) != "reel_stop":
+		if cue.phase != "reel_stop":
 			continue
 		has_stop_cues = true
-		if not (elapsed >= _cue_time(cue, 0.0)):
+		if not (elapsed >= float(cue.time_sec)):
 			continue
 		var marker := _cue_marker(incoming_id, cue)
 		if _played_markers.has(marker):
@@ -1216,12 +1216,12 @@ func set_surface_activity_paused(paused: bool, authority: Variant = null) -> voi
 
 func _sync_slot_audio_cues(active_id: String, cues: Array, elapsed: float, profile: Dictionary) -> void:
 	for cue: Dictionary in cues:
-		var phase := str(cue.get("phase", cue.get("id", "")))
+		var phase: String = cue.phase
 		if phase == "reel_stop" or phase == "spin_start" or phase == "spin_loop":
 			continue
 		if cue.has("expires_sec") and elapsed > float(cue.expires_sec):
 			continue
-		if not (elapsed >= _cue_time(cue, 0.0)):
+		if not (elapsed >= float(cue.time_sec)):
 			continue
 		var marker := _cue_marker(active_id, cue)
 		if _played_markers.has(marker):
@@ -1236,51 +1236,18 @@ func _sync_slot_audio_cues(active_id: String, cues: Array, elapsed: float, profi
 
 
 func _trigger_cue(marker: String, cue: Dictionary, volume_db: float, pitch: float) -> void:
-	_trigger(marker, true, _cue_id(cue), float(cue.get("volume_db", volume_db)), float(cue.get("pitch", pitch)))
-
-
-func _slot_audio_cues(slot_state: Dictionary) -> Array:
-	var raw: Variant = slot_state.get("slot_audio_cues", [])
-	if typeof(raw) != TYPE_ARRAY:
-		return []
-	var source: Array = raw as Array
-	var normalization_required := false
-	for entry in source:
-		if typeof(entry) != TYPE_DICTIONARY:
-			normalization_required = true
-			break
-	if not normalization_required:
-		return source
-	var result: Array = []
-	for entry in source:
-		if typeof(entry) == TYPE_DICTIONARY:
-			result.append(entry)
-		elif typeof(entry) == TYPE_STRING:
-			var cue_id := str(entry)
-			result.append({"id": cue_id, "cue_id": cue_id, "phase": cue_id, "marker": cue_id, "scene_id": "string_cue", "stage_id": cue_id})
-	return result
+	_trigger(marker, true, cue.cue_id, float(cue.get("volume_db", volume_db)), float(cue.get("pitch", pitch)))
 
 
 func _cue_by_phase(cues: Array, phase: String) -> Dictionary:
-	for cue in cues:
-		if typeof(cue) == TYPE_DICTIONARY and str((cue as Dictionary).get("phase", "")) == phase:
-			return cue as Dictionary
+	for cue: Dictionary in cues:
+		if cue.phase == phase:
+			return cue
 	return {}
 
 
-func _cue_id(cue: Dictionary, fallback: String = "") -> String:
-	return str(cue.get("cue_id", cue.get("id", fallback)))
-
-
-func _cue_time(cue: Dictionary, fallback: float) -> float:
-	return float(cue.get("time_sec", cue.get("cue_time", fallback)))
-
-
 func _cue_marker(active_id: String, cue: Dictionary) -> String:
-	var scene_id := str(cue.get("scene_id", "base"))
-	var stage_id := str(cue.get("stage_id", cue.get("phase", "")))
-	var marker := str(cue.marker) if cue.has("marker") else _cue_id(cue)
-	return active_id + "|" + scene_id + "|" + stage_id + "|" + marker
+	return active_id + "|base|" + cue.phase + "|" + cue.marker
 
 
 func _slot_reel_stop_times(slot_state: Dictionary) -> Array:
