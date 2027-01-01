@@ -23,29 +23,28 @@ static func project_in_steps(environment: Dictionary, deep_copy: bool, preserve_
 			stored[key] = value
 		else:
 			stored[key] = RunState._persistent_copy_value(value) if deep_copy else value
-	var states_value: Variant = environment.get("game_states", {})
-	if typeof(states_value) != TYPE_DICTIONARY:
-		await _finalize_environment_storage_projection(stored, deep_copy or detached_layers, preserve_runtime_projection, authority, frame_boundary)
-		return stored
-	var stored_states: Dictionary = {}
-	for game_key_value in (states_value as Dictionary).keys():
-		var game_key := str(game_key_value)
-		var state_value: Variant = (states_value as Dictionary).get(game_key_value)
-		if RunState.PORTABLE_TICKET_KINDS.has(game_key) and typeof(state_value) == TYPE_DICTIONARY:
-			var machine: Dictionary = state_value as Dictionary
-			var stored_machine: Dictionary = {}
-			var player_fields: Array = RunState.PORTABLE_TICKET_PLAYER_FIELDS.get(game_key, [])
-			for field_value in machine.keys():
-				var field := str(field_value)
-				if player_fields.has(field):
-					continue
-				stored_machine[field] = RunState._persistent_copy_value(machine.get(field_value)) if deep_copy else machine.get(field_value)
-			stored_states[game_key] = stored_machine
-		else:
-			stored_states[game_key] = RunState._persistent_copy_value(state_value) if deep_copy else state_value
-	stored["game_states"] = stored_states
+	var states: Variant = environment.get("game_states", {})
+	if states is Dictionary:
+		var stored_states := {}
+		for key in states:
+			var game_id := str(key)
+			stored_states[game_id] = _stored_game_state(game_id, states[key], deep_copy)
+		stored["game_states"] = stored_states
 	await _finalize_environment_storage_projection(stored, deep_copy or detached_layers, preserve_runtime_projection, authority, frame_boundary)
 	return stored
+
+
+# The player's portable tickets are saved separately from the machine.
+static func _stored_game_state(game_id: String, state: Variant, deep_copy: bool) -> Variant:
+	if state is not Dictionary or not RunState.PORTABLE_TICKET_PLAYER_FIELDS.has(game_id):
+		return RunState._persistent_copy_value(state) if deep_copy else state
+	var player_fields: Array = RunState.PORTABLE_TICKET_PLAYER_FIELDS[game_id]
+	var machine := {}
+	for key in state:
+		var field := str(key)
+		if not player_fields.has(field):
+			machine[field] = RunState._persistent_copy_value(state[key]) if deep_copy else state[key]
+	return machine
 
 
 static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool, authority: Dictionary, frame_boundary: Signal) -> void:
