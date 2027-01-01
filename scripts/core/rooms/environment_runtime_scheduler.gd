@@ -5,14 +5,10 @@ extends RefCounted
 const RECONCILE_INTERVAL_MSEC := 1000
 
 var _queues: Dictionary = {}
-var _last_inspection_usec := 0
-var _last_due_lateness_msec := 0
 
 
 func clear() -> void:
 	_queues.clear()
-	_last_inspection_usec = 0
-	_last_due_lateness_msec = 0
 
 
 func invalidate(environment_id: String) -> void:
@@ -45,27 +41,17 @@ func replace(environment_id: String, entries: Array, now_msec: int, revision: in
 
 
 func take_due(environment_id: String, now_msec: int) -> Dictionary:
-	var started_usec := Time.get_ticks_usec()
 	var record_value: Variant = _queues.get(environment_id)
 	if typeof(record_value) != TYPE_DICTIONARY:
-		_last_inspection_usec = Time.get_ticks_usec() - started_usec
 		return {}
 	var record: Dictionary = record_value
 	var entries_value: Variant = record.get("entries", [])
 	if typeof(entries_value) != TYPE_ARRAY:
-		_last_inspection_usec = Time.get_ticks_usec() - started_usec
 		return {}
 	var entries: Array = entries_value
 	if entries.is_empty() or int((entries[0] as Dictionary).get("due_msec", -1)) > now_msec:
-		_last_due_lateness_msec = 0
-		_last_inspection_usec = Time.get_ticks_usec() - started_usec
 		return {}
-	var entry: Dictionary = entries.pop_front()
-	_last_due_lateness_msec = maxi(0, now_msec - int(entry.get("due_msec", now_msec)))
-	record["entries"] = entries
-	_queues[environment_id] = record
-	_last_inspection_usec = Time.get_ticks_usec() - started_usec
-	return entry
+	return entries.pop_front()
 
 
 func upsert(environment_id: String, entry: Dictionary, revision: int = -1) -> void:
@@ -92,23 +78,6 @@ func upsert(environment_id: String, entry: Dictionary, revision: int = -1) -> vo
 	if revision >= 0:
 		record["revision"] = revision
 	_queues[environment_id] = record
-
-
-func queue_depth(environment_id: String) -> int:
-	var record_value: Variant = _queues.get(environment_id)
-	if typeof(record_value) != TYPE_DICTIONARY:
-		return 0
-	var entries: Variant = (record_value as Dictionary).get("entries", [])
-	return (entries as Array).size() if typeof(entries) == TYPE_ARRAY else 0
-
-
-func debug_snapshot(environment_id: String) -> Dictionary:
-	return {
-		"environment_id": environment_id,
-		"queue_depth": queue_depth(environment_id),
-		"last_inspection_usec": _last_inspection_usec,
-		"last_due_lateness_msec": _last_due_lateness_msec,
-	}
 
 
 func _entry_before(a: Dictionary, b: Dictionary) -> bool:
