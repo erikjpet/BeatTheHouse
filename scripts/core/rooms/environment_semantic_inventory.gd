@@ -118,29 +118,11 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 		var game_pool := _ids(selected.get("game_pool", []))
 		if required_games.has(game_id) or _minimum_count(selected.get("game_count", 1)) >= game_pool.size():
 			target = guaranteed
-		var domain_identity := "game::%s" % game_id
-		_add(target, "games", domain_identity)
-		_set_provenance(provenance, "games", domain_identity, "environment_archetype", "game_pool", game_id)
-		var fixture_counts := _dict(_dict(selected.get("layout", {})).get("game_fixture_counts", {}))
-		var fixture_count := maxi(1, int(fixture_counts.get(game_id, 1)))
-		for fixture_index in range(fixture_count):
-			var presentation_id := "game:%s" % game_id if fixture_index == 0 else "game:%s:%d" % [game_id, fixture_index + 1]
-			var rendered_identity := "game::%s" % presentation_id
-			_add_rendered_identity(target, presentation_ids, rendered_identity, presentation_id)
-			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "environment_archetype", "game_pool", game_id)
+		_add_game_targets(target, presentation_ids, provenance, selected, game_id, "environment_archetype", "game_pool")
 	var exclusive_opportunity := _dict(selected.get("scenario_exclusive_opportunity", {}))
 	var exclusive_game_id := str(exclusive_opportunity.get("game_id", "")).strip_edges()
 	if not exclusive_game_id.is_empty() and (library == null or not library.has_method("game") or not _dict_view(library.call("game", exclusive_game_id)).is_empty()):
-		var domain_identity := "game::%s" % exclusive_game_id
-		_add(guaranteed, "games", domain_identity)
-		_set_provenance(provenance, "games", domain_identity, "scenario_selection", "scenario_exclusive_opportunity.game_id", exclusive_game_id)
-		var fixture_counts := _dict(_dict(selected.get("layout", {})).get("game_fixture_counts", {}))
-		var fixture_count := maxi(1, int(fixture_counts.get(exclusive_game_id, 1)))
-		for fixture_index in range(fixture_count):
-			var presentation_id := "game:%s" % exclusive_game_id if fixture_index == 0 else "game:%s:%d" % [exclusive_game_id, fixture_index + 1]
-			var rendered_identity := "game::%s" % presentation_id
-			_add_rendered_identity(guaranteed, presentation_ids, rendered_identity, presentation_id)
-			for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, "scenario_selection", "scenario_exclusive_opportunity.game_id", exclusive_game_id)
+		_add_game_targets(guaranteed, presentation_ids, provenance, selected, exclusive_game_id, "scenario_selection", "scenario_exclusive_opportunity.game_id")
 	elif not exclusive_game_id.is_empty(): errors.append("scenario exclusive opportunity references unknown game %s." % exclusive_game_id)
 	var guaranteed_events := guaranteed_event_ids(selected, library)
 	var possible_events := possible_event_ids(selected, library)
@@ -1036,6 +1018,19 @@ static func _add_presentation_identity(collections: Dictionary, presentation_ids
 	_add(collections, collection_key, identity)
 	presentation_ids["%s|%s" % [collection_key, identity]] = presentation_id
 	return identity
+
+
+static func _add_game_targets(target: Dictionary, presentation_ids: Dictionary, provenance: Dictionary, selected: Dictionary, game_id: String, source_kind: String, source_field: String) -> void:
+	var domain_identity := "game::%s" % game_id
+	_add(target, "games", domain_identity)
+	_set_provenance(provenance, "games", domain_identity, source_kind, source_field, game_id)
+	var fixture_counts := _dict(_dict(selected.get("layout", {})).get("game_fixture_counts", {}))
+	var fixture_count := maxi(1, int(fixture_counts.get(game_id, 1)))
+	for fixture_index in range(fixture_count):
+		var presentation_id := "game:%s" % game_id if fixture_index == 0 else "game:%s:%d" % [game_id, fixture_index + 1]
+		var rendered_identity := "game::%s" % presentation_id
+		_add_rendered_identity(target, presentation_ids, rendered_identity, presentation_id)
+		for collection_key in ["scene_objects", "interactions"]: _set_provenance(provenance, collection_key, rendered_identity, source_kind, source_field, game_id)
 
 
 static func _add_rendered_identity(collections: Dictionary, presentation_ids: Dictionary, identity: String, presentation_id: String) -> void:
