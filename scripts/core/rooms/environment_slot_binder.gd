@@ -1311,12 +1311,15 @@ static func release_event_bindings(environment: Dictionary, resolved_ids: Dictio
 		environment["layout"] = layout
 
 
+# Both digests sort records and JSON fields. Narrow the search by object
+# IDs, then compare every field against the detached records on a hit.
 static func binding_digest(bindings: Dictionary, mode := PureValueMemo.Mode.COPY) -> String:
-	return PureValueMemo.get_value(&"binding_digest", bindings, _layout_records_digest_uncached.bind(bindings), mode)
+	return PureValueMemo.get_value(&"binding_digest", bindings, _layout_records_digest_uncached.bind(bindings), mode, bindings.keys())
 
 
 static func layout_records_digest(records: Dictionary) -> String:
-	return PureValueMemo.get_value(&"layout_records_digest", records, _layout_records_digest_uncached.bind(records))
+	return PureValueMemo.get_value(&"layout_records_digest", records, _layout_records_digest_uncached.bind(records),
+		PureValueMemo.Mode.COPY, records.keys())
 
 
 static func _layout_records_digest_uncached(records: Dictionary) -> String:
