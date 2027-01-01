@@ -135,19 +135,11 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 	snapshot["reduce_motion"] = host._reduce_motion_enabled()
 	for key in result.keys():
 		var result_key = str(key)
-		if result_key == "surface_presentation_snapshot_patch" or result_key == "surface_action_view_patch":
+		if result_key == "surface_action_view_patch":
 			continue
 		if not snapshot.has(result_key):
 			# current_game_result_snapshot already detached the result or lent it read-only.
 			snapshot[result_key] = result[key]
-	var presentation_snapshot_key := str(snapshot.get("surface_presentation_snapshot_key", ""))
-	var presentation_patch: Variant = result.get("surface_presentation_snapshot_patch", {})
-	if not presentation_snapshot_key.is_empty() and typeof(presentation_patch) == TYPE_DICTIONARY \
-			and typeof(snapshot.get(presentation_snapshot_key, {})) == TYPE_DICTIONARY:
-		var presentation_snapshot: Dictionary = snapshot.get(presentation_snapshot_key, {}) as Dictionary
-		_merge_presentation_patch_atomic(presentation_snapshot, presentation_patch as Dictionary)
-		snapshot[presentation_snapshot_key] = presentation_snapshot
-		snapshot.erase("surface_presentation_snapshot_patch")
 	return snapshot
 
 
@@ -220,51 +212,10 @@ static func embedded_action_view_patch(host: Variant, current_state: Dictionary)
 	for result_key in ["action_id", "action_kind", "game_id", "source_id", "display_name", "family"]:
 		if result.has(result_key) and not patch.has(result_key):
 			patch[result_key] = result[result_key]
-	var presentation_snapshot_key := str(module_patch.get(
-		"surface_presentation_snapshot_key",
-		current_state.get("surface_presentation_snapshot_key", "")
-	))
-	for key in module_patch.keys():
-		if str(key) != presentation_snapshot_key:
-			patch[key] = module_patch[key]
+	patch.merge(module_patch, true)
 	if debug_enabled:
 		debug_timing["refresh_patch_result_surface"] = Time.get_ticks_usec() - debug_stage_started_usec
-		debug_stage_started_usec = Time.get_ticks_usec()
-	if not presentation_snapshot_key.is_empty():
-		var current_presentation_value: Variant = current_state.get(presentation_snapshot_key, {})
-		if typeof(current_presentation_value) != TYPE_DICTIONARY:
-			return {}
-		var presentation_snapshot: Dictionary = (current_presentation_value as Dictionary).duplicate(false)
-		var module_presentation_value: Variant = module_patch.get(presentation_snapshot_key, {})
-		if module_patch.has(presentation_snapshot_key) and typeof(module_presentation_value) != TYPE_DICTIONARY:
-			return {}
-		if typeof(module_presentation_value) == TYPE_DICTIONARY:
-			_merge_dict_copy_on_write(presentation_snapshot, module_presentation_value as Dictionary)
-		var presentation_patch_value: Variant = result.get("surface_presentation_snapshot_patch", {})
-		if typeof(presentation_patch_value) == TYPE_DICTIONARY:
-			_merge_presentation_patch_atomic(presentation_snapshot, presentation_patch_value as Dictionary)
-		patch[presentation_snapshot_key] = presentation_snapshot
-	elif typeof(result.get("surface_presentation_snapshot_patch", {})) == TYPE_DICTIONARY \
-			and not (result.get("surface_presentation_snapshot_patch", {}) as Dictionary).is_empty():
-		return {}
-	if debug_enabled:
-		debug_timing["refresh_patch_presentation_merge"] = Time.get_ticks_usec() - debug_stage_started_usec
 	return patch
-
-
-static func _merge_presentation_patch_atomic(target: Dictionary, patch: Dictionary) -> void:
-	_merge_dict_copy_on_write(target, patch)
-
-
-static func _merge_dict_copy_on_write(target: Dictionary, overrides: Dictionary) -> void:
-	for key in overrides.keys():
-		var override_value: Variant = overrides.get(key)
-		if target.has(key) and typeof(target.get(key)) == TYPE_DICTIONARY and typeof(override_value) == TYPE_DICTIONARY:
-			var nested: Dictionary = (target.get(key) as Dictionary).duplicate(false)
-			_merge_dict_copy_on_write(nested, override_value as Dictionary)
-			target[key] = nested
-		else:
-			target[key] = override_value
 
 
 static func current_game_surface_ui_state(host: Variant, stake_range: Dictionary = {}) -> Dictionary:
@@ -306,14 +257,7 @@ static func stored_game_result_snapshot(result: Dictionary) -> Dictionary:
 	if result_game_id == "slot":
 		# Sealed Slot results are immutable.
 		return result.duplicate(false)
-	var patch_value: Variant = result.get("surface_presentation_snapshot_patch", {})
-	if result_game_id != "coin_pusher" or typeof(patch_value) != TYPE_DICTIONARY:
-		return result.duplicate(true)
-	var without_patch := result.duplicate(false)
-	without_patch.erase("surface_presentation_snapshot_patch")
-	var stored := without_patch.duplicate(true)
-	stored["surface_presentation_snapshot_patch"] = patch_value
-	return stored
+	return result.duplicate(true)
 
 
 static func current_game_embeds_result_feedback(host: Variant) -> bool:
