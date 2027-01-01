@@ -136,9 +136,11 @@ static func _reconcile(
 ) -> Dictionary:
 	var scenario_owned := _scenario_owned_presentations(environment)
 	var snapshot_present := _has_scenario_renderer_snapshot(environment)
-	# Retain ordinals only from a valid room envelope.
-	var retention_manifest := existing if existing_valid and _manifest_can_seed_scenario_retention(existing, environment, source_digest) else {}
-	var scenario_rows := _scenario_rows(environment) if snapshot_present else _retained_scenario_rows(environment, retention_manifest)
+	var scenario_rows: Array = []
+	if snapshot_present:
+		scenario_rows = _scenario_rows(environment)
+	elif existing_valid and str(existing.get("source_digest", "")) == source_digest:
+		scenario_rows = _retained_scenario_rows(environment, existing)
 	var environment_id := str(environment.get("id", ""))
 	var omit_saved_scenario := not snapshot_present and not fresh_projection
 	# Share only the row construction. Every envelope still has its own
@@ -574,6 +576,10 @@ static func _retained_scenario_rows(environment: Dictionary, existing: Dictionar
 		return []
 	if int(environment.get("scenario_applied_phase_index", 0)) < 0:
 		return []
+	var owner_errors: Array = []
+	append_owner_errors(existing, environment, owner_errors)
+	if not owner_errors.is_empty():
+		return []
 	var result: Array = []
 	for row_value in _array(existing.get("rows", [])):
 		var row := _dict(row_value)
@@ -590,17 +596,6 @@ static func _row_is_runtime_projection(row: Dictionary) -> bool:
 		if str(row.get(field, "")).strip_edges() == "runtime_object_manifest_entries":
 			return true
 	return false
-
-
-static func _manifest_can_seed_scenario_retention(existing: Dictionary, environment: Dictionary, source_digest: String) -> bool:
-	if str(existing.get("source_digest", "")) != source_digest:
-		return false
-	var environment_id := str(environment.get("id", environment.get("world_node_id", environment.get("archetype_id", "")))).strip_edges()
-	if str(existing.get("environment_id", "")) != environment_id:
-		return false
-	if str(existing.get("archetype_id", "")) != str(environment.get("archetype_id", "")).strip_edges():
-		return false
-	return str(existing.get("layer_id", "")) == str(environment.get("current_layer_id", environment.get("layer_id", ""))).strip_edges()
 
 
 static func _scenario_owned_presentations(environment: Dictionary) -> Dictionary:
