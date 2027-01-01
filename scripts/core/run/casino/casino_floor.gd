@@ -92,8 +92,8 @@ static func _runtime_object_manifest_entries(run: RunState, environment: Diction
 	if snapshot.is_empty():
 		return []
 	var entries: Array = []
-	var escort := JsonCoerceScript._copy_dict(snapshot.get("escort", {}))
-	var rourke := JsonCoerceScript._copy_dict(snapshot.get("rourke", {}))
+	var escort: Dictionary = snapshot.escort
+	var rourke: Dictionary = snapshot.rourke
 	if not escort.is_empty():
 		entries.append(_floor_character(entries.size(), "grand_living:rourke",
 			"grand_rourke", "Rourke", {
@@ -118,14 +118,12 @@ static func _runtime_object_manifest_entries(run: RunState, environment: Diction
 				"spot": str(rourke.get("spot", "")),
 				"facing": str(rourke.get("facing", "right")),
 			}))
-	var rivals := JsonCoerceScript._copy_array(snapshot.get("rivals", []))
-	rivals.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		return str(JsonCoerceScript._copy_dict(left_value).get("id", "")) < str(JsonCoerceScript._copy_dict(right_value).get("id", ""))
+	# The floor snapshot owns a filtered list, separate from the live cast.
+	var rivals: Array = snapshot.rivals
+	rivals.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return str(left.get("id", "")) < str(right.get("id", ""))
 	)
-	for rival_value in rivals:
-		if typeof(rival_value) != TYPE_DICTIONARY:
-			continue
-		var rival := rival_value as Dictionary
+	for rival: Dictionary in rivals:
 		var rival_id := str(rival.get("id", "")).strip_edges()
 		if rival_id.is_empty():
 			continue
