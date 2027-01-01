@@ -55,7 +55,7 @@ const RECT_SNAP_EPSILON := 0.25
 
 var canvas: PixelSceneCanvas
 var ink: PaintLayers
-var _compact_info_text_cache: Dictionary = {}
+# Cache finished lines. Intermediate prefixes change with nearly every word.
 var _wrapped_info_line_cache: Dictionary = {}
 var _warmed_cards := {}
 var _last_drawn_card: Dictionary = {}
@@ -976,16 +976,10 @@ func _activate_selected_info_action_entry(action_entry: Dictionary) -> bool:
 
 
 func _compact_info_text(text: String) -> String:
-	if _compact_info_text_cache.has(text):
-		return _compact_info_text_cache[text]
 	var compact := text.replace("\n", " ").replace("\t", " ").strip_edges()
 	for phrase: String in INFO_PHRASE_REPLACEMENTS:
 		compact = compact.replace(phrase, INFO_PHRASE_REPLACEMENTS[phrase])
-	compact = INFO_TEXT_REPLACEMENTS.get(compact, compact)
-	if _compact_info_text_cache.size() >= INFO_TEXT_CACHE_LIMIT:
-		_compact_info_text_cache.erase(_compact_info_text_cache.keys()[0])
-	_compact_info_text_cache[text] = compact
-	return compact
+	return INFO_TEXT_REPLACEMENTS.get(compact, compact)
 
 
 ## The part of the room a card may cover.
