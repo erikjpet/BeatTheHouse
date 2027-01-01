@@ -269,7 +269,9 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run.economic_state = str(data.get("economic_state", "stable"))
 	run.inventory = SaveNormalization.normalize_inventory_entries(data.get("inventory", []))
 	run.invalidate_inventory_effect_cache()
-	run.portable_ticket_piles = TicketPiles.normalize_piles(JsonCoerceScript._copy_dict(data.get("portable_ticket_piles", {})))
+	# normalize_piles detaches each retained origin, including unplayed tickets.
+	var saved_piles: Variant = data.get("portable_ticket_piles")
+	run.portable_ticket_piles = TicketPiles.normalize_piles(saved_piles if saved_piles is Dictionary else {})
 	run.active_item_id = str(data.get("active_item_id", ""))
 	if not run.inventory.has(run.active_item_id):
 		run.active_item_id = ""
