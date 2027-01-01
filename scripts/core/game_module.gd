@@ -111,15 +111,19 @@ func legal_actions(run_state: RunState, environment: Dictionary) -> Array:
 func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 	if run_state != null and run_state.challenge_cheat_actions_disabled():
 		return []
-	var actions := _copy_array(definition.get("cheat_actions", []))
-	var result: Array = []
+	var actions := _dictionary_array(definition.get("cheat_actions", []))
+	if actions.is_empty():
+		return actions
 	var security_bonus := run_state.security_risk_bonus("cheat") if run_state != null else 0
 	var pit_boss_status := run_state.pit_boss_watch_status(environment) if run_state != null else {}
-	var pit_boss_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if bool(pit_boss_status.get("active", false)) else 0
-	for action in actions:
-		if typeof(action) != TYPE_DICTIONARY:
-			continue
-		var action_data := (action as Dictionary).duplicate(true)
+	var active := bool(pit_boss_status.get("active", false))
+	var pit_boss_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if active else 0
+	var pressure := run_state.security_pressure_label() if run_state != null else ""
+	var summary := run_state.security_pressure_summary() if run_state != null else ""
+	var pit_summary := str(pit_boss_status.get("summary", "")) if active else ""
+	if not pit_summary.is_empty():
+		summary = "%s %s" % [summary, pit_summary]
+	for action_data: Dictionary in actions:
 		var base_delta := int(action_data.get("suspicion_delta", 0))
 		action_data["base_suspicion_delta"] = base_delta
 		action_data["suspicion_delta"] = maxi(0, base_delta + security_bonus + pit_boss_bonus)
@@ -127,14 +131,9 @@ func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 		action_data["pit_boss_heat_bonus"] = pit_boss_bonus
 		action_data["pit_boss_watched"] = bool(pit_boss_status.get("watched", false))
 		if run_state != null:
-			action_data["security_pressure"] = run_state.security_pressure_label()
-			action_data["security_pressure_summary"] = run_state.security_pressure_summary()
-			if bool(pit_boss_status.get("active", false)):
-				var pit_summary := str(pit_boss_status.get("summary", ""))
-				if not pit_summary.is_empty():
-					action_data["security_pressure_summary"] = "%s %s" % [action_data["security_pressure_summary"], pit_summary]
-		result.append(action_data)
-	return result
+			action_data["security_pressure"] = pressure
+			action_data["security_pressure_summary"] = summary
+	return actions
 
 
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
