@@ -242,9 +242,15 @@ static func _base_layout_validation(
 	var authority_inputs := {"layout": bindings}
 	var memo_context := context.duplicate(false)
 	memo_context["surface_map"] = surface_key
+	# Binding checks sort identities and read slot fields by name. Keep
+	# exact ID types in the lookup and compare every slot on a hit.
+	var lookup := bindings.duplicate(false)
+	if lookup.get("slot_bindings") is Dictionary:
+		lookup["slot_bindings"] = layout.slot_bindings.keys()
 	return PureValueMemo.get_value(&"base_layout_authority",
 		[authority_inputs, current_records, allow_unbound_records, memo_context],
-		_validate_base_layout_authority_uncached.bind(authority_inputs, current_records, allow_unbound_records, context))
+		_validate_base_layout_authority_uncached.bind(authority_inputs, current_records, allow_unbound_records, context),
+		PureValueMemo.Mode.COPY, [lookup, allow_unbound_records, memo_context])
 
 
 static func _validate_base_layout_authority_uncached(
