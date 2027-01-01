@@ -385,13 +385,24 @@ static func stored_space(run: RunState, service: MetaCollectionService) -> int:
 
 
 static func store_item(run: RunState, container_id: String, item_id: String) -> Dictionary:
+	return _transfer_inventory_item(run, container_id, item_id, false)
+
+
+static func retrieve_item(run: RunState, container_id: String, item_id: String) -> Dictionary:
+	return _transfer_inventory_item(run, container_id, item_id, true)
+
+
+static func _transfer_inventory_item(run: RunState, container_id: String, item_id: String, taking: bool) -> Dictionary:
 	var clean_container_id := container_id.strip_edges()
 	var clean_item_id := item_id.strip_edges()
 	if clean_container_id.is_empty() or clean_item_id.is_empty():
 		return {"ok": false, "message": "Storage transfer is not configured."}
 	if not run.is_current_home_environment():
 		return {"ok": false, "message": "Home storage is not available here."}
-	if not run.inventory.has(clean_item_id):
+	var carried := run.inventory.has(clean_item_id)
+	if taking and carried:
+		return {"ok": false, "message": "You already carry %s." % clean_item_id.replace("_", " ").capitalize()}
+	if not taking and not carried:
 		return {"ok": false, "message": "That item is not in your inventory."}
 	var containers := run.current_home_containers()
 	var index := _container_index(containers, clean_container_id)
@@ -399,46 +410,26 @@ static func store_item(run: RunState, container_id: String, item_id: String) -> 
 		return {"ok": false, "message": "Container is no longer available."}
 	var container: Dictionary = containers[index]
 	if bool(container.get("meta_loadout", false)):
+		if taking:
+			return {"ok": false, "message": "These items are already carried from the meta-home loadout."}
 		return {"ok": false, "message": "Meta-home loadout bags mirror the items already packed for this run."}
-	var stored_items := JsonCoerceScript._copy_array(container.get("items", []))
-	var capacity := maxi(0, int(container.get("capacity", 0)))
-	if stored_items.size() >= capacity:
-		return {"ok": false, "message": "%s is full." % str(container.get("display_name", "Container"))}
-	run.remove_item(clean_item_id)
-	stored_items.append(clean_item_id)
-	container["items"] = stored_items
-	containers[index] = container
+	# current_home_containers normalizes each container into a private item list.
+	var stored_items: Array = container["items"]
+	if taking:
+		if not stored_items.has(clean_item_id):
+			return {"ok": false, "message": "That item is not stored here."}
+		var grant := RunState.ItemGrants.grant(run, clean_item_id, "pickup")
+		if not grant.ok: return grant
+		stored_items.erase(clean_item_id)
+	else:
+		var capacity := maxi(0, int(container.get("capacity", 0)))
+		if stored_items.size() >= capacity:
+			return {"ok": false, "message": "%s is full." % str(container.get("display_name", "Container"))}
+		run.remove_item(clean_item_id)
+		stored_items.append(clean_item_id)
 	_set_current_home_containers(run, containers)
-	var message := "Stored %s in %s." % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
-	return {"ok": true, "message": message, "container_id": clean_container_id, "item_id": clean_item_id}
-
-
-static func retrieve_item(run: RunState, container_id: String, item_id: String) -> Dictionary:
-	var clean_container_id := container_id.strip_edges()
-	var clean_item_id := item_id.strip_edges()
-	if clean_container_id.is_empty() or clean_item_id.is_empty():
-		return {"ok": false, "message": "Storage transfer is not configured."}
-	if not run.is_current_home_environment():
-		return {"ok": false, "message": "Home storage is not available here."}
-	if run.inventory.has(clean_item_id):
-		return {"ok": false, "message": "You already carry %s." % clean_item_id.replace("_", " ").capitalize()}
-	var containers := run.current_home_containers()
-	var index := _container_index(containers, clean_container_id)
-	if index < 0:
-		return {"ok": false, "message": "Container is no longer available."}
-	var container: Dictionary = containers[index]
-	if bool(container.get("meta_loadout", false)):
-		return {"ok": false, "message": "These items are already carried from the meta-home loadout."}
-	var stored_items := JsonCoerceScript._copy_array(container.get("items", []))
-	if not stored_items.has(clean_item_id):
-		return {"ok": false, "message": "That item is not stored here."}
-	var grant := RunState.ItemGrants.grant(run, clean_item_id, "pickup")
-	if not grant.ok: return grant
-	stored_items.erase(clean_item_id)
-	container["items"] = stored_items
-	containers[index] = container
-	_set_current_home_containers(run, containers)
-	var message := "Took %s from %s." % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
+	var message := "Took %s from %s." if taking else "Stored %s in %s."
+	message = message % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
 	return {"ok": true, "message": message, "container_id": clean_container_id, "item_id": clean_item_id}
 
 
