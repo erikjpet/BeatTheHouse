@@ -16,10 +16,13 @@ const SHARED_MASTERS := {
 }
 
 
-static func write_pcm_sample(data: PackedByteArray, byte_index: int, value: float, frames: int = 1) -> void:
+static func write_pcm_sample(data: PackedByteArray, byte_index: int, value: float, limiter_strength: float, frames: int = 1) -> void:
 	var end := byte_index + frames * PCM_BYTES_PER_FRAME
 	if byte_index < 0 or end > data.size():
 		return
+	var amount := absf(value)
+	if amount > 0.72:
+		value /= 1.0 + (amount - 0.72) * limiter_strength
 	var sample := int(clampf(value, -1.0, 1.0) * 32767.0)
 	while byte_index < end:
 		data.encode_s16(byte_index, sample)

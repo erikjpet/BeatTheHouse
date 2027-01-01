@@ -33,6 +33,7 @@ const MAX_ARRANGEMENT_PHRASES := 6
 const TRANSITION_BREAK_STEPS := 8
 const TRANSITION_BREAK_WINDOW_SECONDS := 0.10
 const PCM_BYTES_PER_FRAME := AudioDeliveryScript.PCM_BYTES_PER_FRAME
+const LIMITER_STRENGTH := 0.75
 const AMBIENT_RENDER_STRIDE_FRAMES := 4
 const GENERATION_CANCEL_CHECK_FRAMES := 4096
 const AMBIENT_STAGE_PRIMER := "primer"
@@ -3748,7 +3749,7 @@ func _render_ambient_mix(context: Dictionary, start_frame: int, frames: int, sam
 		var bed := pad + bass + lead + drums + heartbeat
 		var mixed := (bed + siren + texture if web else bed + texture + siren) * volume * loop_edge
 		var byte_index := (i - start_frame) * PCM_BYTES_PER_FRAME
-		AudioDeliveryScript.write_pcm_sample(data, byte_index, _soft_limit(mixed), mini(render_stride, end_frame - i))
+		AudioDeliveryScript.write_pcm_sample(data, byte_index, mixed, LIMITER_STRENGTH, mini(render_stride, end_frame - i))
 		i += render_stride
 	return data
 
@@ -3922,7 +3923,7 @@ func _state_stream(samples: PackedFloat32Array, rate: int, token: int, lead_fram
 	for i in range(samples.size()):
 		if token > 0 and i % GENERATION_CANCEL_CHECK_FRAMES == 0 and _generation_was_cancelled(token):
 			return null
-		AudioDeliveryScript.write_pcm_sample(pcm, (i + lead_frames) * 2, _soft_limit(samples[i]))
+		AudioDeliveryScript.write_pcm_sample(pcm, (i + lead_frames) * 2, samples[i], LIMITER_STRENGTH)
 	return _ambient_stream_from_data_with_rate(pcm, samples.size() + lead_frames, rate)
 
 
@@ -4124,15 +4125,15 @@ func _ambient_stem_pcm_data(context: Dictionary, token: int = -1) -> Dictionary:
 		var texture := _ambient_texture_sample(texture_kind, texture_rate, t, i, texture_seed) * texture_gain * stem_scale
 		var byte_index := i * PCM_BYTES_PER_FRAME
 		var repeat_count := mini(render_stride, frames - i)
-		AudioDeliveryScript.write_pcm_sample(pad_data, byte_index, _soft_limit(pad), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(bass_data, byte_index, _soft_limit(bass), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(bass_dark_data, byte_index, _soft_limit(bass_dark), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(lead_data, byte_index, _soft_limit(lead), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(drums_low_data, byte_index, _soft_limit(drums_low), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(drums_high_data, byte_index, _soft_limit(drums_high), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(drums_high_double_data, byte_index, _soft_limit(drums_high_double), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(tension_data, byte_index, _soft_limit(tension), repeat_count)
-		AudioDeliveryScript.write_pcm_sample(texture_data, byte_index, _soft_limit(texture), repeat_count)
+		AudioDeliveryScript.write_pcm_sample(pad_data, byte_index, pad, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(bass_data, byte_index, bass, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(bass_dark_data, byte_index, bass_dark, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(lead_data, byte_index, lead, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(drums_low_data, byte_index, drums_low, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(drums_high_data, byte_index, drums_high, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(drums_high_double_data, byte_index, drums_high_double, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(tension_data, byte_index, tension, LIMITER_STRENGTH, repeat_count)
+		AudioDeliveryScript.write_pcm_sample(texture_data, byte_index, texture, LIMITER_STRENGTH, repeat_count)
 		i += render_stride
 	return {
 		"pad": pad_data,
@@ -4669,8 +4670,8 @@ func _instant_bed_range(context: Dictionary, start_frame: int, frames: int) -> D
 		var loop_edge := _loop_edge_envelope(t, INSTANT_BED_SECONDS)
 		var pad := _music_pad(chord, t) * pad_gain * volume * loop_edge
 		var texture := _ambient_texture_sample(texture_kind, texture_rate, t, i, texture_seed) * texture_gain * volume * loop_edge
-		AudioDeliveryScript.write_pcm_sample(pad_data, offset * PCM_BYTES_PER_FRAME, _soft_limit(pad))
-		AudioDeliveryScript.write_pcm_sample(texture_data, offset * PCM_BYTES_PER_FRAME, _soft_limit(texture))
+		AudioDeliveryScript.write_pcm_sample(pad_data, offset * PCM_BYTES_PER_FRAME, pad, LIMITER_STRENGTH)
+		AudioDeliveryScript.write_pcm_sample(texture_data, offset * PCM_BYTES_PER_FRAME, texture, LIMITER_STRENGTH)
 	return {
 		"pad": pad_data,
 		"texture": texture_data,
@@ -5141,13 +5142,13 @@ func _feature_stem_pcm_data(style: String, root_midi: int, bpm: float, frames: i
 		var drums_high := _music_hat(step_local, step_period, i + 131) * (0.08 if beat_step % 2 == 1 else 0.032) * loop_edge
 		var tension := sin(TAU * (root_freq * 2.0) * t) * pulse * 0.045 * loop_edge
 		var texture := _soft_noise(i, 401 if style == "buffalo" else 409) * pulse * 0.020 * loop_edge
-		AudioDeliveryScript.write_pcm_sample(pad_data, i * PCM_BYTES_PER_FRAME, _soft_limit(pad))
-		AudioDeliveryScript.write_pcm_sample(bass_data, i * PCM_BYTES_PER_FRAME, _soft_limit(bass))
-		AudioDeliveryScript.write_pcm_sample(lead_data, i * PCM_BYTES_PER_FRAME, _soft_limit(lead))
-		AudioDeliveryScript.write_pcm_sample(drums_low_data, i * PCM_BYTES_PER_FRAME, _soft_limit(drums_low))
-		AudioDeliveryScript.write_pcm_sample(drums_high_data, i * PCM_BYTES_PER_FRAME, _soft_limit(drums_high))
-		AudioDeliveryScript.write_pcm_sample(tension_data, i * PCM_BYTES_PER_FRAME, _soft_limit(tension))
-		AudioDeliveryScript.write_pcm_sample(texture_data, i * PCM_BYTES_PER_FRAME, _soft_limit(texture))
+		AudioDeliveryScript.write_pcm_sample(pad_data, i * PCM_BYTES_PER_FRAME, pad, LIMITER_STRENGTH)
+		AudioDeliveryScript.write_pcm_sample(bass_data, i * PCM_BYTES_PER_FRAME, bass, LIMITER_STRENGTH)
+		AudioDeliveryScript.write_pcm_sample(lead_data, i * PCM_BYTES_PER_FRAME, lead, LIMITER_STRENGTH)
+		AudioDeliveryScript.write_pcm_sample(drums_low_data, i * PCM_BYTES_PER_FRAME, drums_low, LIMITER_STRENGTH)
+		AudioDeliveryScript.write_pcm_sample(drums_high_data, i * PCM_BYTES_PER_FRAME, drums_high, LIMITER_STRENGTH)
+		AudioDeliveryScript.write_pcm_sample(tension_data, i * PCM_BYTES_PER_FRAME, tension, LIMITER_STRENGTH)
+		AudioDeliveryScript.write_pcm_sample(texture_data, i * PCM_BYTES_PER_FRAME, texture, LIMITER_STRENGTH)
 	return {
 		"pad": pad_data,
 		"bass": bass_data,
@@ -5203,7 +5204,7 @@ func _feature_stinger_stream(cue_id: String, style: String) -> AudioStreamWAV:
 		var bell := sin(TAU * root * 4.0 * t) * _pulse_window(t, 0.0, minf(0.16, seconds * 0.28)) * 0.22
 		var hit := _music_kick(t) * hit_gain
 		var sparkle := _soft_noise(i, sparkle_seed) * _pulse_train(t, 18.0, 0.48) * 0.045
-		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, _soft_limit((sweep + bell + hit + sparkle) * env))
+		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, (sweep + bell + hit + sparkle) * env, LIMITER_STRENGTH)
 	return _one_shot_stream_from_data(data, frames, SAMPLE_RATE)
 
 
@@ -6498,13 +6499,6 @@ func _menu_tour_palette_for_phrase(phrase_index: int) -> Dictionary:
 func _soft_noise(frame: int, seed: int) -> float:
 	var n := int((frame * 1103515245 + seed * 12345) & 0x7fffffff)
 	return (float(n % 2000) / 1000.0) - 1.0
-
-
-func _soft_limit(value: float) -> float:
-	var amount := absf(value)
-	if amount <= 0.72:
-		return value
-	return value / (1.0 + (amount - 0.72) * 0.75)
 
 
 func _safety_from_security(security: Dictionary) -> float:

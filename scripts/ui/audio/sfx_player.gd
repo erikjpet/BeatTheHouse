@@ -36,6 +36,7 @@ const RECORDING_PATHS := {
 	"craps_felt_switch": "res://assets/audio/craps/switch.wav",
 }
 const PCM_BYTES_PER_FRAME := AudioDeliveryScript.PCM_BYTES_PER_FRAME
+const LIMITER_STRENGTH := 0.80
 const SLOT_CLASSIC_REEL_STOP_TIMES := [1.05, 1.55, 2.15]
 const ONE_SHOT_PLAYER_COUNT := 10
 const WEB_SURFACE_LOOP_ID := "sfx:surface_loop"
@@ -1692,7 +1693,8 @@ func _process_prewarm_chunk() -> void:
 		AudioDeliveryScript.write_pcm_sample(
 			_prewarm_active_data,
 			frame * PCM_BYTES_PER_FRAME,
-			_soft_limit(sample.call(t, frame, _prewarm_active_seconds))
+			sample.call(t, frame, _prewarm_active_seconds),
+			LIMITER_STRENGTH
 		)
 		_prewarm_active_frame_cursor += 1
 		if (
@@ -1804,7 +1806,7 @@ func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, f
 	var sample := Samples.event_sampler(event_id)
 	for i in range(first_frame, frames):
 		var t := float(i) / float(sample_rate)
-		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, _soft_limit(sample.call(t, i, seconds)))
+		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, sample.call(t, i, seconds), LIMITER_STRENGTH)
 	return data
 
 
@@ -2006,13 +2008,6 @@ func _clear_markers_with_prefix(prefix: String) -> void:
 	for marker in _played_markers.keys():
 		if str(marker).begins_with(prefix):
 			_played_markers.erase(marker)
-
-
-func _soft_limit(value: float) -> float:
-	var amount := absf(value)
-	if amount <= 0.72:
-		return value
-	return value / (1.0 + (amount - 0.72) * 0.80)
 
 
 func _dict(value: Variant) -> Dictionary:
