@@ -119,8 +119,7 @@ static func _resolve(run: RunState, claim: Dictionary, host_capability: Variant 
 			if _sweep_foreign_travel_lock_active(run):
 				_apply_sweep_foreign_lock_cost(run, result, tuning, encounter_rng, claim)
 			else:
-				var lock_range := _sweep_int_range(tuning.get("travel_lock_actions", [2, 4]), 2, 4)
-				var rolled_lock := encounter_rng.randi_range(int(lock_range[0]), int(lock_range[1]))
+				var rolled_lock := _roll_sweep_amount(encounter_rng, tuning.get("travel_lock_actions"), 2, 4)
 				var lock_actions := _apply_sweep_delay(run, rolled_lock, claim)
 				result["travel_lock_actions"] = lock_actions
 				result["escape_after_actions"] = lock_actions
@@ -199,9 +198,13 @@ static func _sweep_heat_points(heat: int, bands: Array) -> int:
 	return 0
 
 
+static func _roll_sweep_amount(rng: RngStream, value: Variant, low: int, high: int) -> int:
+	var bounds := JsonCoerceScript._int_range(value, low, high)
+	return rng.randi_range(int(bounds[0]), int(bounds[1]))
+
+
 static func _apply_sweep_fee_or_delay(run: RunState, result: Dictionary, fee_value: Variant, fallback_lock_actions: int, claim: Dictionary, rng: RngStream) -> void:
-	var fee_range := _sweep_int_range(fee_value, 1, 1)
-	var quoted_fee := rng.randi_range(int(fee_range[0]), int(fee_range[1]))
+	var quoted_fee := _roll_sweep_amount(rng, fee_value, 1, 1)
 	var paid := mini(quoted_fee, maxi(0, run.bankroll - 1))
 	if paid > 0:
 		run.change_bankroll(-paid)
@@ -226,8 +229,7 @@ static func _sweep_foreign_travel_lock_active(run: RunState) -> bool:
 
 
 static func _apply_sweep_foreign_lock_cost(run: RunState, result: Dictionary, tuning: Dictionary, rng: RngStream, claim: Dictionary) -> void:
-	var fine_range := _sweep_int_range(tuning.get("occupied_lock_fine", [6, 12]), 6, 12)
-	var fine := rng.randi_range(int(fine_range[0]), int(fine_range[1]))
+	var fine := _roll_sweep_amount(rng, tuning.get("occupied_lock_fine"), 6, 12)
 	var paid := mini(fine, maxi(0, run.bankroll - 1))
 	result["foreign_lock_preserved"] = true
 	if paid > 0:
@@ -258,14 +260,6 @@ static func _apply_sweep_delay(run: RunState, requested_actions: int, claim: Dic
 	run.current_environment["travel_lock_remaining"] = maxi(int(run.current_environment.get("travel_lock_remaining", 0)), lock_actions)
 	run.current_environment["travel_lock_source"] = "police_sweep"
 	return lock_actions
-
-
-static func _sweep_int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
-	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
-		var first := int((value as Array)[0])
-		var second := int((value as Array)[1])
-		return [mini(first, second), maxi(first, second)]
-	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]
 
 
 static func _carried_contraband_ids(run: RunState) -> Array:
