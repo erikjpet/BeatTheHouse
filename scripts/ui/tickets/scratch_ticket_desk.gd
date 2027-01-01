@@ -677,6 +677,7 @@ func _all_tickets(service: MetaCollectionService, tickets: Dictionary) -> void:
 	var reduced: bool = host._reduce_motion_enabled()
 	var read_only: bool = not host.meta_session_active
 	var filters := ["All tickets"]
+	var filed := Collection.filed_ids(shelf)
 	var entries := []
 	for id: String in shelf.copies:
 		var copy: Dictionary = shelf.copies[id]
@@ -684,7 +685,7 @@ func _all_tickets(service: MetaCollectionService, tickets: Dictionary) -> void:
 		var group := Collection.Series.name_of(series)
 		var value := int(copy.get("payout", 0)) if copy.get("settled", false) else int(Collection.Series.definition(copy.type_id).get("price", 0))
 		var condition := Trade.condition(copy)
-		var place := Collection.location(shelf, id)
+		var place := Collection.location(shelf, id, filed)
 		var fields := [group, "$%d" % value, condition, place]
 		for field in fields:
 			if not filters.has(field): filters.append(field)

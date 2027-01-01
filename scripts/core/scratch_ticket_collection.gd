@@ -185,8 +185,15 @@ static func loose_count(shelf: Dictionary) -> int:
 	return shelf.copies.size() - shelf.binder_slots.size()
 
 
+static func filed_ids(shelf: Dictionary) -> Dictionary:
+	var filed := {}
+	for id in shelf.binder_slots.values():
+		filed[id] = true
+	return filed
+
+
 static func box_ids(shelf: Dictionary, awaiting_filing := false) -> Array:
-	var filed: Array = shelf.binder_slots.values()
+	var filed := filed_ids(shelf)
 	return shelf.copies.keys().filter(func(id): return not shelf.hand_tickets.has(id) and id not in filed and id not in shelf.frames and not shelf.leases.has(id) and marked(shelf.copies[id]) == awaiting_filing)
 
 
@@ -200,12 +207,12 @@ static func progress(shelf: Dictionary, series: String) -> Vector2i:
 	return count
 
 
-static func location(shelf: Dictionary, id: String) -> String:
+static func location(shelf: Dictionary, id: String, filed: Dictionary = filed_ids(shelf)) -> String:
 	if shelf.leases.has(id): return "Out on tonight’s run"
 	if shelf.hand_tickets.has(id): return "Hand"
 	if shelf.frames.has(id): return "Frame"
 	if shelf.packed.has(id): return "Packed"
-	if shelf.binder_slots.values().has(id): return "Binder"
+	if filed.has(id): return "Binder"
 	return "Box" if marked(shelf.copies[id]) else "Shelf"
 
 

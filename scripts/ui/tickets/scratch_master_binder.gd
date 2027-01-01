@@ -41,7 +41,7 @@ func _render() -> void:
 	row_labels.clear()
 	available.clear()
 	var shelf := service.ticket_shelf()
-	var bound: Array = shelf.binder_slots.values()
+	var bound := Paper.filed_ids(shelf)
 	for id: String in shelf.copies:
 		if shelf.hand_tickets.has(id) or id in bound or id in shelf.frames or id in shelf.packed or shelf.leases.has(id): continue
 		var key := Paper.Trade.variant_key(shelf.copies[id])
