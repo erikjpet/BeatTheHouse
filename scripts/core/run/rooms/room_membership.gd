@@ -418,7 +418,8 @@ static func sync_all_manifest_entries(run: RunState, environment: Dictionary) ->
 		changed = not is_same(environment, run.current_environment) or run._room_presentation_publication == null \
 				or not run._room_presentation_publication.matches_environment(environment)
 	if environment.has("scenario_sequence_base_layout_object_rects"):
-		var baseline_rects := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_layout_object_rects", {}))
+		# Repairs only erase top-level keys. Detach nested data on publication.
+		var baseline_rects := _dict_view(environment.get("scenario_sequence_base_layout_object_rects")).duplicate(false)
 		var repaired := false
 		for entry_value in prior_entries + current_entries:
 			if not entry_value is Dictionary:
@@ -433,7 +434,7 @@ static func sync_all_manifest_entries(run: RunState, environment: Dictionary) ->
 		if RunState._scratch_scalper_environment(environment) and baseline_rects.erase("dialogue:scratch_ticket_scalper"):
 			repaired = true
 		if repaired:
-			environment["scenario_sequence_base_layout_object_rects"] = baseline_rects
+			environment["scenario_sequence_base_layout_object_rects"] = baseline_rects.duplicate(true)
 			changed = true
 	return changed
 
