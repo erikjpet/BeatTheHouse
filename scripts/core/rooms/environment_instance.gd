@@ -134,7 +134,7 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	# The run RNG selects content without permuting its authored slots.
 	environment.layout = JsonCoerceScript._copy_dict(archetype.get("layout", {}))
 	environment.security_profile = JsonCoerceScript._copy_dict(archetype.get("security_profile", {}))
-	environment.music_profile = _generated_music_profile(archetype, environment, rng)
+	environment.music_profile = _generated_music_profile(archetype, environment.id, rng)
 	environment.economic_profile = JsonCoerceScript._copy_dict(archetype.get("economic_profile", {}))
 	environment.objective_hint = str(archetype.get("objective_hint", ""))
 	environment.demo_objective = JsonCoerceScript._copy_dict(archetype.get("demo_objective", {}))
@@ -230,14 +230,10 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 		archetype = library.environment_archetype_for_challenge(archetype, challenge_config)
 	if not selected_scenario.is_empty():
 		archetype = ScenarioEngineScript.apply_to_archetype(archetype, selected_scenario, true)
-	var environment := EnvironmentInstance.new()
-	environment.depth = p_depth
-	environment.tier = int(archetype.get("tier", 1))
-	environment.kind = str(archetype.get("kind", "unknown"))
-	environment.archetype_id = str(archetype.get("id", "unknown"))
-	environment.id = "%s_%03d" % [environment.archetype_id, p_depth + 1]
+	var environment_id := "%s_%03d" % [str(archetype.get("id", "unknown")), p_depth + 1]
+	# Keep the name and music draws aligned with room generation.
 	_build_name(archetype, rng)
-	_generated_music_profile(archetype, environment, rng)
+	_generated_music_profile(archetype, environment_id, rng)
 	var game_ids := _pick_room_games(archetype, library, challenge_config, rng)
 	# Attach_to_environment materializes a scenario's exclusive game after base selection.
 	var exclusive_opportunity := JsonCoerceScript._copy_dict(archetype.get("scenario_exclusive_opportunity", {}))
@@ -247,11 +243,11 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 	var item_offers := _build_offers(archetype, rng, library, challenge_config)
 	ScenarioEngineScript.apply_item_offer_additions(item_offers, archetype.get("scenario_item_offers", []))
 	return {
-		"tier": environment.tier,
-		"kind": environment.kind,
+		"tier": int(archetype.get("tier", 1)),
+		"kind": str(archetype.get("kind", "unknown")),
 		"game_ids": game_ids,
 		"service_ids": JsonCoerceScript._copy_array(archetype.get("service_pool", [])),
-		"lender_hooks": _pick_lenders(archetype, rng.fork("lenders:%s" % environment.id)),
+		"lender_hooks": _pick_lenders(archetype, rng.fork("lenders:%s" % environment_id)),
 		"item_offers": item_offers,
 		"travel_locked_actions": maxi(0, int(archetype.get("travel_locked_actions", 0))),
 	}
@@ -967,7 +963,7 @@ static func _append_rare_archetypes(target: Array, archetype: Dictionary, rng: R
 			target.append(archetype_id)
 
 
-static func _generated_music_profile(archetype: Dictionary, environment: EnvironmentInstance, rng: RngStream) -> Dictionary:
+static func _generated_music_profile(archetype: Dictionary, environment_id: String, rng: RngStream) -> Dictionary:
 	var profile := JsonCoerceScript._copy_dict(archetype.get("music_profile", {}))
 	if str(profile.get("procedural_variant", "")) != "jazz_club":
 		return profile
@@ -997,7 +993,7 @@ static func _generated_music_profile(archetype: Dictionary, environment: Environ
 	profile["arrangement_phrases"] = rng.randi_range(4, 6)
 	profile["generated_title"] = "%s %s" % [str(rng.pick(title_prefixes, "Blue")), str(rng.pick(title_nouns, "Standard"))]
 	profile["generated_signature"] = "%s:%s:%d:%s:%s" % [
-		str(environment.id),
+		environment_id,
 		str(profile.get("mode", "")),
 		int(profile.get("root_midi", 0)),
 		JSON.stringify(profile.get("progression", [])),
