@@ -146,7 +146,7 @@ func _leave_room(rollback: Dictionary, already_focused: bool = false, from_room_
 		else:
 			app.room_catalog.focus_interactable_object("travel:leave")
 	if not door.is_empty():
-		var result := app.travel_arrival.travel_to_with_lifecycle_snapshot(
+		var result: Dictionary = app.travel_arrival.travel_to_with_lifecycle_snapshot(
 			str(door.get("id", "")), str(door.get("label", "Lobby")), door, true, rollback,
 			already_focused and from_room_input and app.is_inside_tree())
 		return bool(result.get("ok", false))
@@ -323,7 +323,7 @@ func inspect_casino_fixture(object_data: Dictionary) -> bool:
 		if app.run_state != null and str(app.run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_ARCHETYPE_ID:
 			var cage_choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
 			if not cage_choice.is_empty() and app.city_travel.select_travel_option(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID):
-				var cage_travel := app.travel_arrival.travel_to_with_lifecycle_snapshot(
+				var cage_travel: Dictionary = app.travel_arrival.travel_to_with_lifecycle_snapshot(
 					str(cage_choice.get("id", RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)),
 					str(cage_choice.get("label", RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)),
 					cage_choice,

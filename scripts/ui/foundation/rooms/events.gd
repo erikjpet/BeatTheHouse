@@ -595,7 +595,7 @@ func apply_forced_environment_travel(_source: String) -> Dictionary:
 		return {"ok": true, "applied": false, "errors": []}
 	app.run_state.narrative_flags["health_inspector_forced_travel"] = true
 	app._show_message("The Health Inspector shuts the room down. You have to move.")
-	var travel_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(str(choice.get("id", "")), str(choice.get("label", choice.get("id", ""))), choice, true, rollback)
+	var travel_result: Dictionary = app.travel_arrival.travel_to_with_lifecycle_snapshot(str(choice.get("id", "")), str(choice.get("label", choice.get("id", ""))), choice, true, rollback)
 	if not bool(travel_result.get("ok", false)):
 		var travel_errors := FoundationMain.JsonCoerceScript._copy_array(travel_result.get("errors", []))
 		var travel_error := str(travel_errors[0]) if not travel_errors.is_empty() else "Forced travel could not be completed safely."

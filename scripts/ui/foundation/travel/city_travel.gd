@@ -359,7 +359,7 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	var travel_choice := FoundationMain.JsonCoerceScript._copy_dict(result.get("choice", {}))
 	travel_choice["_caller_presents_travel_failure"] = true
 	travel_choice["presentation_from_travel_menu"] = true
-	var travel_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(str(result.get("target_id", "")), str(result.get("label", result.get("target_id", ""))), travel_choice, true, caller_rollback, prepare_for_player)
+	var travel_result: Dictionary = app.travel_arrival.travel_to_with_lifecycle_snapshot(str(result.get("target_id", "")), str(result.get("label", result.get("target_id", ""))), travel_choice, true, caller_rollback, prepare_for_player)
 	if not bool(travel_result.get("preparing", false)):
 		app.travel_arrival.settle_world_map_travel_confirmation(travel_result, caller_rollback)
 	return travel_result

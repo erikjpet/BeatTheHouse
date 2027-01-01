@@ -223,7 +223,7 @@ func resolve_character_offer_response(offer_id: String, token: Dictionary, accep
 		else:
 			choice["expected_offer_target_node_id"] = destination_id
 			choice["offer_route_fare"] = fare
-		var travel := app.travel_arrival.travel_to_with_lifecycle_snapshot(destination_id, destination_name, choice, true, rollback, true)
+		var travel: Dictionary = app.travel_arrival.travel_to_with_lifecycle_snapshot(destination_id, destination_name, choice, true, rollback, true)
 		if not bool(travel.get("ok", false)):
 			return app.popup_choices.reject_offer()
 		return travel

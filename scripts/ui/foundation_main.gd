@@ -30,7 +30,6 @@ const SurfaceRefresh := preload("res://scripts/ui/foundation/tables/surface_refr
 const TableCommands := preload("res://scripts/ui/foundation/tables/table_commands.gd")
 const TalkQueue := preload("res://scripts/ui/foundation/dialogue/talk_queue.gd")
 const Transactions := preload("res://scripts/ui/foundation/rooms/transactions.gd")
-const TravelArrival := preload("res://scripts/ui/foundation/travel/travel_arrival.gd")
 const TravelTransition := preload("res://scripts/ui/foundation/travel/travel_transition.gd")
 const UiRecovery := preload("res://scripts/ui/foundation/session/ui_recovery.gd")
 const UiStyle := preload("res://scripts/ui/foundation/presentation/ui_style.gd")
@@ -225,6 +224,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"MetaItemInteractionViewModelScript": "res://scripts/ui/collection/meta_item_interaction_view_model.gd",
 	"BagOpenReelViewModelScript": "res://scripts/ui/collection/bag_open_reel_view_model.gd",
 	"RunJournalViewModelScript": "res://scripts/ui/reports/run_journal_view_model.gd",
+	"TravelArrivalScript": "res://scripts/ui/foundation/travel/travel_arrival.gd",
 	"TravelCinematicOverlayScript": "res://scripts/ui/travel_cinematic_overlay.gd",
 	"FoundationTravelViewModelScript": "res://scripts/ui/foundation_travel_view_model.gd",
 }
@@ -751,7 +751,12 @@ var surface_refresh: SurfaceRefresh = SurfaceRefresh.new(self)
 var table_commands: TableCommands = TableCommands.new(self)
 var talk_queue: TalkQueue = TalkQueue.new(self)
 var transactions: Transactions = Transactions.new(self)
-var travel_arrival: TravelArrival = TravelArrival.new(self)
+var TravelArrivalScript: Script
+var travel_arrival: RefCounted:
+	get:
+		if travel_arrival == null:
+			travel_arrival = script_loader.create_controller("TravelArrivalScript")
+		return travel_arrival
 var travel_transition: TravelTransition = TravelTransition.new(self)
 var ui_recovery: UiRecovery = UiRecovery.new(self)
 var ui_style: UiStyle = UiStyle.new(self)
