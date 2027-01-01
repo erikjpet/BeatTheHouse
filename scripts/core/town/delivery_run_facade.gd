@@ -101,44 +101,36 @@ func _delivery_event_consumer_payload(consequences: Dictionary) -> Dictionary:
 
 
 func delivery_begin_package(spec: Dictionary) -> Dictionary:
-	var normalized := spec.duplicate(true)
-	normalized["mode"] = DeliveryRunModelScript.MODE_PACKAGE
-	normalized["target_count"] = 1
-	return _delivery_begin(normalized)
+	return _delivery_begin(spec, DeliveryRunModelScript.MODE_PACKAGE)
 
 
 func delivery_begin_multi_stop(spec: Dictionary) -> Dictionary:
-	var normalized := spec.duplicate(true)
-	normalized["mode"] = DeliveryRunModelScript.MODE_MULTI_STOP
-	return _delivery_begin(normalized)
+	return _delivery_begin(spec, DeliveryRunModelScript.MODE_MULTI_STOP)
 
 
 func delivery_begin_hold(spec: Dictionary) -> Dictionary:
-	var normalized := spec.duplicate(true)
-	normalized["mode"] = DeliveryRunModelScript.MODE_HOLD
-	normalized["target_count"] = 1
-	return _delivery_begin(normalized)
+	return _delivery_begin(spec, DeliveryRunModelScript.MODE_HOLD)
 
 
 func delivery_begin_getaway(spec: Dictionary) -> Dictionary:
 	if not bool(spec.get("enabled", false)) and not bool(_run.narrative_flags.get("delivery_getaway_enabled", false)):
 		return {"ok": false, "message": "The getaway route is not live."}
-	var normalized := spec.duplicate(true)
-	normalized["mode"] = DeliveryRunModelScript.MODE_GETAWAY
-	normalized["target_count"] = 1
-	return _delivery_begin(normalized)
+	return _delivery_begin(spec, DeliveryRunModelScript.MODE_GETAWAY)
 
 
-func _delivery_begin(spec: Dictionary) -> Dictionary:
+func _delivery_begin(spec: Dictionary, mode: String) -> Dictionary:
 	if delivery_has_active_run():
 		return {"ok": false, "message": "Finish the route already under your coat."}
 	if not _run.has_world_map():
 		return {"ok": false, "message": "There is no real town route for that job."}
 	var rollback_run: Dictionary = _run.to_dict()
-	var resolved_targets := _delivery_resolve_targets(spec, false)
+	var normalized := spec.duplicate(true)
+	normalized["mode"] = mode
+	if mode != DeliveryRunModelScript.MODE_MULTI_STOP:
+		normalized["target_count"] = 1
+	var resolved_targets := _delivery_resolve_targets(normalized, false)
 	if not bool(resolved_targets.get("ok", false)):
 		return {"ok": false, "message": str(resolved_targets.get("message", "That route cannot be offered tonight."))}
-	var normalized := spec.duplicate(true)
 	normalized["targets"] = JsonCoerceScript._copy_array(resolved_targets.get("targets", []))
 	normalized["start_node_id"] = _run.current_world_node_id()
 	normalized["current_node_id"] = _run.current_world_node_id()
