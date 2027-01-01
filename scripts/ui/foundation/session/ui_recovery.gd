@@ -508,7 +508,6 @@ func _talk_dock_lifecycle_snapshot() -> Dictionary:
 		"avoid_global_rect": app.talk_dock.avoid_global_rect,
 		"reserved_body_line_count": app.talk_dock.reserved_body_line_count,
 		"locked_layout_side": app.talk_dock.locked_layout_side,
-		"locked_layout_vertical": app.talk_dock.locked_layout_vertical,
 		"layout_boundary_key": app.talk_dock.layout_boundary_key,
 		"layout_side_change_count": app.talk_dock.layout_side_change_count,
 		"layout_position_change_count": app.talk_dock.layout_position_change_count,
@@ -571,7 +570,6 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	app.talk_dock.avoid_global_rect = snapshot.get("avoid_global_rect", Rect2()) as Rect2
 	app.talk_dock.reserved_body_line_count = int(snapshot.get("reserved_body_line_count", 1))
 	app.talk_dock.locked_layout_side = str(snapshot.get("locked_layout_side", "left"))
-	app.talk_dock.locked_layout_vertical = str(snapshot.get("locked_layout_vertical", "bottom"))
 	app.talk_dock.layout_boundary_key = str(snapshot.get("layout_boundary_key", ""))
 	app.talk_dock.layout_side_change_count = int(snapshot.get("layout_side_change_count", 0))
 	app.talk_dock.layout_position_change_count = int(snapshot.get("layout_position_change_count", 0))

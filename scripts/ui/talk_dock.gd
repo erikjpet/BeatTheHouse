@@ -352,7 +352,6 @@ var protected_global_rects: Array[Rect2] = []
 var reserved_body_line_count := 1
 var reserved_choice_grid_height := 0.0
 var locked_layout_side := "left"
-var locked_layout_vertical := "bottom"
 var layout_boundary_key := ""
 var layout_side_change_count := 0
 var layout_position_change_count := 0
@@ -605,7 +604,7 @@ func current_snapshot() -> Dictionary:
 		"environment_reserved_rect": environment_reserved_global_rect(),
 		"avoid_rect": avoid_global_rect,
 		"layout_side": locked_layout_side,
-		"layout_vertical": locked_layout_vertical,
+		"layout_vertical": "bottom",
 		"layout_boundary_key": layout_boundary_key,
 		"layout_side_change_count": layout_side_change_count,
 		"layout_position_change_count": layout_position_change_count,
@@ -684,52 +683,37 @@ func set_avoid_global_rect(next_rect: Rect2, boundary_key: String = "", focus_x_
 		return
 	if not clean_boundary_key.is_empty():
 		layout_boundary_key = clean_boundary_key
-	var placement := _best_protected_layout(_side_for_new_boundary(next_rect, focus_x_hint))
-	var next_side := str(placement.get("side", locked_layout_side))
-	var next_vertical := "bottom"
-	if next_side != locked_layout_side or next_vertical != locked_layout_vertical:
-		if next_side != locked_layout_side:
-			layout_side_change_count += 1
-		locked_layout_side = next_side
-		locked_layout_vertical = next_vertical
+	if _reconsider_current_placement(focus_x_hint):
 		_position_panel()
 
 
-func _best_protected_layout(preferred_side: String) -> Dictionary:
-	var other_side := "right" if preferred_side == "left" else "left"
-	var candidates := [
-		{"side": preferred_side, "vertical": "bottom"},
-		{"side": other_side, "vertical": "bottom"},
-	]
-	var best: Dictionary = candidates[0]
-	var best_score := INF
-	var best_focus_overlap := INF
-	var best_side_penalty := 2
-	for candidate_value in candidates:
-		var candidate: Dictionary = candidate_value
-		var layout := _expanded_layout_rects_for(str(candidate.get("side", "left")), str(candidate.get("vertical", "bottom")), true)
-		var footprint := _local_rect_global_aabb((layout.get("portrait_rect", Rect2()) as Rect2).merge(layout.get("panel_rect", Rect2()) as Rect2))
-		var focus_overlap := 0.0
-		if avoid_global_rect.has_area() and footprint.intersects(avoid_global_rect):
-			focus_overlap = footprint.intersection(avoid_global_rect).get_area()
-		var score := 0.0
-		for protected_rect in protected_global_rects:
-			if footprint.intersects(protected_rect):
-				score += footprint.intersection(protected_rect).get_area()
-		var side_penalty := 0 if str(candidate.get("side", "left")) == preferred_side else 1
-		var better := score < best_score
-		if avoid_global_rect.has_area():
-			better = focus_overlap < best_focus_overlap \
-				or (is_equal_approx(focus_overlap, best_focus_overlap) and side_penalty < best_side_penalty) \
-				or (is_equal_approx(focus_overlap, best_focus_overlap) and side_penalty == best_side_penalty and score < best_score)
-		if better:
-			best_focus_overlap = focus_overlap
-			best_side_penalty = side_penalty
-			best_score = score
-			best = candidate
-			if not avoid_global_rect.has_area() and is_zero_approx(score):
-				break
-	return best
+func _reconsider_current_placement(focus_x_hint: float = -1.0) -> bool:
+	var preferred := _side_for_new_boundary(avoid_global_rect, focus_x_hint)
+	var other := "right" if preferred == "left" else "left"
+	var next_side := preferred
+	# Ties keep the preferred side. With a focus target, its overlap
+	# decides between the two sides before any other protected controls.
+	var overlap := _placement_overlap(preferred)
+	if avoid_global_rect.has_area() or not is_zero_approx(overlap):
+		if _placement_overlap(other) < overlap:
+			next_side = other
+	if next_side == locked_layout_side:
+		return false
+	locked_layout_side = next_side
+	layout_side_change_count += 1
+	return true
+
+
+func _placement_overlap(side: String) -> float:
+	var layout := _expanded_layout_rects_for(side, true)
+	var footprint := _local_rect_global_aabb(layout.portrait_rect.merge(layout.panel_rect))
+	if avoid_global_rect.has_area():
+		return footprint.intersection(avoid_global_rect).get_area()
+	var score := 0.0
+	for protected_rect in protected_global_rects:
+		if footprint.intersects(protected_rect):
+			score += footprint.intersection(protected_rect).get_area()
+	return score
 
 
 func _local_rect_global_aabb(local_rect: Rect2) -> Rect2:
@@ -1480,7 +1464,6 @@ func _fit_wrapped_message() -> void:
 func _position_panel() -> void:
 	if panel == null:
 		return
-	locked_layout_vertical = "bottom"
 	if body_label != null:
 		body_label.max_lines_visible = 10 if _compact_layout_enabled() or _is_matchbook() else 4
 	var previous_panel_rect := Rect2(panel.position, panel.size)
@@ -1515,7 +1498,7 @@ func _position_panel() -> void:
 
 
 func _expanded_layout_rects(reserve_maximum_capacity: bool) -> Dictionary:
-	return _expanded_layout_rects_for(locked_layout_side, "bottom", reserve_maximum_capacity)
+	return _expanded_layout_rects_for(locked_layout_side, reserve_maximum_capacity)
 
 
 func _portrait_overlap() -> float:
@@ -1531,7 +1514,7 @@ func _portrait_size() -> Vector2:
 	)
 
 
-func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum_capacity: bool) -> Dictionary:
+func _expanded_layout_rects_for(side: String, reserve_maximum_capacity: bool) -> Dictionary:
 	var compact_layout := _compact_layout_enabled()
 	var available_size := Vector2(
 		maxf(280.0, size.x - VIEWPORT_MARGIN.x * 2.0),
@@ -1625,15 +1608,6 @@ func _render_package_terms() -> void:
 		package_terms_scroll.scroll_vertical = 0
 
 
-func _reconsider_current_placement() -> void:
-	var placement := _best_protected_layout(_side_for_new_boundary(avoid_global_rect))
-	var next_side := str(placement.get("side", locked_layout_side))
-	if next_side != locked_layout_side:
-		layout_side_change_count += 1
-	locked_layout_side = next_side
-	locked_layout_vertical = "bottom"
-
-
 func _estimated_body_line_count(panel_width: float) -> int:
 	if full_body_text.strip_edges().is_empty():
 		return 1
@@ -1670,8 +1644,6 @@ func _record_layout_position_change(previous_panel_rect: Rect2, previous_portrai
 
 func _layout_is_bottom_anchored() -> bool:
 	if panel == null:
-		return false
-	if locked_layout_vertical != "bottom":
 		return false
 	var screen_bottom := global_position.y + size.y - VIEWPORT_MARGIN.y
 	return absf(panel.get_global_rect().end.y - screen_bottom) <= 1.0
