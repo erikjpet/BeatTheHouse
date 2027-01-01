@@ -23,7 +23,6 @@ const SurfaceRefresh := preload("res://scripts/ui/foundation/tables/surface_refr
 const TravelTransition := preload("res://scripts/ui/foundation/travel/travel_transition.gd")
 const UiRecovery := preload("res://scripts/ui/foundation/session/ui_recovery.gd")
 const UiStyle := preload("res://scripts/ui/foundation/presentation/ui_style.gd")
-const ViewSnapshots := preload("res://scripts/ui/foundation/presentation/view_snapshots.gd")
 const WagerGate := preload("res://scripts/ui/foundation/tables/wager_gate.gd")
 
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
@@ -818,7 +817,12 @@ var travel_arrival: RefCounted:
 var travel_transition: TravelTransition = TravelTransition.new(self)
 var ui_recovery: UiRecovery = UiRecovery.new(self)
 var ui_style: UiStyle = UiStyle.new(self)
-var view_snapshots: ViewSnapshots = ViewSnapshots.new(self)
+# Only diagnostics, automated players and capture tools request these views.
+var view_snapshots: RefCounted:
+	get:
+		if view_snapshots == null:
+			view_snapshots = load("res://scripts/ui/foundation/presentation/view_snapshots.gd").new(self)
+		return view_snapshots
 var wager_gate: WagerGate = WagerGate.new(self)
 
 
