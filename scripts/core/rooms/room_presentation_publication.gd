@@ -13,6 +13,7 @@ var _environment: Dictionary
 var _proof: Dictionary
 var _authority_game_inputs: Dictionary = {}
 var _proof_reuse_safe := false
+var _room_check_pending := false
 var _surface_input: Variant
 var _turn_room_bytes := PackedByteArray()
 var _tracks_phase := false
@@ -24,7 +25,7 @@ var _empty_flush_result: Dictionary = {}
 
 func retain_verified_empty_flush(definition: Dictionary, boundary: int, result: Dictionary) -> void:
 	_empty_flush_result = {}
-	if not _proof_reuse_safe or not bool(result.get("ok", false)): return
+	if not _can_reuse_proof() or not bool(result.get("ok", false)): return
 	var state := _dict(_environment.get("scenario_sequence_state", {}))
 	if str(state.get("status", "")) == "cleaned" \
 			or typeof(state.get("fact_queue")) != TYPE_ARRAY \
@@ -96,7 +97,7 @@ func _init(environment: Dictionary, proof: Dictionary, defer_reuse_proof: bool =
 
 func capture_live_reuse_proof(environment: Dictionary) -> void:
 	var game_inputs := _game_authority_input_view(environment)
-	_proof_reuse_safe = not _has_opaque_reference(_environment) and not _has_opaque_reference(game_inputs) \
+	_proof_reuse_safe = not _has_opaque_reference(game_inputs) \
 			and var_to_bytes(game_inputs).size() <= MAX_AUTHORITY_GAME_INPUT_BYTES
 	if _proof_reuse_safe:
 		_authority_game_inputs = game_inputs.duplicate(true)
@@ -109,6 +110,16 @@ func capture_live_reuse_proof(environment: Dictionary) -> void:
 		else:
 			_proof_reuse_safe = not _has_opaque_reference(surface)
 		_surface_input = surface
+	_room_check_pending = _proof_reuse_safe and not _environment.is_empty()
+
+
+func _can_reuse_proof() -> bool:
+	# A table turn may replace this publication without reusing its proof.
+	# Check the private snapshot once, before its first reuse.
+	if _room_check_pending:
+		_proof_reuse_safe = not _has_opaque_reference(_environment)
+		_room_check_pending = false
+	return _proof_reuse_safe
 
 
 func snapshot() -> Dictionary:
@@ -168,7 +179,7 @@ func matches_environment(environment: Dictionary) -> bool:
 	# Used only at a causal mutation boundary, never by a catalog getter.
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
-	return _proof_reuse_safe and shell == _environment \
+	return _can_reuse_proof() and shell == _environment \
 			and _game_authority_input_view(environment) == _authority_game_inputs
 
 
@@ -240,7 +251,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int, ph
 		expected["active_game_id"] = "slot"
 		expected["environment_runtime_revision"] = revision
 	var game_inputs := _game_authority_input_view(environment)
-	if not _proof_reuse_safe or shell != expected or game_inputs != _authority_game_inputs:
+	if not _can_reuse_proof() or shell != expected or game_inputs != _authority_game_inputs:
 		return null
 	var turn_bytes := PackedByteArray()
 	if slot_write or phase_write:
@@ -266,7 +277,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int, ph
 
 
 func with_drained_transitions(environment: Dictionary, state_fingerprint_key: String) -> RefCounted:
-	if not _proof_reuse_safe or not bool(_proof.get("ok", false)):
+	if not _can_reuse_proof() or not bool(_proof.get("ok", false)):
 		return null
 	var adopted_state := _dict(environment.get("scenario_sequence_state"))
 	var adopted_projection := _dict(environment.get("scenario_sequence_projection"))
@@ -321,7 +332,7 @@ func with_drained_transitions(environment: Dictionary, state_fingerprint_key: St
 
 
 func publish_resolved_event_membership(environment: Dictionary, event_id: String, next_archetype_additions: Array = []) -> RefCounted:
-	if not _proof_reuse_safe or not bool(_proof.get("ok", false)) or event_id.is_empty(): return null
+	if not _can_reuse_proof() or not bool(_proof.get("ok", false)) or event_id.is_empty(): return null
 	# Construct the only supported transition from PRIVATE immutable input.
 	var input := _environment.duplicate(false)
 	var resolved := _array(_environment.get("resolved_event_ids", [])).duplicate(true)
