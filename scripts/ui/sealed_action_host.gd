@@ -142,7 +142,7 @@ func _sealed_action_host_evidence_fingerprint(evidence: Dictionary, candidate: R
 		and bool(_foundation.current_game.call(predicate, candidate))
 	# Each hand or spin changes the table and account. Keep the delivery
 	# fingerprint without retaining the full record and its encoded text.
-	if native_json or evidence.get("game_id") == "slot":
+	if native_json or evidence.get("game_id") in ["slot", "video_poker"]:
 		return GameRitualRuntimeScript.canonical_fingerprint_uncached(evidence)
 	return GameRitualRuntimeScript.canonical_fingerprint(evidence)
 
