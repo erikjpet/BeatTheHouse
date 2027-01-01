@@ -425,6 +425,25 @@ func notify_player_action(action_id: String) -> void:
 		consume_recorded_tutorial_action(action_id)
 
 
+# Remember only explicit lesson actions. The order of alternatives also
+# decides which earlier action gets consumed first.
+static func _recordable_actions(lesson: Dictionary) -> Array:
+	var completion: Variant = lesson.get("completion")
+	if completion is not Dictionary:
+		return []
+	match str(completion.get("type", "")):
+		"anchored_action":
+			var action_id := str(completion.get("action_id", "")).strip_edges()
+			if action_id.is_empty():
+				var anchor: Variant = lesson.get("anchor")
+				if anchor is Dictionary:
+					action_id = str(anchor.get("id", "")).strip_edges()
+			return [] if action_id.is_empty() else [action_id]
+		"one_of_actions":
+			return FoundationMain.JsonCoerceScript._raw_string_array(completion.get("action_ids"))
+	return []
+
+
 func record_tutorial_action_if_authored(action_id: String) -> void:
 	if app.run_state == null or app.library == null or not app.run_state.is_tutorial_run():
 		return
@@ -441,16 +460,7 @@ func record_tutorial_action_if_authored(action_id: String) -> void:
 			continue
 		if bool(completed.get(str(lesson.get("id", "")), false)):
 			continue
-		var completion: Dictionary = lesson.get("completion", {}) if typeof(lesson.get("completion", {})) == TYPE_DICTIONARY else {}
-		match str(completion.get("type", "")):
-			"anchored_action":
-				var expected := str(completion.get("action_id", "")).strip_edges()
-				if expected.is_empty():
-					var anchor: Dictionary = lesson.get("anchor", {}) if typeof(lesson.get("anchor", {})) == TYPE_DICTIONARY else {}
-					expected = str(anchor.get("id", "")).strip_edges()
-				authored = expected == clean_action_id
-			"one_of_actions":
-				authored = FoundationMain.JsonCoerceScript._raw_string_array(completion.get("action_ids", [])).has(clean_action_id)
+		authored = _recordable_actions(lesson).has(clean_action_id)
 		if authored:
 			break
 	if not authored:
@@ -496,23 +506,8 @@ func _complete_preperformed_tutorial_actions() -> void:
 		var trigger: Dictionary = lesson.get("trigger", {}) if typeof(lesson.get("trigger", {})) == TYPE_DICTIONARY else {}
 		if str(lesson.get("delivery", "coach")) == "dialogue" and not str(trigger.get("game_id", "")).strip_edges().is_empty():
 			return
-		var completion: Dictionary = lesson.get("completion", {}) if typeof(lesson.get("completion", {})) == TYPE_DICTIONARY else {}
-		var action_ids: Array = []
-		match str(completion.get("type", "")):
-			"anchored_action":
-				var action_id := str(completion.get("action_id", "")).strip_edges()
-				if action_id.is_empty():
-					var anchor: Dictionary = lesson.get("anchor", {}) if typeof(lesson.get("anchor", {})) == TYPE_DICTIONARY else {}
-					action_id = str(anchor.get("id", "")).strip_edges()
-				if not action_id.is_empty():
-					action_ids.append(action_id)
-			"one_of_actions":
-				action_ids = FoundationMain.JsonCoerceScript._raw_string_array(completion.get("action_ids", []))
-			_:
-				return
 		var matched_action := ""
-		for action_id_value in action_ids:
-			var candidate := str(action_id_value)
+		for candidate: String in _recordable_actions(lesson):
 			if bool(performed.get(candidate, false)) and _recorded_tutorial_action_matches_lesson(candidate, lesson, performed_contexts):
 				matched_action = candidate
 				break
