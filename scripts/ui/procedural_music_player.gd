@@ -3591,9 +3591,23 @@ func _apply_generated_ambient_data(result: Dictionary) -> void:
 func _ambient_pcm_data(context: Dictionary, token: int = -1) -> PackedByteArray:
 	var frames := int(context.get("frames", 0))
 	var render_stride := maxi(1, AMBIENT_RENDER_STRIDE_FRAMES)
-	var processor_count := maxi(1, OS.get_processor_count())
-	if frames < SAMPLE_RATE or token > 0 or processor_count < 2:
+	var chunks := _render_audio_ranges(context, frames, render_stride, _ambient_pcm_data_range.bind(token)) if token <= 0 else []
+	if chunks.is_empty():
 		return _ambient_pcm_data_range(context, 0, frames, token)
+	var data := PackedByteArray()
+	for chunk: PackedByteArray in chunks:
+		if chunk.is_empty():
+			return PackedByteArray()
+		data.append_array(chunk)
+	return data
+
+
+# The caller renders locally if workers aren't available. Join every worker
+# before returning and keep the chunks in playback order.
+func _render_audio_ranges(context: Dictionary, frames: int, render_stride: int, render: Callable) -> Array:
+	var processor_count := OS.get_processor_count()
+	if frames < SAMPLE_RATE or processor_count < 2 or OS.has_feature("nothreads"):
+		return []
 	var worker_count := mini(8, processor_count)
 	var render_group_count := ceili(float(frames) / float(render_stride))
 	var groups_per_worker := ceili(float(render_group_count) / float(worker_count))
@@ -3607,22 +3621,15 @@ func _ambient_pcm_data(context: Dictionary, token: int = -1) -> PackedByteArray:
 		var start_frame := start_group * render_stride
 		var end_frame := mini(frames, end_group * render_stride)
 		var thread := Thread.new()
-		var error := thread.start(Callable(self, "_ambient_pcm_data_range").bind(context.duplicate(true), start_frame, end_frame - start_frame, token), Thread.PRIORITY_NORMAL)
+		var error := thread.start(render.bind(context.duplicate(true), start_frame, end_frame - start_frame), Thread.PRIORITY_NORMAL)
 		if error != OK:
 			start_failed = true
 			break
 		threads.append(thread)
-	if start_failed:
-		for thread in threads:
-			thread.wait_to_finish()
-		return _ambient_pcm_data_range(context, 0, frames, token)
-	var data := PackedByteArray()
+	var chunks := []
 	for thread in threads:
-		var chunk: PackedByteArray = thread.wait_to_finish()
-		if chunk.is_empty():
-			return PackedByteArray()
-		data.append_array(chunk)
-	return data
+		chunks.append(thread.wait_to_finish())
+	return [] if start_failed else chunks
 
 
 func _ambient_pcm_data_range(context: Dictionary, start_frame: int, frame_count: int, token: int = -1) -> PackedByteArray:
@@ -4619,6 +4626,18 @@ static func _web_music_bed_duration_seconds(context: Dictionary, requested_secon
 
 
 func _instant_bed_stem_pcm_data(context: Dictionary, frames: int) -> Dictionary:
+	var chunks := _render_audio_ranges(context, frames, 1, _instant_bed_range)
+	if chunks.is_empty():
+		return _instant_bed_range(context, 0, frames)
+	var pad := PackedByteArray()
+	var texture := PackedByteArray()
+	for chunk: Dictionary in chunks:
+		pad.append_array(chunk.pad)
+		texture.append_array(chunk.texture)
+	return {"pad": pad, "texture": texture}
+
+
+func _instant_bed_range(context: Dictionary, start_frame: int, frames: int) -> Dictionary:
 	var root_midi := int(context.get("root_midi", 45))
 	var chord := _pad_chord(root_midi, context, 0, context.get("instrument_palette", {}))
 	var volume := float(context.get("volume", 0.22)) * 0.82
@@ -4629,13 +4648,14 @@ func _instant_bed_stem_pcm_data(context: Dictionary, frames: int) -> Dictionary:
 	var texture_seed := int(context.get("texture_seed", 0))
 	var pad_data := _empty_pcm(frames)
 	var texture_data := _empty_pcm(frames)
-	for i in range(frames):
+	for offset in range(frames):
+		var i := start_frame + offset
 		var t := float(i) / float(SAMPLE_RATE)
 		var loop_edge := _loop_edge_envelope(t, INSTANT_BED_SECONDS)
 		var pad := _music_pad(chord, t) * pad_gain * volume * loop_edge
 		var texture := _ambient_texture_sample(texture_kind, texture_rate, t, i, texture_seed) * texture_gain * volume * loop_edge
-		AudioDeliveryScript.write_pcm_sample(pad_data, i * PCM_BYTES_PER_FRAME, _soft_limit(pad))
-		AudioDeliveryScript.write_pcm_sample(texture_data, i * PCM_BYTES_PER_FRAME, _soft_limit(texture))
+		AudioDeliveryScript.write_pcm_sample(pad_data, offset * PCM_BYTES_PER_FRAME, _soft_limit(pad))
+		AudioDeliveryScript.write_pcm_sample(texture_data, offset * PCM_BYTES_PER_FRAME, _soft_limit(texture))
 	return {
 		"pad": pad_data,
 		"texture": texture_data,
