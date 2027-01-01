@@ -7,7 +7,6 @@ const WORLD_MAP_NODE_BUTTON_POOL_SIZE := 24
 const WORLD_MAP_POPUP_ICON_GAP := 12.0
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
-const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 
 var overlay: Control
 var holder: Control
@@ -318,16 +317,6 @@ static func _holder_bounds(rect: Rect2, to_holder: Transform2D, to_global := Tra
 		low = low.min(top_right).min(bottom_left)
 		high = high.max(top_right).max(bottom_left)
 	return Rect2(low, high - low)
-
-
-func detail_badge_prewarm_sample() -> Array:
-	return AttributeBadgesScript.for_world_map_detail("casino", {
-		"risk_decay": 35,
-		"risk_event": {
-			"chance_percent": 75,
-			"suspicion_delta": 2,
-		},
-	})
 
 
 func handle_holder_gui_input(event: InputEvent) -> bool:

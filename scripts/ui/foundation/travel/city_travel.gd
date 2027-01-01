@@ -138,8 +138,10 @@ func prewarm_world_map_overlay_for_run() -> void:
 	app._clear_world_map_selection(false)
 	app.world_map_overlay.visible = true
 	refresh_world_map_overlay()
-	# Warm the shared textures without installing a sample on the venue card.
-	FoundationMain.AttributeBadgeRowScript.warm_cache(app.world_map_overlay_controller.detail_badge_prewarm_sample(), 16)
+	FoundationMain.AttributeBadgeRowScript.warm_cache([
+		{"glyph_id": "environment_casino", "polarity": "class"},
+		{"glyph_id": "suspicion", "polarity": "good"},
+	], 16)
 	app.world_map_overlay.visible = was_visible
 
 
