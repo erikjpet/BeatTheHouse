@@ -10,16 +10,6 @@ const PULL_TAB_GLIMMER_MIN_INTERVAL_MSEC := 25000
 const PULL_TAB_GLIMMER_MAX_INTERVAL_MSEC := 35000
 const PULL_TAB_GLIMMER_VISIBLE_MSEC := 1100
 const PULL_TAB_GLIMMER_CANDIDATE_LIMIT := 16
-const PULL_TAB_AUTO_TICK_STATE_KEYS := [
-	"pull_tab_auto_open_active",
-	"pull_tab_auto_open_next_msec",
-	"pull_tab_glimmer_initialized",
-	"pull_tab_glimmer_enabled",
-	"pull_tab_glimmer_session_ordinal",
-	"pull_tab_glimmer_event_ordinal",
-	"pull_tab_glimmer_next_due_msec",
-	"pull_tab_glimmer_hide_due_msec",
-]
 const TAROT_CARD_ITEM_ID := "tarot_card"
 
 enum GlimmerUpdate { NONE, START, HIDE, SHOW }

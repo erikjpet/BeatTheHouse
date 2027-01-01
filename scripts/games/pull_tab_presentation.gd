@@ -13,7 +13,10 @@ const PULL_TAB_FILE_DURATION_MSEC := 400
 const PULL_TAB_COLLECT_TRAY_ACTION := MachineSpecScript.PULL_TAB_COLLECT_TRAY_ACTION
 const PULL_TAB_FILE_TICKET_ACTION := MachineSpecScript.PULL_TAB_FILE_TICKET_ACTION
 const PULL_TAB_AUTO_OPEN_ACTION := MachineSpecScript.PULL_TAB_AUTO_OPEN_ACTION
-const PULL_TAB_GLIMMER_UI_STATE_KEYS := [
+# The first two fields apply only to Auto Open. Glimmer preferences follow.
+const PULL_TAB_AUTO_TICK_STATE_KEYS := [
+	"pull_tab_auto_open_active",
+	"pull_tab_auto_open_next_msec",
 	"pull_tab_glimmer_initialized",
 	"pull_tab_glimmer_enabled",
 	"pull_tab_glimmer_session_ordinal",
@@ -90,7 +93,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_presentation_time_msec": presentation_time_msec,
 		"surface_animates_idle": true,
 		"surface_embeds_outcomes": true,
-		"surface_ui_preference_keys": PULL_TAB_GLIMMER_UI_STATE_KEYS.duplicate(),
+		"surface_ui_preference_keys": PULL_TAB_AUTO_TICK_STATE_KEYS.slice(2),
 		"reduce_motion": bool(ui_state.get("reduce_motion", false)),
 		"machine_name": str(machine.get("machine_name", "Pull-Tab Counter Stock")),
 		"wager_currency": wager_currency,
