@@ -12343,6 +12343,16 @@
         "fact_subscriptions": [
           {
             "fact_type": "event_result",
+            "payload_equals": {
+              "choice_id": "cover_the_coffee",
+              "event_id": "scenario_storm_shelter_corner",
+              "ok": true,
+              "resolution_id": "keep_to_the_back_door",
+              "resolved": true
+            }
+          },
+          {
+            "fact_type": "event_result",
             "handler": "publish_feedback",
             "inputs": {
               "message": "The clerk points you toward the back door; the shelter crowd sees you keep to the dry edge while the shutter work continues."

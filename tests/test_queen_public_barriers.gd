@@ -21,7 +21,17 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = await _check_barrier(app, "beach", "storm_coming", "warning_flag", ["raise_warning_flag"], "town_action")
 	if failure.is_empty():
-		failure = await _fight_night_bet(app)
+		failure = await _paid_reply(app, "bar", "bar_fight_night", ["brace_exit", "warn_brawlers"],
+				"scenario_fight_night_swing_bet", "take_the_other_corner", 20)
+	if failure.is_empty():
+		failure = await _paid_reply(app, "delta_queen", "delta_queen_wedding_charter",
+				["secure_ceremony_lane", "recover_ring_case", "steady_best_man"], "scenario_wedding_best_man", "cover_one_hand", 12)
+	if failure.is_empty():
+		failure = await _paid_reply(app, "gas_station_casino", "gas_station_storm_shelter", ["close_rain_shutters"],
+				"scenario_storm_shelter_corner", "cover_the_coffee", 5)
+	if failure.is_empty():
+		failure = await _paid_reply(app, "small_underground_casino", "punchline_debt_court",
+				["form_hearing_aisle", "place_public_evidence", "call_room_witness"], "scenario_debt_court_office_hours", "settle_the_marker", 30)
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
@@ -69,25 +79,34 @@ func _check_barrier(app: FoundationMain, venue: String, scenario: String, prop: 
 	return "" if _barrier(app.run_state, stable_id).is_empty() else "%s brought back an expired barrier." % scenario_id
 
 
-# Warn Brawlers opens the betting book. Either reply must finish the
-# request, even though the request ID names the choice to sit out.
-func _fight_night_bet(app: FoundationMain) -> String:
-	var modifiers := {"home_archetype_id": "back_alley", "scenario_pins": {"bar": "bar_fight_night"}}
-	if not app.start_foundation_run("SCENARIO-FIGHT-NIGHT", {"modifiers": modifiers}, false) \
-			or not app.generator.travel_environment_result(app.run_state, "bar", true).get("ok", false):
-		return "Could not enter Fight Night."
+# Room requests name the free reply. Paying instead must also close the request.
+func _paid_reply(app: FoundationMain, venue: String, scenario: String, commands: Array, event_id: String, choice: String, cost: int) -> String:
+	var modifiers := {"home_archetype_id": "back_alley", "scenario_pins": {venue: scenario}}
+	var run_seed := "SCENARIO-FIGHT-NIGHT" if venue == "bar" else "ROOM-DECISIONS"
+	if not app.start_foundation_run(run_seed, {"modifiers": modifiers}, false):
+		return "Could not start %s." % scenario
+	if choice == "settle_the_marker":
+		app.run_state.narrative_flags["underground_tip"] = true
+		app.run_state.add_debt({"id": "note", "lender_id": "sal", "balance": 40, "principal": 40, "status": "active"})
+	if not app.generator.travel_environment_result(app.run_state, venue, true).get("ok", false):
+		return "Could not enter %s." % scenario
 	app._refresh()
-	if not await _advance(app, "brace_exit") or not await _advance(app, "warn_brawlers"):
-		return "Could not open the Fight Night betting book."
+	for command in commands:
+		if not await _advance(app, command):
+			return "%s did not accept %s." % [scenario, command]
 	var cash := app.run_state.bankroll
-	var result := app.resolve_event_choice("scenario_fight_night_swing_bet", "take_the_other_corner")
-	if not result.get("ok", false) or app.run_state.bankroll != cash - 20 or app.run_state.suspicion_level() != 1:
-		return "Fight Night did not settle the seeded bet."
-	if not app._autosave_foundation_run("Fight Night", true) or not app.load_foundation_run():
-		return "Could not restore the settled Fight Night bet."
+	var result := app.resolve_event_choice(event_id, choice)
+	if not result.get("ok", false) or app.run_state.bankroll != cash - cost:
+		return "%s did not settle." % choice
+	if venue == "bar" and app.run_state.suspicion_level() != 1:
+		return "Fight Night did not add heat for betting."
+	if not app._autosave_foundation_run(scenario, true) or not app.load_foundation_run():
+		return "Could not restore %s." % choice
 	await process_frame
-	if not app.run_state.advance_environment_turns(1).get("ok", false) or app.run_state.bankroll != cash - 20:
-		return "The settled Fight Night bet blocked the next turn or paid again."
+	if not app.run_state.advance_environment_turns(1).get("ok", false) or app.run_state.bankroll != cash - cost:
+		return "%s blocked the next turn or paid again." % choice
+	if choice == "settle_the_marker" and not app.run_state.debt.is_empty():
+		return "The Collector left the paid marker open."
 	return ""
 
 

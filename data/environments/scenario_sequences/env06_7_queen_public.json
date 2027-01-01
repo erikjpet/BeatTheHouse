@@ -443,6 +443,16 @@
           "travel_departed",
           {
             "fact_type": "event_result",
+            "payload_equals": {
+              "choice_id": "cover_one_hand",
+              "event_id": "scenario_wedding_best_man",
+              "ok": true,
+              "resolution_id": "leave_him_smiling",
+              "resolved": true
+            }
+          },
+          {
+            "fact_type": "event_result",
             "handler": "publish_feedback",
             "inputs": {
               "message": "The best man's answer carries back to the wedding tables."
