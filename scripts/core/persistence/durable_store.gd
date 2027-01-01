@@ -50,6 +50,9 @@ static func write_json_text(path: String, text: String, validator: Callable = Ca
 		_remove_if_exists(temp_absolute)
 		return _result(false, ERR_FILE_CORRUPT, "temporary_generation_invalid", OUTCOME_NONE)
 
+	# Rotation needs only the validation result and digest. Release each
+	# parsed tree before reading another generation.
+	temporary.erase("data")
 	# A caller may supply a proof from this validator's prior successful install.
 	var same_validated_primary := reuse_validated_image and validator.is_valid() \
 		and validated_primary_sha256.length() == 64 \
@@ -60,6 +63,7 @@ static func write_json_text(path: String, text: String, validator: Callable = Ca
 		primary = {"exists": true, "loadable": true, "data": {}, "error": OK}
 	else:
 		primary = _read_generation(clean_path, validator)
+		primary.erase("data")
 	var backup_absolute := ProjectSettings.globalize_path(backup_path(clean_path))
 	var backup_rollback_absolute := "%s.rollback" % backup_absolute
 	var invalid_primary_rollback_absolute := "%s.rollback" % absolute_path
@@ -169,6 +173,7 @@ static func backup_path(path: String) -> String:
 
 static func status(path: String, validator: Callable = Callable()) -> Dictionary:
 	var primary := _read_generation(path, validator)
+	primary.erase("data")
 	var backup := _read_generation(backup_path(path), validator)
 	return {
 		"path": path,
@@ -206,7 +211,7 @@ static func _read_generation(path: String, validator: Callable, capture_validate
 		return {"exists": true, "loadable": false, "data": {}, "error": ERR_FILE_CORRUPT}
 	var data: Dictionary = parser.data
 	if validator.is_valid() and not bool(validator.call(data)):
-		return {"exists": true, "loadable": false, "data": data, "error": ERR_FILE_CORRUPT}
+		return {"exists": true, "loadable": false, "data": {}, "error": ERR_FILE_CORRUPT}
 	var result := {"exists": true, "loadable": true, "data": data, "error": OK}
 	if capture_validated_sha256:
 		result["validated_sha256"] = text.sha256_text()
