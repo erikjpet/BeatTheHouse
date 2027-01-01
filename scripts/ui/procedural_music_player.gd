@@ -3463,7 +3463,7 @@ func _generate_ambient_data_thread(profile: Dictionary, cache_key: String, token
 			stem_set["state_balance"] = _state_room_balance(stem_set.stems, layers, context, token)
 	if stage == AMBIENT_STAGE_WEB:
 		if not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
-			stem_set["state_layers"] = _prebuilt_state_layers(profile)
+			stem_set["state_layers"] = _prebuilt_state_layers.call(profile)
 		frames = int(stem_set.get("loop_frames", 0))
 		_prepare_web_bridge_payloads(stem_set)
 	if _generation_was_cancelled(token):
@@ -4343,11 +4343,17 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 		var authored_source := await _authored_web_mixdown_source_from_profile(profile, frame_boundary, token)
 		if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
 			return
-		var stem_set := (
-			_web_authored_stem_set(profile, authored_source)
-			if not authored_source.is_empty()
-			else _prebuilt_web_procedural_stem_set(profile)
-		)
+		var staged := {}
+		var stem_set: Dictionary
+		if not authored_source.is_empty():
+			stem_set = _web_authored_stem_set(profile, authored_source)
+		elif cache_key == _web_travel_prepared_key:
+			var prepare := _stage_travel_stream.bind(cache_key, token, frame_boundary, staged)
+			stem_set = await _load_web_score(profile, prepare)
+			if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
+				return
+		else:
+			stem_set = _prebuilt_web_procedural_stem_set(profile)
 		if stem_set.is_empty():
 			push_warning("No prebuilt Web music bed for archetype: %s" % str(profile.get("archetype_id", "")))
 			_pending_cache_key = ""
@@ -4359,12 +4365,16 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 		var streams: Dictionary = stem_set.get("stems", {}).duplicate()
 		streams.merge(stem_set.get("state_layers", {}), true)
 		for role in streams:
-			_web_music_work_frame = Engine.get_process_frames()
-			await frame_boundary
-			if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
-				return
+			var stream: AudioStream = streams[role]
+			if staged.get(stream, false):
+				continue
+			if not staged.has(stream):
+				_web_music_work_frame = Engine.get_process_frames()
+				await frame_boundary
+				if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
+					return
 			if cache_key == _web_travel_prepared_key:
-				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(streams[role] as AudioStream)
+				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream)
 			else:
 				WebAudioBridgeScript.prepare_music_part(stem_key, stem_set, role, prepared)
 		_web_music_work_frame = Engine.get_process_frames()
@@ -4382,7 +4392,24 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 	_start_ambient_generation(profile, cache_key, token, AMBIENT_STAGE_WEB)
 
 
-func _prebuilt_state_layers(profile: Dictionary) -> Dictionary:
+# During travel each part can be encoded before the full score is known.
+# Use its existing preparation frame to load the next file. On arrival
+# the bridge needs the complete set, including its playback strides.
+func _stage_travel_stream(stream: AudioStreamWAV, cache_key: String, token: int, frame_boundary: Signal, staged: Dictionary) -> bool:
+	if cache_key != _web_travel_prepared_key:
+		return true
+	_web_music_work_frame = Engine.get_process_frames()
+	await frame_boundary
+	if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
+		return false
+	# Arrival during the yield already spent this part's frame.
+	staged[stream] = cache_key == _web_travel_prepared_key
+	if staged[stream]:
+		WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream)
+	return true
+
+
+func _prebuilt_state_layers(profile: Dictionary, prepare: Callable = Callable()) -> Dictionary:
 	var id := str(profile.get("archetype_id", "")).strip_edges()
 	if id.is_empty() or id != id.validate_filename() or not str(profile.get("authored_track_id", "")).is_empty():
 		return {}
@@ -4390,11 +4417,13 @@ func _prebuilt_state_layers(profile: Dictionary) -> Dictionary:
 	for role in MUSIC_STATE_LAYER_ROLES + [STATE_SIREN] + WEB_PERCUSSION:
 		var path := "%s/%s.%s.bthadpcm.gz" % [MUSIC_PROCEDURAL_WEB_ROOT, id, role]
 		var stream := _load_web_adpcm_stream(path, 0, true) as AudioStreamWAV
-		if stream == null:
+		if stream == null or (prepare.is_valid() and not await prepare.call(stream)):
 			return {}
 		layers[role] = stream
 	var fill := _load_web_adpcm_stream("%s/%s.state_fill.bthadpcm.gz" % [MUSIC_PROCEDURAL_WEB_ROOT, id], 0, false) as AudioStreamWAV
 	if fill != null:
+		if prepare.is_valid() and not await prepare.call(fill):
+			return {}
 		layers["fill"] = fill
 	return layers
 
@@ -4452,6 +4481,10 @@ func _web_score_profile(profile: Dictionary) -> Dictionary:
 
 
 func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
+	return _load_web_score.call(profile, Callable())
+
+
+func _load_web_score(profile: Dictionary, prepare: Callable) -> Dictionary:
 	var archetype_id := str(profile.get("archetype_id", "")).strip_edges()
 	if archetype_id.is_empty() or archetype_id != archetype_id.validate_filename():
 		return {}
@@ -4465,6 +4498,8 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 		if stream == null or stream.mix_rate != rate:
 			push_warning("Missing or incompatible Web music part: " + path)
 			return {}
+		if prepare.is_valid() and not await prepare.call(stream):
+			return {}
 		stems[role] = stream
 	var bars := int(context.bars)
 	var contract := _stem_set_contract("web_prebuilt", stems, context.bpm, bars, frames,
@@ -4474,7 +4509,7 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	contract["profile"] = profile.duplicate(true)
 	contract["sample_rate"] = rate
 	contract["track_id"] = "web_prebuilt_%s_%s" % [archetype_id, str(profile.get("palette_id", ""))]
-	contract["state_layers"] = _prebuilt_state_layers(profile)
+	contract["state_layers"] = await _prebuilt_state_layers(profile, prepare)
 	contract["playback_strides"] = _web_playback_strides(stems, contract.state_layers, bars)
 	contract["state_config"] = MusicStateLayersScript.load_config().states
 	contract["room_drive"] = SHOWDOWN_ROOM_DRIVE
