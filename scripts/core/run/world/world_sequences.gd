@@ -219,15 +219,7 @@ static func apply_command(run: RunState, options: FunctionOptions.WorldSequenceC
 	var token := str(options.values.get("token", ""))
 	var command_id := str(options.values.get("command_id", ""))
 	var idempotency_key := str(options.values.get("idempotency_key", ""))
-	var payload: Dictionary = options.values.get("payload", {})
-	var owner_namespace := str(options.values.get("owner_namespace", "crew"))
-	var stable_object_id := str(options.values.get("stable_object_id", "sequence"))
 	var host_interaction_availability: Dictionary = options.values.get("host_interaction_availability", {})
-	var action_origin_owner_namespace := str(options.values.get("action_origin_owner_namespace", ""))
-	var action_origin_stable_object_id := str(options.values.get("action_origin_stable_object_id", ""))
-	var action_origin_receipt_key := str(options.values.get("action_origin_receipt_key", ""))
-	var action_origin_boundary_id := str(options.values.get("action_origin_boundary_id", ""))
-	var action_origin_fingerprint := str(options.values.get("action_origin_fingerprint", ""))
 	var definition := registered_definition(run, token)
 	var projection := run.world_sequence_projection(token)
 	if definition.is_empty() or projection.is_empty(): return {"ok": false, "errors": ["World sequence is not mounted and finalized."]}
@@ -238,15 +230,11 @@ static func apply_command(run: RunState, options: FunctionOptions.WorldSequenceC
 		if str(record.get("receipt_key", "")) == idempotency_key:
 			expected_phase = str(JsonCoerceScript._copy_dict(record.get("envelope", {})).get("expected_phase", expected_phase))
 			break
-	var command := ScenarioSequenceRuntimeScript.command(FunctionOptions.ScenarioSequenceCommandOptions.from({
-		"command_id": command_id, "node_id": run.current_world_node_id(), "phase_id": expected_phase,
-		"idempotency_key": idempotency_key, "payload": payload, "owner_namespace": owner_namespace,
-		"stable_object_id": stable_object_id, "action_origin_owner_namespace": action_origin_owner_namespace,
-		"action_origin_stable_object_id": action_origin_stable_object_id,
-		"action_origin_receipt_key": action_origin_receipt_key,
-		"action_origin_boundary_id": action_origin_boundary_id,
-		"action_origin_fingerprint": action_origin_fingerprint,
-	}))
+	# Bind a copy to this stop and the phase that accepted the original command.
+	var command_options := FunctionOptions.scenario_sequence_command(
+		command_id, run.current_world_node_id(), expected_phase, idempotency_key, options.values)
+	command_options.values.get_or_add("owner_namespace", "crew")
+	var command := ScenarioSequenceRuntimeScript.command(command_options)
 	var candidate := run.current_environment.duplicate(true)
 	var result := CrewWorldSequenceAdapterScript.execute(candidate, token, definition, command, {"available_funds": run.bankroll, "host_interaction_availability": host_interaction_availability})
 	if not bool(result.get("ok", false)): return result
