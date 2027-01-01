@@ -39,10 +39,10 @@ static func append_evicted_rows(raw_archive: Variant, previous_archive_count: in
 
 static func summarize(raw_archive: Variant, archive_count: int, retained_rows: Array, rules: Dictionary = {}) -> Dictionary:
 	var archive := normalize_archive(raw_archive, archive_count)
-	var sources: Dictionary = archive.sources.duplicate(true)
-	_fold_rows(sources, retained_rows, rules)
+	# normalize_archive already detached the buckets from the live run.
+	_fold_rows(archive.sources, retained_rows, rules)
 	var missing := int(archive.archived_entry_count) - int(archive.known_entry_count)
-	return {"sources": sources, "coverage": {
+	return {"sources": archive.sources, "coverage": {
 		"archived_entry_count": int(archive.archived_entry_count),
 		"known_entry_count": int(archive.known_entry_count),
 		"unknown_entry_count": missing,
@@ -65,10 +65,11 @@ static func _fold_rows(sources: Dictionary, rows: Array, rules: Dictionary) -> v
 			if delta == 0:
 				continue
 			var bucket_key := "%s|%s" % [currency, source.key]
-			var bucket: Dictionary = sources.get(bucket_key, source.merged({"currency": str(currency), "net": 0, "label_hint": ""}))
+			if not sources.has(bucket_key):
+				sources[bucket_key] = source.merged({"currency": str(currency), "net": 0, "label_hint": ""})
+			var bucket: Dictionary = sources[bucket_key]
 			bucket.net = int(bucket.net) + delta
-			bucket.label_hint = str(entry.get("label", str(source.id).replace("_", " ").capitalize()))
-			sources[bucket_key] = bucket
+			bucket.label_hint = str(entry.label) if entry.has("label") else str(source.id).replace("_", " ").capitalize()
 
 
 static func money_legs(entry: Dictionary, rules: Dictionary = {}) -> Dictionary:
