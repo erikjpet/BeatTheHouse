@@ -848,14 +848,6 @@ static func _closed_host_context(value: Dictionary) -> Dictionary:
 	return result
 
 
-static func _dictionary_has_exact_keys(value: Dictionary, expected: Array) -> bool:
-	var keys := value.keys()
-	keys.sort()
-	var wanted := expected.duplicate()
-	wanted.sort()
-	return keys == wanted
-
-
 func _load_core_unchecked(source: Dictionary, p_seed_value: int, source_config: Dictionary) -> void:
 	reset(p_seed_value, source_config)
 	seed_value = maxi(1, int(source.get("seed_value", p_seed_value)))
@@ -991,12 +983,12 @@ func _depth_causes_are_closed(slips_by_id: Dictionary) -> bool:
 			if slip.is_empty() or str(slip.get("venue_id", "")) != str(cause.get("venue_id", "")) or int(slip.get("day", -1)) != int(cause.get("day", -2)):
 				return false
 			if kind == "slip_issued":
-				if not _dictionary_has_exact_keys(context, ["holder_id", "past_post", "physical_state", "status", "visibility"]):
+				if not JsonCoerceScript.matches_fields(context, ["holder_id", "past_post", "physical_state", "status", "visibility"]):
 					return false
 				if str(context.get("holder_id", "")) not in ["player", "police"] or str(context.get("physical_state", "")) not in ["carried", "confiscated"] or str(context.get("visibility", "")) not in ["visible", "hidden"] or bool(context.get("past_post", false)) != bool(slip.get("past_post", false)):
 					return false
 			elif kind == "legacy_slip_projection":
-				if not _dictionary_has_exact_keys(context, ["holder_id", "physical_state", "status", "visibility"]):
+				if not JsonCoerceScript.matches_fields(context, ["holder_id", "physical_state", "status", "visibility"]):
 					return false
 				if str(context.get("holder_id", "")) not in ["player", "police"] or str(context.get("physical_state", "")) not in ["carried", "confiscated"] or str(context.get("visibility", "")) not in ["visible", "hidden"]:
 					return false
@@ -1008,14 +1000,14 @@ func _depth_causes_are_closed(slips_by_id: Dictionary) -> bool:
 			elif kind == "slip_confiscated":
 				var previous := int(context.get("previous_cause_sequence", 0))
 				var previous_cause := _dictionary(depth_causes[previous - 1]) if previous > 0 and previous < int(cause.get("sequence", 0)) else {}
-				if not _dictionary_has_exact_keys(context, ["holder_id", "physical_state", "previous_cause_sequence", "reason", "status", "visibility"]) or str(slip.get("status", "")) != "confiscated" or str(context.get("status", "")) != "confiscated" or str(context.get("holder_id", "")) != "police" or str(context.get("physical_state", "")) != "confiscated" or str(context.get("visibility", "")) != "hidden" or str(context.get("reason", "")) != str(slip.get("confiscated_reason", "")) or previous <= 0 or previous >= int(cause.get("sequence", 0)) or str(previous_cause.get("subject_id", "")) != subject_id or str(previous_cause.get("venue_id", "")) != str(cause.get("venue_id", "")):
+				if not JsonCoerceScript.matches_fields(context, ["holder_id", "physical_state", "previous_cause_sequence", "reason", "status", "visibility"]) or str(slip.get("status", "")) != "confiscated" or str(context.get("status", "")) != "confiscated" or str(context.get("holder_id", "")) != "police" or str(context.get("physical_state", "")) != "confiscated" or str(context.get("visibility", "")) != "hidden" or str(context.get("reason", "")) != str(slip.get("confiscated_reason", "")) or previous <= 0 or previous >= int(cause.get("sequence", 0)) or str(previous_cause.get("subject_id", "")) != subject_id or str(previous_cause.get("venue_id", "")) != str(cause.get("venue_id", "")):
 					return false
 				if pending_closures.get(subject_id, 0) == previous:
 					pending_closures.erase(subject_id)
 			elif kind == "slip_settled":
 				var settled_day := int(slip.get("day", -1))
 				var settled_draw := _dictionary(draws_by_day.get(str(settled_day), {}))
-				if not _dictionary_has_exact_keys(context, ["detected", "payout", "status", "won"]) or str(slip.get("status", "")) != "settled" or int(cause.get("action_index", -1)) != settlement_action(settled_day) or int(slip.get("settled_action", -1)) != settlement_action(settled_day) or str(context.get("status", "")) != "settled" or bool(context.get("won", false)) != bool(slip.get("won", false)) or bool(slip.get("won", false)) != _slip_wins(slip, str(settled_draw.get("number", ""))) or int(context.get("payout", -1)) != int(slip.get("payout", -2)) or bool(context.get("detected", false)) != bool(slip.get("detected", false)):
+				if not JsonCoerceScript.matches_fields(context, ["detected", "payout", "status", "won"]) or str(slip.get("status", "")) != "settled" or int(cause.get("action_index", -1)) != settlement_action(settled_day) or int(slip.get("settled_action", -1)) != settlement_action(settled_day) or str(context.get("status", "")) != "settled" or bool(context.get("won", false)) != bool(slip.get("won", false)) or bool(slip.get("won", false)) != _slip_wins(slip, str(settled_draw.get("number", ""))) or int(context.get("payout", -1)) != int(slip.get("payout", -2)) or bool(context.get("detected", false)) != bool(slip.get("detected", false)):
 					return false
 				if pending_closures.has(subject_id):
 					var physical := _dictionary(slip.get("physical_state", {}))
@@ -1023,7 +1015,7 @@ func _depth_causes_are_closed(slips_by_id: Dictionary) -> bool:
 						return false
 					pending_closures.erase(subject_id)
 		elif kind == "draw_presence":
-			if not _dictionary_has_exact_keys(context, ["context_instance_id", "environment_visit_id", "night_instance_id", "node_id"]) or subject_id != "draw:%d" % int(cause.get("day", 0)) or str(cause.get("venue_id", "")) != "small_underground_casino" or _closed_host_context(context) != context or int(cause.get("action_index", 0)) >= post_action(int(cause.get("day", 0))):
+			if not JsonCoerceScript.matches_fields(context, ["context_instance_id", "environment_visit_id", "night_instance_id", "node_id"]) or subject_id != "draw:%d" % int(cause.get("day", 0)) or str(cause.get("venue_id", "")) != "small_underground_casino" or _closed_host_context(context) != context or int(cause.get("action_index", 0)) >= post_action(int(cause.get("day", 0))):
 				return false
 		elif kind == "draw_posted":
 			var day := int(cause.get("day", -1))
@@ -1033,7 +1025,7 @@ func _depth_causes_are_closed(slips_by_id: Dictionary) -> bool:
 			var expected_number := _three_digits(JsonCoerceScript._stable_hash("%d:%d:crew_fix_number" % [seed_value, day]) % 1000) if bool(draw.get("fixed_by_crew", false)) else _derived_handle(day)
 			if str(draw.get("number", "")) != expected_number:
 				return false
-			if not _dictionary_has_exact_keys(context, ["presence", "presence_cause_sequence"]) or str(context.get("presence", "")) not in ["present", "absent"]:
+			if not JsonCoerceScript.matches_fields(context, ["presence", "presence_cause_sequence"]) or str(context.get("presence", "")) not in ["present", "absent"]:
 				return false
 	return pending_closures.is_empty()
 
@@ -1079,10 +1071,10 @@ func _draw_occasions_are_valid() -> bool:
 		referenced[cause_sequence] = true
 		var status := str(occasion.get("status", ""))
 		if status == "registered":
-			if not _dictionary_has_exact_keys(occasion, ["attendance", "cause_sequence", "day", "post_action", "presence", "schema_version", "status", "venue_id"]) or cause.keys().is_empty() or str(cause.get("kind", "")) != "draw_presence" or int(cause.get("day", -1)) != day or str(cause.get("venue_id", "")) != str(occasion.get("venue_id", "")) or action_index >= post_action(day) or str(occasion.get("presence", "")) != "present" or str(occasion.get("attendance", "")) != "present":
+			if not JsonCoerceScript.matches_fields(occasion, ["attendance", "cause_sequence", "day", "post_action", "presence", "schema_version", "status", "venue_id"]) or cause.keys().is_empty() or str(cause.get("kind", "")) != "draw_presence" or int(cause.get("day", -1)) != day or str(cause.get("venue_id", "")) != str(occasion.get("venue_id", "")) or action_index >= post_action(day) or str(occasion.get("presence", "")) != "present" or str(occasion.get("attendance", "")) != "present":
 				return false
 		else:
-			if not _dictionary_has_exact_keys(occasion, ["attendance", "cause_sequence", "day", "post_action", "presence", "resolved_action", "schema_version", "status", "venue_id"]) or status not in ["witnessed", "missed"] or str(cause.get("kind", "")) != "draw_posted" or int(cause.get("day", -1)) != day or str(cause.get("venue_id", "")) != str(occasion.get("venue_id", "")) or int(occasion.get("resolved_action", -1)) != post_action(day):
+			if not JsonCoerceScript.matches_fields(occasion, ["attendance", "cause_sequence", "day", "post_action", "presence", "resolved_action", "schema_version", "status", "venue_id"]) or status not in ["witnessed", "missed"] or str(cause.get("kind", "")) != "draw_posted" or int(cause.get("day", -1)) != day or str(cause.get("venue_id", "")) != str(occasion.get("venue_id", "")) or int(occasion.get("resolved_action", -1)) != post_action(day):
 				return false
 			var presence := str(occasion.get("presence", ""))
 			var posted_context := _dictionary(cause.get("context", {}))

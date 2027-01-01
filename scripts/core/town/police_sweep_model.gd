@@ -305,7 +305,7 @@ func encounter_proposal(claim: Dictionary, cargo_value: Variant, exit_node_ids: 
 static func normalize_encounter_proposal(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY: return {}
 	var proposal: Dictionary = (value as Dictionary).duplicate(true)
-	if not _exact_keys(proposal, ["authoritative", "authority_gap", "can_mutate", "cargo_context", "costed_rungs", "exit_node_ids", "intel_projection", "officer_presence", "phase", "positions", "schema_version"]): return {}
+	if not JsonCoerceScript.matches_fields(proposal, ["authoritative", "authority_gap", "can_mutate", "cargo_context", "costed_rungs", "exit_node_ids", "intel_projection", "officer_presence", "phase", "positions", "schema_version"]): return {}
 	if int(proposal.get("schema_version", 0)) != ENCOUNTER_PROPOSAL_SCHEMA_VERSION or bool(proposal.get("authoritative", true)) or bool(proposal.get("can_mutate", true)) or str(proposal.get("authority_gap", "")) != ENCOUNTER_AUTHORITY_GAP: return {}
 	if str(proposal.get("phase", "")) != "arrival_proposal" or str(proposal.get("officer_presence", "")) != "street_control": return {}
 	if not _cargo_context_valid(proposal.get("cargo_context")) or not _intel_projection_valid(proposal.get("intel_projection")) or not _positions_valid(proposal.get("positions")) or not _rungs_valid(proposal.get("costed_rungs")): return {}
@@ -473,9 +473,10 @@ func snapshot() -> Dictionary:
 func restore(source: Dictionary, p_seed_value: int, source_config: Dictionary = {}) -> bool:
 	reset(p_seed_value, source_config)
 	var version := int(source.get("schema_version", 0))
-	var legacy_keys := ["schema_version", "seed_value", "action_index", "configured", "disabled", "start_action", "end_action", "segments", "segment_index", "swept_windows_by_node", "personal_marker", "last_encounter_segment", "last_encounter_node_id", "last_adjacent_sighting_segment", "config", "reroute_history"]
-	var current_keys := legacy_keys.duplicate(); current_keys.append("encounter_tombstones")
-	if version not in [LEGACY_SCHEMA_VERSION, SCHEMA_VERSION] or not _exact_keys(source, legacy_keys if version == LEGACY_SCHEMA_VERSION else current_keys):
+	var required := ["schema_version", "seed_value", "action_index", "configured", "disabled", "start_action", "end_action", "segments", "segment_index", "swept_windows_by_node", "personal_marker", "last_encounter_segment", "last_encounter_node_id", "last_adjacent_sighting_segment", "config", "reroute_history"]
+	if version == SCHEMA_VERSION:
+		required.append("encounter_tombstones")
+	if version not in [LEGACY_SCHEMA_VERSION, SCHEMA_VERSION] or not JsonCoerceScript.matches_fields(source, required):
 		disable(p_seed_value, source_config)
 		return false
 	seed_value = maxi(1, int(source.get("seed_value", p_seed_value)))
@@ -506,7 +507,7 @@ func restore(source: Dictionary, p_seed_value: int, source_config: Dictionary = 
 
 
 static func _normalize_encounter_tombstone(value: Dictionary) -> Dictionary:
-	if not _exact_keys(value, ["action_index", "cost_amount", "cost_kind", "node_id", "outcome", "segment_index"]): return {}
+	if not JsonCoerceScript.matches_fields(value, ["action_index", "cost_amount", "cost_kind", "node_id", "outcome", "segment_index"]): return {}
 	if str(value.get("node_id", "")).is_empty() or str(value.get("outcome", "")) not in ENCOUNTER_OUTCOMES \
 			or str(value.get("cost_kind", "")) not in ["cash", "contraband", "travel_delay", "street_debt"] \
 			or int(value.get("segment_index", -1)) < 0 or int(value.get("action_index", -1)) < 0 or int(value.get("cost_amount", -1)) < 0:
@@ -681,7 +682,7 @@ func _shortest_path(start_node: String, target_node: String) -> Array:
 
 
 func _encounter_claim_matches_current(claim: Dictionary) -> bool:
-	if not _exact_keys(claim, ["action_index", "encounter_seed", "node_id", "segment_index", "sweep_departure_action"]): return false
+	if not JsonCoerceScript.matches_fields(claim, ["action_index", "encounter_seed", "node_id", "segment_index", "sweep_departure_action"]): return false
 	var current := status()
 	return not current.is_empty() and int(claim.get("segment_index", -1)) == last_encounter_segment \
 		and str(claim.get("node_id", "")) == last_encounter_node_id and int(claim.get("segment_index", -1)) == int(current.get("segment_index", -2)) \
@@ -704,7 +705,7 @@ static func _cargo_public_context(value: Variant) -> Dictionary:
 static func _cargo_context_valid(value: Variant) -> bool:
 	if typeof(value) != TYPE_DICTIONARY: return false
 	var cargo: Dictionary = value
-	if not _exact_keys(cargo, ["active", "cargo_id", "cargo_label", "contraband"]): return false
+	if not JsonCoerceScript.matches_fields(cargo, ["active", "cargo_id", "cargo_label", "contraband"]): return false
 	var active := bool(cargo.get("active", false))
 	return (active and not str(cargo.get("cargo_id", "")).strip_edges().is_empty() and not str(cargo.get("cargo_label", "")).strip_edges().is_empty()) \
 		or (not active and str(cargo.get("cargo_id", "")).is_empty() and str(cargo.get("cargo_label", "")).is_empty() and not bool(cargo.get("contraband", false)))
@@ -714,12 +715,12 @@ static func _intel_projection_valid(value: Variant) -> bool:
 	if typeof(value) != TYPE_DICTIONARY: return false
 	var intel: Dictionary = value
 	if not bool(intel.get("available", false)):
-		return _exact_keys(intel, ["authority_gap", "available"]) and str(intel.get("authority_gap", "")) == INTEL_AUTHORITY_GAP \
-			or _exact_keys(intel, ["authority_gap", "available", "live", "observed"]) and str(intel.get("authority_gap", "")) == INTEL_AUTHORITY_GAP and not bool(intel.get("live", true)) \
-			or _exact_keys(intel, ["available", "live", "observed"]) and not bool(intel.get("live", true))
-	var live_status := _exact_keys(intel, ["active", "available", "current_node_id", "heading_node_id", "live", "moves_in_actions", "observed"]) \
+		return JsonCoerceScript.matches_fields(intel, ["authority_gap", "available"]) and str(intel.get("authority_gap", "")) == INTEL_AUTHORITY_GAP \
+			or JsonCoerceScript.matches_fields(intel, ["authority_gap", "available", "live", "observed"]) and str(intel.get("authority_gap", "")) == INTEL_AUTHORITY_GAP and not bool(intel.get("live", true)) \
+			or JsonCoerceScript.matches_fields(intel, ["available", "live", "observed"]) and not bool(intel.get("live", true))
+	var live_status := JsonCoerceScript.matches_fields(intel, ["active", "available", "current_node_id", "heading_node_id", "live", "moves_in_actions", "observed"]) \
 		and bool(intel.get("observed", false)) and not str(intel.get("current_node_id", "")).is_empty() and int(intel.get("moves_in_actions", -1)) >= 0
-	var reported_marker := _exact_keys(intel, ["available", "heading_node_id", "live", "node_id", "observed", "sighted_action", "source", "stale_actions"]) \
+	var reported_marker := JsonCoerceScript.matches_fields(intel, ["available", "heading_node_id", "live", "node_id", "observed", "sighted_action", "source", "stale_actions"]) \
 		and bool(intel.get("observed", false)) and not str(intel.get("node_id", "")).is_empty() and int(intel.get("sighted_action", -1)) >= 0 \
 		and int(intel.get("stale_actions", -1)) >= 0 and str(intel.get("source", "")) in ["crew_intel", "direct", "adjacent"]
 	return live_status or reported_marker
@@ -754,7 +755,7 @@ static func _normalized_intel_projection(value: Variant) -> Dictionary:
 
 
 static func _positions_valid(value: Variant) -> bool:
-	return typeof(value) == TYPE_DICTIONARY and _exact_keys(value as Dictionary, ["cargo", "officers", "player"]) \
+	return typeof(value) == TYPE_DICTIONARY and JsonCoerceScript.matches_fields(value as Dictionary, ["cargo", "officers", "player"]) \
 		and str((value as Dictionary).get("officers", "")) == "blocking_route" and str((value as Dictionary).get("player", "")) == "street_approach" \
 		and str((value as Dictionary).get("cargo", "")) in ["carried", "none"]
 
@@ -773,10 +774,10 @@ static func _rungs_valid(value: Variant) -> bool:
 	for rung_value in value as Array:
 		if typeof(rung_value) != TYPE_DICTIONARY: return false
 		var rung: Dictionary = rung_value
-		if not _exact_keys(rung, ["cost_options", "outcome", "run_continues", "staged_beat"]) or not bool(rung.get("run_continues", false)) or str(rung.get("staged_beat", "")).is_empty() or typeof(rung.get("cost_options")) != TYPE_ARRAY: return false
+		if not JsonCoerceScript.matches_fields(rung, ["cost_options", "outcome", "run_continues", "staged_beat"]) or not bool(rung.get("run_continues", false)) or str(rung.get("staged_beat", "")).is_empty() or typeof(rung.get("cost_options")) != TYPE_ARRAY: return false
 		outcomes.append(str(rung.get("outcome", "")))
 		for option_value in rung.get("cost_options", []):
-			if typeof(option_value) != TYPE_DICTIONARY or not _exact_keys(option_value as Dictionary, ["amount_range", "cost_kind"]): return false
+			if typeof(option_value) != TYPE_DICTIONARY or not JsonCoerceScript.matches_fields(option_value as Dictionary, ["amount_range", "cost_kind"]): return false
 			var amount_range: Variant = (option_value as Dictionary).get("amount_range")
 			if typeof(amount_range) != TYPE_ARRAY or (amount_range as Array).size() != 2 or int((amount_range as Array)[0]) <= 0 or int((amount_range as Array)[1]) < int((amount_range as Array)[0]): return false
 	return outcomes == ENCOUNTER_OUTCOMES
@@ -805,12 +806,6 @@ static func _cost_matches_rung(rungs_value: Variant, outcome: String, cost_kind:
 			var amount_range: Array = option.get("amount_range", [])
 			if str(option.get("cost_kind", "")) == cost_kind and cost_amount >= int(amount_range[0]) and cost_amount <= int(amount_range[1]): return true
 	return false
-
-
-static func _exact_keys(value: Dictionary, expected: Array) -> bool:
-	var keys := value.keys(); keys.sort()
-	var exact := expected.duplicate(); exact.sort()
-	return keys == exact
 
 
 static func _unique_strings(value: Array) -> Array:

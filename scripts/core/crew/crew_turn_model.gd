@@ -60,10 +60,10 @@ static func can_restore_state(value: Variant, member_ids: Array) -> bool:
 		return false
 	var source: Dictionary = value
 	var version := int(source.get("v", 0))
-	var legacy_keys := ["c", "e", "f", "h", "m", "v", "w"]
-	var current_keys := legacy_keys.duplicate()
-	current_keys.append("t")
-	if version not in [LEGACY_STATE_VERSION, STATE_VERSION] or not _exact_keys(source, legacy_keys if version == LEGACY_STATE_VERSION else current_keys) \
+	var required := ["c", "e", "f", "h", "m", "v", "w"]
+	if version == STATE_VERSION:
+		required.append("t")
+	if version not in [LEGACY_STATE_VERSION, STATE_VERSION] or not JsonCoerceScript.matches_fields(source, required) \
 			or typeof(source.get("w")) != TYPE_ARRAY or typeof(source.get("e")) != TYPE_ARRAY \
 			or (version == STATE_VERSION and (typeof(source.get("t")) != TYPE_ARRAY or (source.get("t") as Array).size() > TOMBSTONE_LIMIT)):
 		return false
@@ -225,7 +225,7 @@ static func normalize_private_payload(value: Variant, member_ids: Array, grievan
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	var source: Dictionary = value
-	if not _exact_keys(source, ["g", "q", "x"]):
+	if not JsonCoerceScript.matches_fields(source, ["g", "q", "x"]):
 		return {}
 	var private_state := restore_state(source.get("x", {}), member_ids)
 	if not can_restore_state(source.get("x", {}), member_ids):
@@ -450,20 +450,12 @@ static func _tombstone_array(value: Variant) -> Array:
 		if typeof(row_value) != TYPE_DICTIONARY:
 			continue
 		var row: Dictionary = row_value
-		if not _exact_keys(row, ["b", "q"]) or int(row.get("b", -1)) < 0 or int(row.get("q", 0)) < 1 or int(row.get("q", 0)) > 99:
+		if not JsonCoerceScript.matches_fields(row, ["b", "q"]) or int(row.get("b", -1)) < 0 or int(row.get("q", 0)) < 1 or int(row.get("q", 0)) > 99:
 			continue
 		result.append({"b": int(row.get("b", 0)), "q": int(row.get("q", 0))})
 	while result.size() > TOMBSTONE_LIMIT:
 		result.pop_front()
 	return result
-
-
-static func _exact_keys(value: Dictionary, expected: Array) -> bool:
-	var keys := value.keys()
-	keys.sort()
-	var exact := expected.duplicate()
-	exact.sort()
-	return keys == exact
 
 
 # WORLD06_6_PUBLIC_SURFACE_BEGIN

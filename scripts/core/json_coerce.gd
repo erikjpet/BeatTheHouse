@@ -220,10 +220,12 @@ static func can_encode_directly(value: Variant, allow_floats: bool, depth_left: 
 	return true
 
 
-static func matches_fields(value: Dictionary, required: Array, optional: Array) -> bool:
+# Schemas list each required name once. No key order is implied.
+static func matches_fields(value: Dictionary, required: Array, optional: Array = []) -> bool:
+	if optional.is_empty():
+		return value.size() == required.size() and value.has_all(required)
 	if not value.has_all(required):
 		return false
-	# Each room schema lists its required names once. Only extra keys need checking.
 	if value.size() == required.size():
 		return true
 	for key_value in value:

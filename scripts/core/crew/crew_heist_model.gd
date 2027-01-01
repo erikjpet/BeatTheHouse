@@ -116,11 +116,12 @@ static func restore_state(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY or (value as Dictionary).is_empty(): return {}
 	var source: Dictionary = value
 	var version := int(source.get("schema_version", 0))
-	var legacy_keys := ["getaway", "locked_action", "outcome", "payout", "plan_id", "play", "r", "schema_version", "setup", "status", "x"]
-	if source.has("abort"): legacy_keys.append("abort")
-	if source.has("interview"): legacy_keys.append("interview")
-	var current_keys := legacy_keys.duplicate(); current_keys.append("q")
-	if version not in [LEGACY_STATE_SCHEMA_VERSION, STATE_SCHEMA_VERSION] or not _exact_keys(source, legacy_keys if version == LEGACY_STATE_SCHEMA_VERSION else current_keys) \
+	var required := ["getaway", "locked_action", "outcome", "payout", "plan_id", "play", "r", "schema_version", "setup", "status", "x"]
+	if source.has("abort"): required.append("abort")
+	if source.has("interview"): required.append("interview")
+	if version == STATE_SCHEMA_VERSION:
+		required.append("q")
+	if version not in [LEGACY_STATE_SCHEMA_VERSION, STATE_SCHEMA_VERSION] or not JsonCoerceScript.matches_fields(source, required) \
 			or not PLAN_IDS.has(str(source.get("plan_id", ""))) or not STATUSES.has(str(source.get("status", ""))) \
 			or typeof(source.get("setup")) != TYPE_DICTIONARY or typeof(source.get("play")) != TYPE_DICTIONARY \
 			or typeof(source.get("getaway")) != TYPE_DICTIONARY or typeof(source.get("r")) != TYPE_DICTIONARY \
@@ -194,17 +195,11 @@ static func _phase(id: String, place: String, objectives: Array) -> Dictionary:
 	return {"id": id, "place": place, "objectives": objectives.duplicate()}
 
 
-static func _exact_keys(value: Dictionary, expected: Array) -> bool:
-	var keys := value.keys(); keys.sort()
-	var exact := expected.duplicate(); exact.sort()
-	return keys == exact
-
-
 static func _tombstones(value: Variant) -> Array:
 	var result: Array = []
 	for row_value in JsonCoerceScript._copy_array(value):
 		var row := JsonCoerceScript._copy_dict(row_value)
-		if not _exact_keys(row, ["a", "c", "p"]) or int(row.get("a", -1)) < 0 or int(row.get("c", 0)) < 1 or int(row.get("c", 0)) > 99 or int(row.get("p", 0)) < 1 or int(row.get("p", 0)) > 9: continue
+		if not JsonCoerceScript.matches_fields(row, ["a", "c", "p"]) or int(row.get("a", -1)) < 0 or int(row.get("c", 0)) < 1 or int(row.get("c", 0)) > 99 or int(row.get("p", 0)) < 1 or int(row.get("p", 0)) > 9: continue
 		result.append({"a": int(row.get("a", 0)), "c": int(row.get("c", 0)), "p": int(row.get("p", 0))})
 	while result.size() > TOMBSTONE_LIMIT: result.pop_front()
 	return result

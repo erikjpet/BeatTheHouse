@@ -75,9 +75,7 @@ static func normalize_encounter_state(value: Variant) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	var source: Dictionary = value
-	var exact_keys: Array = source.keys()
-	exact_keys.sort()
-	if exact_keys != ["contacts", "meetings", "schema_version"] or typeof(source.get("schema_version")) != TYPE_INT \
+	if not JsonCoerceScript.matches_fields(source, ["contacts", "meetings", "schema_version"]) or typeof(source.get("schema_version")) != TYPE_INT \
 			or int(source.get("schema_version", 0)) != ENCOUNTER_STATE_SCHEMA_VERSION:
 		return {}
 	var meetings := _normalize_meeting_rows(source.get("meetings", {}))
@@ -583,10 +581,8 @@ static func _normalize_meeting_rows(value: Variant) -> Dictionary:
 	for key_value in (value as Dictionary).keys():
 		var member_id := str(key_value).strip_edges()
 		var row := _dict((value as Dictionary).get(key_value, {}))
-		var keys: Array = row.keys()
-		keys.sort()
 		if not MEMBER_IDS.has(member_id) or member_id != str(row.get("member_id", "")) \
-				or keys != ["action_index", "aftermath_id", "first_outcome", "first_path_kind", "history", "member_id", "outcome", "path_kind"] \
+				or not JsonCoerceScript.matches_fields(row, ["action_index", "aftermath_id", "first_outcome", "first_path_kind", "history", "member_id", "outcome", "path_kind"]) \
 				or str(row.get("outcome", "")) not in MEETING_OUTCOMES or str(row.get("first_outcome", "")) not in MEETING_OUTCOMES \
 				or str(row.get("path_kind", "")) not in MEETING_PATHS or str(row.get("first_path_kind", "")) not in MEETING_PATHS \
 				or typeof(row.get("action_index")) != TYPE_INT or int(row.get("action_index", -1)) < 0 \
@@ -601,9 +597,7 @@ static func _normalize_meeting_rows(value: Variant) -> Dictionary:
 			if fact_value is not Dictionary:
 				return {}
 			var fact: Dictionary = fact_value
-			var fact_keys: Array = fact.keys()
-			fact_keys.sort()
-			if fact_keys != ["action_index", "outcome", "path_kind"] or str(fact.get("outcome", "")) not in MEETING_OUTCOMES \
+			if not JsonCoerceScript.matches_fields(fact, ["action_index", "outcome", "path_kind"]) or str(fact.get("outcome", "")) not in MEETING_OUTCOMES \
 					or str(fact.get("path_kind", "")) not in MEETING_PATHS or typeof(fact.get("action_index")) != TYPE_INT \
 					or int(fact.get("action_index", -1)) < 0:
 				return {}
@@ -622,9 +616,7 @@ static func _normalize_contact_rows(value: Variant, meetings: Dictionary) -> Dic
 	for key_value in (value as Dictionary).keys():
 		var member_id := str(key_value).strip_edges()
 		var row := _dict((value as Dictionary).get(key_value, {}))
-		var keys: Array = row.keys()
-		keys.sort()
-		if not MEMBER_IDS.has(member_id) or member_id != str(row.get("member_id", "")) or keys != ["action_index", "contact_state", "member_id", "standing"] \
+		if not MEMBER_IDS.has(member_id) or member_id != str(row.get("member_id", "")) or not JsonCoerceScript.matches_fields(row, ["action_index", "contact_state", "member_id", "standing"]) \
 				or str(meetings.get(member_id, {}).get("outcome", "")) != "accepted" or str(row.get("standing", "")) not in RANKS \
 				or str(row.get("contact_state", "")) not in ["aggrieved", "job_out", "trusted", "familiar"] \
 				or typeof(row.get("action_index")) != TYPE_INT or int(row.get("action_index", -1)) < 0:
