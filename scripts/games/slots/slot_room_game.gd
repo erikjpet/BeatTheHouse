@@ -126,7 +126,7 @@ func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	var machine: Dictionary = _generate_seeded_machine(run_state, environment, rng)
-	return definition_cache.compact_machine_for_storage(machine)
+	return StateScript.compact_machine_for_storage(machine)
 
 
 func _generate_seeded_machine(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
@@ -167,7 +167,7 @@ func generate_environment_fixture_states(run_state: RunState, environment: Dicti
 		machine["environment_display_name"] = str(skin.get("cabinet_title", "Slot"))
 		# Compile the immutable cabinet view during room generation.
 		definition_cache.view_for_machine(machine)
-		result[key] = definition_cache.compact_machine_for_storage(machine)
+		result[key] = StateScript.compact_machine_for_storage(machine)
 	return result
 
 

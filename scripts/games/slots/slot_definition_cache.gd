@@ -27,20 +27,11 @@ func bind_machine(machine: Dictionary) -> Dictionary:
 	return machine
 
 
-func compact_machine_for_storage(machine: Dictionary) -> Dictionary:
-	for key in StateScript.IMMUTABLE_DEFINITION_STATE_KEYS:
-		machine.erase(key)
-	return machine
-
-
 func owned_runtime_machine(source: Dictionary) -> Dictionary:
 	if source.is_empty():
 		return {}
 	# Fork the machine shell because nested writers copy their own fields.
-	var result: Dictionary = source.duplicate(false)
-	for key in StateScript.IMMUTABLE_DEFINITION_STATE_KEYS:
-		result.erase(key)
-	return bind_machine(result)
+	return bind_machine(StateScript.compact_machine_for_storage(source.duplicate(false)))
 
 
 func view_for_machine(machine: Dictionary) -> Dictionary:

@@ -5,10 +5,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
 const SCHEMA_VERSION := 2
-const IMMUTABLE_DEFINITION_STATE_KEYS := [
-	"reel_strips",
-	"bonus_reel_strips",
-]
 const DUPLICATE_PRESENTATION_STATE_KEYS := [
 	"slot_reel_timeline",
 	"slot_reel_stop_times",
@@ -58,15 +54,19 @@ static func write_machine(environment: Dictionary, game_id: String, machine: Dic
 	_bump_environment_runtime_revision(environment)
 
 
+# Erase the references on the machine without editing shared reel strips.
+static func compact_machine_for_storage(machine: Dictionary) -> Dictionary:
+	machine.erase("reel_strips")
+	machine.erase("bonus_reel_strips")
+	return machine
+
+
 # Resolution owns its mutable values and borrows definition-cache arrays.
 static func write_runtime_machine(environment: Dictionary, game_id: String, machine: Dictionary) -> void:
 	var states_value: Variant = environment.get("game_states", {})
 	var states: Dictionary = (states_value as Dictionary).duplicate(false) if typeof(states_value) == TYPE_DICTIONARY else {}
-	for key in IMMUTABLE_DEFINITION_STATE_KEYS:
-		machine.erase(key)
-	# Compact storage fields in the schema traversal.
-	machine["schema_version"] = SCHEMA_VERSION
-	var normalized: Dictionary = machine
+	var normalized := compact_machine_for_storage(machine)
+	normalized["schema_version"] = SCHEMA_VERSION
 	for key in DUPLICATE_PRESENTATION_STATE_KEYS:
 		normalized.erase(key)
 	var active_value: Variant = normalized.get("active_bonus", {})
