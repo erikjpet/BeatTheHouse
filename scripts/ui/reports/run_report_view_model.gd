@@ -1095,13 +1095,12 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 	report_map["background_path"] = str(world_map.get("background_path", RUN_MAP_BACKGROUND_PATH))
 	report_map["background_fill_canvas"] = true
 	var path := JsonCoerceScript._string_array(timeline.get("visited_node_ids", world_map.get("visited_path", [])))
-	var visited_lookup := {}
-	var visited_focus_ids: Array = []
-	for node_id in path:
-		var visited_node_id := str(node_id)
-		visited_lookup[visited_node_id] = true
-		if not visited_focus_ids.has(visited_node_id):
-			visited_focus_ids.append(visited_node_id)
+	# Repeated visits keep their legs, but each stop gets one map node.
+	var first_visit_by_id := {}
+	for index in path.size():
+		var node_id: String = path[index]
+		if not first_visit_by_id.has(node_id):
+			first_visit_by_id[node_id] = index
 	var source_nodes_by_id: Dictionary = {}
 	for node_value in JsonCoerceScript._dictionary_array(report_map.get("nodes", []), false):
 		var node_id := str(node_value.get("id", "")).strip_edges()
@@ -1109,22 +1108,18 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 			source_nodes_by_id[node_id] = node_value
 	var timeline_positions_by_id := _timeline_positions_by_id(timeline)
 	var nodes: Array = []
-	var added_node_ids := {}
-	for node_id_value in path:
-		var node_id := str(node_id_value).strip_edges()
-		if node_id.is_empty() or not visited_lookup.has(node_id) or added_node_ids.has(node_id):
-			continue
+	for node_id: String in first_visit_by_id:
 		var node: Dictionary = source_nodes_by_id.get(node_id, {})
 		if node.is_empty():
-			node = _synthetic_report_node(node_id, path.find(node_id), path.size(), JsonCoerceScript._copy_dict(timeline_positions_by_id.get(node_id, {})))
+			node = _synthetic_report_node(node_id, first_visit_by_id[node_id], path.size(), JsonCoerceScript._copy_dict(timeline_positions_by_id.get(node_id, {})))
 		node["state"] = "visited"
 		node["travel_target"] = false
 		node["travel_enabled"] = false
 		nodes.append(node)
-		added_node_ids[node_id] = true
+	var nodes_by_id := JsonCoerceScript.index_by_id(nodes)
 	var edges: Array = []
 	for edge_value in JsonCoerceScript._dictionary_array(report_map.get("edges", []), false):
-		if visited_lookup.has(str(edge_value.get("a", ""))) and visited_lookup.has(str(edge_value.get("b", ""))):
+		if first_visit_by_id.has(str(edge_value.get("a", ""))) and first_visit_by_id.has(str(edge_value.get("b", ""))):
 			edges.append(edge_value)
 	var edge_lookup: Dictionary = {}
 	for edge_value in edges:
@@ -1140,11 +1135,11 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		if not edge_id.is_empty() and not edge_lookup.has(edge_id):
 			edges.append({"id": edge_id, "a": a, "b": b, "distance": "near", "report_path": true})
 			edge_lookup[edge_id] = true
-		_append_report_route_geometry(route_geometry, nodes, a, b)
+		_append_report_route_geometry(route_geometry, nodes_by_id, a, b)
 	report_map["nodes"] = nodes
 	report_map["edges"] = edges
 	report_map["visited_path"] = path
-	report_map["map_focus_node_ids"] = visited_focus_ids
+	report_map["map_focus_node_ids"] = first_visit_by_id.keys()
 	report_map["fit_all_nodes"] = true
 	report_map["travel_paths"] = []
 	report_map["route_path_geometry"] = route_geometry
@@ -1181,9 +1176,9 @@ static func _synthetic_report_node(node_id: String, index: int, count: int, posi
 	}
 
 
-static func _append_report_route_geometry(result: Array, nodes: Array, from_id: String, to_id: String) -> void:
-	var from_node := _node_from_array(nodes, from_id)
-	var to_node := _node_from_array(nodes, to_id)
+static func _append_report_route_geometry(result: Array, nodes_by_id: Dictionary, from_id: String, to_id: String) -> void:
+	var from_node: Dictionary = nodes_by_id.get(from_id, {})
+	var to_node: Dictionary = nodes_by_id.get(to_id, {})
 	if from_node.is_empty() or to_node.is_empty():
 		return
 	var from_position: Dictionary = from_node.get("position", {}) if typeof(from_node.get("position", {})) == TYPE_DICTIONARY else {}
@@ -1197,16 +1192,6 @@ static func _append_report_route_geometry(result: Array, nodes: Array, from_id: 
 			{"id": to_id, "x": clampf(float(to_position.get("x", 0.5)), 0.0, 1.0), "y": clampf(float(to_position.get("y", 0.5)), 0.0, 1.0)},
 		],
 	})
-
-
-static func _node_from_array(nodes: Array, node_id: String) -> Dictionary:
-	for node_value in nodes:
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		if str(node.get("id", "")) == node_id:
-			return node
-	return {}
 
 
 static func _last_at(entries: Array, key: String, progress: float) -> int:
