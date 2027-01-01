@@ -447,20 +447,17 @@ static func apply_environment_turn_snapshot(run: RunState, snapshot: Dictionary,
 		run.set(field_name, snapshot.get(field_name))
 	for field_name in RunState.TURN_TRANSACTION_COLLECTION_FIELDS:
 		var incoming: Variant = snapshot.get(field_name)
-		if not preserve_live_aliases or (replace_travel_roots and field_name in ["current_environment", "world_map", "grand_casino_room_states"]):
-			run.set(field_name, incoming)
-			continue
-		if field_name in RunState.TURN_TRANSACTION_SHALLOW_CACHE_FIELDS:
-			run.set(field_name, incoming)
-			continue
-		if field_name in RunState.TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
+		if not preserve_live_aliases \
+				or (replace_travel_roots and field_name in ["current_environment", "world_map", "grand_casino_room_states"]) \
+				or field_name in RunState.TURN_TRANSACTION_SHALLOW_CACHE_FIELDS \
+				or field_name in RunState.TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
 			run.set(field_name, incoming)
 			continue
 		var current: Variant = run.get(field_name)
 		if field_name == "current_environment" and typeof(current) == TYPE_DICTIONARY and typeof(incoming) == TYPE_DICTIONARY:
 			_publish_environment_dictionary_in_place(current as Dictionary, incoming as Dictionary)
 			continue
-		if preserve_live_aliases and _publish_mutable_variant_in_place(current, incoming):
+		if _publish_mutable_variant_in_place(current, incoming):
 			continue
 		run.set(field_name, incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming)
 	var town_record: Dictionary = snapshot.get("town_state_object", {}) if typeof(snapshot.get("town_state_object", {})) == TYPE_DICTIONARY else {}
