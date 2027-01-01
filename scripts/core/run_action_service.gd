@@ -662,7 +662,7 @@ func _commit_pawn_transaction(item_id: String, lender_id: String, definition: Di
 		surrendered = candidate.surrender_portable_ticket_winners_to_sal(item_id)
 		if not bool(surrendered.get("ok", false)):
 			return _service_error(str(surrendered.get("message", "Sal cannot cash those tickets.")))
-	var boundary_result := candidate.advance_environment_turns(1)
+	var boundary_result := candidate.advance_environment_turns_with_external_rollback(1)
 	if not bool(boundary_result.get("ok", false)):
 		return _money_transaction_cancelled(boundary_result, "The pawn boundary could not advance safely.")
 	candidate.evaluate_immediate_terminal_state(false)
