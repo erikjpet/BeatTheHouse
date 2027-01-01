@@ -534,8 +534,6 @@ func _draw_nodes(city_pins := false) -> void:
 			_draw_current_node_label(pos, marker.label)
 		elif marker.destination_label:
 			_draw_destination_node_label(pos, marker.node, marker.color)
-		if marker.target:
-			ink.draw_circle(pos + Vector2(MARKER_RADIUS - 2.0, -MARKER_RADIUS + 2.0), 4.0, marker.status_color)
 		if marker.delivery:
 			ink.draw_arc(pos, MARKER_RADIUS + 8.0, 0.0, TAU, 4, marker.delivery_color, 3.0)
 			ink.draw_string(ThemeDB.fallback_font, pos + Vector2(-40.0, MARKER_RADIUS + 24.0), marker.delivery_label, HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, marker.delivery_color)
@@ -574,25 +572,32 @@ func _prepare_stop_markers(selected_id: String) -> void:
 		var marker := {
 			"id": node_id, "node": node, "color": color,
 			"stamp": [_plain_marker(is_current, travel_enabled), selected, color, fill, alpha, travel_enabled, is_current, _texture_for_node(node)],
-			"paint": _draw_stop_marker.bind(Vector2.ZERO, node, is_current, selected, color, fill, alpha),
 			"current_label": is_current and allows_node_title(node_id),
 			"destination_label": not is_current and (travel_target or selected) and allows_node_title(node_id),
-			"target": travel_target, "delivery": bool(node.get("delivery_target", false)),
+			"delivery": bool(node.get("delivery_target", false)),
 		}
 		if marker.current_label:
 			marker["label"] = str(node.get("label", node.get("display_name", "Current stop")))
+		var status_color := Color.TRANSPARENT
 		if travel_target:
-			var status_color := Color("#5df2a2", alpha)
+			status_color = Color("#5df2a2", alpha)
 			if bool(node.get("closing_soon", false)):
 				status_color = Color("#ffd36a", alpha)
 			elif not bool(node.get("open_now", true)):
 				status_color = Color("#f26d7d", alpha)
-			marker["status_color"] = status_color
+		marker.stamp.append(status_color)
+		marker["paint"] = _paint_stop.bind(node, is_current, selected, color, fill, alpha, status_color)
 		if marker.delivery:
 			var delivered := str(node.get("delivery_target_status", "pending")) == "delivered"
 			marker["delivery_color"] = Color("#5df2a2") if delivered else Color("#f27fb3")
 			marker["delivery_label"] = str(node.get("delivery_marker_label", "DROP"))
 		_stop_markers.append(marker)
+
+
+func _paint_stop(node: Dictionary, is_current: bool, selected: bool, color: Color, fill: Color, alpha: float, status_color: Color) -> void:
+	_draw_stop_marker(Vector2.ZERO, node, is_current, selected, color, fill, alpha)
+	if status_color.a > 0.0:
+		ink.draw_circle(Vector2(MARKER_RADIUS - 2.0, -MARKER_RADIUS + 2.0), 4.0, status_color)
 
 
 ## Whether a stop uses the marker drawn here.
