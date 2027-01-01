@@ -954,24 +954,17 @@ static func _grand_casino_staff_assignments(staffing: Dictionary) -> Dictionary:
 
 
 func _grand_casino_room_id_from_context(context: Dictionary) -> String:
-	var archetype_id := str(context.get("environment_archetype_id", "")).strip_edges()
-	if _run.GRAND_CASINO_ARCHETYPE_IDS.has(archetype_id):
-		return archetype_id
-	var environment_id := str(context.get("environment_id", "")).strip_edges()
-	for room_id_value in [_run.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID, _run.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID, _run.GRAND_CASINO_ARCHETYPE_ID]:
-		var room_id := str(room_id_value)
-		if environment_id == room_id or environment_id.begins_with("%s_" % room_id):
-			return room_id
-	return _grand_casino_room_id_for_environment(_run.current_environment)
+	var room_id := _grand_casino_room_id_for_environment(context, "environment_archetype_id", "environment_id")
+	return _grand_casino_room_id_for_environment(_run.current_environment) if room_id.is_empty() else room_id
 
 
-func _grand_casino_room_id_for_environment(environment: Dictionary) -> String:
+func _grand_casino_room_id_for_environment(environment: Dictionary, archetype_key: String = "archetype_id", id_key: String = "id") -> String:
 	if environment.is_empty():
 		return ""
-	var archetype_id := str(environment.get("archetype_id", "")).strip_edges()
+	var archetype_id := str(environment.get(archetype_key, "")).strip_edges()
 	if _run.GRAND_CASINO_ARCHETYPE_IDS.has(archetype_id):
 		return archetype_id
-	var environment_id := str(environment.get("id", "")).strip_edges()
+	var environment_id := str(environment.get(id_key, "")).strip_edges()
 	for room_id_value in [_run.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID, _run.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID, _run.GRAND_CASINO_ARCHETYPE_ID]:
 		var room_id := str(room_id_value)
 		if environment_id == room_id or environment_id.begins_with("%s_" % room_id):
