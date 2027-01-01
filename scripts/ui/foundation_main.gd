@@ -165,7 +165,6 @@ const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.g
 const MainMenuRoomScript := preload("res://scripts/ui/main_menu_room.gd")
 const FoundationScreenBuilderScript := preload("res://scripts/ui/foundation_screen_builder.gd")
 const PERF_TELEMETRY_OVERLAY_PATH := "res://scripts/ui/diagnostics/perf_telemetry_overlay.gd"
-const NullPerfSinkScript := preload("res://scripts/ui/diagnostics/null_perf_sink.gd")
 const RunActionServiceScript := preload("res://scripts/core/run_action_service.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
@@ -558,7 +557,6 @@ var environment_sfx_player: Node
 var _game_surface_audio_authority := RefCounted.new()
 var _environment_audio_authority := RefCounted.new()
 var perf_telemetry_overlay: Variant = null
-var _foundation_perf_sink: Variant = NullPerfSinkScript.new()
 var SealedActionHostScript: Script
 var _sealed_action_host: RefCounted:
 	get:
@@ -928,7 +926,8 @@ func _process(delta: float) -> void:
 		city_travel.finish_demo(true)
 		return
 	travel_transition.advance_travel_destination_preparation()
-	_foundation_perf_sink.call("begin_foundation_frame")
+	if perf_telemetry_overlay != null:
+		perf_telemetry_overlay.begin_foundation_frame()
 	if run_layout_dirty:
 		_timed("layout", _apply_run_screen_layout_callable)
 	_process_frame_delta = delta
@@ -961,12 +960,12 @@ func _advance_game_surface_frame() -> void:
 
 
 func _timed(name: String, operation: Callable) -> void:
-	if not bool(_foundation_perf_sink.call("is_live")):
+	if perf_telemetry_overlay == null:
 		operation.call()
 		return
 	var started_usec := Time.get_ticks_usec()
 	operation.call()
-	_foundation_perf_sink.call("record_foundation_subsystem_usec", name, Time.get_ticks_usec() - started_usec)
+	perf_telemetry_overlay.record_foundation_subsystem_usec(name, Time.get_ticks_usec() - started_usec)
 
 
 func _advance_run_game_clock_for_frame() -> void:
@@ -1339,7 +1338,6 @@ func _initialize_perf_telemetry() -> void:
 	perf_telemetry_overlay = overlay_script.new()
 	add_child(perf_telemetry_overlay)
 	perf_telemetry_overlay.configure(self)
-	_foundation_perf_sink = perf_telemetry_overlay
 
 
 func _perf_telemetry_requested() -> bool:

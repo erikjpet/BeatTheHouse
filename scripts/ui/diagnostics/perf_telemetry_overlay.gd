@@ -318,10 +318,6 @@ func travel_stage_timing_enabled(target_id: String) -> bool:
 	return target_id == "corner_store" and plan_id in ["l02", "corner_store"]
 
 
-func is_live() -> bool:
-	return true
-
-
 func begin_foundation_frame() -> void:
 	foundation_snapshot_last_usec = 0
 	foundation_environment_runtime_last_usec = 0
