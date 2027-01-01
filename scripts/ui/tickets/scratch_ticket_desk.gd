@@ -873,7 +873,7 @@ func _file_shelf_copy(id: String) -> void:
 	var service: MetaCollectionService = host.meta_collection_service
 	var shelf := service.ticket_shelf()
 	var copy: Dictionary = shelf.copies.get(id,{})
-	if copy.is_empty() or id in shelf.packed or id not in Collection.box_ids(shelf,Collection.marked(copy)): return
+	if copy.is_empty() or Collection.location(shelf, id) not in ["Shelf", "Box"]: return
 	var series := Collection.set_for_print(copy)
 	var slot := Trade.variant_key(copy)
 	binder_bookmark = {"series":series,"slot":slot}

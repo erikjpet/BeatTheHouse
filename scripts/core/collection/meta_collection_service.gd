@@ -626,10 +626,9 @@ func move_ticket(id: String, target: String) -> String:
 
 func dead_tickets() -> Array:
 	var shelf := ticket_shelf()
-	var filed := TicketCollection.filed_ids(shelf)
-	return shelf.copies.keys().filter(func(id):
+	return TicketCollection.shelf_ids(shelf).filter(func(id):
 		var copy: Dictionary = shelf.copies[id]
-		return TicketCollection.location(shelf, id, filed) in ["Shelf", "Box"] and (copy.get("paid", false) or (copy.get("settled", false) and int(copy.get("payout", 0)) == 0)))
+		return copy.get("paid", false) or (copy.get("settled", false) and int(copy.get("payout", 0)) == 0))
 
 
 func clear_dead_tickets(ids: Array) -> String:

@@ -32,8 +32,9 @@ func setup(owner_desk, collection: MetaCollectionService) -> void:
 	desk = owner_desk
 	service = collection
 	shelf = service.ticket_shelf()
-	box_ids = Paper.box_ids(shelf)
-	to_file = Paper.box_ids(shelf, true)
+	var contents := Paper.box_contents(shelf)
+	box_ids = contents.untouched
+	to_file = contents.to_file
 	var all_bags := service.unopened_bags()
 	stock = Surface.at_home(all_bags,shelf)
 	for bag: Dictionary in all_bags: bags[str(bag.instance_id)] = bag

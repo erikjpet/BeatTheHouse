@@ -192,9 +192,30 @@ static func filed_ids(shelf: Dictionary) -> Dictionary:
 	return filed
 
 
-static func box_ids(shelf: Dictionary, awaiting_filing := false) -> Array:
+# Packed tickets stay visible in the box but cannot be filed or cleared.
+static func shelf_ids(shelf: Dictionary, include_packed := false) -> Array:
 	var filed := filed_ids(shelf)
-	return shelf.copies.keys().filter(func(id): return not shelf.hand_tickets.has(id) and id not in filed and id not in shelf.frames and not shelf.leases.has(id) and marked(shelf.copies[id]) == awaiting_filing)
+	var ids := []
+	for id in shelf.copies:
+		if shelf.hand_tickets.has(id) or filed.has(id) or id in shelf.frames or shelf.leases.has(id): continue
+		if include_packed or id not in shelf.packed:
+			ids.append(id)
+	return ids
+
+
+static func box_contents(shelf: Dictionary) -> Dictionary:
+	var contents := {"untouched": [], "to_file": []}
+	for id in shelf_ids(shelf, true):
+		if marked(shelf.copies[id]):
+			contents.to_file.append(id)
+		else:
+			contents.untouched.append(id)
+	return contents
+
+
+static func box_ids(shelf: Dictionary, awaiting_filing := false) -> Array:
+	var contents := box_contents(shelf)
+	return contents.to_file if awaiting_filing else contents.untouched
 
 
 static func progress(shelf: Dictionary, series: String) -> Vector2i:
