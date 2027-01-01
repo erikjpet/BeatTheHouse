@@ -1398,9 +1398,7 @@ static func _object_manifest_authority(environment: Dictionary) -> Dictionary:
 	return authority
 
 
-static func _instance_source_provenance(environment: Dictionary, layout_rects: Dictionary, base_interactions_value: Variant = null, base_actors_value: Variant = null) -> Dictionary:
-	var base_interactions := _array(environment.get("scenario_base_interactions", [])) if typeof(base_interactions_value) != TYPE_ARRAY else _array(base_interactions_value)
-	var base_actors := _array(environment.get("scenario_base_actors", [])) if typeof(base_actors_value) != TYPE_ARRAY else _array(base_actors_value)
+static func _instance_source_provenance(environment: Dictionary, layout_rects: Dictionary, base_interactions: Array, base_actors: Array) -> Dictionary:
 	# Sequence projection materializes current games, services and travel hooks.
 	var source_game_ids: Variant = environment.get("scenario_sequence_base_game_ids", environment.get("game_ids", []))
 	var sealed_source := _dict_view(_dict_view(environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
@@ -1478,10 +1476,10 @@ static func _layer_transition_ids(value: Variant) -> Array:
 	return result
 
 
-static func _base_interaction_authority(value: Variant) -> Array:
+static func _base_interaction_authority(records: Array) -> Array:
 	var result: Array = []
-	for record_value in _array(value):
-		var record := _dict(record_value)
+	for record_value in records:
+		var record := _dict_view(record_value)
 		var authority := {
 			"owner_namespace": str(record.get("owner_namespace", "")),
 			"stable_object_id": str(record.get("stable_object_id", "")),
@@ -1500,16 +1498,16 @@ static func _base_interaction_authority(value: Variant) -> Array:
 	return result
 
 
-static func _consumed_item_offer_authority(value: Variant, interactions_value: Variant) -> Array:
+static func _consumed_item_offer_authority(value: Variant, interactions: Array) -> Array:
 	var result: Array = []
-	for interaction_value in _array(interactions_value):
-		var interaction := _dict(interaction_value)
+	for interaction_value in interactions:
+		var interaction := _dict_view(interaction_value)
 		if str(interaction.get("source_field", "")) != "item_offers": continue
 		var presentation_id := str(interaction.get("presentation_object_id", interaction.get("object_id", "")))
 		if not presentation_id.begins_with("item:"): continue
 		var source_record_id := str(interaction.get("source_record_id", ""))
-		for offer_value in _array(value):
-			var offer := _dict(offer_value)
+		for offer_value in _array_view(value):
+			var offer := _dict_view(offer_value)
 			var offer_id := str(offer.get("id", "")).strip_edges()
 			var object_id := str(offer.get("object_id", "item:%s" % offer_id))
 			if offer_id == source_record_id and object_id == presentation_id:
@@ -1519,37 +1517,37 @@ static func _consumed_item_offer_authority(value: Variant, interactions_value: V
 	return result
 
 
-static func _consumed_shopkeeper_offer_source_present(value: Variant, interactions_value: Variant) -> bool:
-	for interaction_value in _array(interactions_value):
-		var interaction := _dict(interaction_value)
+static func _consumed_shopkeeper_offer_source_present(value: Variant, interactions: Array) -> bool:
+	for interaction_value in interactions:
+		var interaction := _dict_view(interaction_value)
 		if str(interaction.get("source_field", "")) == "item_offers" and str(interaction.get("presentation_object_id", interaction.get("object_id", ""))) == "shopkeeper:merchant":
-			return not _array(value).is_empty()
+			return not _array_view(value).is_empty()
 	return false
 
 
-static func _consumed_record_ids(value: Variant, field: String, interactions_value: Variant, source_field: String) -> Array:
+static func _consumed_record_ids(value: Variant, field: String, interactions: Array, source_field: String) -> Array:
 	var consumed: Dictionary = {}
-	for interaction_value in _array(interactions_value):
-		var interaction := _dict(interaction_value)
+	for interaction_value in interactions:
+		var interaction := _dict_view(interaction_value)
 		if str(interaction.get("source_field", "")) == source_field:
 			var source_record_id := str(interaction.get("source_record_id", "")).strip_edges()
 			if not source_record_id.is_empty(): consumed[source_record_id] = true
 	var result: Array = []
-	for record_value in _array(value):
-		var record_id := str(_dict(record_value).get(field, "")).strip_edges()
+	for record_value in _array_view(value):
+		var record_id := str(_dict_view(record_value).get(field, "")).strip_edges()
 		if consumed.has(record_id) and not result.has(record_id): result.append(record_id)
 	result.sort()
 	return result
 
 
-static func _source_field_used(interactions_value: Variant, source_field: String) -> bool:
-	for interaction_value in _array(interactions_value):
-		if str(_dict(interaction_value).get("source_field", "")) == source_field: return true
+static func _source_field_used(interactions: Array, source_field: String) -> bool:
+	for interaction_value in interactions:
+		if str(_dict_view(interaction_value).get("source_field", "")) == source_field: return true
 	return false
 
 
 static func _home_profile_authority(value: Variant) -> Dictionary:
-	var source := _dict(value)
+	var source := _dict_view(value)
 	if source.is_empty():
 		return {}
 	return {
@@ -1559,10 +1557,10 @@ static func _home_profile_authority(value: Variant) -> Dictionary:
 	}
 
 
-static func _base_actor_authority(value: Variant) -> Array:
+static func _base_actor_authority(records: Array) -> Array:
 	var result: Array = []
-	for record_value in _array(value):
-		var record := _dict(record_value)
+	for record_value in records:
+		var record := _dict_view(record_value)
 		result.append({
 			"owner_namespace": str(record.get("owner_namespace", "")),
 			"stable_object_id": str(record.get("stable_object_id", "")),
