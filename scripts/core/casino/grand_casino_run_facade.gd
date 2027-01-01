@@ -782,10 +782,7 @@ func grand_casino_staff_member_for_game(game_id: String, environment: Dictionary
 	if not _run._is_grand_casino_environment(source):
 		return {}
 	_run._initialize_grand_casino_staffing(source)
-	var role_id := "bartender" if game_id == "bar_dice" else game_id.strip_edges()
-	var assignments: Dictionary = grand_casino_staffing.get("assignments", {}) if typeof(grand_casino_staffing.get("assignments", {})) == TYPE_DICTIONARY else {}
-	var assignment: Variant = assignments.get(role_id, {})
-	return assignment if typeof(assignment) == TYPE_DICTIONARY else {}
+	return _game_staff_assignment(grand_casino_staffing, game_id)
 
 
 func grand_casino_staff_member_for_game_preview(game_id: String, environment: Dictionary = {}) -> Dictionary:
@@ -793,10 +790,13 @@ func grand_casino_staff_member_for_game_preview(game_id: String, environment: Di
 	if not _run._is_grand_casino_environment(source):
 		return {}
 	var staffing := _grand_casino_staffing_projection(source, false)
+	return _game_staff_assignment(staffing, game_id).duplicate(true)
+
+
+static func _game_staff_assignment(staffing: Dictionary, game_id: String) -> Dictionary:
 	var role_id := "bartender" if game_id == "bar_dice" else game_id.strip_edges()
-	var assignments: Dictionary = staffing.get("assignments", {}) if typeof(staffing.get("assignments", {})) == TYPE_DICTIONARY else {}
-	var assignment: Variant = assignments.get(role_id, {})
-	return (assignment as Dictionary).duplicate(true) if typeof(assignment) == TYPE_DICTIONARY else {}
+	var assignment: Variant = _grand_casino_staff_assignments(staffing).get(role_id)
+	return assignment if typeof(assignment) == TYPE_DICTIONARY else {}
 
 
 func grand_casino_staff_profile_rng(role_id: String, assignment_id: String, day_index: int) -> RngStream:
