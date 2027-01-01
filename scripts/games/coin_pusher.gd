@@ -524,20 +524,19 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 			next_state["coin_pusher_drop_charge_started_tick"] = int(charge_simulation.get("tick", 0))
 			next_state["coin_pusher_drop_charge_count"] = 1
 			return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true, "surface_state_patch": {"coin_pusher_drop_charge_count": 1}.merged(_drop_price_view(run_state, environment, 1))}, true)
-		if phase == "move":
-			var held_ticks := maxi(0, int(charge_simulation.get("tick", 0)) - int(next_state.get("coin_pusher_drop_charge_started_tick", charge_simulation.get("tick", 0))))
-			next_state["coin_pusher_drop_charge_count"] = clampi(maxi(1, held_ticks / 6), 1, 60)
-			return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true, "surface_state_patch": {"coin_pusher_drop_charge_count": int(next_state["coin_pusher_drop_charge_count"])}.merged(_drop_price_view(run_state, environment, int(next_state["coin_pusher_drop_charge_count"])))}, true)
-		if phase == "end":
-			var end_held_ticks := maxi(0, int(charge_simulation.get("tick", 0)) - int(next_state.get("coin_pusher_drop_charge_started_tick", charge_simulation.get("tick", 0))))
-			var requested := clampi(maxi(1, end_held_ticks / 6), 1, 60)
-			var affordable := run_state.wager_capacity_for_game(get_id(), environment) / maxi(1, _drop_cost(environment)) if run_state != null else requested
-			var count := mini(requested, maxi(0, affordable))
+		if phase == "move" or phase == "end":
+			var requested := _held_drop_count(charge_simulation, next_state)
+			var price := _drop_price_view(run_state, environment, requested)
+			if phase == "move":
+				next_state["coin_pusher_drop_charge_count"] = requested
+				return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true, "surface_state_patch": {"coin_pusher_drop_charge_count": requested}.merged(price)}, true)
 			next_state.erase("coin_pusher_drop_charge_started_tick")
 			next_state["coin_pusher_drop_charge_count"] = 0
-			if count <= 0:
-				return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true, "message": "The slot needs another %s." % _drop_coin_label(environment), "surface_state_patch": {"coin_pusher_drop_charge_count": 0}.merged(_drop_price_view(run_state, environment, 0))}, true)
-			return GameModule.surface_command({"handled": true, "ui_state": next_state, "direct_resolve": true, "action_id": DROP_ACTION, "action_kind": "legal", "set_stake": count * _drop_cost(environment), "skip_stake_validation": true, "preserve_surface_ui_state": true, "surface_state_patch": {"coin_pusher_drop_charge_count": 0}.merged(_drop_price_view(run_state, environment, 0))}, true)
+			var stake := int(price["coin_pusher_drop_payable_total"])
+			var released := {"coin_pusher_drop_charge_count": 0}.merged(_drop_price_view(run_state, environment))
+			if stake <= 0:
+				return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true, "message": "The slot needs another %s." % _drop_coin_label(environment), "surface_state_patch": released}, true)
+			return GameModule.surface_command({"handled": true, "ui_state": next_state, "direct_resolve": true, "action_id": DROP_ACTION, "action_kind": "legal", "set_stake": stake, "skip_stake_validation": true, "preserve_surface_ui_state": true, "surface_state_patch": released}, true)
 		return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true}, true)
 	if phase == "begin":
 		next_state["coin_pusher_rail_drag_active"] = true
@@ -842,8 +841,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 	var presentation_session: Dictionary = presentation_session_value if typeof(presentation_session_value) == TYPE_DICTIONARY else {}
 	var patch := _v3_realtime_presentation_patch(machine, _current_surface_state, run_state, environment)
 	if ui_state.has("coin_pusher_drop_charge_started_tick"):
-		var held_ticks := maxi(0, int(_simulation(machine).get("tick", 0)) - int(ui_state.get("coin_pusher_drop_charge_started_tick", 0)))
-		patch["coin_pusher_drop_charge_count"] = clampi(maxi(1, held_ticks / 6), 1, 60)
+		patch["coin_pusher_drop_charge_count"] = _held_drop_count(_simulation(machine), ui_state)
 	else:
 		patch["coin_pusher_drop_charge_count"] = 0
 	patch.merge(_drop_price_view(run_state, environment, int(patch["coin_pusher_drop_charge_count"])), true)
@@ -1821,6 +1819,12 @@ func _surface_action_catalog_key(machine: Dictionary, run_state: RunState, envir
 		int(pit_boss_status.get("cheat_heat_bonus", 0)),
 		str(pit_boss_status.get("summary", "")),
 	])
+
+
+func _held_drop_count(simulation: Dictionary, ui_state: Dictionary) -> int:
+	var tick := int(simulation.get("tick", 0))
+	var held_ticks := maxi(0, tick - int(ui_state.get("coin_pusher_drop_charge_started_tick", tick)))
+	return clampi(held_ticks / 6, 1, 60)
 
 
 func _drop_price_view(run_state: RunState, environment: Dictionary, held_count: int = 0) -> Dictionary:
