@@ -72,7 +72,11 @@ const WEB_Z85_DECODE := """(function(source, expectedSize, alphabet) {
     return result;
 })"""
 const SEEDED_SCENARIO_DEFINITIONS_KEY := "seeded_scenario_definitions_by_node"
-const TOWN_DEFINITIONS_PATH := ["living_world", SEEDED_SCENARIO_DEFINITIONS_KEY]
+# Check the Continue budget between visited rooms and seeded scenarios.
+const STAGED_FIELDS := {
+	"world_map": {"nodes": {}},
+	"town_state": {"living_world": {SEEDED_SCENARIO_DEFINITIONS_KEY: {}}},
+}
 const SCENARIO_DEFINITION_REF_KEY := "__bth_scenario_definition_ref"
 const SCENARIO_DEFINITION_PATCH_KEY := "p"
 const PATCH_VALUE_KEY := "v"
@@ -234,6 +238,7 @@ static func _finish_encoding(encoded: Dictionary, registry: Dictionary) -> Dicti
 
 
 class RoomRegistry:
+	var frame_started := 0
 	var source: Dictionary = {}
 	var shared: Dictionary = {}
 	var decoded: Dictionary = {}
@@ -255,35 +260,27 @@ static func decode_in_steps(saved_state: Dictionary, frame_boundary: Signal) -> 
 	if frame_boundary.is_null() or root.has(SCENARIO_DEFINITION_REF_KEY) or root.size() == 1:
 		var decoded: Variant = _decode_value(root, rooms)
 		return decoded as Dictionary if typeof(decoded) == TYPE_DICTIONARY else {}
-	var decoded_state: Dictionary = {}
-	var frame_started := Time.get_ticks_usec()
-	for key in root:
-		var value: Variant = root[key]
-		if key == "town_state":
-			decoded_state[key] = await _decode_town_in_steps(value, rooms, frame_boundary)
-		else:
-			decoded_state[key] = _decode_value(value, rooms)
-		if Time.get_ticks_usec() - frame_started >= 6000:
-			await frame_boundary
-			frame_started = Time.get_ticks_usec()
-	return decoded_state
+	rooms.frame_started = Time.get_ticks_usec()
+	return await _decode_fields_in_steps(root, STAGED_FIELDS, rooms, frame_boundary)
 
 
-static func _decode_town_in_steps(value: Variant, rooms: RoomRegistry, frame_boundary: Signal, depth: int = 0) -> Variant:
-	if value is not Dictionary or value.has(SCENARIO_DEFINITION_REF_KEY) \
-			or (value.size() == 1 and (value.has(ENVIRONMENT_REF_KEY) or value.get(EXACT_INT_KEY) is String)):
-		return _decode_value(value, rooms)
-	var result: Dictionary = {}
-	var frame_started := Time.get_ticks_usec()
-	for key in value:
-		if depth < TOWN_DEFINITIONS_PATH.size() and key == TOWN_DEFINITIONS_PATH[depth]:
-			result[key] = await _decode_town_in_steps(value[key], rooms, frame_boundary, depth + 1)
+static func _decode_fields_in_steps(value: Variant, branches: Dictionary, rooms: RoomRegistry, frame_boundary: Signal) -> Variant:
+	if value is Dictionary:
+		if value.has(SCENARIO_DEFINITION_REF_KEY) or (value.size() == 1 and (value.has(ENVIRONMENT_REF_KEY) or value.get(EXACT_INT_KEY) is String)):
+			return _decode_value(value, rooms)
+	elif value is not Array:
+		return value
+	# The unpacked tree is private. All levels share the same frame start,
+	# including the work done before reaching the first saved map node.
+	for key in (value.size() if value is Array else value):
+		if branches.has(key):
+			value[key] = await _decode_fields_in_steps(value[key], branches[key], rooms, frame_boundary)
 		else:
-			result[key] = _decode_value(value[key], rooms)
-		if Time.get_ticks_usec() - frame_started >= 6000:
+			value[key] = _decode_value(value[key], rooms)
+		if Time.get_ticks_usec() - rooms.frame_started >= 6000:
 			await frame_boundary
-			frame_started = Time.get_ticks_usec()
-	return result
+			rooms.frame_started = Time.get_ticks_usec()
+	return value
 
 
 static func _compact_environment_registry_deltas(registry: Dictionary) -> void:
