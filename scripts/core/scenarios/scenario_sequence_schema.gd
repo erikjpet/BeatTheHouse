@@ -938,7 +938,7 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 	var outcome_fingerprints: Dictionary = {}
 	var fingerprint_cache_enabled := true
 	var fingerprint_cache_bytes := 0
-	var fingerprinted_targets: Dictionary = {}
+	var terminal_path: Dictionary = {}
 	var terminal_fingerprint := ""
 	var path_count := 0
 	while not pending.is_empty() and path_count < 512:
@@ -972,9 +972,9 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 			var next_phase := str(branch.get("next_phase", ""))
 			if not outcome_id.is_empty():
 				var paths := _array(outcomes.get(outcome_id, []))
-				if not is_same(fingerprinted_targets, targets):
+				if not is_same(terminal_path.get("targets"), targets):
 					terminal_fingerprint = _material_fingerprint(targets)
-					fingerprinted_targets = targets
+					terminal_path = {"targets": targets}
 				var duplicate := false
 				var fingerprints: Dictionary = {}
 				var fingerprint_charge := 0
@@ -992,9 +992,9 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 							fingerprint_cache_bytes = 0
 				if not fingerprint_cache_enabled:
 					for path_value in paths:
-						if _material_fingerprint(path_value) == terminal_fingerprint: duplicate = true
+						if _material_fingerprint(path_value.targets) == terminal_fingerprint: duplicate = true
 				if not duplicate:
-					paths.append(targets)
+					paths.append(terminal_path)
 					if fingerprint_cache_enabled:
 						fingerprints[terminal_fingerprint] = true
 						outcome_fingerprints[outcome_id] = fingerprints
@@ -1013,7 +1013,7 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 		var receipt_id := str(cleanup.get("receipt_id", ""))
 		for paths: Array in outcomes.values():
 			for path_value in paths:
-				if _cleanup_operation_has_obligation(family, cleanup, path_value, base_targets):
+				if _cleanup_operation_has_obligation(family, cleanup, path_value.targets, base_targets):
 					terminal_obligations[receipt_id] = true
 					break
 			if terminal_obligations.has(receipt_id):
@@ -1022,9 +1022,16 @@ static func _material_target_paths_by_outcome(authored: Dictionary, target_inven
 	for outcome_value in outcomes.keys():
 		var cleaned_paths: Array = []
 		for path_value in _array(outcomes.get(outcome_value, [])):
-			var cleaned := _proven_cleanup_projection(authored, path_value, base_targets, "terminal path for outcome %s" % str(outcome_value), errors, terminal_obligations)
-			# Independent outcomes need only the records that survived cleanup.
+			# Sibling endings can share a successful cleanup. Keep each
+			# outcome independent and report errors for every failing path.
+			if path_value.has("cleaned"):
+				cleaned_paths.append(path_value.cleaned.duplicate(true))
+				continue
+			var prior_errors := errors.size()
+			var cleaned := _proven_cleanup_projection(authored, path_value.targets, base_targets, "terminal path for outcome %s" % str(outcome_value), errors, terminal_obligations)
 			cleaned_paths.append(cleaned.duplicate(true))
+			if errors.size() == prior_errors:
+				path_value["cleaned"] = cleaned_paths.back()
 		cleaned_outcomes[outcome_value] = cleaned_paths
 	return cleaned_outcomes
 
