@@ -295,6 +295,13 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 	return {"ok": true, "public_result": public_result, "errors": []}
 
 
+static func _pending_lifecycle_receipt(run: RunState, owner_token: String, outcome_id: String) -> Dictionary:
+	for outcome in run.world_sequence_pending_outcomes(owner_token):
+		if outcome is Dictionary and str(outcome.get("channel_id", "")) == "delivery_handoff" and str(outcome.get("outcome", "")) == outcome_id:
+			return outcome
+	return {}
+
+
 static func _retry_sequence_lifecycle(run: RunState) -> Dictionary:
 	var retry := JsonCoerceScript._copy_dict(run.active_delivery_run.get("world_sequence_lifecycle_retry", {}))
 	if retry.is_empty(): return {"ok": true, "inactive": true, "errors": []}
@@ -302,20 +309,11 @@ static func _retry_sequence_lifecycle(run: RunState) -> Dictionary:
 	var outcome_id := str(retry.get("outcome", ""))
 	if owner_token.is_empty() or outcome_id not in ["expired", "abandoned"]:
 		return {"ok": false, "errors": ["delivery world-sequence lifecycle retry authority is invalid"]}
-	var matching_receipt: Dictionary = {}
-	for outcome_value in run.world_sequence_pending_outcomes(owner_token):
-		var outcome := JsonCoerceScript._copy_dict(outcome_value)
-		if str(outcome.get("channel_id", "")) == "delivery_handoff" and str(outcome.get("outcome", "")) == outcome_id:
-			matching_receipt = outcome
-			break
+	var matching_receipt := _pending_lifecycle_receipt(run, owner_token, outcome_id)
 	if matching_receipt.is_empty():
 		var sync_result := run.world_sequence_sync_owner(owner_token, false, outcome_id)
 		if not bool(sync_result.get("ok", false)): return sync_result
-		for outcome_value in run.world_sequence_pending_outcomes(owner_token):
-			var outcome := JsonCoerceScript._copy_dict(outcome_value)
-			if str(outcome.get("channel_id", "")) == "delivery_handoff" and str(outcome.get("outcome", "")) == outcome_id:
-				matching_receipt = outcome
-				break
+		matching_receipt = _pending_lifecycle_receipt(run, owner_token, outcome_id)
 	if matching_receipt.is_empty():
 		return {"ok": false, "errors": ["delivery world-sequence lifecycle outcome receipt was not emitted"]}
 	var consumed := run.world_sequence_consume_delivery_outcome(owner_token, str(matching_receipt.get("receipt_id", "")), run.current_world_node_id())
