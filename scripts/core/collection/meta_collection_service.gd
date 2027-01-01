@@ -515,13 +515,17 @@ func _shelf_rollback(fields: Array) -> Dictionary:
 	return before
 
 
-# Rewards can change gold, gear and other records. Keep a full rollback
-# except for the prints themselves when only their membership can change.
-# Detach the restored store on failure as with _shelf_rollback.
+# Rewards can add prints or receipts but never edit a prior one.
+# Copy their indexes and detach the full store on failure as above.
 func _ticket_rollback() -> Dictionary:
 	var before := presentation_snapshot()
+	var receipts := {}
+	for key in ["terminal_bag_claims", "terminal_container_claims", "terminal_special_outcomes"]:
+		receipts[key] = before[key].duplicate(false)
+		before[key] = {}
 	before.ticket_shelf = before.ticket_shelf.merged({"copies": {}}, true)
 	before = before.duplicate(true)
+	before.merge(receipts, true)
 	before.ticket_shelf.copies = _store.ticket_shelf.copies.duplicate(false)
 	return before
 
