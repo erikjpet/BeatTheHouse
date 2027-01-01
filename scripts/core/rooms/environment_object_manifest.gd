@@ -32,6 +32,7 @@ const ENTRY_SOURCE_FIELDS := {
 const MEMO_MAX_ENTRIES := 48
 const MEMO_MAX_INPUT_BYTES := 64 * 1024
 static var _verified_manifests: Dictionary = {}
+static var _last_verified: Dictionary = {}
 static var _fingerprints: Dictionary = {}
 
 
@@ -213,10 +214,17 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return ["Environment object manifest must be a dictionary."]
 	var manifest := manifest_value as Dictionary
+	# Validation only reads the envelope. Compare ordinary rows with the
+	# last detached proof before encoding them again. Normalization still
+	# requires the ordered byte key before it can reuse saved rows.
+	if not from_normalizer and OS.get_thread_caller_id() == OS.get_main_thread_id() \
+			and manifest.size() == 8 and _last_verified == manifest and _has_plain_metadata(manifest.rows):
+		return errors
 	var key := _memo_key(manifest)
 	if not key.is_empty():
 		var verified: Variant = _verified_manifests.get(key)
 		if verified != null and verified.input == manifest:
+			_last_verified = verified.input
 			if from_normalizer:
 				verified.normalized = true
 			return errors
@@ -274,6 +282,7 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 		else:
 			detached = bytes_to_var(key)
 		if detached == manifest:
+			_last_verified = detached
 			_remember(_verified_manifests, key, {"input": detached, "normalized": from_normalizer})
 	return errors
 
