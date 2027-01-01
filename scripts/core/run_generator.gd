@@ -1353,7 +1353,7 @@ func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dic
 			if history.has(history_key) and str(JsonCoerceScript._copy_dict(history[history_key]).get("source_fingerprint", "")) != str(retirement.get("source_fingerprint", "")):
 				return {"ok": false, "errors": ["Venue retirement journal conflicts with accepted scenario history."]}
 			if not history.has(history_key): history[history_key] = retirement
-		var flat := EnvironmentInstance._archetype_for_layer(archetype, layer) if layer != "room" else archetype
+		var flat := EnvironmentSemanticInventory.merge_layer(archetype, layer) if layer != "room" else archetype
 		layer_archetypes[layer] = flat
 		var tutorial_layer := _prepare_legacy_tutorial_layer_for_cycle(run_state, room, flat)
 		if not bool(tutorial_layer.get("ok", false)): return tutorial_layer

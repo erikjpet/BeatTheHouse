@@ -225,7 +225,7 @@ static func travel_preview_from_archetype(archetype: Dictionary, p_depth: int, r
 		var primary_id := _primary_layer_id(archetype, layer_ids, default_id)
 		# Fork other floors before generating the primary floor.
 		var layer_rng := rng if default_id == primary_id else rng.fork("environment_layer:%s:%s" % [str(archetype.get("id", "")), default_id])
-		return travel_preview_from_archetype(_archetype_for_layer(archetype, default_id), p_depth, layer_rng, library, challenge_config, selected_scenario)
+		return travel_preview_from_archetype(EnvironmentSemanticInventoryScript.merge_layer(archetype, default_id), p_depth, layer_rng, library, challenge_config, selected_scenario)
 	if library != null:
 		archetype = library.environment_archetype_for_challenge(archetype, challenge_config)
 	if not selected_scenario.is_empty():
@@ -542,7 +542,7 @@ static func _from_layered_archetype(archetype: Dictionary, p_depth: int, rng: Rn
 	for layer_id_value in generation_order:
 		var layer_id := str(layer_id_value)
 		var layer_rng: RngStream = rng if layer_id == primary_layer_id else forked_rngs.get(layer_id) as RngStream
-		var flat := _archetype_for_layer(archetype, layer_id)
+		var flat := EnvironmentSemanticInventoryScript.merge_layer(archetype, layer_id)
 		if not frame_boundary.is_null() and not generated_states.is_empty():
 			await frame_boundary
 		var layer_environment := await from_archetype_in_steps(flat, p_depth, layer_rng, library, challenge_config, selected_scenario, frame_boundary)
@@ -567,24 +567,12 @@ static func from_archetype_layer(archetype: Dictionary, layer_id: String, p_dept
 	var clean_layer_id := layer_id.strip_edges()
 	if not ids.has(clean_layer_id):
 		return EnvironmentInstance.new()
-	var flat := _archetype_for_layer(archetype, clean_layer_id)
+	var flat := EnvironmentSemanticInventoryScript.merge_layer(archetype, clean_layer_id)
 	var environment := from_archetype(flat, p_depth, rng, library, challenge_config, selected_scenario)
 	var data := environment.to_dict()
 	var discovery := JsonCoerceScript._copy_dict(archetype.get("layer_discovery_defaults", {}))
 	_apply_layer_metadata(data, archetype, clean_layer_id, ids, discovery)
 	return from_dict(data)
-
-
-static func _archetype_for_layer(archetype: Dictionary, layer_id: String) -> Dictionary:
-	# merge_dicts detaches the base. Remove other floors before that copy
-	# and detach the selected overlay, whose arrays the merge can retain.
-	var result := archetype.duplicate(false)
-	var overlay := JsonCoerceScript._copy_dict(_layer_definitions(archetype).get(layer_id))
-	for key_value in ["layers", "default_layer_id", "layer_discovery_defaults", "compatibility_primary_layer_id", "environment_layer_schema_version"]:
-		result.erase(key_value)
-	result = JsonCoerceScript.merge_dicts(result, overlay)
-	result["current_layer_id"] = layer_id
-	return result
 
 
 static func _apply_layer_metadata(target: Dictionary, archetype: Dictionary, layer_id: String, ids: Array, discovery: Dictionary) -> void:

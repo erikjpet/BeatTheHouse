@@ -71,9 +71,9 @@ static func invalid_catalog(environment_id: String, layer_id: String, messages: 
 static func effective_archetype(archetype: Dictionary, layer_id: String = "") -> Dictionary:
 	var clean_layer := layer_id.strip_edges()
 	if clean_layer.is_empty(): return archetype.duplicate(true)
-	var layers := _dict(archetype.get("layers", {}))
+	var layers := _dict_view(archetype.get("layers"))
 	if not layers.has(clean_layer): return {}
-	return _effective_layer(archetype, _dict(layers.get(clean_layer, {})), clean_layer)
+	return merge_layer(archetype, clean_layer)
 
 
 static func for_archetype(archetype: Dictionary, library: Variant = null, layer_id: String = "") -> Dictionary:
@@ -84,9 +84,9 @@ static func for_archetype(archetype: Dictionary, library: Variant = null, layer_
 	var errors: Array = []
 	var selected := archetype
 	if not layer_id.strip_edges().is_empty():
-		var layers := _dict(archetype.get("layers", {}))
+		var layers := _dict_view(archetype.get("layers"))
 		if not layers.has(layer_id): return _sealed("catalog", str(archetype.get("id", "")), layer_id, guaranteed, possible, presentation_ids, ["inventory layer is not authored by this archetype."], provenance)
-		selected = _effective_layer(archetype, _dict(layers.get(layer_id, {})), layer_id)
+		selected = merge_layer(archetype, layer_id)
 	for fixture_value in _array(selected.get("object_fixtures", archetype.get("object_fixtures", []))):
 		var fixture_id := str(fixture_value)
 		if _dict(_dict(selected.get("layout", {})).get("object_rects", {})).has(fixture_id) or _recognized_fixture(selected, fixture_id):
@@ -1339,10 +1339,10 @@ static func _authored_casino_room_target(environment: Dictionary, library: Varia
 	if archetype.is_empty(): return false
 	var selected := archetype
 	var layer_id := str(environment.get("current_layer_id", "")).strip_edges()
-	var layers := _dict(archetype.get("layers", {}))
+	var layers := _dict_view(archetype.get("layers"))
 	if not layer_id.is_empty() and not layers.is_empty():
 		if not layers.has(layer_id): return false
-		selected = _effective_layer(archetype, _dict(layers.get(layer_id, {})), layer_id)
+		selected = merge_layer(archetype, layer_id)
 	return JsonCoerceScript._unique_string_array(_dict(selected.get("local_narrative_flags", {})).get("casino_room_targets", [])).has(room_id)
 
 
@@ -1628,10 +1628,14 @@ static func _rect(value: Variant) -> Dictionary:
 	return {"x": float(source.get("x")), "y": float(source.get("y")), "w": float(source.get("w")), "h": float(source.get("h"))}
 
 
-static func _effective_layer(archetype: Dictionary, overlay: Dictionary, layer_id: String) -> Dictionary:
-	var result := archetype.duplicate(true)
-	for key_value in ["layers", "default_layer_id", "layer_discovery_defaults", "compatibility_primary_layer_id", "environment_layer_schema_version"]: result.erase(key_value)
-	result = JsonCoerceScript.merge_dicts(result, overlay)
+# Generation and the interaction catalog need the same flattened floor.
+# Exclude the other floors before merge_dicts detaches both inputs.
+static func merge_layer(archetype: Dictionary, layer_id: String) -> Dictionary:
+	var layers := _dict_view(archetype.get("layers"))
+	var result := archetype.duplicate(false)
+	for key in ["layers", "default_layer_id", "layer_discovery_defaults", "compatibility_primary_layer_id", "environment_layer_schema_version"]:
+		result.erase(key)
+	result = JsonCoerceScript.merge_dicts(result, _dict_view(layers.get(layer_id)))
 	result["current_layer_id"] = layer_id
 	return result
 
