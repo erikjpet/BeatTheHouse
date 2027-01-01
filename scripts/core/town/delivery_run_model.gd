@@ -729,7 +729,7 @@ static func _normalize_host_context(value: Variant) -> Dictionary:
 
 
 static func _depth_receipt_replay(state: Dictionary, receipt_key: String, envelope: Dictionary) -> int:
-	var expected_fingerprint := _fingerprint(envelope)
+	var expected_fingerprint := _command_fingerprint(envelope)
 	for receipt_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(state.get("depth_state", {})).get("command_receipts", [])):
 		var receipt := JsonCoerceScript._copy_dict(receipt_value)
 		if str(receipt.get("receipt_key", "")) != receipt_key:
@@ -755,11 +755,11 @@ static func _append_depth_receipt(state_value: Dictionary, receipt_key: String, 
 	var receipt := {
 		"receipt_key": receipt_key,
 		"command_id": command_id,
-		"command_record_fingerprint": _fingerprint(envelope),
+		"command_record_fingerprint": _command_fingerprint(envelope),
 		"previous_receipt_fingerprint": previous_fingerprint,
 		"sequence": receipts.size() + 1,
 	}
-	receipt["receipt_fingerprint"] = _fingerprint(receipt)
+	receipt["receipt_fingerprint"] = _command_fingerprint(receipt)
 	receipts.append(receipt)
 	depth["command_receipts"] = receipts
 	depth["command_sequence"] = receipts.size()
@@ -924,7 +924,7 @@ static func _normalize_depth_receipts(value: Variant) -> Array:
 			return []
 		var body := receipt.duplicate(true)
 		body.erase("receipt_fingerprint")
-		if str(receipt.get("receipt_fingerprint", "")) != _fingerprint(body):
+		if str(receipt.get("receipt_fingerprint", "")) != _command_fingerprint(body):
 			return []
 		seen[str(receipt.get("receipt_key", ""))] = true
 		previous_fingerprint = str(receipt.get("receipt_fingerprint", ""))
@@ -1004,6 +1004,11 @@ static func _canonical_public_result(value: Variant) -> Dictionary:
 			return {}
 		result["outcome"] = str(source.get("outcome", ""))
 	return result
+
+
+# Commands and their receipts use fixed string keys. JSON already sorts them.
+static func _command_fingerprint(record: Dictionary) -> String:
+	return JSON.stringify(record).sha256_text()
 
 
 static func _fingerprint(value: Variant) -> String:
