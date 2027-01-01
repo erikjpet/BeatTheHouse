@@ -35,13 +35,12 @@ func _init() -> void:
 		segment[1] = modes[int(segment[1])]
 		segment[2] = paths[int(segment[2])]
 	data.erase("names")
-	data.erase("modes")
 	data.erase("points")
 	data.erase("paths")
 	# Each trip only needs the indices of its shared segments.
-	for trip: Dictionary in data.trips.values():
-		for mode in trip:
-			trip[mode] = PackedInt32Array(trip[mode])
+	for trip: Array in data.trips.values():
+		for index in trip.size():
+			trip[index] = PackedInt32Array(trip[index])
 	set_seed(0)
 
 
@@ -90,10 +89,15 @@ func pin(archetype: String) -> Vector3:
 	return point
 
 
+func trip_segments(from_site: String, to_site: String, mode: String) -> PackedInt32Array:
+	var options: Array = data.trips.get("%s/%s" % [from_site, to_site], [])
+	var index: int = data.modes.find(mode)
+	return options[index] if index >= 0 and index < options.size() else PackedInt32Array()
+
+
 func route(origin: String, destination: String, method: String) -> Array:
-	var key := "%s/%s" % [assigned.get(venue(origin),""), assigned.get(venue(destination),"")]
 	var mode := "taxi" if method == "night_cab" else method
-	var ids: PackedInt32Array = data.trips.get(key,{}).get(mode,PackedInt32Array())
+	var ids := trip_segments(assigned.get(venue(origin),""), assigned.get(venue(destination),""), mode)
 	var legs := []
 	for index in ids:
 		legs.append(data.segments[index])

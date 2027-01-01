@@ -268,13 +268,11 @@ function segment(leg, mode) {
 }
 for (const a of Object.values(sites)) for (const b of Object.values(sites)) {
   if (a.id===b.id) continue;
-  const tripsByMode = {};
-  for (const mode of modes) {
+  trips[a.id+'/'+b.id] = modes.map(mode => {
     const legs = mode==='bus' ? marketBusTrip(a.node,b.node) :
       mode==='walk' ? steps(tree(walks,foot,a.node).get(b.node)) : cabTrip(a.node,b.node);
-    if (legs?.length) tripsByMode[mode] = legs.map(l=>segment(l,mode==='walk'||l.edge.kind==='foot'?'walk':mode));
-  }
-  trips[a.id+'/'+b.id] = tripsByMode;
+    return (legs || []).map(l=>segment(l,mode==='walk'||l.edge.kind==='foot'?'walk':mode));
+  });
 }
 // Walking, driving and bus routes share the same rounded street coordinates.
 const points = [], pointIds = new Map();

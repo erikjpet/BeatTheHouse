@@ -576,7 +576,7 @@ function pick(){
   const kind=$('mode').value;
   const method=kind==='night'||kind==='cab'?'taxi':kind;
   const from=leases.assignments.get(a.id)||a.id,to=leases.assignments.get(b.id)||b.id;
-  const indices=network.trips[from+'/'+to]?.[method]||[];
+  const indices=network.trips[from+'/'+to]?.[network.modes.indexOf(method)]||[];
   const legs=indices.map(index=>{
    const [nameId,modeId,pathId]=network.segments[index];
    const name=network.names[nameId], mode=network.modes[modeId];

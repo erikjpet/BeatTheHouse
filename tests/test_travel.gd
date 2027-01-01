@@ -1404,8 +1404,8 @@ func _check_roadside_map_scout(app) -> String:
 		var door: Array = streets.sites[lot].door
 		var entrance := Vector2(door[0], door[1])
 		for mode in ["walk", "bus", "taxi"]:
-			var inbound: PackedInt32Array = streets.trips["alley/" + lot].get(mode, PackedInt32Array())
-			var outbound: PackedInt32Array = streets.trips[lot + "/alley"].get(mode, PackedInt32Array())
+			var inbound: PackedInt32Array = city.survey.trip_segments("alley", lot, mode)
+			var outbound: PackedInt32Array = city.survey.trip_segments(lot, "alley", mode)
 			if inbound.is_empty() or outbound.is_empty():
 				return "A gas station is missing its round trip by %s." % mode
 			var arrival: Vector2 = streets.segments[inbound[-1]][2][-1]
