@@ -3,8 +3,6 @@ extends RefCounted
 
 const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const ScratchTicketRoomPropScript := preload("res://scripts/ui/game_props/scratch_ticket_room_prop.gd")
-const CrapsRoomPropScript := preload("res://scripts/ui/game_props/craps_room_prop.gd")
-const StreetCrapsCirclePropScript := preload("res://scripts/ui/game_props/street_craps_circle_prop.gd")
 const SLOT_PROP_STATIC_LAYER_CACHE_LIMIT := 64
 const SLOT_PROP_PREVIEW_LAYER_CACHE_LIMIT := 64
 
@@ -13,6 +11,8 @@ var ink: PaintLayers
 var _claw_cabinet: Script
 var _coin_pusher: Script
 var _bar_dice: Script
+var _craps_table: Script
+var _street_craps: Script
 var _slot_prop_static_layer_cache: Dictionary = {}
 var _slot_prop_preview_layer_cache: Dictionary = {}
 var slot_prop_preview_layer_rebuild_count := 0
@@ -60,9 +60,13 @@ func draw(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
 	elif prop == "scratch_ticket_room":
 		ScratchTicketRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "street_craps_circle":
-		StreetCrapsCirclePropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
+		if _street_craps == null:
+			_street_craps = load(GameModuleRegistry.STREET_CRAPS_PROP_PATH)
+		_street_craps.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "craps_room":
-		CrapsRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
+		if _craps_table == null:
+			_craps_table = load(GameModuleRegistry.CRAPS_PROP_PATH)
+		_craps_table.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "bar_dice_room":
 		if _bar_dice == null:
 			_bar_dice = load(GameModuleRegistry.BAR_DICE_PROP_PATH)

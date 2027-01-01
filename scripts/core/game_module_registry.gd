@@ -44,6 +44,8 @@ const ROOM_SOURCE_PATHS := {
 }
 
 const COIN_PUSHER_PROP_PATH := "res://scripts/ui/game_props/coin_pusher_room_prop.gd"
+const CRAPS_PROP_PATH := "res://scripts/ui/game_props/craps_room_prop.gd"
+const STREET_CRAPS_PROP_PATH := "res://scripts/ui/game_props/street_craps_circle_prop.gd"
 const BAR_DICE_PROP_PATH := "res://scripts/ui/game_props/bar_dice_room_prop.gd"
 
 # Each group of cold dependencies gets a frame before its room source.
@@ -51,6 +53,9 @@ const ROOM_SOURCE_DEPENDENCIES := {
 	# The live session also compiles the solver used by the opening pile.
 	"coin_pusher": [
 		["res://scripts/games/coin_pusher/coin_pusher_live_session.gd", COIN_PUSHER_PROP_PATH],
+	],
+	"craps": [
+		[CRAPS_PROP_PATH, STREET_CRAPS_PROP_PATH],
 	],
 	"bar_dice": [
 		["res://scripts/games/bar_dice/salon.gd", BAR_DICE_PROP_PATH],
