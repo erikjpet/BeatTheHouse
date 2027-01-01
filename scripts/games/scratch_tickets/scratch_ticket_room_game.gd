@@ -736,15 +736,7 @@ func _reconcile_scalper_membership(environment: Dictionary, run_state: RunState)
 
 
 func _sync_portable_ticket_state(run_state: RunState, environment: Dictionary, machine: Dictionary) -> void:
-	if run_state == null:
-		return
-	var portable := run_state.portable_ticket_state(get_id(), environment)
-	if portable.is_empty():
-		_stamp_machine_ticket_origins(machine, environment)
-		var legacy := _portable_ticket_player_state(machine)
-		if _portable_ticket_count(legacy) > 0:
-			run_state.remember_portable_ticket_state(get_id(), environment, legacy)
-			portable = run_state.portable_ticket_state(get_id(), environment)
+	var portable := _load_ticket_pile(run_state, environment, machine)
 	if portable.is_empty():
 		return
 	RunState._apply_portable_ticket_state_to_machine("scratch_tickets", portable, machine)
@@ -771,21 +763,20 @@ func _portable_ticket_player_state(machine: Dictionary) -> Dictionary:
 	}
 
 
-func _portable_ticket_count(state: Dictionary) -> int:
-	var count := 0 if _dict_ref(state.get("active_ticket")).is_empty() else 1
-	for key in ["tray_stack", "pending_queue", "winner_pile", "loser_pile"]:
-		count += _ticket_count(state.get(key))
-	return count + maxi(0, int(state.get("loser_archive_count", 0)))
-
-
-func _stamp_machine_ticket_origins(machine: Dictionary, environment: Dictionary) -> void:
-	var active_value: Variant = machine.get("active_ticket", {})
-	if active_value is Dictionary and not active_value.is_empty():
-		RunState.TicketPiles.stamp_origin(active_value, environment)
+func _legacy_ticket_state(machine: Dictionary, environment: Dictionary) -> Dictionary:
+	var active := _dict_ref(machine.get("active_ticket"))
+	var count := 0
+	if not active.is_empty():
+		RunState.TicketPiles.stamp_origin(active, environment)
+		count += 1
 	for field in ["tray_stack", "pending_queue", "winner_pile", "loser_pile"]:
-		for ticket in _array_ref(machine.get(field, [])):
-			if ticket is Dictionary and not ticket.is_empty() and str(ticket.get("origin_key", "")).is_empty():
-				RunState.TicketPiles.stamp_origin(ticket, environment)
+		for ticket in _array_ref(machine.get(field)):
+			if ticket is Dictionary:
+				count += 1
+				if not ticket.is_empty() and str(ticket.get("origin_key", "")).is_empty():
+					RunState.TicketPiles.stamp_origin(ticket, environment)
+	var legacy := _portable_ticket_player_state(machine)
+	return legacy if count + int(legacy.loser_archive_count) > 0 else {}
 
 
 func _ticket_types() -> Array:

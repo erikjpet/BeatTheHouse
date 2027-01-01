@@ -523,15 +523,7 @@ func _write_machine_state(environment: Dictionary, machine: Dictionary, run_stat
 
 
 func _sync_portable_ticket_state(run_state: RunState, environment: Dictionary, machine: Dictionary) -> void:
-	if run_state == null:
-		return
-	var portable := run_state.portable_ticket_state(get_id(), environment)
-	if portable.is_empty():
-		_stamp_machine_ticket_origins(machine, environment)
-		var legacy := _portable_ticket_player_state(machine)
-		if _portable_ticket_count(legacy) > 0:
-			run_state.remember_portable_ticket_state(get_id(), environment, legacy)
-			portable = run_state.portable_ticket_state(get_id(), environment)
+	var portable := _load_ticket_pile(run_state, environment, machine)
 	if portable.is_empty():
 		return
 	for field in ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]:
@@ -549,15 +541,16 @@ func _portable_ticket_player_state(machine: Dictionary) -> Dictionary:
 	}
 
 
-func _portable_ticket_count(state: Dictionary) -> int:
-	return _array_size(state.get("tray_stack", [])) + _array_size(state.get("ticket_stack", [])) + _array_size(state.get("winner_pile", [])) + _array_size(state.get("loser_pile", [])) + maxi(0, int(state.get("loser_archive_count", 0)))
-
-
-func _stamp_machine_ticket_origins(machine: Dictionary, environment: Dictionary) -> void:
+func _legacy_ticket_state(machine: Dictionary, environment: Dictionary) -> Dictionary:
+	var legacy := _portable_ticket_player_state(machine)
+	var count := int(legacy.loser_archive_count)
 	for field in ["tray_stack", "ticket_stack", "winner_pile", "loser_pile"]:
-		for ticket_value in _array_view(machine.get(field, [])):
-			if typeof(ticket_value) == TYPE_DICTIONARY:
-				RunState.TicketPiles.stamp_origin(ticket_value as Dictionary, environment)
+		var tickets: Array = legacy[field]
+		count += tickets.size()
+		for ticket in tickets:
+			if ticket is Dictionary:
+				RunState.TicketPiles.stamp_origin(ticket, environment)
+	return legacy if count > 0 else {}
 
 
 func _pull_tab_item_state(machine: Dictionary) -> Dictionary:

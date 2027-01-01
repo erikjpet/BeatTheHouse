@@ -1,4 +1,22 @@
+@abstract
 extends GameModule
+
+
+@abstract func _legacy_ticket_state(machine: Dictionary, environment: Dictionary) -> Dictionary
+
+
+# The portable pile wins. Import an old machine's tickets only on first use.
+func _load_ticket_pile(run_state: RunState, environment: Dictionary, machine: Dictionary) -> Dictionary:
+	if run_state == null:
+		return {}
+	var portable := run_state.portable_ticket_state(get_id(), environment)
+	if not portable.is_empty():
+		return portable
+	var legacy := _legacy_ticket_state(machine, environment)
+	if legacy.is_empty():
+		return {}
+	run_state.remember_portable_ticket_state(get_id(), environment, legacy)
+	return run_state.portable_ticket_state(get_id(), environment)
 
 
 func _store_ticket_machine(ticket_kind: String, environment: Dictionary, machine: Dictionary, run_state: RunState, player_state: Dictionary) -> void:
