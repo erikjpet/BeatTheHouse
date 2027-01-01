@@ -2066,7 +2066,7 @@ func _generated_game_states_steps(run_state: RunState, environment_data: Diction
 				await GameModuleRegistryScript.prepare_room_source_in_steps(definition, frame_boundary)
 			# Give generation its own frame after a cold load, especially the opening pile.
 			await frame_boundary
-		var game: GameModule = _create_game_module(definition)
+		var game := GameModuleRegistryScript.create_room_source(definition, library)
 		if game == null:
 			continue
 		var perf_module_usec := Time.get_ticks_usec() - perf_game_started_usec if _world_environment_timing_enabled else 0
@@ -2116,7 +2116,3 @@ func _generated_game_states_steps(run_state: RunState, environment_data: Diction
 	if _world_environment_timing_enabled:
 		_world_environment_build_stages_usec["games_detail"] = perf_games_detail
 	return states
-
-
-func _create_game_module(definition: Dictionary) -> GameModule:
-	return GameModuleRegistryScript.create_room_source(definition, library)
