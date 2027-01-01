@@ -638,11 +638,11 @@ static func preserve_blackjack_ledger_integer_tokens(json_text: String) -> Strin
 		if value_at >= json_text.length() or json_text[value_at] != "{":
 			offset = value_at
 			continue
-		pieces.append(json_text.substr(copy_from, value_at - copy_from))
-		offset = _append_blackjack_ledger(json_text, value_at, pieces)
+		offset = _append_blackjack_ledger(json_text, value_at, pieces, copy_from)
 		if offset < 0:
 			return json_text
-		copy_from = offset
+		if not pieces.is_empty():
+			copy_from = offset
 	if pieces.is_empty():
 		return json_text
 	pieces.append(json_text.substr(copy_from))
@@ -650,9 +650,8 @@ static func preserve_blackjack_ledger_integer_tokens(json_text: String) -> Strin
 
 
 # Only unquoted braces delimit the ledger. Discard all output on truncation.
-static func _append_blackjack_ledger(json_text: String, start_at: int, pieces: Array[String]) -> int:
+static func _append_blackjack_ledger(json_text: String, start_at: int, pieces: Array[String], copy_from: int) -> int:
 	var depth := 0
-	var copy_from := start_at
 	var index := start_at
 	while index < json_text.length():
 		var character := json_text[index]
@@ -674,7 +673,10 @@ static func _append_blackjack_ledger(json_text: String, start_at: int, pieces: A
 		elif character == "}":
 			depth -= 1
 			if depth == 0:
-				pieces.append(json_text.substr(copy_from, index + 1 - copy_from))
+				# Current ledgers already mark their integers. Keep the original
+				# text until a legacy token actually needs rewriting.
+				if not pieces.is_empty():
+					pieces.append(json_text.substr(copy_from, index + 1 - copy_from))
 				return index + 1
 		if character != "-" and not character in "0123456789":
 			index += 1
