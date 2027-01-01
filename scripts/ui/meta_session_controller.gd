@@ -9,12 +9,7 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
 const CONTEXT_MODE_TRAVEL := "travel"
-const CONTEXT_MODE_HOME_CONTAINER := "home_container"
-const CONTEXT_MODE_META_BAG := "meta_bag"
-const CONTEXT_MODE_META_UPGRADE := "meta_upgrade"
-const CONTEXT_MODE_META_TRADE_UP := "meta_trade_up"
 const SalPrints := preload("res://scripts/core/tickets/sal_ticket_stock.gd")
-const CONTEXT_MODE_META_PAWN_COUNTER := "meta_pawn_counter"
 const CONTEXT_MODE_META_SAL_SHELF := "meta_sal_shelf"
 const CONTEXT_MODE_META_SAL_TALK := "meta_sal_talk"
 const META_LOCATION_HOME := "home"
@@ -512,19 +507,23 @@ func _sal_layout_item_offers() -> Array:
 
 func _sal_shelf_interaction_rect(run_state: RunState, index: int) -> Rect2:
 	var authored := _generated_object_interaction_rect(run_state, "item:sal_shelf_%d" % index)
+	var board_size := Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
 	if authored.size.x > 0.0 and authored.size.y > 0.0:
 		var center := authored.position + authored.size * 0.5
-		var board_size := Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
 		var shelf_size := Vector2(46.0 / board_size.x, 44.0 / board_size.y)
 		return Rect2(center - shelf_size * 0.5, shelf_size)
-	return _normalized_interaction_rect(CONTEXT_MODE_META_SAL_SHELF, index)
+	var fallback := Vector2(0.16 + float(index % 2) * 0.08 if index < 2 else 0.78 + float(index % 2) * 0.08, 0.34 + float(index / 2) * 0.16)
+	var size := Vector2(62.0 / board_size.x, 52.0 / board_size.y)
+	return Rect2(fallback - size * 0.5, size)
 
 
 func _pawn_exit_interaction_rect(run_state: RunState) -> Rect2:
 	var authored := _generated_object_interaction_rect(run_state, "travel:leave")
 	if authored.size.x > 0.0 and authored.size.y > 0.0:
 		return authored
-	return _normalized_interaction_rect(CONTEXT_MODE_TRAVEL, 0)
+	var board_size := Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
+	var size := Vector2(118.0 / board_size.x, 64.0 / board_size.y)
+	return Rect2(Vector2(0.78, 0.64) - size * 0.5, size)
 
 
 func _world_map_node(node_id: String, position: Vector2, selected_id: String, location_id: String) -> Dictionary:
@@ -648,38 +647,6 @@ func _current_environment_layout(run_state: RunState) -> Dictionary:
 	if typeof(archetype_layout) != TYPE_DICTIONARY:
 		return {}
 	return archetype_layout as Dictionary
-
-
-func _normalized_interaction_rect(object_type: String, index: int) -> Rect2:
-	var board_size := Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
-	var center := Vector2(0.5, 0.5)
-	var size := Vector2(0.12, 0.18)
-	match object_type:
-		CONTEXT_MODE_TRAVEL:
-			center = Vector2(0.78, 0.64 + float(index) * 0.12)
-			size = Vector2(118.0 / board_size.x, 64.0 / board_size.y)
-		CONTEXT_MODE_HOME_CONTAINER:
-			center = Vector2(0.22 + float(index % 4) * 0.18, 0.76 + float(index / 4) * 0.11)
-			size = Vector2(104.0 / board_size.x, 58.0 / board_size.y)
-		CONTEXT_MODE_META_BAG:
-			center = Vector2(0.42 + float(index % 3) * 0.12, 0.66 + float(index / 3) * 0.11)
-			size = Vector2(90.0 / board_size.x, 54.0 / board_size.y)
-		CONTEXT_MODE_META_UPGRADE:
-			center = Vector2(0.78, 0.34)
-			size = Vector2(118.0 / board_size.x, 64.0 / board_size.y)
-		CONTEXT_MODE_META_TRADE_UP:
-			center = Vector2(0.62, 0.72)
-			size = Vector2(118.0 / board_size.x, 64.0 / board_size.y)
-		CONTEXT_MODE_META_PAWN_COUNTER:
-			center = Vector2(0.50, 0.48)
-			size = Vector2(136.0 / board_size.x, 72.0 / board_size.y)
-		CONTEXT_MODE_META_SAL_SHELF:
-			center = Vector2(0.16 + float(index % 2) * 0.08 if index < 2 else 0.78 + float(index % 2) * 0.08, 0.34 + float(index / 2) * 0.16)
-			size = Vector2(62.0 / board_size.x, 52.0 / board_size.y)
-		CONTEXT_MODE_META_SAL_TALK:
-			center = Vector2(0.50, 0.23)
-			size = Vector2(96.0 / board_size.x, 76.0 / board_size.y)
-	return Rect2(center - size * 0.5, size)
 
 
 func _vector2_to_dict(value: Vector2) -> Dictionary:
