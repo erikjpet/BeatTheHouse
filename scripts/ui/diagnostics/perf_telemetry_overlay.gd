@@ -771,7 +771,7 @@ func _feature_pcm_cache_soak_contract() -> Dictionary:
 
 	var probe := ProceduralMusicPlayerScript.new()
 	add_child(probe)
-	probe.call("_ensure_feature_stem_players")
+	probe._ensure_stem_players(true)
 	var bridge_baseline := WebAudioBridgeScript.debug_stats()
 	var bridge_baseline_keys: Array = (bridge_baseline.get("registered_pcm_keys", []) as Array).duplicate()
 	bridge_baseline_keys.sort()

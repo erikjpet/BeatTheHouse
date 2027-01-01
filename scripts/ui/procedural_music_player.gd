@@ -905,7 +905,7 @@ func update_feature_music_state(feature_state: Dictionary) -> void:
 		if music_id != _current_feature_music_id:
 			_current_feature_music_id = music_id
 			if audio_enabled and not _running_headless():
-				_ensure_feature_stem_players()
+				_ensure_stem_players(true)
 				if not _play_feature_stem_set(_feature_stem_set_for_input(input), 0.0):
 					# Allow retries after failed handoffs.
 					_current_feature_music_id = ""
@@ -1795,34 +1795,22 @@ static func ensure_music_send_bus_graph() -> void:
 		AudioServer.set_bus_effect_enabled(bus_index, 0, true)
 
 
-func _ensure_stem_players() -> void:
+func _ensure_stem_players(feature := false) -> void:
 	_ensure_music_stem_buses()
+	var players := _feature_stem_players if feature else _stem_players
+	var prefix := "FeatureMusicStem_" if feature else "MusicStem_"
 	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
 		var role := str(role_value)
-		if _stem_players.has(role) and _stem_players[role] is AudioStreamPlayer:
+		if players.has(role) and players[role] is AudioStreamPlayer:
 			continue
 		var player := AudioStreamPlayer.new()
-		player.name = "MusicStem_%s" % role
+		player.name = prefix + role
 		player.bus = _music_stem_bus_name(role)
 		player.volume_db = MUSIC_MIN_VOLUME_DB
 		add_child(player)
-		_stem_players[role] = player
-	if _ambient_player == null and _stem_players.has("pad"):
-		_ambient_player = _stem_players["pad"] as AudioStreamPlayer
-
-
-func _ensure_feature_stem_players() -> void:
-	_ensure_music_stem_buses()
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-		var role := str(role_value)
-		if _feature_stem_players.has(role) and _feature_stem_players[role] is AudioStreamPlayer:
-			continue
-		var player := AudioStreamPlayer.new()
-		player.name = "FeatureMusicStem_%s" % role
-		player.bus = _music_stem_bus_name(role)
-		player.volume_db = MUSIC_MIN_VOLUME_DB
-		add_child(player)
-		_feature_stem_players[role] = player
+		players[role] = player
+	if not feature and _ambient_player == null and players.has("pad"):
+		_ambient_player = players["pad"] as AudioStreamPlayer
 
 
 func _ensure_feature_stinger_players() -> void:
