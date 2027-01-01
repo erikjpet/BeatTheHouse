@@ -25,7 +25,9 @@ var _empty_flush_result: Dictionary = {}
 
 func retain_verified_empty_flush(definition: Dictionary, boundary: int, result: Dictionary) -> void:
 	_empty_flush_result = {}
-	if not _can_reuse_proof() or not bool(result.get("ok", false)): return
+	# Retain a candidate locally. Reading or transferring it requires the full
+	# room reference check in matches_environment or publish_resolved_event_membership.
+	if not _proof_reuse_safe or not bool(result.get("ok", false)): return
 	var state := _dict(_environment.get("scenario_sequence_state", {}))
 	if str(state.get("status", "")) == "cleaned" \
 			or typeof(state.get("fact_queue")) != TYPE_ARRAY \
