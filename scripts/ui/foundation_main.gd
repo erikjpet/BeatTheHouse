@@ -24,7 +24,6 @@ const RoomRuntime := preload("res://scripts/ui/foundation/rooms/room_runtime.gd"
 const RunConfiguration := preload("res://scripts/ui/foundation/session/run_configuration.gd")
 const RunEnding := preload("res://scripts/ui/foundation/session/run_ending.gd")
 const RunStart := preload("res://scripts/ui/foundation/session/run_start.gd")
-const ScenarioActions := preload("res://scripts/ui/foundation/rooms/scenario_actions.gd")
 const SceneOverlays := preload("res://scripts/ui/foundation/presentation/scene_overlays.gd")
 const ScriptLoader := preload("res://scripts/ui/foundation/session/script_loader.gd")
 const Settings := preload("res://scripts/ui/foundation/menus/settings.gd")
@@ -207,6 +206,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"ObjectPanelScript": "res://scripts/ui/foundation/rooms/object_panel.gd",
+	"ScenarioActionsScript": "res://scripts/ui/foundation/rooms/scenario_actions.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
 	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
 	"CrystalBallRevealScript": "res://scripts/ui/hud/crystal_ball_reveal.gd",
@@ -726,7 +726,14 @@ var room_workshop: RefCounted:
 var run_configuration: RunConfiguration = RunConfiguration.new(self)
 var run_ending: RunEnding = RunEnding.new(self)
 var run_start: RunStart = RunStart.new(self)
-var scenario_actions: ScenarioActions = ScenarioActions.new(self)
+var ScenarioActionsScript: Script
+var scenario_actions: RefCounted:
+	get:
+		if scenario_actions == null:
+			if ScenarioActionsScript == null:
+				script_loader.ensure_scripts(["ScenarioActionsScript"])
+			scenario_actions = ScenarioActionsScript.new(self)
+		return scenario_actions
 var scene_overlays: SceneOverlays = SceneOverlays.new(self)
 var script_loader: ScriptLoader = ScriptLoader.new(self)
 var settings: Settings = Settings.new(self)
@@ -2727,14 +2734,14 @@ func _apply_scratch_queue_update(patch: Dictionary) -> bool:
 
 
 func _refresh_run_boundary() -> bool:
-	var resumed_world_outcomes := scenario_actions.resume_pending_world_sequence_outcomes()
+	var resumed_world_outcomes: Dictionary = scenario_actions.resume_pending_world_sequence_outcomes()
 	if not bool(resumed_world_outcomes.get("ok", false)):
 		var resume_errors := JsonCoerceScript._copy_array(resumed_world_outcomes.get("errors", []))
 		_show_message(str(resume_errors[0]) if not resume_errors.is_empty() else "A pending Crew outcome is waiting to retry.")
 	elif not bool(resumed_world_outcomes.get("inactive", false)):
 		autosaves.save_run("Crew outcome resumed.")
 	run_ending.evaluate_run_terminal_state()
-	var scenario_transition_message := scenario_actions.consume_scenario_transitions()
+	var scenario_transition_message: String = scenario_actions.consume_scenario_transitions()
 	if not scenario_transition_message.is_empty():
 		_show_message(scenario_transition_message)
 		autosaves.save_run("Room presentation saved.")

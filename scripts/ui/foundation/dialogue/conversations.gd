@@ -832,7 +832,7 @@ func _enqueue_normal_grand_host_greeting_without_refresh(preserve_recent_result_
 	var speaker: Dictionary = dialogue.get("speaker", {}) if typeof(dialogue.get("speaker", {})) == TYPE_DICTIONARY else {}
 	speaker = app._resolve_character_speaker(app.talk_queue.normalized_talk_speaker(speaker), NORMAL_GRAND_HOST_DIALOGUE_ID, str(speaker.get("voice_line_key", "")))
 	var start_node := str(dialogue.get("start", "")).strip_edges()
-	var scenario_transition_message := app.scenario_actions.consume_scenario_transitions()
+	var scenario_transition_message: String = app.scenario_actions.consume_scenario_transitions()
 	if not scenario_transition_message.is_empty():
 		app._show_message(scenario_transition_message)
 		app.autosaves.save_run("Room presentation saved.")
