@@ -213,10 +213,14 @@ static func jammed_holes(state: Dictionary, bodies: Array, machine_definition: D
 		if typeof(puck_value) == TYPE_DICTIONARY and str((puck_value as Dictionary).get("kind", "")) == "dud":
 			dud_ids[str((puck_value as Dictionary).get("id", ""))] = true
 	var result: Array = []
+	if dud_ids.is_empty(): return result
 	for body_value in bodies:
-		if typeof(body_value) != TYPE_DICTIONARY or str((body_value as Dictionary).get("kind", "")) != "puck":
+		if not body_value is Dictionary:
 			continue
 		var body: Dictionary = body_value
+		var kind: Variant = body.get("kind", "")
+		if (kind if kind is String else str(kind)) != "puck":
+			continue
 		var metadata: Dictionary = body.get("meta", {}) if typeof(body.get("meta", {})) == TYPE_DICTIONARY else {}
 		if not bool(dud_ids.get(str(metadata.get("feature_id", "")), false)) or absi(int(body.get("y", 0)) - mouth_y) > radius:
 			continue
