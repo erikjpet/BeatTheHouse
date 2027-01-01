@@ -1,6 +1,7 @@
 extends RefCounted
 
 const CheatSfx := preload("res://scripts/ui/audio/cheat_sfx.gd")
+const COIN_RING_SECONDS := 0.30
 
 
 # Select the formula once per sound or prewarm chunk. Every sampler
@@ -502,12 +503,13 @@ static func _sample_coin_cascade(t: float, frame: int, seconds: float, count: in
 		var scatter := float((i * 37) % 23) * 0.0015
 		var start := 0.024 + float(i) * seconds / float(count + 1) + scatter
 		var local := t - start
-		if local < 0.0:
+		if local < 0.0 or local > COIN_RING_SECONDS:
 			continue
 		var freq := 470.0 + float((i * 113) % 520)
 		sample += _inharmonic_coin_ping(local, frame + i * 31, 97 + i * 17, freq, 0.72)
-		var tabletop := _soft_noise(frame + i * 19, 101, 5) * 0.012 * _pulse_window(local, 0.030, 0.065)
-		sample += tabletop
+		var contact := _pulse_window(local, 0.030, 0.065)
+		if contact != 0.0:
+			sample += _soft_noise(frame + i * 19, 101, 5) * 0.012 * contact
 	return sample * _decay_env(t, seconds, 0.006, seconds * 0.82)
 
 
@@ -877,10 +879,11 @@ static func _sample_coin_pusher_alarm(t: float, frame: int, seconds: float) -> f
 
 
 static func _inharmonic_coin_ping(local: float, frame: int, seed: int, base_frequency: float, strength: float) -> float:
-	if local < 0.0:
+	if local < 0.0 or local > COIN_RING_SECONDS:
 		return 0.0
-	var strike := _soft_noise(frame, seed, 3) * 0.065 * _pulse_window(local, 0.0, 0.018)
-	var env := _decay_env(local, 0.30, 0.002, 0.235)
+	var contact := _pulse_window(local, 0.0, 0.018)
+	var strike := _soft_noise(frame, seed, 3) * 0.065 * contact if contact != 0.0 else 0.0
+	var env := _decay_env(local, COIN_RING_SECONDS, 0.002, 0.235)
 	var p1 := sin(TAU * base_frequency * local)
 	var p2 := sin(TAU * base_frequency * 2.62 * local + 0.17) * 0.46
 	var p3 := sin(TAU * base_frequency * 3.83 * local + 0.31) * 0.24
