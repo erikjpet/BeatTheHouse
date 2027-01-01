@@ -388,12 +388,13 @@ static func _rebuild_receipted_semantic_mutations(state_value: Dictionary, defin
 	var delivery_validation := _validated_event_request_deliveries(state)
 	errors.append_array(JsonCoerceScript._copy_array(delivery_validation.get("errors", [])))
 	if not errors.is_empty(): return {"ok": false, "errors": errors}
-	var causal_records := JsonCoerceScript._copy_array(cause_validation.get("ordered_records", []))
-	causal_records.append_array(JsonCoerceScript._copy_array(expiry_validation.get("ordered_records", [])))
-	causal_records.append_array(JsonCoerceScript._copy_array(visit_validation.get("ordered_records", [])))
-	causal_records.sort_custom(func(a: Variant, b: Variant) -> bool: return int(JsonCoerceScript._copy_dict(a).get("cause_ordinal", -1)) < int(JsonCoerceScript._copy_dict(b).get("cause_ordinal", -1)))
+	# All three validators build private lists with integer ordinals.
+	var causal_records: Array = cause_validation.ordered_records
+	causal_records.append_array(expiry_validation.ordered_records)
+	causal_records.append_array(visit_validation.ordered_records)
+	causal_records.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.cause_ordinal < b.cause_ordinal)
 	for record_index in range(causal_records.size()):
-		if int(JsonCoerceScript._copy_dict(causal_records[record_index]).get("cause_ordinal", -1)) != record_index:
+		if causal_records[record_index].cause_ordinal != record_index:
 			errors.append("scenario causal journal ordinals are incomplete, duplicated, or reordered")
 	if not errors.is_empty(): return {"ok": false, "errors": errors}
 	var replay := SequenceRuntimeScript.initial_state(definition, str(state.get("node_id", "")), str(state.get("seed_token", "")), host_semantics)
