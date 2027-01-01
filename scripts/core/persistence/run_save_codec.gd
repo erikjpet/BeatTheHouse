@@ -378,61 +378,62 @@ static func pack_for_storage(encoded_state: Dictionary, source_check: Thread = n
 
 
 static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
-	return {"encoded": encoded_state, "limit": _storage_write_limit(), "phase": "serialize"}
+	return {"encoded": encoded_state, "limit": _storage_write_limit(), "phase": "serialize", "writer": SnapshotWriter.new()}
 
 
-# The root and room registry have string keys. Sorting each once and
-# joining its members preserves the native serializer's canonical bytes.
-static func _serialize_snapshot(job: Dictionary, drain: bool, started: int = -1) -> String:
+# Keep UTF-8 between frames, with character offsets for the JSON checks.
+class SnapshotWriter:
+	var source := PackedByteArray()
+	var characters := 0
+	var room_offsets := PackedInt32Array()
+
+	func append(text: String) -> void:
+		source.append_array(text.to_utf8_buffer())
+		characters += text.length()
+
+
+static func _serialize_snapshot(job: Dictionary, writer: SnapshotWriter, drain: bool, started: int = -1) -> bool:
+	var root := started < 0
+	if root:
+		started = Time.get_ticks_usec()
 	var encoded: Dictionary = job["encoded"]
 	if not job.has("keys"):
 		var sorted_keys := encoded.keys()
 		for key in sorted_keys:
 			if key is not String:
-				return JSON.stringify(encoded, "", true, true)
+				writer.append(JSON.stringify(encoded, "", true, true))
+				return true
 		sorted_keys.sort()
 		job["keys"] = sorted_keys
-		job["members"] = PackedStringArray()
+		job["cursor"] = 0
+		writer.append("{")
+		if not root and not drain and not sorted_keys.is_empty():
+			writer.room_offsets.append(writer.characters)
 	var keys: Array = job["keys"]
-	var members: PackedStringArray = job["members"]
-	var root := started < 0
-	if root:
-		started = Time.get_ticks_usec()
-	while members.size() < keys.size():
-		var key: String = keys[members.size()]
-		var text: String
+	var cursor: int = job["cursor"]
+	while cursor < keys.size():
+		var key: String = keys[cursor]
+		# Resuming inside the room registry continues after its key and colon.
+		if not job.has("rooms"):
+			writer.append(("" if cursor == 0 else ",") + JSON.stringify(key) + ":")
 		if root and key == REGISTRY_KEY and encoded[key] is Dictionary:
-			# Resume inside the registry on the same budget as the root.
 			var rooms: Dictionary = job.get_or_add("rooms", {"encoded": encoded[key]})
-			if not rooms.has("start"):
-				# Leave the opening root brace, prior members and registry prefix in place.
-				var offset := 1 + JSON.stringify(key).length() + 2
-				for member in members:
-					offset += member.length() + 1
-				rooms["start"] = offset
-			text = _serialize_snapshot(rooms, drain, started)
-			if text.is_empty():
-				return ""
-			if rooms.has("room_offsets"):
-				job["room_offsets"] = rooms["room_offsets"]
+			if not _serialize_snapshot(rooms, writer, drain, started):
+				return false
 			job.erase("rooms")
 		else:
-			text = JSON.stringify(encoded[key], "", true, true)
-		members.append(JSON.stringify(key) + ":" + text)
+			writer.append(JSON.stringify(encoded[key], "", true, true))
+		if not root and not drain:
+			# Include the following comma or closing brace.
+			writer.room_offsets.append(writer.characters + 1)
+		cursor += 1
+		job["cursor"] = cursor
 		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:
-			return ""
-	if not root and not drain and not members.is_empty():
-		# Record character offsets only for this write. The last offset
-		# points just past the registry's closing brace.
-		var offset: int = job["start"]
-		var offsets := PackedInt32Array([offset])
-		for member in members:
-			offset += member.length() + 1
-			offsets.append(offset)
-		job["room_offsets"] = offsets
+			return false
+	writer.append("}")
 	job.erase("keys")
-	job.erase("members")
-	return "{" + ",".join(members) + "}"
+	job.erase("cursor")
+	return true
 
 
 # Signed-zero recovery shares the codec deadline.
@@ -440,13 +441,15 @@ static func advance_storage_pack(job: Dictionary, drain: bool = false) -> Dictio
 	while true:
 		match str(job["phase"]):
 			"serialize":
-				var json := _serialize_snapshot(job, drain)
-				if json.is_empty():
+				var writer: SnapshotWriter = job["writer"]
+				if not _serialize_snapshot(job, writer, drain):
 					return {}
-				var source := json.to_utf8_buffer()
-				job["source"] = source
-				job["remaining"] = json.length() + 1
-				job["pending"] = [job["encoded"]] if source.size() <= int(job["limit"]) else []
+				job.erase("writer")
+				job["source"] = writer.source
+				if not drain and not writer.room_offsets.is_empty():
+					job["room_offsets"] = writer.room_offsets
+				job["remaining"] = writer.characters + 1
+				job["pending"] = [job["encoded"]] if writer.source.size() <= int(job["limit"]) else []
 				job["phase"] = "signed_zero"
 			"signed_zero":
 				var pending: Array = job["pending"]
