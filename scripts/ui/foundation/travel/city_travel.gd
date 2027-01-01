@@ -497,7 +497,6 @@ func refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapshot
 func request_world_map_button_relayout() -> void:
 	if app.world_map_overlay == null or not app.world_map_overlay.visible:
 		return
-	app.scene_overlays.ensure_world_map_overlay_controller()
 	if world_map_button_relayout_deferred:
 		return
 	world_map_button_relayout_deferred = true
@@ -540,7 +539,6 @@ func _world_map_title_text(current_label: String) -> String:
 func position_world_map_detail_popup(snapshot: Dictionary, refresh_focus := true) -> void:
 	if app._world_map_detail_pending:
 		return
-	app.scene_overlays.ensure_world_map_overlay_controller()
 	var reserved_rect := Rect2()
 	if app.talk_dock != null and app.talk_dock.visible:
 		reserved_rect = app.talk_dock.environment_reserved_global_rect()
