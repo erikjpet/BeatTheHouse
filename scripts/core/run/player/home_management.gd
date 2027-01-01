@@ -84,10 +84,7 @@ static func sleep(run: RunState) -> Dictionary:
 		return {"ok": false, "message": "You need to be home to sleep."}
 	if run.current_environment.get("kind") != "home":
 		return {"ok": false, "message": "There’s no bed here."}
-	var rollback_run := run.to_dict()
-	var rollback_environment := run.current_environment.duplicate(true)
-	var rollback_world_map := run.world_map.duplicate(true)
-	var rollback_room_states := run.grand_casino_room_states.duplicate(true)
+	var rollback := RunState.RunPersistence.capture_room_rollback(run)
 	var rng := run.create_rng()
 	var hours := rng.randi_range(RunState.HOME_SLEEP_MIN_HOURS, RunState.HOME_SLEEP_MAX_HOURS)
 	run.save_rng(rng)
@@ -108,10 +105,7 @@ static func sleep(run: RunState) -> Dictionary:
 		run.change_drunk(-drunk_recovery)
 	var clock_result := run.advance_game_clock_minutes(minutes)
 	if not bool(clock_result.get("ok", false)):
-		run.from_dict(rollback_run)
-		run.current_environment = rollback_environment
-		run.world_map = rollback_world_map
-		run.grand_casino_room_states = rollback_room_states
+		RunState.RunPersistence.restore_room_rollback(run, rollback)
 		return {"ok": false, "message": "Sleep could not cross the night boundary safely.", "errors": JsonCoerceScript._copy_array(clock_result.get("errors", []))}
 	var heat_after := run.suspicion_level()
 	var drunk_after := run.drunk_level

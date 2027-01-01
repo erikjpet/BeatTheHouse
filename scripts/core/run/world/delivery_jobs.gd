@@ -179,10 +179,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 	var heist := run_id.begins_with("heist:")
 	var completed_favor := succeeded and run_id == "crew_favor_delivery"
 	var can_rollback := heist or completed_favor or mounted
-	var rollback_run := run.to_dict() if can_rollback else {}
-	var rollback_environment := run.current_environment.duplicate(true) if can_rollback else {}
-	var rollback_world_map := run.world_map.duplicate(true) if can_rollback else {}
-	var rollback_room_states := run.grand_casino_room_states.duplicate(true) if can_rollback else {}
+	var rollback := RunState.RunPersistence.capture_room_rollback(run) if can_rollback else {}
 	var payload := JsonCoerceScript._copy_dict(run.active_delivery_run.get("consumer_payload", {}))
 	var effects := JsonCoerceScript._copy_dict(payload.get("success" if succeeded else "failure", {}))
 	var cash := maxi(0, int(effects.get("cash", 0)))
@@ -208,10 +205,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 			}
 	if heist:
 		if not run._crew_heist_apply_delivery_resolution(run_id, succeeded, resolution):
-			run.from_dict(rollback_run)
-			run.current_environment = rollback_environment
-			run.world_map = rollback_world_map
-			run.grand_casino_room_states = rollback_room_states
+			RunState.RunPersistence.restore_room_rollback(run, rollback)
 			return {"ok": false, "errors": ["crew heist live-table membership reconciliation failed during delivery resolution"]}
 	if run_id.begins_with("crew_collection:"):
 		var collection_job_id := run_id.trim_prefix("crew_collection:")
@@ -234,10 +228,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 			run.numbers_state.fix_record_bribe(succeeded, resolution)
 	if CrewDeliveryScheduleScript.is_crew_route(run.active_delivery_run):
 		if completed_favor and run.crew_delivery_obligation_count() <= 0 and str(run.narrative_flags.get("crew_delivery_legacy_nonloan_job", "")) != job_id:
-			run.from_dict(rollback_run)
-			run.current_environment = rollback_environment
-			run.world_map = rollback_world_map
-			run.grand_casino_room_states = rollback_room_states
+			RunState.RunPersistence.restore_room_rollback(run, rollback)
 			return {"ok": false, "errors": ["successful Crew delivery has no outstanding obligation"]}
 		run.narrative_flags["crew_delivery_post_miss"] = not succeeded
 		if succeeded and run.crew_delivery_obligation_count() > 0:
@@ -266,10 +257,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 	if mounted:
 		var checkpointed := DeliveryRunModelScript.commit_closed_checkpoint(run.active_delivery_run, WorldSequences.delivery_binding(receipt), public_result)
 		if not bool(checkpointed.get("ok", false)):
-			run.from_dict(rollback_run)
-			run.current_environment = rollback_environment
-			run.world_map = rollback_world_map
-			run.grand_casino_room_states = rollback_room_states
+			RunState.RunPersistence.restore_room_rollback(run, rollback)
 			return checkpointed
 		run.active_delivery_run = JsonCoerceScript._copy_dict(checkpointed.get("state", {}))
 		if materialize_adapter:
@@ -292,10 +280,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 		elif run_id == "heist:%s:swap_cart" % CrewHeistModelScript.PLAN_COUNT:
 			chained_result = run.crew_heist_begin_play(run._crew_heist_host_capability)
 		if not chained_result.is_empty() and not bool(chained_result.get("ok", false)):
-			run.from_dict(rollback_run)
-			run.current_environment = rollback_environment
-			run.world_map = rollback_world_map
-			run.grand_casino_room_states = rollback_room_states
+			RunState.RunPersistence.restore_room_rollback(run, rollback)
 			return {"ok": false, "errors": ["completed Count setup could not advance its chained next stage"]}
 	return {"ok": true, "public_result": public_result, "errors": []}
 

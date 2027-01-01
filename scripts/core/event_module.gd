@@ -624,10 +624,7 @@ func _resolve_event_choice(
 		conclusion_animation = "bankroll_transfer"
 	result["conclusion_animation"] = conclusion_animation
 	if get_id() == "crew_favor_delivery" and choice_key in ["run_package", "run_package_after_miss"]:
-		var delivery_rollback := run_state.to_dict()
-		var delivery_rollback_environment := run_state.current_environment.duplicate(true)
-		var delivery_rollback_world_map := run_state.world_map.duplicate(true)
-		var delivery_rollback_room_states := run_state.grand_casino_room_states.duplicate(true)
+		var delivery_rollback := RunState.RunPersistence.capture_room_rollback(run_state)
 		var delivery_result := run_state.resolve_crew_favor_delivery_job(choice_key, {
 			"success": consequences,
 			"failure": JsonCoerceScript._copy_dict(selected_choice.get("streets_failure", {})),
@@ -641,10 +638,7 @@ func _resolve_event_choice(
 		if bool(delivery_result.get("ok", false)):
 			sequence_schedule = _schedule_choice_world_sequence(run_state, selected_choice, delivery_result)
 			if not bool(sequence_schedule.get("ok", false)):
-				run_state.from_dict(delivery_rollback)
-				run_state.current_environment = delivery_rollback_environment
-				run_state.world_map = delivery_rollback_world_map
-				run_state.grand_casino_room_states = delivery_rollback_room_states
+				RunState.RunPersistence.restore_room_rollback(run_state, delivery_rollback)
 				result["ok"] = false
 				result["delivery_started"] = false
 				result["world_sequence_scheduled"] = false
@@ -729,10 +723,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
 	var profile_stage_started_usec := profile_started_usec
 	var profile_timing: Dictionary = {}
-	var rollback_run := run_state.to_dict() if not external_rollback_owner else {}
-	var rollback_environment := run_state.current_environment.duplicate(true) if not external_rollback_owner else {}
-	var rollback_world_map := run_state.world_map.duplicate(true) if not external_rollback_owner else {}
-	var rollback_room_states := run_state.grand_casino_room_states.duplicate(true) if not external_rollback_owner else {}
+	var rollback := RunState.RunPersistence.capture_room_rollback(run_state) if not external_rollback_owner else {}
 	if profile_stages:
 		profile_timing["rollback"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
@@ -793,10 +784,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 					)
 					if not bool(rebuilt.get("ok", false)):
 						if not external_rollback_owner:
-							run_state.from_dict(rollback_run)
-							run_state.current_environment = rollback_environment
-							run_state.world_map = rollback_world_map
-							run_state.grand_casino_room_states = rollback_room_states
+							RunState.RunPersistence.restore_room_rollback(run_state, rollback)
 						result["ok"] = false
 						result["errors"] = JsonCoerceScript._copy_array(rebuilt.get("errors", []))
 						result["message"] = str((result["errors"] as Array)[0]) if not (result["errors"] as Array).is_empty() else "The heist room could not be finalized safely."
@@ -815,10 +803,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 		profile_stage_started_usec = Time.get_ticks_usec()
 	if not bool(advance_result.get("ok", false)):
 		if not external_rollback_owner:
-			run_state.from_dict(rollback_run)
-			run_state.current_environment = rollback_environment
-			run_state.world_map = rollback_world_map
-			run_state.grand_casino_room_states = rollback_room_states
+			RunState.RunPersistence.restore_room_rollback(run_state, rollback)
 		var advance_errors: Array = advance_result.get("errors", []) if typeof(advance_result.get("errors", [])) == TYPE_ARRAY else []
 		result["ok"] = false
 		result["message"] = str(advance_errors[0]) if not advance_errors.is_empty() else "The event boundary could not advance safely."

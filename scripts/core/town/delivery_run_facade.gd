@@ -422,7 +422,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 			and str(route.get("destination_archetype", "")).strip_edges() == current_archetype_id:
 		var allows_origin_room_target: bool = bool(JsonCoerceScript._copy_dict(active_delivery_run.get("consumer_payload", {})).get("allow_origin_room_target", false))
 		if allows_origin_room_target:
-			var room_rollback := _capture_arrival_rollback()
+			var room_rollback := RunState.RunPersistence.capture_room_rollback(_run)
 			var room_receipt := "room_travel:%s:%s:%d" % [node_id, current_archetype_id, maxi(0, _run._crew_action_index())]
 			var room_context := _delivery_host_context(node_id, node_id, "", "", "", "", str(route.get("id", current_archetype_id)))
 			var before_room_move := JSON.stringify(active_delivery_run)
@@ -449,7 +449,7 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 	var authoritative_path := WorldMap.prepared_path(route_query, node_id)
 	if source_node_id.is_empty() or source_node_id == node_id or authoritative_path.is_empty() or not WorldMap.prepared_path_uses_real_edges(route_query, authoritative_path):
 		return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": ["delivery travel did not cross an authoritative real-map route"]}
-	var rollback := _capture_arrival_rollback()
+	var rollback := RunState.RunPersistence.capture_room_rollback(_run)
 	var security_heat := _delivery_arrival_security_heat()
 	if security_heat > 0:
 		_run.add_suspicion("delivery_arrival", security_heat, "contraband", true, {
@@ -498,21 +498,8 @@ func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Diction
 	}
 
 
-# Only arrivals that can change the delivery need an undo point.
-func _capture_arrival_rollback() -> Dictionary:
-	return {
-		"run": _run.to_dict(),
-		"environment": _run.current_environment.duplicate(true),
-		"world": _run.world_map.duplicate(true),
-		"rooms": _run.grand_casino_room_states.duplicate(true),
-	}
-
-
 func _rollback_arrival(rollback: Dictionary, failure: Dictionary) -> Dictionary:
-	_run.from_dict(rollback.run)
-	_run.current_environment = rollback.environment
-	_run.world_map = rollback.world
-	_run.grand_casino_room_states = rollback.rooms
+	RunState.RunPersistence.restore_room_rollback(_run, rollback)
 	return {"ok": false, "resolved": false, "snapshot": delivery_snapshot(), "errors": JsonCoerceScript._copy_array(failure.get("errors", []))}
 
 

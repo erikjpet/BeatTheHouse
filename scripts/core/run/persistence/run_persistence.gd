@@ -34,6 +34,24 @@ const TravelJourneyReceiptScript := preload("res://scripts/core/town/travel_jour
 const WorldSequences := preload("res://scripts/core/run/world/world_sequences.gd")
 
 
+# Save normalization strips runtime room data. Actions that publish room
+# changes also need the exact live rooms back if a later step fails.
+static func capture_room_rollback(run: RunState) -> Dictionary:
+	return {
+		"run": run.to_dict(),
+		"environment": run.current_environment.duplicate(true),
+		"world": run.world_map.duplicate(true),
+		"rooms": run.grand_casino_room_states.duplicate(true),
+	}
+
+
+static func restore_room_rollback(run: RunState, rollback: Dictionary) -> void:
+	run.from_dict(rollback.run)
+	run.current_environment = rollback.environment
+	run.world_map = rollback.world
+	run.grand_casino_room_states = rollback.rooms
+
+
 static func schema_values(run: RunState) -> Dictionary:
 	var result := {
 		"seed_text": run.seed_text,
