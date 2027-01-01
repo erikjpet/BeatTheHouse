@@ -1681,10 +1681,7 @@ static func _guard_unique_base_record_slots(base_records: Array, environment: Di
 	var warnings: Array = []
 	var surface_map := EnvironmentPlacementScript.surface_map(environment)
 	var available_slots := EnvironmentPlacementScript.all_slots(surface_map)
-	var slots_by_id: Dictionary = {}
-	for slot_value in available_slots:
-		var authored_slot := _dict(slot_value)
-		slots_by_id[str(authored_slot.get("id", ""))] = authored_slot
+	var slots_by_id := JsonCoerceScript.index_by_id(available_slots)
 	var context_occupancy_value: Variant = context.get("slot_occupancy", {})
 	if typeof(context_occupancy_value) != TYPE_DICTIONARY:
 		errors.append("Scenario production slot occupancy must be a dictionary.")

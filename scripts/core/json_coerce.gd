@@ -79,6 +79,20 @@ static func _unique_string_array(value: Variant) -> Array:
 	return _string_array(value, true)
 
 
+# Index the original records for local lookups. The last nonempty ID wins.
+static func index_by_id(entries: Variant) -> Dictionary:
+	var result: Dictionary = {}
+	if typeof(entries) != TYPE_ARRAY:
+		return result
+	for entry in entries:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var entry_id := str(entry.get("id", ""))
+		if not entry_id.is_empty():
+			result[entry_id] = entry
+	return result
+
+
 static func _dictionary_array(value: Variant) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:

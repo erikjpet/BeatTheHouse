@@ -106,7 +106,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 				"surface_map": surface_map,
 				"surface_errors": errors,
 				"slot_map_digest": authored_map_digest,
-				"authored_slots": _slots_by_id(room_slots),
+				"authored_slots": JsonCoerceScript.index_by_id(room_slots),
 			})
 			if not bool(prior_authority.get("ok", false)):
 				break
@@ -312,7 +312,7 @@ static func _validate_base_layout_authority_uncached(
 	var context_slots_value: Variant = validation_context.get("authored_slots")
 	var authored_slots := _dict_view(context_slots_value) \
 		if typeof(context_slots_value) == TYPE_DICTIONARY \
-		else _slots_by_id(_all_family_slots(surface_map))
+		else JsonCoerceScript.index_by_id(_all_family_slots(surface_map))
 	var overflow_ids: Array = []
 	var room_ids_by_slot: Dictionary = {}
 	var binding_ids := bindings.keys()
@@ -634,7 +634,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		"surface_map": surface_map,
 		"surface_errors": schema_errors,
 		"slot_map_digest": slot_map_digest_value,
-		"authored_slots": _slots_by_id(room_slots),
+		"authored_slots": JsonCoerceScript.index_by_id(room_slots),
 	}
 	for record_value in records:
 		var current_record := _dict_view(record_value)
@@ -856,10 +856,10 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 	var event_slots := _family_slots(surface_map, "event")
 	var exit_slots := _family_slots(surface_map, "exit")
 	var all_slots := scenario_slots + event_slots + exit_slots
-	var slots_by_id := _slots_by_id(all_slots)
+	var slots_by_id := JsonCoerceScript.index_by_id(all_slots)
 	var art_keys := _dict_view(surface_map.get("scenario_art_keys", {}))
 	var position_routes := _dict_view(surface_map.get("scenario_position_route_ids", {}))
-	var routes_by_id := _routes_by_id(_array(surface_map.get("actor_routes", [])))
+	var routes_by_id := JsonCoerceScript.index_by_id(_array(surface_map.get("actor_routes", [])))
 	var initial_occupancy := shared_occupancy.duplicate(true)
 	var occupied := initial_occupancy.duplicate(true)
 	var bindings: Dictionary = {}
@@ -1188,7 +1188,7 @@ static func _guard_owned_bindings(
 	warning_scope: String
 ) -> Dictionary:
 	var occupied := occupied_slots.duplicate(true)
-	var available_by_id := _slots_by_id(available_slots)
+	var available_by_id := JsonCoerceScript.index_by_id(available_slots)
 	var overflow_ids: Array = []
 	var warnings: Array = []
 	var errors: Array = []
@@ -2018,26 +2018,6 @@ static func _ordered_slots(values: Array) -> Array:
 		var right_priority := int(right.get("priority", 0))
 		return str(left.get("id", "")) < str(right.get("id", "")) if left_priority == right_priority else left_priority < right_priority
 	)
-	return result
-
-
-static func _slots_by_id(slots: Array) -> Dictionary:
-	var result: Dictionary = {}
-	for slot_value in slots:
-		var slot := _dict_view(slot_value)
-		var slot_id := str(slot.get("id", ""))
-		if not slot_id.is_empty():
-			result[slot_id] = slot
-	return result
-
-
-static func _routes_by_id(routes: Array) -> Dictionary:
-	var result: Dictionary = {}
-	for route_value in routes:
-		var route := _dict_view(route_value)
-		var route_id := str(route.get("id", ""))
-		if not route_id.is_empty():
-			result[route_id] = route
 	return result
 
 

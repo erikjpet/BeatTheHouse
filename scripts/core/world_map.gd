@@ -153,7 +153,7 @@ func route_for_target_prepared(map_data: Dictionary, current_id: String, target_
 		direct_blocks = maxi(1, ceili(direct_distance * 15.0))
 	var route := library.route(destination_id).duplicate(true) if library != null else {}
 	var edge_lookup_value: Variant = path_query.get("edges_by_id", {})
-	var edge_lookup: Dictionary = edge_lookup_value if typeof(edge_lookup_value) == TYPE_DICTIONARY else _index_by_id(normalized.get("edges", []))
+	var edge_lookup: Dictionary = edge_lookup_value if typeof(edge_lookup_value) == TYPE_DICTIONARY else JsonCoerceScript.index_by_id(normalized.get("edges", []))
 	var totals := _path_totals(edge_lookup, path)
 	var distance_blocks := direct_blocks if direct_blocks > 0 else maxi(1, totals.blocks)
 	var band := _distance_band(distance_blocks)
@@ -409,19 +409,6 @@ static func _visible_ids_and_lookup(map_data: Dictionary) -> Dictionary:
 	return {"ids": ids, "lookup": lookup}
 
 
-static func _index_by_id(entries: Variant) -> Dictionary:
-	var result: Dictionary = {}
-	if typeof(entries) != TYPE_ARRAY:
-		return result
-	for entry in entries:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var entry_id := str(entry.get("id", ""))
-		if not entry_id.is_empty():
-			result[entry_id] = entry
-	return result
-
-
 static func are_neighbors(map_data: Dictionary, a: String, b: String) -> bool:
 	return not edge_between(map_data, a, b).is_empty()
 
@@ -448,7 +435,7 @@ static func prepare_path_query(map_data: Dictionary, source_node_id: String, vis
 		"source_node_id": source_id,
 		"visible_only": visible_only,
 		"previous_by_node_id": _route_predecessors(normalized, source_id, visible_only, visible_lookup),
-		"edges_by_id": _index_by_id(normalized.get("edges", [])),
+		"edges_by_id": JsonCoerceScript.index_by_id(normalized.get("edges", [])),
 		"visible_node_ids": visible_lookup,
 	}
 
@@ -583,7 +570,7 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	var total_limit := maxi(0, max_total)
 	var new_limit := mini(maxi(0, max_new), total_limit)
 	var enabled_lookup := _enabled_target_lookup(enabled_target_ids)
-	var node_lookup := _index_by_id(normalized.get("nodes", []))
+	var node_lookup := JsonCoerceScript.index_by_id(normalized.get("nodes", []))
 	var edge_lookup: Dictionary = path_query.edges_by_id
 	var visited_path := JsonCoerceScript._string_array(normalized.get("visited_path", []))
 	var previous: Dictionary = path_query.previous_by_node_id
