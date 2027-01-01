@@ -516,13 +516,7 @@ func surface_intent_in_steps(surface_action: String, index: int, confirm_request
 			and _can_stage_without_map(surface_action, str(command.get("action_id", "")))
 	if not _sealed_action_host_publish(candidate, surface_action, staging_table_action):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack host could not publish the staged action.")
-	if command.has("_sealed_action_host_delivery"):
-		command["_sealed_action_host_prepared"] = {
-			"candidate": candidate,
-			"ledger": ledger,
-			"delivery": command.get("_sealed_action_host_delivery", {}),
-		}
-		_sealed_action_host_prepare_direct_resolution(command, candidate)
+	_prepare_published_delivery(command, candidate, ledger)
 	command["surface_transient"] = true
 	return command
 
@@ -599,17 +593,18 @@ func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
 	_sealed_action_host_store_ledger(candidate, ledger)
 	if not _sealed_action_host_publish(candidate):
 		return _sealed_action_host_rejection("internal_fail_closed", "Blackjack host could not publish the auto action.")
-	if command.has("_sealed_action_host_delivery"):
-		command["_sealed_action_host_prepared"] = {
-			"candidate": candidate,
-			"ledger": ledger,
-			"delivery": command.get("_sealed_action_host_delivery", {}),
-		}
-		_sealed_action_host_prepare_direct_resolution(command, candidate)
+	_prepare_published_delivery(command, candidate, ledger)
 	return command
 
 
-func _sealed_action_host_prepare_direct_resolution(command: Dictionary, candidate: RunState) -> void:
+func _prepare_published_delivery(command: Dictionary, candidate: RunState, ledger: Dictionary) -> void:
+	if not command.has("_sealed_action_host_delivery"):
+		return
+	command["_sealed_action_host_prepared"] = {
+		"candidate": candidate,
+		"ledger": ledger,
+		"delivery": command.get("_sealed_action_host_delivery", {}),
+	}
 	var predicate := StringName(_foundation.action_authority_contract.get("prepared_surface_direct_resolve_predicate_method", &""))
 	if predicate == &"" or not _foundation.current_game.has_method(predicate):
 		return
