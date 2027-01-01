@@ -1557,27 +1557,27 @@ static func _apply_mutations(target: Dictionary, mutations: Dictionary, generati
 	_apply_id_delta(target, "travel_hooks", mutations.get("travel_hooks_add", []), [])
 	_apply_id_delta(target, "service_pool" if generation else "service_ids", mutations.get("service_add", []), mutations.get("service_remove", []))
 	_apply_item_offer_delta(target, "scenario_item_offers" if generation else "item_offers", mutations.get("item_offer_add", []), mutations.get("item_offer_remove", []))
-	if mutations.has("economic_profile_overrides"):
-		target["economic_profile"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("economic_profile", {})), JsonCoerceScript._copy_dict(mutations.get("economic_profile_overrides", {})))
-	if mutations.has("game_modifier_hooks"):
-		target["scenario_game_modifiers"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("scenario_game_modifiers", {})), JsonCoerceScript._copy_dict(mutations.get("game_modifier_hooks", {})))
-	if mutations.has("music_profile_override"):
-		target["music_profile"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("music_profile", {})), JsonCoerceScript._copy_dict(mutations.get("music_profile_override", {})))
-	if mutations.has("presentation"):
-		var presentation := JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("scenario_presentation", {})), JsonCoerceScript._copy_dict(mutations.get("presentation", {})))
-		target["scenario_presentation"] = presentation
-		target["visual_context"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("visual_context", {})), presentation)
+	_merge_override(target, "economic_profile", mutations, "economic_profile_overrides")
+	_merge_override(target, "scenario_game_modifiers", mutations, "game_modifier_hooks")
+	_merge_override(target, "music_profile", mutations, "music_profile_override")
+	if _merge_override(target, "scenario_presentation", mutations, "presentation"):
+		target["visual_context"] = JsonCoerceScript.merge_dicts(_dict_view(target.get("visual_context")), target["scenario_presentation"])
 	if mutations.has("exclusive_opportunity"):
 		target["scenario_exclusive_opportunity"] = JsonCoerceScript._copy_dict(mutations.get("exclusive_opportunity", {}))
-	if mutations.has("security_overrides"):
-		target["security_profile"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("security_profile", {})), JsonCoerceScript._copy_dict(mutations.get("security_overrides", {})))
-	if mutations.has("hook_flags"):
-		target["scenario_hook_flags"] = JsonCoerceScript.merge_dicts(JsonCoerceScript._copy_dict(target.get("scenario_hook_flags", {})), JsonCoerceScript._copy_dict(mutations.get("hook_flags", {})))
+	_merge_override(target, "security_profile", mutations, "security_overrides")
+	_merge_override(target, "scenario_hook_flags", mutations, "hook_flags")
 	if mutations.has("travel_lock_actions"):
 		var lock_actions := maxi(0, int(mutations.get("travel_lock_actions", 0)))
 		target["travel_locked_actions"] = lock_actions
 		if not generation:
 			target["travel_lock_remaining"] = lock_actions
+
+
+static func _merge_override(target: Dictionary, field: String, mutations: Dictionary, key: String) -> bool:
+	if not mutations.has(key):
+		return false
+	target[field] = JsonCoerceScript.merge_dicts(_dict_view(target.get(field)), _dict_view(mutations[key]))
+	return true
 
 
 static func _apply_exclusive_opportunity(environment: Dictionary) -> void:
