@@ -340,25 +340,7 @@ func publish_resolved_event_membership(environment: Dictionary, event_id: String
 	var live_ids := EnvironmentObjectManifestScript.physical_ids(canonical)
 	for id in live_ids:
 		if not prior_ids.has(id): return null
-	var layout := _dict(candidate.get("layout", {})).duplicate(true)
-	var bindings := _dict(layout.get("slot_bindings", {})).duplicate(true)
-	var rects := _dict(layout.get("object_rects", {})).duplicate(true)
-	var overflow := JsonCoerceScript._string_array(layout.get("slot_overflow_ids", []))
-	var changed := false
-	for id in resolved_ids:
-		if live_ids.has(id): continue
-		changed = bindings.has(id) or rects.has(id) or overflow.has(id) or changed
-		bindings.erase(id)
-		rects.erase(id)
-		overflow.erase(id)
-	if changed:
-		overflow.sort()
-		layout["slot_bindings"] = bindings
-		layout["object_rects"] = rects
-		layout["slot_overflow_ids"] = overflow
-		layout["slot_binding_digest"] = EnvironmentSlotBinderScript.binding_digest(bindings)
-		layout.erase("grounding_signature")
-		candidate["layout"] = layout
+	EnvironmentSlotBinderScript.release_event_bindings(candidate, resolved_ids, live_ids)
 	var released_surface := EnvironmentPlacementScript.surface_map(candidate)
 	var released_entries := EnvironmentInstanceScript._physical_manifest_layout_entries(candidate, released_surface)
 	if released_surface != surface or released_entries != entries: return null

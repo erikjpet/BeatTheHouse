@@ -2,6 +2,7 @@ class_name EnvironmentSlotBinder
 extends RefCounted
 
 const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
+const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/rooms/environment_object_manifest.gd")
 const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
@@ -1279,6 +1280,29 @@ static func _warn_missing_family_slot(scope: String, identity: String, slot_fami
 	var warning := "%s has no free compatible authored %s.%s slot for %s; add a hand-placed %s slot in placement_surfaces.json." % [scope, slot_family, placement_class, identity, slot_family]
 	warnings.append(warning)
 	errors.append(warning)
+
+
+# Resolving an event can leave another object using its presentation ID.
+static func release_event_bindings(environment: Dictionary, resolved_ids: Dictionary, live_ids: Dictionary) -> void:
+	var layout := _dict(environment.get("layout", {}))
+	var bindings := _dict(layout.get("slot_bindings", {}))
+	var rects := _dict(layout.get("object_rects", {}))
+	var overflow := JsonCoerceScript._string_array(layout.get("slot_overflow_ids", []))
+	var changed := false
+	for id in resolved_ids:
+		if live_ids.has(id): continue
+		changed = bindings.has(id) or rects.has(id) or overflow.has(id) or changed
+		bindings.erase(id)
+		rects.erase(id)
+		overflow.erase(id)
+	if changed:
+		overflow.sort()
+		layout["slot_bindings"] = bindings
+		layout["object_rects"] = rects
+		layout["slot_overflow_ids"] = overflow
+		layout["slot_binding_digest"] = binding_digest(bindings)
+		layout.erase("grounding_signature")
+		environment["layout"] = layout
 
 
 static func binding_digest(bindings: Dictionary, mode := PureValueMemo.Mode.COPY) -> String:

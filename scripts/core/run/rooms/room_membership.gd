@@ -378,27 +378,7 @@ static func prepare_resolved_event(run: RunState, event_id: String, profile_stag
 		if not prior_physical_ids.has(physical_id_value):
 			return run.prepare_current_environment_object_membership_for_publication()
 
-	var layout := JsonCoerceScript._copy_dict(run.current_environment.get("layout", {}))
-	var bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
-	var object_rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-	var overflow_ids := JsonCoerceScript._string_array(layout.get("slot_overflow_ids", []))
-	var binding_changed := false
-	for binding_id_value in resolved_binding_ids.keys():
-		var binding_id := str(binding_id_value)
-		if live_physical_ids.has(binding_id):
-			continue
-		binding_changed = bindings.has(binding_id) or object_rects.has(binding_id) or overflow_ids.has(binding_id) or binding_changed
-		bindings.erase(binding_id)
-		object_rects.erase(binding_id)
-		overflow_ids.erase(binding_id)
-	if binding_changed:
-		overflow_ids.sort()
-		layout["slot_bindings"] = bindings
-		layout["object_rects"] = object_rects
-		layout["slot_overflow_ids"] = overflow_ids
-		layout["slot_binding_digest"] = EnvironmentSlotBinderScript.binding_digest(bindings)
-		layout.erase("grounding_signature")
-		run.current_environment["layout"] = layout
+	EnvironmentSlotBinderScript.release_event_bindings(run.current_environment, resolved_binding_ids, live_physical_ids)
 	if profile_stages:
 		profile_timing["binding_release"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
