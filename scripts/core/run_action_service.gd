@@ -940,8 +940,20 @@ func _visible_hook_option(kind: String, hook_id: String, selected_hook_id: Strin
 func hook_option(kind: String, hook_id: String, selected_hook_id: String = "", reserved_bankroll_credit: int = 0) -> Dictionary:
 	var definition := hook_definition(kind, hook_id)
 	var display_name := hook_display_name(kind, hook_id, definition)
-	var summary := str(definition.get("description", definition.get("summary", ""))) if not definition.is_empty() else ""
 	var hook_status := hook_run_status(kind, definition, reserved_bankroll_credit)
+	var option: Dictionary
+	if kind == "service":
+		# Service effects depend on the definition and live quote. Loans also read debts and collateral.
+		option = PureValueMemo.get_value(&"service_option", [hook_id, definition, display_name, hook_status],
+			_build_hook_option.bind(kind, hook_id, definition, display_name, hook_status))
+	else:
+		option = _build_hook_option(kind, hook_id, definition, display_name, hook_status)
+	option["selected"] = hook_id == selected_hook_id
+	return option
+
+
+func _build_hook_option(kind: String, hook_id: String, definition: Dictionary, display_name: String, hook_status: Dictionary) -> Dictionary:
+	var summary := str(definition.get("description", definition.get("summary", ""))) if not definition.is_empty() else ""
 	var deltas := hook_result_deltas(definition, kind, hook_status)
 	var loan_terms := lender_loan_terms(definition, deltas) if kind == "lender" else {}
 	var terms_summary := str(loan_terms.get("summary", ""))
@@ -988,7 +1000,6 @@ func hook_option(kind: String, hook_id: String, selected_hook_id: String = "", r
 		"surface": str(definition.get("surface", "")),
 		"asset_path": str(definition.get("asset_path", "")),
 		"attribute_badges": attribute_badges,
-		"selected": hook_id == selected_hook_id,
 	}
 
 
