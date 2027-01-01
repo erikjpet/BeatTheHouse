@@ -438,20 +438,19 @@ static func sync_all_manifest_entries(run: RunState, environment: Dictionary) ->
 	return changed
 
 
-static func retain_other_manifest_entries(prior_entries: Array, owned_sources: Array) -> Array:
+static func publish_runtime_manifest_entries(environment: Dictionary, owned_sources: Array, additions: Array) -> bool:
+	var prior_entries := runtime_entries_view(environment)
 	var next_entries: Array = []
-	for entry_value in prior_entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry := entry_value as Dictionary
-		if not owned_sources.has(str(entry.get("runtime_owner", ""))):
-			next_entries.append(entry.duplicate(true))
-	return next_entries
-
-
-static func publish_runtime_manifest_entries(environment: Dictionary, prior_entries: Array, next_entries: Array) -> bool:
+	for entry in prior_entries:
+		if entry is Dictionary and not owned_sources.has(str(entry.get("runtime_owner", ""))):
+			next_entries.append(entry)
+	var retained := next_entries.size()
+	next_entries.append_array(additions)
 	if prior_entries == next_entries:
 		return false
+	# Only a replacement needs its own copies of other producers' rows.
+	for index in retained:
+		next_entries[index] = next_entries[index].duplicate(true)
 	if next_entries.is_empty():
 		environment.erase("runtime_object_manifest_entries")
 	else:
@@ -461,8 +460,7 @@ static func publish_runtime_manifest_entries(environment: Dictionary, prior_entr
 
 static func _sync_contextual_manifest_entries(run: RunState, environment: Dictionary) -> bool:
 	var owned_sources := ["crew_presence", "delivery_physical", "delivery_contact", "home_return_exit"]
-	var prior_entries := runtime_entries_view(environment)
-	var next_entries := retain_other_manifest_entries(prior_entries, owned_sources)
+	var next_entries: Array = []
 
 	var crew_index := 0
 	for presence_value in JsonCoerceScript._copy_array(environment.get("crew_presence", [])):
@@ -588,12 +586,12 @@ static func _sync_contextual_manifest_entries(run: RunState, environment: Dictio
 			"action_ids": ["enter_room"],
 		})
 
-	return publish_runtime_manifest_entries(environment, prior_entries, next_entries)
+	return publish_runtime_manifest_entries(environment, owned_sources, next_entries)
 
 
 static func _sync_numbers_manifest_entries(run: RunState, environment: Dictionary) -> bool:
-	var prior_entries := runtime_entries_view(environment)
-	var next_entries := retain_other_manifest_entries(prior_entries, ["numbers_runtime"])
+	var owned_sources := ["numbers_runtime"]
+	var next_entries: Array = []
 
 	var venue_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
 	var current_layer := str(environment.get("current_layer_id", environment.get("layer_id", ""))).strip_edges()
@@ -642,15 +640,15 @@ static func _sync_numbers_manifest_entries(run: RunState, environment: Dictionar
 			"action_ids": [],
 		})
 
-	return publish_runtime_manifest_entries(environment, prior_entries, next_entries)
+	return publish_runtime_manifest_entries(environment, owned_sources, next_entries)
 
 
 static func sync_crew_heist_manifest_entries(environment: Dictionary) -> bool:
 	const RUNTIME_OWNER := "crew_heist_live_table"
 	const EVENT_ID := "heist_live_table"
 	const OBJECT_ID := "event:heist_live_table"
-	var prior_entries := runtime_entries_view(environment)
-	var next_entries := retain_other_manifest_entries(prior_entries, [RUNTIME_OWNER])
+	var owned_sources := [RUNTIME_OWNER]
+	var next_entries: Array = []
 
 	var archetype_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
 	var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
@@ -677,4 +675,4 @@ static func sync_crew_heist_manifest_entries(environment: Dictionary) -> bool:
 			"metadata": {"role": "staff", "runtime_event_id": EVENT_ID},
 		})
 
-	return publish_runtime_manifest_entries(environment, prior_entries, next_entries)
+	return publish_runtime_manifest_entries(environment, owned_sources, next_entries)

@@ -158,10 +158,8 @@ static func _floor_character(index: int, object_id: String, render_key: String, 
 
 
 static func sync_runtime_object_manifest_entries(run: RunState, environment: Dictionary) -> bool:
-	var prior_entries := RoomMembership.runtime_entries_view(environment)
-	var next_entries := RoomMembership.retain_other_manifest_entries(prior_entries, ["grand_casino_living_floor"])
-	next_entries.append_array(_runtime_object_manifest_entries(run, environment))
-	return RoomMembership.publish_runtime_manifest_entries(environment, prior_entries, next_entries)
+	var entries := _runtime_object_manifest_entries(run, environment)
+	return RoomMembership.publish_runtime_manifest_entries(environment, ["grand_casino_living_floor"], entries)
 
 
 static func advance_staff_day_rollovers(run: RunState, previous_day: int, next_day: int) -> void:
