@@ -313,7 +313,27 @@ static func _read_packages(root_path: String, files: Array) -> Array:
 static func _read_package(root_path: String, file_name: String) -> Dictionary:
 	var failures: Array = []
 	var parsed := _parse_dictionary("%s/%s" % [root_path.trim_suffix("/"), file_name], failures)
+	if root_path == DEFAULT_ROOT and parsed.has("web_sequence_fields"):
+		parsed["scenarios"] = _unpack_web_records(parsed["scenarios"], parsed["web_sequence_fields"])
+		parsed.erase("web_sequence_fields")
 	return {"file_name": file_name, "parsed": parsed, "failures": failures}
+
+
+# Web staging puts a field list index after each record's values and
+# null after plain arrays. Only the freshly parsed package owns these arrays.
+static func _unpack_web_records(values: Array, fields: Array) -> Variant:
+	var group: Variant = values.pop_back()
+	if group == null:
+		for i in values.size():
+			if values[i] is Array:
+				values[i] = _unpack_web_records(values[i], fields)
+		return values
+	var record := {}
+	var keys: Array = fields[int(group)]
+	for i in keys.size():
+		var value: Variant = values[i]
+		record[keys[i]] = _unpack_web_records(value, fields) if value is Array else value
+	return record
 
 
 static func _parse_dictionary(path: String, failures: Array) -> Dictionary:
