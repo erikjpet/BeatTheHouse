@@ -244,7 +244,7 @@ static func _resolve_terminal_scenario_action_aliases(candidate: Dictionary) -> 
 static func prepare_in_steps(run: RunState, reuse_accepted_membership: bool, frame_boundary: Signal = Signal()) -> Dictionary:
 	if reuse_accepted_membership and run._room_presentation_publication != null \
 			and not run.is_layered_environment() and not run._is_grand_casino_environment(run.current_environment) \
-			and not run._room_presentation_publication.proof_for_live_environment(run.current_environment).is_empty():
+			and run._room_presentation_publication.has_live_proof(run.current_environment):
 		return await _store_current_published_environment_membership(run, frame_boundary)
 	var reconciled := await reconcile_in_steps(run, run.current_environment, false, frame_boundary)
 	if not bool(reconciled.get("ok", false)):

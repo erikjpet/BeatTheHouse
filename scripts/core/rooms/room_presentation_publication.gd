@@ -189,16 +189,20 @@ func _presentation_base_records(environment: Dictionary) -> Array:
 
 func matches_environment(environment: Dictionary) -> bool:
 	# Used only at a causal mutation boundary, never by a catalog getter.
+	return _matches_inputs(environment, _environment)
+
+
+func _matches_inputs(environment: Dictionary, expected: Dictionary) -> bool:
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
-	return shell == _environment and _can_reuse_proof() \
+	return shell == expected and _can_reuse_proof() \
 			and _game_authority_input_view(environment) == _authority_game_inputs
 
 
 # A repeated publish must also account for the authored placement surface,
 # which can change independently of the live room during a layout edit.
 func can_republish(environment: Dictionary) -> bool:
-	return bool(_proof.get("ok", false)) and matches_environment(environment) \
+	return has_live_proof(environment) \
 		and _matches_surface(EnvironmentPlacementScript.surface_map(environment))
 
 
@@ -208,8 +212,35 @@ func _matches_surface(surface: Dictionary) -> bool:
 	return _surface_input != null and (is_same(surface, _surface_input) or var_to_bytes(surface) == var_to_bytes(_surface_input))
 
 
+func has_live_proof(environment: Dictionary) -> bool:
+	return bool(_proof.get("ok", false)) and matches_environment(environment)
+
+
+func _slot_revision_advanced(environment: Dictionary) -> bool:
+	# Opening Slots adds the foreground game and the first scheduler revision.
+	# Carry those scalars forward only for the same installed cabinet.
+	var revision: Variant = environment.get("environment_runtime_revision")
+	var prior: Variant = _environment.get("environment_runtime_revision", 0)
+	return revision is int and prior is int and int(revision) > int(prior) \
+			and environment.get("active_game_id") == "slot" \
+			and (not _environment.has("active_game_id") or _environment["active_game_id"] == "slot") \
+			and bool(_dict(_authority_game_inputs.get("slot")).get("installed", false))
+
+
+# Changing the bet can advance the cabinet clock without taking a turn.
+# Verify every other room input, including the placement surface and hooks.
+func _matches_slot_controls(environment: Dictionary) -> bool:
+	if not _slot_revision_advanced(environment):
+		return false
+	var expected := _environment.duplicate(false)
+	expected["active_game_id"] = "slot"
+	expected["environment_runtime_revision"] = environment["environment_runtime_revision"]
+	return _matches_inputs(environment, expected) \
+			and _matches_surface(EnvironmentPlacementScript.surface_map(environment))
+
+
 func proof_for_live_environment(environment: Dictionary) -> Dictionary:
-	if not bool(_proof.get("ok", false)) or not matches_environment(environment):
+	if not bool(_proof.get("ok", false)) or not (matches_environment(environment) or _matches_slot_controls(environment)):
 		return {}
 	return _proof.duplicate(true)
 
@@ -240,14 +271,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int, ph
 	shell.erase("game_states")
 	var expected := _environment.duplicate(false)
 	expected["turns"] = next
-	# Opening Slots adds the foreground game and the first scheduler revision.
-	# Carry those scalars forward only for the same installed cabinet.
-	var revision: Variant = environment.get("environment_runtime_revision")
-	var prior: Variant = _environment.get("environment_runtime_revision", 0)
-	var slot_write: bool = revision is int and prior is int and int(revision) > int(prior) \
-			and environment.get("active_game_id") == "slot" \
-			and (not _environment.has("active_game_id") or _environment["active_game_id"] == "slot") \
-			and bool(_dict(_authority_game_inputs.get("slot")).get("installed", false))
+	var slot_write := _slot_revision_advanced(environment)
 	if phase_write:
 		var counter: Variant = _environment.get("scenario_phase_action_counter")
 		var state := _dict(_environment.get("scenario_state"))
@@ -261,7 +285,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int, ph
 		expected["scenario_phase_action_counter"] = updated["phase_action_counter"]
 	elif slot_write:
 		expected["active_game_id"] = "slot"
-		expected["environment_runtime_revision"] = revision
+		expected["environment_runtime_revision"] = environment["environment_runtime_revision"]
 	var game_inputs := _game_authority_input_view(environment)
 	if not _can_reuse_proof() or shell != expected or game_inputs != _authority_game_inputs:
 		return null
