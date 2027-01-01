@@ -336,6 +336,7 @@ struct Kernel {
   bool call_write_body_state = true;
   bool call_capture_previous_views = false;
   bool call_capture_previous_packed = false;
+  bool previous_call_had_views = false;
   bool call_capture_current_views = false;
   bool call_capture_current_packed = false;
   Kernel(Dictionary s, const Dictionary &c) : state(s), g(geometry(s)) {
@@ -352,6 +353,7 @@ struct Kernel {
     call_capture_current_packed = bool(c.get("capture_current_packed", false));
   }
   void resume(Dictionary s, const Dictionary &c) {
+    previous_call_had_views = call_capture_current_views;
     state = s;
     bind_call_context(c);
   }
@@ -1543,8 +1545,12 @@ struct Kernel {
     const bool capture_previous_views = call_capture_previous_views;
     const bool capture_previous_packed = call_capture_previous_packed;
     const bool capture_previous = capture_previous_views || capture_previous_packed;
+    // On consecutive desktop frames the script already has the previous views.
+    // A single tick only needs the contact counts from that same pair of piles.
+    const bool capture_motion = capture_previous ||
+                                (ticks == 1 && previous_call_had_views && call_capture_current_views);
     for (int64_t t = 0; t < ticks; ++t) {
-      if (capture_previous && t == ticks - 1) {
+      if (capture_motion && t == ticks - 1) {
         presentation_previous_motion.clear();
         presentation_previous_motion.reserve(b.size());
         for (const Body &q : b)
@@ -1669,6 +1675,8 @@ struct Kernel {
       if (capture_previous_packed)
         out["presentation_previous_packed"] = presentation_previous_packed;
       out["presentation_previous_face_y"] = presentation_previous_face_y;
+    }
+    if (capture_motion) {
       int64_t plate_block_count = 0, moving_under_face = 0;
       const int64_t current_face_y = int64_t(state.get("face_y", face_y(g, 0)));
       const int64_t face_delta = current_face_y - presentation_previous_face_y;
