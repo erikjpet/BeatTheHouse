@@ -564,10 +564,9 @@ static func _validated_expiry_boundary_records(state: Dictionary, definition: Di
 
 static func _replay_causal_records(initial: Dictionary, definition: Dictionary, causal_records: Array, fact_batch_records: Array, delivered_history: Array = [], delivery_receipts: Array = []) -> Dictionary:
 	var state := initial.duplicate(true)
-	var initial_delivery_restore := _restore_replayed_event_request_deliveries(state, delivered_history, delivery_receipts)
-	if not bool(initial_delivery_restore.get("ok", false)):
-		return {"ok": false, "state": initial, "errors": JsonCoerceScript._copy_array(initial_delivery_restore.get("errors", []))}
-	state = JsonCoerceScript._copy_dict(initial_delivery_restore.get("state", state))
+	var delivery_errors := _restore_replayed_event_request_deliveries(state, delivered_history, delivery_receipts)
+	if not delivery_errors.is_empty():
+		return {"ok": false, "state": initial, "errors": delivery_errors}
 	var record_index := 0
 	var expected_fact_batch_ordinal := 0
 	while record_index < causal_records.size():
@@ -600,10 +599,9 @@ static func _replay_causal_records(initial: Dictionary, definition: Dictionary, 
 			if not bool(flushed.get("ok", false)):
 				return {"ok": false, "state": initial, "errors": ["scenario causal replay rejected a journaled fact batch: %s" % JSON.stringify(flushed.get("errors", []))]}
 			state = JsonCoerceScript._copy_dict(flushed.get("state", state))
-			var fact_delivery_restore := _restore_replayed_event_request_deliveries(state, delivered_history, delivery_receipts)
-			if not bool(fact_delivery_restore.get("ok", false)):
-				return {"ok": false, "state": initial, "errors": JsonCoerceScript._copy_array(fact_delivery_restore.get("errors", []))}
-			state = JsonCoerceScript._copy_dict(fact_delivery_restore.get("state", state))
+			delivery_errors = _restore_replayed_event_request_deliveries(state, delivered_history, delivery_receipts)
+			if not delivery_errors.is_empty():
+				return {"ok": false, "state": initial, "errors": delivery_errors}
 			var replayed_batches := JsonCoerceScript._copy_array(state.get("fact_flush_batch_records", []))
 			if replayed_batches.is_empty() or SequenceRuntimeScript.content_fingerprint(replayed_batches.back()) != SequenceRuntimeScript.content_fingerprint(batch):
 				return {"ok": false, "state": initial, "errors": ["scenario causal replay did not reproduce the exact authenticated fact batch delimiter"]}
@@ -622,10 +620,9 @@ static func _replay_causal_records(initial: Dictionary, definition: Dictionary, 
 		if not bool(result.get("ok", false)):
 			return {"ok": false, "state": initial, "errors": ["scenario causal replay rejected a journaled %s: %s" % [kind, JSON.stringify(result.get("errors", []))]]}
 		state = JsonCoerceScript._copy_dict(result.get("state", state))
-		var delivery_restore := _restore_replayed_event_request_deliveries(state, delivered_history, delivery_receipts)
-		if not bool(delivery_restore.get("ok", false)):
-			return {"ok": false, "state": initial, "errors": JsonCoerceScript._copy_array(delivery_restore.get("errors", []))}
-		state = JsonCoerceScript._copy_dict(delivery_restore.get("state", state))
+		delivery_errors = _restore_replayed_event_request_deliveries(state, delivered_history, delivery_receipts)
+		if not delivery_errors.is_empty():
+			return {"ok": false, "state": initial, "errors": delivery_errors}
 		record_index += 1
 	if expected_fact_batch_ordinal != fact_batch_records.size():
 		return {"ok": false, "state": initial, "errors": ["scenario causal replay did not consume every authenticated fact batch delimiter"]}
@@ -634,12 +631,13 @@ static func _replay_causal_records(initial: Dictionary, definition: Dictionary, 
 	return {"ok": true, "state": state, "errors": []}
 
 
-static func _restore_replayed_event_request_deliveries(state_value: Dictionary, delivered_history: Array, delivery_receipts: Array) -> Dictionary:
-	var state := state_value.duplicate(true)
+# Replay owns the state. Stage just the three delivery lists until the
+# prefix and each matching request have been checked.
+static func _restore_replayed_event_request_deliveries(state: Dictionary, delivered_history: Array, delivery_receipts: Array) -> Array:
 	var restored_history := JsonCoerceScript._copy_array(state.get("event_request_history", []))
 	var restored_receipts := JsonCoerceScript._copy_array(state.get("event_request_delivery_receipts", []))
 	if restored_history.size() != restored_receipts.size() or restored_history.size() > delivered_history.size():
-		return {"ok": false, "state": state_value, "errors": ["scenario replayed event-request delivery prefix is invalid"]}
+		return ["scenario replayed event-request delivery prefix is invalid"]
 	var queue := JsonCoerceScript._copy_array(state.get("event_request_queue", []))
 	while restored_history.size() < delivered_history.size():
 		var index := restored_history.size()
@@ -654,14 +652,14 @@ static func _restore_replayed_event_request_deliveries(state_value: Dictionary, 
 			break
 		var replayed_request := JsonCoerceScript._copy_dict(queue[queue_index])
 		if SequenceRuntimeScript.content_fingerprint(replayed_request) != SequenceRuntimeScript.content_fingerprint(expected):
-			return {"ok": false, "state": state_value, "errors": ["scenario replayed event request differs from its authenticated delivery history"]}
+			return ["scenario replayed event request differs from its authenticated delivery history"]
 		queue.remove_at(queue_index)
 		restored_history.append(expected)
 		restored_receipts.append(expected_id)
 	state["event_request_queue"] = queue
 	state["event_request_history"] = restored_history
 	state["event_request_delivery_receipts"] = restored_receipts
-	return {"ok": true, "state": state, "errors": []}
+	return []
 
 
 static func _exact_replay_journal_errors(stored: Dictionary, replayed: Dictionary) -> Array:
