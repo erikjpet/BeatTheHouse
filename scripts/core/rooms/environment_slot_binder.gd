@@ -147,7 +147,7 @@ static func bind_base_layout(environment: Dictionary, active_entries: Array, sha
 		if slot_family.is_empty():
 			errors.append("%s physical object %s is missing a valid four-family slot assignment." % [warning_scope, object_id])
 			continue
-		var preference_data := _slot_preference(surface_map, entry, object_id)
+		var preference_data := _slot_preference(surface_map, entry, object_id, slot_family)
 		var preference := str(preference_data.get("slot_id", "")).strip_edges()
 		# Keep late decorative records out of persisted inventory.
 		var candidate_slots := _candidate_slots_for_preference(surface_map, slot_family, preference_data, family_slots)
@@ -747,7 +747,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 		if slot_family.is_empty():
 			errors.append("base record binding physical object %s is missing a valid four-family slot assignment." % object_id)
 			continue
-		var preference_data := _slot_preference(surface_map, binding_entry, object_id)
+		var preference_data := _slot_preference(surface_map, binding_entry, object_id, slot_family)
 		var preference := str(preference_data.get("slot_id", "")).strip_edges()
 		var minimum_size := MIN_INTERACTIVE_TARGET if bool(record.get("interactive", true)) else Vector2.ZERO
 		var candidate_slots := _candidate_slots_for_preference(surface_map, slot_family, preference_data, family_slots)
@@ -951,7 +951,8 @@ static func bind_scenario_visuals(environment: Dictionary, visual_entries: Array
 			elif not route_geometry_valid:
 				errors.append("Scenario visual %s route %s has invalid, incompatible, or disconnected authored endpoints." % [identity, route_id])
 		else:
-			var preference_data := _slot_preference(surface_map, entry, identity, position_key, stable_id)
+			var preference_family := authored_entry_slot_family(surface_map, entry, identity)
+			var preference_data := _slot_preference(surface_map, entry, identity, preference_family, position_key, stable_id)
 			var preference := str(preference_data.get("slot_id", "")).strip_edges()
 			if bool(preference_data.get("exact", false)):
 				var exact_slot := _dict(slots_by_id.get(preference, {}))
@@ -1543,10 +1544,10 @@ static func _slot_preference(
 	surface_map: Dictionary,
 	entry: Dictionary,
 	object_id: String,
+	family: String,
 	position_key: String = "",
 	stable_id: String = ""
 ) -> Dictionary:
-	var family := authored_entry_slot_family(surface_map, entry, object_id)
 	if family.is_empty() and object_id.begins_with("scenario::"):
 		family = "scenario"
 	if family == "scenario" and bool(surface_map.get("scenario_layout_scoped", false)):
@@ -1922,9 +1923,10 @@ static func _sort_for_binding(entries: Array, environment: Dictionary, surface_m
 	for entry_value in entries:
 		var sortable_entry := _dict_view(entry_value)
 		var sortable_id := str(sortable_entry.get("object_id", ""))
+		var family := authored_entry_slot_family(surface_map, sortable_entry, sortable_id)
 		entry_sort_keys[sortable_id] = {
 			"shop_order": _shop_item_order(environment, sortable_id),
-			"exact": bool(_slot_preference(surface_map, sortable_entry, sortable_id).get("exact", false)),
+			"exact": bool(_slot_preference(surface_map, sortable_entry, sortable_id, family).get("exact", false)),
 		}
 	entries.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 		var left := _dict_view(left_value)
