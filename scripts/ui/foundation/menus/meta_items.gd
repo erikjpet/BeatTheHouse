@@ -294,6 +294,7 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	if not bool(applied.get("ok", false)):
 		app.ui_recovery.restore(rollback)
 		return applied
+	applied["environment"] = app.run_state.current_environment.duplicate(true)
 	app.popup_choices.hide_event_choice_popup()
 	app.inventory_ui.hide_run_inventory_popup()
 	app.inventory_ui.hide_run_journal_popup()
@@ -377,7 +378,7 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 		app.run_state.home_state = home_state
 	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	app._refresh_run_action_service()
-	return {"ok": true, "errors": [], "environment": app.run_state.current_environment.duplicate(true)}
+	return {"ok": true, "errors": []}
 
 
 func last_night() -> void:
