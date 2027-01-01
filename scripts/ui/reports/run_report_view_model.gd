@@ -163,8 +163,8 @@ static func release_profile_snapshot(run_data: Dictionary) -> Dictionary:
 
 
 static func _crew_ledger(run_data: Dictionary) -> Dictionary:
-	var crew_state := JsonCoerceScript._copy_dict(run_data.get("crew_state", {}))
-	var trust := JsonCoerceScript._copy_dict(crew_state.get("trust", {}))
+	var crew_state := _readonly_dict(run_data.get("crew_state"))
+	var trust := _readonly_dict(crew_state.get("trust"))
 	var member_rows: Array = []
 	var standing_index := 0
 	for member_id_value in CrewStateModelScript.MEMBER_IDS:
@@ -176,7 +176,8 @@ static func _crew_ledger(run_data: Dictionary) -> Dictionary:
 			member_rows.append({"id": member_id, "label": str(CREW_MEMBER_LABELS.get(member_id, member_id.replace("crew_", "").capitalize())), "standing": rank})
 	var completed := 0
 	var abandoned := 0
-	for job_value in JsonCoerceScript._copy_dict(crew_state.get("jobs", {})).values():
+	var jobs := _readonly_dict(crew_state.get("jobs"))
+	for job_value in jobs.values():
 		if typeof(job_value) != TYPE_DICTIONARY or str((job_value as Dictionary).get("status", "")) != "resolved":
 			continue
 		var job_outcome := str((job_value as Dictionary).get("outcome", ""))
@@ -184,15 +185,15 @@ static func _crew_ledger(run_data: Dictionary) -> Dictionary:
 			completed += 1
 		elif job_outcome == "abandoned":
 			abandoned += 1
-	var heist := JsonCoerceScript._copy_dict(crew_state.get("crew_heist", {}))
+	var heist := _readonly_dict(crew_state.get("crew_heist"))
 	var result := {
-		"path_walked": not trust.is_empty() and _positive_value_count(trust) > 0 or not JsonCoerceScript._copy_dict(crew_state.get("jobs", {})).is_empty() or not heist.is_empty(),
+		"path_walked": not trust.is_empty() and _positive_value_count(trust) > 0 or not jobs.is_empty() or not heist.is_empty(),
 		"standing": str(CrewStateModelScript.RANK_IDS[standing_index]),
 		"members_met": member_rows,
 		"jobs_completed": completed,
 		"jobs_abandoned": abandoned,
 	}
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	var terminal_heist := str(run_data.get("run_status", "")) == RunState.RUN_STATUS_ENDED \
 		and str(flags.get("demo_victory_route", "")) == RunState.CREW_HEIST_ROUTE \
 		and str(heist.get("status", "")) == "completed"
@@ -261,7 +262,7 @@ static func _numbers_ledger(run_data: Dictionary) -> Dictionary:
 
 
 static func _games_ledger(run_data: Dictionary) -> Array:
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	var tallies := JsonCoerceScript._copy_dict(flags.get("profile_games_played", run_data.get("games_played", {})))
 	var rows: Array = []
 	for game_id_value in tallies.keys():
@@ -275,7 +276,7 @@ static func _games_ledger(run_data: Dictionary) -> Array:
 
 
 static func _deliveries_ledger(run_data: Dictionary) -> Dictionary:
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	return {
 		"runs_completed": maxi(0, int(flags.get("profile_delivery_runs_completed", 0))),
 		"packages_lost": maxi(0, int(flags.get("profile_delivery_packages_lost", 0))),
@@ -373,7 +374,7 @@ static func _positive_value_count(values: Dictionary) -> int:
 
 
 static func build_meta_reward(run_data: Dictionary) -> Dictionary:
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	var won := outcome_kind(str(run_data.get("run_status","")), str(run_data.get("run_failure_reason","")), bool(flags.get("demo_victory",false))) == "win"
 	var gold := int(flags.get("_meta_heist_gold", 0))
 	if won and gold > 0:
@@ -425,7 +426,7 @@ static func has_kept_sealed_reward(flags: Dictionary) -> bool:
 
 
 static func build_bag_reward(run_data: Dictionary) -> Dictionary:
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	var won := str(run_data.get("run_status", "")) == RunState.RUN_STATUS_ENDED and bool(flags.get("demo_victory", false))
 	var choices: Array = []
 	for marker_value in JsonCoerceScript._dictionary_array(run_data.get("pending_bags", []), false):
@@ -470,7 +471,7 @@ static func build_bag_reward(run_data: Dictionary) -> Dictionary:
 
 
 static func build_take_home_item_reward(run_data: Dictionary, item_catalog: Dictionary = {}) -> Dictionary:
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	var won := str(run_data.get("run_status", "")) == RunState.RUN_STATUS_ENDED and bool(flags.get("demo_victory", false))
 	var challenge := JsonCoerceScript._copy_dict(run_data.get("challenge_config", {}))
 	var modifiers := JsonCoerceScript._copy_dict(challenge.get("modifiers", {}))
@@ -527,7 +528,7 @@ static func outcome_kind(status: String, reason: String, victory: bool) -> Strin
 
 
 static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Dictionary:
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	var kind := outcome_kind(str(run_data.get("run_status", "")), str(run_data.get("run_failure_reason", "")), bool(flags.get("demo_victory", false)))
 	var won := kind == "win"
 	var tutorial_failure := _is_tutorial_failure(run_data)
@@ -591,8 +592,8 @@ static func build_outcome(run_data: Dictionary, registry: Dictionary) -> Diction
 
 static func _money_story_with_recorded_heist_payout(run_data: Dictionary, story_log: Array) -> Array:
 	if str(run_data.get("run_status", "")) != "ended": return story_log
-	var heist := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run_data.get("crew_state", {})).get("crew_heist", {}))
-	var flags := JsonCoerceScript._copy_dict(run_data.get("narrative_flags", {}))
+	var heist := _readonly_dict(_readonly_dict(run_data.get("crew_state")).get("crew_heist"))
+	var flags := _readonly_dict(run_data.get("narrative_flags"))
 	if str(heist.get("status", "")) != "completed" or str(heist.get("plan_id", "")) not in RunState.CrewHeistModelScript.PLAN_IDS \
 			or not bool(flags.get("demo_victory", false)) or str(flags.get("crew_heist_outcome", "")) != str(heist.get("outcome", "")) \
 			or str(flags.get("crew_heist_plan_id", "")) != str(heist.get("plan_id", "")):
