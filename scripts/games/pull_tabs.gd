@@ -149,22 +149,7 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 	deltas["story_log"] = [story_entry]
 	deltas["messages"] = [message]
 	deltas["ended"] = bool(heat.get("ended", false))
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
-		"action_id": "tab_detector_scan",
-		"action_kind": "cheat",
-		"stake": 0,
-		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": str(environment.get("id", "")),
-		"environment_archetype_id": str(environment.get("archetype_id", "")),
-		"message": message,
-	})
+	var result := _counter_action_result(environment, "tab_detector_scan", 0, message, deltas)
 	result["pull_tab_detector_active"] = next_active
 	result["pull_tab_peek_succeeded"] = peek_succeeded
 	result["pull_tab_peek_count"] = peek_count
@@ -883,22 +868,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	deltas["suspicion_delta"] = suspicion_delta
 	deltas["story_log"] = [story_entry]
 	deltas["messages"] = [message]
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
-		"action_id": action_id,
-		"action_kind": "cheat" if suspicion_delta > 0 else "legal",
-		"stake": price,
-		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": str(environment.get("id", "")),
-		"environment_archetype_id": str(environment.get("archetype_id", "")),
-		"message": message,
-	})
+	var result := _counter_action_result(environment, action_id, price, message, deltas)
 	_add_ticket_result_fields(result, ticket, deal, payout, price)
 	result["defer_bankroll_zero_failure"] = _should_defer_bankroll_zero_failure(run_state, bankroll_delta, machine)
 	result["pull_tab_detector_base_heat"] = detector_base_heat
@@ -908,6 +878,25 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	_advance_action_rng(rng)
 	GameModule.apply_result(run_state, result, rng)
 	return result
+
+
+func _counter_action_result(environment: Dictionary, action_id: String, stake: int, message: String, deltas: Dictionary) -> Dictionary:
+	return GameModule.build_action_result({
+		"ok": true,
+		"type": "game_action",
+		"source_id": get_id(),
+		"game_id": get_id(),
+		"action_id": action_id,
+		"action_kind": "cheat" if action_id == "tab_detector_scan" or int(deltas["suspicion_delta"]) > 0 else "legal",
+		"stake": stake,
+		"bankroll_delta": deltas["bankroll_delta"],
+		"suspicion_delta": deltas["suspicion_delta"],
+		"deltas": deltas,
+		"won": false,
+		"environment_id": str(environment.get("id", "")),
+		"environment_archetype_id": str(environment.get("archetype_id", "")),
+		"message": message,
+	})
 
 
 func _resolve_ticket_set_purchase(run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary) -> Dictionary:
@@ -1026,22 +1015,7 @@ func _resolve_ticket_set_purchase(run_state: RunState, environment: Dictionary, 
 	deltas["story_log"] = story_log
 	deltas["messages"] = [message]
 	deltas["ended"] = bool(detector_heat.get("ended", false))
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
-		"action_id": PULL_TAB_BUY_SET_ACTION,
-		"action_kind": "cheat" if total_suspicion_delta > 0 else "legal",
-		"stake": total_price,
-		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": total_suspicion_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": str(environment.get("id", "")),
-		"environment_archetype_id": str(environment.get("archetype_id", "")),
-		"message": message,
-	})
+	var result := _counter_action_result(environment, PULL_TAB_BUY_SET_ACTION, total_price, message, deltas)
 	_add_ticket_result_fields(result, tickets[0], ticket_deals[0], int((tickets[0] as Dictionary).get("payout", 0)), total_price)
 	result["pull_tab_tickets"] = _copy_array(tickets)
 	result["pull_tab_ticket_count"] = tickets.size()
