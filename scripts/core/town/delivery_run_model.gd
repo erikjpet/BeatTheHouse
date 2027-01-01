@@ -812,15 +812,23 @@ static func _legacy_depth_state(source: Dictionary, mode: String, source_schema:
 	}
 
 
-static func _normalize_depth_state(value: Variant) -> Dictionary:
+static func _read_depth_record(value: Variant, fields: Array) -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
-	var source: Dictionary = value
-	var keys := source.keys()
-	keys.sort()
-	var exact := ["cargo", "command_receipts", "command_sequence", "hold_aftermath", "hold_signals", "origin", "position", "pursuit_aftermath", "schema_version"]
-	exact.sort()
-	if keys != exact or typeof(source.get("schema_version")) != TYPE_INT or int(source.get("schema_version", 0)) != DEPTH_STATE_SCHEMA_VERSION:
+	var record: Dictionary = value
+	if record.size() != fields.size() or not record.has_all(fields):
+		return {}
+	if typeof(record.get("schema_version")) != TYPE_INT or record.schema_version != DEPTH_STATE_SCHEMA_VERSION:
+		return {}
+	return record
+
+
+static func _normalize_depth_state(value: Variant) -> Dictionary:
+	var source := _read_depth_record(value, [
+		"cargo", "command_receipts", "command_sequence", "hold_aftermath", "hold_signals",
+		"origin", "position", "pursuit_aftermath", "schema_version",
+	])
+	if source.is_empty():
 		return {}
 	if str(source.get("origin", "")) not in ["current", "legacy_v1", "legacy_v2"]:
 		return {}
@@ -857,13 +865,8 @@ static func _physical_cargo(status: String, node_id: String, place_kind: String,
 
 
 static func _normalize_physical_cargo(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var cargo: Dictionary = value
-	var keys := cargo.keys()
-	keys.sort()
-	if keys != ["node_id", "place_id", "place_kind", "schema_version", "status"] \
-			or typeof(cargo.get("schema_version")) != TYPE_INT or int(cargo.get("schema_version", 0)) != DEPTH_STATE_SCHEMA_VERSION:
+	var cargo := _read_depth_record(value, ["node_id", "place_id", "place_kind", "schema_version", "status"])
+	if cargo.is_empty():
 		return {}
 	var status := str(cargo.get("status", ""))
 	var node_id := str(cargo.get("node_id", ""))
@@ -888,13 +891,8 @@ static func _physical_position(node_id: String, previous_node_id: String, last_v
 
 
 static func _normalize_physical_position(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var position: Dictionary = value
-	var keys := position.keys()
-	keys.sort()
-	if keys != ["last_verb", "node_id", "previous_node_id", "schema_version"] \
-			or typeof(position.get("schema_version")) != TYPE_INT or int(position.get("schema_version", 0)) != DEPTH_STATE_SCHEMA_VERSION:
+	var position := _read_depth_record(value, ["last_verb", "node_id", "previous_node_id", "schema_version"])
+	if position.is_empty():
 		return {}
 	for key in ["node_id", "previous_node_id", "last_verb"]:
 		if typeof(position.get(key)) != TYPE_STRING or str(position.get(key, "")) != str(position.get(key, "")).strip_edges():
