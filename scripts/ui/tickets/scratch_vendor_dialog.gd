@@ -35,6 +35,9 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 		if section >= 0 and slot >= 0:
 			glass[section * Stock.FORMATS.size() + slot] = row
 		table_items[id]=row
+	# Copies of a title share the market quote and odds for this display.
+	var by_title := {}
+	var minute := Trade.Market.elapsed_minutes(run)
 	var owned:=Trade.wallet_tickets(run)
 	for pool: Dictionary in [tickets,owned]:
 		var player_owned:=is_same(pool,owned)
@@ -42,16 +45,23 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 			var ticket: Dictionary=pool[id]
 			var def:=Collection.Series.definition(ticket.type_id)
 			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
-			var value := Trade.Market.current_print_price(run, ticket, def)
+			if not by_title.has(ticket.type_id):
+				by_title[ticket.type_id] = {
+					"quote": Trade.Market.current_quote(run, def),
+					"odds": Trade.Market.payout_stats(def),
+					"outlook": Trade.Market.outlook(run, ticket.type_id),
+				}
+			var title: Dictionary = by_title[ticket.type_id]
+			var value := Trade.Market.print_price(run, ticket, title.quote, minute)
 			var side:="Vince" if player_owned else "Ask"
 			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side,value),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
 			row.merge({"edition":Trade.Edition.of(ticket),"serial":ticket.get("serial",0),
 				"misprint":ticket.get("misprint",false),"collection":ticket.get("collection","Roadside Lottery"),
 				"condition":Trade.condition(ticket),"face":def.price})
-			var odds := Trade.Market.payout_stats(def)
+			var odds: Dictionary = title.odds
 			var last: Dictionary=run.narrative_flags.get("scratch_last_sales",{}).get(ticket.type_id,{})
 			var prize_factor := Trade.Market.FOIL_PRIZE_MULTIPLIER if row.foil else 1
-			row.info="%s · %.0f%% blank · $%.2f avg. prize" % [Trade.Market.outlook(run,ticket.type_id),odds.blank_percent,odds.mean * prize_factor]
+			row.info="%s · %.0f%% blank · $%.2f avg. prize" % [title.outlook,odds.blank_percent,odds.mean * prize_factor]
 			if row.foil: row.info += " · Foil pays double on winning scratches."
 			if not last.is_empty(): row.info += " · Last sale $%d" % last.price
 			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
