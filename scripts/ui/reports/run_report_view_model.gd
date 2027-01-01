@@ -1107,12 +1107,14 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		var node_id := str(node_value.get("id", "")).strip_edges()
 		if not node_id.is_empty():
 			source_nodes_by_id[node_id] = node_value
-	var timeline_positions_by_id := _timeline_positions_by_id(timeline)
+	var stops := first_visit_by_id.keys()
+	# Only missing stops need a position recovered from the replay.
+	var timeline_positions_by_id := {} if source_nodes_by_id.has_all(stops) else _timeline_positions_by_id(timeline)
 	var nodes: Array = []
-	for node_id: String in first_visit_by_id:
+	for node_id: String in stops:
 		var node: Dictionary = source_nodes_by_id.get(node_id, {})
 		if node.is_empty():
-			node = _synthetic_report_node(node_id, first_visit_by_id[node_id], path.size(), JsonCoerceScript._copy_dict(timeline_positions_by_id.get(node_id, {})))
+			node = _synthetic_report_node(node_id, first_visit_by_id[node_id], path.size(), timeline_positions_by_id.get(node_id, {}))
 		node["state"] = "visited"
 		node["travel_target"] = false
 		node["travel_enabled"] = false
@@ -1140,7 +1142,7 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 	report_map["nodes"] = nodes
 	report_map["edges"] = edges
 	report_map["visited_path"] = path
-	report_map["map_focus_node_ids"] = first_visit_by_id.keys()
+	report_map["map_focus_node_ids"] = stops
 	report_map["fit_all_nodes"] = true
 	report_map["travel_paths"] = []
 	report_map["route_path_geometry"] = route_geometry
@@ -1156,8 +1158,7 @@ static func _timeline_positions_by_id(timeline: Dictionary) -> Dictionary:
 		var node_id := str(frame_value.get("node_id", "")).strip_edges()
 		if node_id.is_empty():
 			continue
-		var position: Dictionary = frame_value.get("position", {}) if typeof(frame_value.get("position", {})) == TYPE_DICTIONARY else {}
-		result[node_id] = position.duplicate(true)
+		result[node_id] = _readonly_dict(frame_value.get("position"))
 	return result
 
 
