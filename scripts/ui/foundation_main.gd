@@ -1037,11 +1037,10 @@ func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionar
 
 
 func _advance_transaction_turn(rollback: Dictionary) -> bool:
-	if _advance_environment_turns_checked(1):
-		return true
-	run_state.restore_runtime_rollback(rollback)
-	room_runtime.refresh_runtime_environment_views()
-	return false
+	var result := run_state.advance_environment_turns_with_external_rollback(1)
+	if not bool(result.get("ok", false)):
+		run_state.restore_runtime_rollback(rollback)
+	return _check_environment_turn_result(result, {})
 
 
 func _check_environment_turn_result(result: Dictionary, debug_timing: Dictionary) -> bool:
