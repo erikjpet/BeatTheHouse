@@ -35,8 +35,8 @@ var street_sectors := {}
 var split_sector_members := {}
 var sector_masks := {}
 var item_sectors := {}
-var reveal_cells := {}
-var tall_cells := {}
+var reveal_cells: Dictionary[Vector2i, PackedInt32Array] = {}
+var tall_cells: Dictionary[Vector2i, PackedInt32Array] = {}
 var candidate_cache := {}
 var reveal_cache := {}
 var tallest_blocker := 0.0
@@ -123,10 +123,12 @@ func place(survey: RefCounted, deadline := 0) -> bool:
 			for col in range(first.x, last.x + 1):
 				var cell := Vector2i(col, row)
 				if not reveal_cells.has(cell):
-					reveal_cells[cell] = []
+					reveal_cells[cell] = PackedInt32Array()
 				reveal_cells[cell].append(i)
 				if tall_or_wide:
-					tall_cells.get_or_add(cell, []).append(i)
+					if not tall_cells.has(cell):
+						tall_cells[cell] = PackedInt32Array()
+					tall_cells[cell].append(i)
 		if deadline > 0 and i % 64 == 63 and Time.get_ticks_usec() >= deadline:
 			_indexed_buildings = i + 1
 			return false
