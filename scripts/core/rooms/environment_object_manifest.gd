@@ -42,6 +42,11 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 	# A matching normalized inventory already has canonical field order and
 	# integer ordinals. Still detach it and compare against current sources.
 	if not fresh_projection and existing_value.get("schema_version") is int:
+		# A different source can neither retain scenario rows nor reuse the
+		# old manifest. Only its integer revision survives the rebuild.
+		var prior_source: Variant = existing_value.get("source_digest")
+		if prior_source is String and prior_source != source_digest and existing_value.get("revision") is int:
+			return _reconcile(environment, active_entries, surface_map, existing_value, source_digest, false, false)
 		var key := _memo_key(existing_value)
 		var verified: Variant = _verified_manifests.get(key) if not key.is_empty() else null
 		if verified != null and verified.normalized and verified.input == existing_value:
