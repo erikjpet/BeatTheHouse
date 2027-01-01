@@ -84,7 +84,7 @@ static func sleep(run: RunState) -> Dictionary:
 		return {"ok": false, "message": "You need to be home to sleep."}
 	if run.current_environment.get("kind") != "home":
 		return {"ok": false, "message": "There’s no bed here."}
-	var rollback := RunState.RunPersistence.capture_room_rollback(run)
+	var rollback := run.capture_runtime_rollback()
 	var rng := run.create_rng()
 	var hours := rng.randi_range(RunState.HOME_SLEEP_MIN_HOURS, RunState.HOME_SLEEP_MAX_HOURS)
 	run.save_rng(rng)
@@ -105,7 +105,7 @@ static func sleep(run: RunState) -> Dictionary:
 		run.change_drunk(-drunk_recovery)
 	var clock_result := run.advance_game_clock_minutes(minutes)
 	if not bool(clock_result.get("ok", false)):
-		RunState.RunPersistence.restore_room_rollback(run, rollback)
+		run.restore_runtime_rollback(rollback)
 		return {"ok": false, "message": "Sleep could not cross the night boundary safely.", "errors": JsonCoerceScript._copy_array(clock_result.get("errors", []))}
 	var heat_after := run.suspicion_level()
 	var drunk_after := run.drunk_level
