@@ -315,13 +315,13 @@ func last_night() -> void:
 		var last: Dictionary = history[0]
 		text = "%s  ·  Day %d  ·  $%d left" % ["You won" if last.outcome == "victory" else "The house won", last.day_count, last.final_bankroll]
 	app.popup_choices.home_ticket("Last night", text, "last_night")
-	app.popup_choices.home_action("Open ledger", _ledger)
+	app.popup_choices.home_action("Open ledger", _close_then.bind(app.inventory_ui.open_home_ledger))
 	app.popup_choices.finish_home_ticket()
 
 
-func _ledger() -> void:
+func _close_then(action: Callable) -> void:
 	app.popup_choices.hide_event_choice_popup()
-	app.inventory_ui.open_home_ledger()
+	action.call()
 
 
 func front_door() -> void:
@@ -341,22 +341,12 @@ func front_door() -> void:
 	var bag_name := "Pockets" if containers.is_empty() else str(containers[0].item_id).capitalize()
 	var text := "%s   ·   %d of %d slots\n%s" % [bag_name, service.carried_count(), service.carry_capacity(), ", ".join(names) if not names.is_empty() else "Nothing packed."]
 	app.popup_choices.home_ticket("Front door", text, "home_door")
-	app.popup_choices.home_action("Start a night", _new_night)
-	app.popup_choices.home_action("Change loadout", _pack_at_door, "", 1)
+	app.popup_choices.home_action("Start a night", _close_then.bind(app.start_meta_quick_run))
+	app.popup_choices.home_action("Change loadout", _close_then.bind(app.open_meta_container), "", 1)
 	app.popup_choices.home_action("Visit Sal", enter_meta_location.bind(app.meta_session().pawn_location_id()), "", 1)
 	app.popup_choices.finish_home_ticket()
 	# Both starting a night and visiting Sal need the full catalog.
 	app.run_start.start_content_worker()
-
-
-func _pack_at_door() -> void:
-	app.popup_choices.hide_event_choice_popup()
-	app.open_meta_container()
-
-
-func _new_night() -> void:
-	app.popup_choices.hide_event_choice_popup()
-	app.start_meta_quick_run()
 
 
 func show_letter(read_only := false) -> void:
