@@ -78,6 +78,7 @@ const WEB_CABINET_LOAD_ORDER := {
 	],
 	"pull_tabs": [
 		GameModuleRegistryScript.ROOM_SOURCE_PATHS["res://scripts/games/pull_tabs.gd"],
+		"res://scripts/games/pull_tab_renderer.gd",
 		"res://scripts/games/pull_tab_presentation.gd",
 		"res://scripts/games/pull_tabs.gd",
 	],
