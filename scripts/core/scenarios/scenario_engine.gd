@@ -444,7 +444,7 @@ static func _validated_cause_records(state: Dictionary, definition: Dictionary, 
 		var record := JsonCoerceScript._copy_dict(command_records[record_index])
 		var envelope := JsonCoerceScript._copy_dict(record.get("envelope", {}))
 		var causal_descriptor := JsonCoerceScript._copy_dict(record.get("causal_action_descriptor", {}))
-		if record.size() != 6 or not _exact_string_fields(record, ["receipt_key", "fingerprint", "causal_action_descriptor_fingerprint"]) or not JsonCoerceScript._valid_sha256(str(record.get("fingerprint", ""))) or not JsonCoerceScript._valid_sha256(str(record.get("causal_action_descriptor_fingerprint", ""))) or typeof(record.get("cause_ordinal")) != TYPE_INT or int(record.get("cause_ordinal", -1)) < 0 or envelope.size() != 13 or typeof(envelope.get("schema_version")) != TYPE_INT or int(envelope.get("schema_version", 0)) != SequenceRuntimeScript.COMMAND_SCHEMA_VERSION or typeof(envelope.get("payload")) != TYPE_DICTIONARY or causal_descriptor.is_empty():
+		if record.size() != 6 or not _exact_string_values(record, ["receipt_key", "fingerprint", "causal_action_descriptor_fingerprint"]) or not JsonCoerceScript._valid_sha256(str(record.get("fingerprint", ""))) or not JsonCoerceScript._valid_sha256(str(record.get("causal_action_descriptor_fingerprint", ""))) or typeof(record.get("cause_ordinal")) != TYPE_INT or int(record.get("cause_ordinal", -1)) < 0 or envelope.size() != 13 or typeof(envelope.get("schema_version")) != TYPE_INT or int(envelope.get("schema_version", 0)) != SequenceRuntimeScript.COMMAND_SCHEMA_VERSION or typeof(envelope.get("payload")) != TYPE_DICTIONARY or causal_descriptor.is_empty():
 			errors.append("scenario command receipt record is not closed and typed")
 			continue
 		var command_strings := ["command_id", "node_id", "expected_phase", "idempotency_key", "owner_namespace", "stable_object_id", "action_origin_owner_namespace", "action_origin_stable_object_id", "action_origin_receipt_key", "action_origin_boundary_id", "action_origin_fingerprint"]
@@ -474,7 +474,7 @@ static func _validated_cause_records(state: Dictionary, definition: Dictionary, 
 	for record_index in range(fact_records.size()):
 		var record := JsonCoerceScript._copy_dict(fact_records[record_index])
 		var envelope := JsonCoerceScript._copy_dict(record.get("envelope", {}))
-		if record.size() != 6 or not _exact_string_fields(record, ["receipt_key", "fingerprint"]) or not JsonCoerceScript._valid_sha256(str(record.get("fingerprint", ""))) or typeof(record.get("cause_ordinal")) != TYPE_INT or int(record.get("cause_ordinal", -1)) < 0 or typeof(record.get("flush_batch_ordinal")) != TYPE_INT or int(record.get("flush_batch_ordinal", -1)) < 0 or typeof(record.get("flush_boundary_serial")) != TYPE_INT or int(record.get("flush_boundary_serial", -1)) < 0 or envelope.size() != 8 or not SequenceRuntimeScript.validate_fact(fact_validation_state, envelope).is_empty():
+		if record.size() != 6 or not _exact_string_values(record, ["receipt_key", "fingerprint"]) or not JsonCoerceScript._valid_sha256(str(record.get("fingerprint", ""))) or typeof(record.get("cause_ordinal")) != TYPE_INT or int(record.get("cause_ordinal", -1)) < 0 or typeof(record.get("flush_batch_ordinal")) != TYPE_INT or int(record.get("flush_batch_ordinal", -1)) < 0 or typeof(record.get("flush_boundary_serial")) != TYPE_INT or int(record.get("flush_boundary_serial", -1)) < 0 or envelope.size() != 8 or not SequenceRuntimeScript.validate_fact(fact_validation_state, envelope).is_empty():
 			errors.append("scenario fact receipt record is not a closed valid envelope")
 			continue
 		var receipt_key := str(record.get("receipt_key", ""))
@@ -496,7 +496,7 @@ static func _validated_cause_records(state: Dictionary, definition: Dictionary, 
 		var batch := JsonCoerceScript._copy_dict(batch_records[batch_index])
 		var receipt_keys := JsonCoerceScript._copy_array(batch.get("fact_receipt_keys", []))
 		var batch_fingerprints := JsonCoerceScript._copy_array(batch.get("fact_fingerprints", []))
-		if batch.size() != 8 or typeof(batch.get("batch_ordinal")) != TYPE_INT or int(batch.get("batch_ordinal", -1)) != batch_index or typeof(batch.get("requested_boundary_serial")) != TYPE_INT or int(batch.get("requested_boundary_serial", -1)) < 0 or typeof(batch.get("effective_boundary_serial")) != TYPE_INT or int(batch.get("effective_boundary_serial", -1)) < 0 or typeof(batch.get("first_cause_ordinal")) != TYPE_INT or int(batch.get("first_cause_ordinal", -1)) < 0 or typeof(batch.get("fact_receipt_keys")) != TYPE_ARRAY or typeof(batch.get("fact_fingerprints")) != TYPE_ARRAY or receipt_keys.is_empty() or receipt_keys.size() != batch_fingerprints.size() or not _exact_string_fields(batch, ["prior_batch_fingerprint", "batch_fingerprint"]):
+		if batch.size() != 8 or typeof(batch.get("batch_ordinal")) != TYPE_INT or int(batch.get("batch_ordinal", -1)) != batch_index or typeof(batch.get("requested_boundary_serial")) != TYPE_INT or int(batch.get("requested_boundary_serial", -1)) < 0 or typeof(batch.get("effective_boundary_serial")) != TYPE_INT or int(batch.get("effective_boundary_serial", -1)) < 0 or typeof(batch.get("first_cause_ordinal")) != TYPE_INT or int(batch.get("first_cause_ordinal", -1)) < 0 or typeof(batch.get("fact_receipt_keys")) != TYPE_ARRAY or typeof(batch.get("fact_fingerprints")) != TYPE_ARRAY or receipt_keys.is_empty() or receipt_keys.size() != batch_fingerprints.size() or not _exact_string_values(batch, ["prior_batch_fingerprint", "batch_fingerprint"]):
 			errors.append("scenario fact flush batch delimiter is not closed and typed")
 			continue
 		if str(batch.get("prior_batch_fingerprint", "")) != prior_batch_fingerprint or not JsonCoerceScript._valid_sha256(str(batch.get("batch_fingerprint", ""))) or str(batch.get("batch_fingerprint", "")) != SequenceRuntimeScript.fact_flush_batch_fingerprint(batch) or int(batch.get("effective_boundary_serial", -1)) != maxi(prior_effective_boundary, int(batch.get("requested_boundary_serial", -1))):
@@ -530,7 +530,7 @@ static func _validated_visit_records(state: Dictionary) -> Dictionary:
 	var seen: Dictionary = {}
 	for record_index in range(records.size()):
 		var record := JsonCoerceScript._copy_dict(records[record_index])
-		if record.size() != 3 or not _exact_string_fields(record, ["receipt_key", "visit_id"]) or typeof(record.get("cause_ordinal")) != TYPE_INT or int(record.get("cause_ordinal", -1)) < 0 or str(record.get("visit_id", "")).length() > OperationRegistryScript.MAX_VARIANT_TEXT:
+		if record.size() != 3 or not _exact_string_values(record, ["receipt_key", "visit_id"]) or typeof(record.get("cause_ordinal")) != TYPE_INT or int(record.get("cause_ordinal", -1)) < 0 or str(record.get("visit_id", "")).length() > OperationRegistryScript.MAX_VARIANT_TEXT:
 			errors.append("scenario visit receipt record is not closed, typed, and bounded")
 			continue
 		var receipt_key := str(record.get("receipt_key", ""))
@@ -678,14 +678,12 @@ static func _exact_replay_journal_errors(stored: Dictionary, replayed: Dictionar
 static func _exact_string_values(value: Dictionary, fields: Array, allow_empty: Array = []) -> bool:
 	for field_value in fields:
 		var field := str(field_value)
-		if typeof(value.get(field)) != TYPE_STRING or str(value.get(field, "")) != str(value.get(field, "")).strip_edges() or str(value.get(field, "")).is_empty() and not allow_empty.has(field): return false
-	return true
-
-
-static func _exact_string_fields(value: Dictionary, fields: Array) -> bool:
-	for field_value in fields:
-		var field := str(field_value)
-		if typeof(value.get(field)) != TYPE_STRING or str(value.get(field, "")) != str(value.get(field, "")).strip_edges() or str(value.get(field, "")).is_empty(): return false
+		var raw: Variant = value.get(field)
+		if typeof(raw) != TYPE_STRING:
+			return false
+		var entry: String = raw
+		if entry != entry.strip_edges() or (entry.is_empty() and not allow_empty.has(field)):
+			return false
 	return true
 
 
