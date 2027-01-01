@@ -1515,9 +1515,27 @@ static func _ordered_room_slots(surface_map: Dictionary, by_family: Dictionary) 
 	return slots
 
 
+# The current frozen surface can serve several binding passes in one visit.
+# Keep only its sorted references. Each binding still copies the chosen slot.
+static var _ordered_surface_key: Array = []
+static var _ordered_families: Dictionary = {}
+
+
 static func _family_slots(surface_map: Dictionary, family: String) -> Array:
-	var collection := "%s_slots" % family
-	return _ordered_slots(_array_view(surface_map.get(collection, []))) if family in SLOT_FAMILIES else []
+	if family not in SLOT_FAMILIES:
+		return []
+	var values := _array_view(surface_map.get("%s_slots" % family, []))
+	var key: Variant = EnvironmentPlacementScript.surface_memo_key(surface_map, {})
+	if not key is Array:
+		return _ordered_slots(values)
+	if key != _ordered_surface_key:
+		_ordered_surface_key = key
+		_ordered_families.clear()
+	if not _ordered_families.has(family):
+		var ordered := _ordered_slots(values)
+		ordered.make_read_only()
+		_ordered_families[family] = ordered
+	return _ordered_families[family]
 
 
 static func _candidate_slots_for_preference(
