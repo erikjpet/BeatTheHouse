@@ -616,7 +616,8 @@ static func _storage_source_hash_matches(source: PackedByteArray, stored_state: 
 # Restore integer types before validating the ledger.
 static func preserve_blackjack_ledger_integer_tokens(json_text: String) -> String:
 	var marker := '"%s"' % BLACKJACK_LEDGER_KEY
-	var ranges: Array[Dictionary] = []
+	var pieces: Array[String] = []
+	var copy_from := 0
 	var offset := 0
 	while offset < json_text.length():
 		var key_at := json_text.find(marker, offset)
@@ -634,49 +635,22 @@ static func preserve_blackjack_ledger_integer_tokens(json_text: String) -> Strin
 		if value_at >= json_text.length() or json_text[value_at] != "{":
 			offset = value_at
 			continue
-		var end_at := _json_object_end(json_text, value_at)
-		if end_at < 0:
+		pieces.append(json_text.substr(copy_from, value_at - copy_from))
+		offset = _append_blackjack_ledger(json_text, value_at, pieces)
+		if offset < 0:
 			return json_text
-		ranges.append({"start": value_at, "end": end_at})
-		offset = end_at
-	for range_index in range(ranges.size() - 1, -1, -1):
-		var span: Dictionary = ranges[range_index]
-		var start_at := int(span.get("start", 0))
-		var end_at := int(span.get("end", 0))
-		json_text = json_text.substr(0, start_at) \
-			+ _json_wrap_integer_literals(json_text.substr(start_at, end_at - start_at)) \
-			+ json_text.substr(end_at)
-	return json_text
+		copy_from = offset
+	if pieces.is_empty():
+		return json_text
+	pieces.append(json_text.substr(copy_from))
+	return "".join(pieces)
 
 
-static func _json_object_end(json_text: String, start_at: int) -> int:
+# Only unquoted braces delimit the ledger. Discard all output on truncation.
+static func _append_blackjack_ledger(json_text: String, start_at: int, pieces: Array[String]) -> int:
 	var depth := 0
-	var inside_string := false
-	var escaped := false
-	for index in range(start_at, json_text.length()):
-		var character := json_text[index]
-		if inside_string:
-			if escaped:
-				escaped = false
-			elif character == "\\":
-				escaped = true
-			elif character == '"':
-				inside_string = false
-		elif character == '"':
-			inside_string = true
-		elif character == "{":
-			depth += 1
-		elif character == "}":
-			depth -= 1
-			if depth == 0:
-				return index + 1
-	return -1
-
-
-static func _json_wrap_integer_literals(json_text: String) -> String:
-	var pieces: Array[String] = []
-	var copy_from := 0
-	var index := 0
+	var copy_from := start_at
+	var index := start_at
 	var inside_string := false
 	var escaped := false
 	while index < json_text.length():
@@ -692,8 +666,13 @@ static func _json_wrap_integer_literals(json_text: String) -> String:
 			continue
 		if character == '"':
 			inside_string = true
-			index += 1
-			continue
+		elif character == "{":
+			depth += 1
+		elif character == "}":
+			depth -= 1
+			if depth == 0:
+				pieces.append(json_text.substr(copy_from, index + 1 - copy_from))
+				return index + 1
 		if character != "-" and not character in "0123456789":
 			index += 1
 			continue
@@ -706,8 +685,7 @@ static func _json_wrap_integer_literals(json_text: String) -> String:
 			pieces.append('{"%s":"%s"}' % [EXACT_INT_KEY, token])
 			copy_from = number_end
 		index = number_end
-	pieces.append(json_text.substr(copy_from))
-	return "".join(pieces)
+	return -1
 
 
 static func _sha256(bytes: PackedByteArray) -> String:
