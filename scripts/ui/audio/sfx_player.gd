@@ -292,11 +292,8 @@ var _pending_web_loop_retry: Dictionary = {}
 var _web_loop_retry_count := 0
 var _web_delivery_attempts := 0
 var _web_delivery_failure_count := 0
-var _web_fallback_count := 0
 var _web_dropped_cue_count := 0
 var _audio_status_message := ""
-var _debug_web_delivery_results: Array = []
-var _debug_web_delivery_active := false
 var _surface_loop_event_id := ""
 var _surface_loop_fade_tween: Tween
 var _surface_activity_paused := false
@@ -982,7 +979,7 @@ func play_slot_event(event_id: String, volume_db: float = -3.0, pitch: float = 1
 
 
 func play_money_feedback(amount: int) -> bool:
-	if amount == 0 or not audio_enabled or (_running_headless() and not _debug_web_delivery_active):
+	if amount == 0 or not audio_enabled or _running_headless():
 		return false
 	for bus_name in ["Master", SFX_BUS]:
 		var bus := AudioServer.get_bus_index(bus_name)
@@ -1404,7 +1401,6 @@ func debug_soak_snapshot() -> Dictionary:
 		"web_delivery_attempts": _web_delivery_attempts,
 		"web_delivery_failure_count": _web_delivery_failure_count,
 		"web_loop_retry_count": _web_loop_retry_count,
-		"web_fallback_count": _web_fallback_count,
 		"web_dropped_cue_count": _web_dropped_cue_count,
 		"audio_status": _audio_status_message,
 	}
@@ -1735,9 +1731,9 @@ func _sync_feature_scene_cues(slot_state: Dictionary, profile: Dictionary, fallb
 func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, pitch: float = 1.0) -> void:
 	_surface_loop_event_id = _normalized_event_id(event_id)
 	var stream := _event_stream(event_id)
-	if _web_audio_delivery_available():
+	if WebAudioBridgeScript.available():
 		_web_delivery_attempts += 1
-		if _deliver_web_stream(stream, "sfx:%s" % _normalized_event_id(event_id), volume_db, pitch, WEB_SURFACE_LOOP_ID, true):
+		if WebAudioBridgeScript.play_stream(stream, "sfx:%s" % _normalized_event_id(event_id), volume_db, pitch, WEB_SURFACE_LOOP_ID, true):
 			_web_surface_loop_active = true
 			_pending_web_loop_retry = {}
 			_web_loop_retry_count = 0
@@ -1745,16 +1741,12 @@ func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, 
 		_record_web_delivery_failure()
 		_pending_web_loop_retry = {"stream": stream, "stream_id": "sfx:%s" % _normalized_event_id(event_id), "volume_db": volume_db, "pitch": pitch}
 		_web_loop_retry_count = 0
-		if is_inside_tree() and not _debug_web_delivery_active:
+		if is_inside_tree():
 			call_deferred("_retry_pending_web_surface_loop")
 		# Avoid accumulating streamed voices in the Web worklet.
 		return
 	if _loop_player == null:
-		if not _pending_web_loop_retry.is_empty():
-			_web_dropped_cue_count += 1
 		return
-	if not _pending_web_loop_retry.is_empty():
-		_web_fallback_count += 1
 	_loop_player.stream = stream
 	_loop_player.volume_db = volume_db
 	_loop_player.pitch_scale = pitch
@@ -1798,9 +1790,9 @@ func _play(event_id: String, volume_db: float = 0.0, pitch: float = 1.0, profile
 		_last_existing_money_cue_msec = now
 	_remove_from_prewarm_queue(_normalized_event_id(event_id))
 	var stream := _event_stream(event_id)
-	if _web_audio_delivery_available():
+	if WebAudioBridgeScript.available():
 		_web_delivery_attempts += 1
-		if _deliver_web_stream(stream, "sfx:%s" % _normalized_event_id(event_id), volume_db, pitch, "", false, profile_id, max_voices):
+		if WebAudioBridgeScript.play_stream(stream, "sfx:%s" % _normalized_event_id(event_id), volume_db, pitch, "", false, profile_id, max_voices):
 			return
 		_record_web_delivery_failure()
 		_web_dropped_cue_count += 1
@@ -1809,8 +1801,6 @@ func _play(event_id: String, volume_db: float = 0.0, pitch: float = 1.0, profile
 	if player == null:
 		_web_dropped_cue_count += 1
 		return
-	if _web_audio_delivery_available():
-		_web_fallback_count += 1
 	player.stop()
 	player.stream = stream
 	player.volume_db = volume_db
@@ -1821,25 +1811,13 @@ func _play(event_id: String, volume_db: float = 0.0, pitch: float = 1.0, profile
 	player.play()
 
 
-func _web_audio_delivery_available() -> bool:
-	return _debug_web_delivery_active or WebAudioBridgeScript.available()
-
-
-func _deliver_web_stream(stream: AudioStream, stream_id: String, volume_db: float, pitch: float, loop_id: String, force_loop: bool, profile_id: String = "", max_voices: int = ONE_SHOT_PLAYER_COUNT) -> bool:
-	if _debug_web_delivery_active:
-		if _debug_web_delivery_results.is_empty():
-			return false
-		return bool(_debug_web_delivery_results.pop_front())
-	return WebAudioBridgeScript.play_stream(stream, stream_id, volume_db, pitch, loop_id, force_loop, profile_id, max_voices)
-
-
 func _retry_pending_web_surface_loop() -> void:
 	if _pending_web_loop_retry.is_empty() or _web_surface_loop_active:
 		return
 	_web_loop_retry_count += 1
 	_web_delivery_attempts += 1
 	var request := _pending_web_loop_retry
-	if _deliver_web_stream(request.get("stream") as AudioStream, str(request.get("stream_id", "")), float(request.get("volume_db", -13.0)), float(request.get("pitch", 1.0)), WEB_SURFACE_LOOP_ID, true):
+	if WebAudioBridgeScript.play_stream(request.get("stream") as AudioStream, str(request.get("stream_id", "")), float(request.get("volume_db", -13.0)), float(request.get("pitch", 1.0)), WEB_SURFACE_LOOP_ID, true):
 		_web_surface_loop_active = true
 		_pending_web_loop_retry = {}
 		if _loop_player != null and _loop_player.playing:
@@ -1849,7 +1827,7 @@ func _retry_pending_web_surface_loop() -> void:
 		return
 	_record_web_delivery_failure()
 	if _web_loop_retry_count < WEB_LOOP_RETRY_LIMIT:
-		if is_inside_tree() and not _debug_web_delivery_active:
+		if is_inside_tree():
 			call_deferred("_retry_pending_web_surface_loop")
 		return
 	_pending_web_loop_retry = {}
