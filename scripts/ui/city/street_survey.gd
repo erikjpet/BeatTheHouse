@@ -16,13 +16,17 @@ var layout_seed := -1
 
 func _init() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://data/city_streets.json"))
-	# Resolve the indices once. Route previews and rides read the same points.
+	# A walk, bus and taxi can follow the same street. Previews and rides
+	# read the shared path without changing it.
 	var points: Array = data.points
-	for segment: Array in data.segments:
-		var path: Array = segment[2]
+	var paths: Array = data.paths
+	for path: Array in paths:
 		for i in path.size():
 			path[i] = points[int(path[i])]
+	for segment: Array in data.segments:
+		segment[2] = paths[int(segment[2])]
 	data.erase("points")
+	data.erase("paths")
 	set_seed(0)
 
 

@@ -277,12 +277,16 @@ for (const a of Object.values(sites)) for (const b of Object.values(sites)) {
 }
 // Walking, driving and bus routes share the same rounded street coordinates.
 const points = [], pointIds = new Map();
+const paths = [], pathIds = new Map();
 for (const segment of segments) {
-  segment[2] = segment[2].map(point => {
+  const path = segment[2].map(point => {
     const key = point.join(',');
     if (!pointIds.has(key)) {pointIds.set(key, points.length); points.push(point);}
     return pointIds.get(key);
   });
+  const key = path.join(',');
+  if (!pathIds.has(key)) {pathIds.set(key, paths.length); paths.push(path);}
+  segment[2] = pathIds.get(key);
 }
 fs.writeFileSync(process.argv[2], JSON.stringify({sites, groups:model.leaseGroups, meters:model.metersPerUnit,
-  bounds:model.bounds, terrainBounds:model.terrainBounds, rail:model.rail, segments,trips,points}));
+  bounds:model.bounds, terrainBounds:model.terrainBounds, rail:model.rail, segments,trips,points,paths}));
