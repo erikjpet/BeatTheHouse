@@ -472,7 +472,7 @@ static func flush_facts(run: RunState, boundary_serial: int = -1) -> Dictionary:
 	return flush_facts_in_steps.call(run, boundary_serial, Signal())
 
 
-static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boundary: Signal) -> Dictionary:
+static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boundary: Signal, cache_unchanged := true) -> Dictionary:
 	if not run.current_environment.has("scenario_sequence_state") and not run.current_environment.has("scenario_sequence_pending_visit_id"):
 		return {"ok": false, "inactive": true, "processed": [], "errors": []}
 	var definition := sequence_definition_readonly(run)
@@ -491,7 +491,8 @@ static func flush_facts_in_steps(run: RunState, boundary_serial: int, frame_boun
 			and run._room_presentation_publication.matches_environment(run.current_environment):
 		var unchanged := ScenarioEngineScript.unchanged_sequence_flush_result(candidate, prepared)
 		if not unchanged.is_empty():
-			run._room_presentation_publication.retain_verified_empty_flush(definition, target, unchanged)
+			if cache_unchanged:
+				run._room_presentation_publication.retain_verified_empty_flush(definition, target, unchanged)
 			return unchanged
 	if not frame_boundary.is_null(): await frame_boundary
 	var result := await ScenarioEngineScript.commit_sequence_candidate_in_steps(candidate, prepared["candidate"], prepared["definition"], prepared["result"], frame_boundary)

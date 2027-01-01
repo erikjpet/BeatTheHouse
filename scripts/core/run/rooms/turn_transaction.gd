@@ -177,7 +177,9 @@ static func advance_candidate_in_steps(run: RunState, amount: int, frame_boundar
 		if not forced_failure.is_empty(): return forced_failure
 		if scenario_facts_active and not bool(world_fact.get("inactive", false)):
 			if staged: await frame_boundary
-			var flushed := await ScenarioSession.flush_facts_in_steps(run, run._crew_action_index(), frame_boundary)
+			# Each paid spin advances the boundary before the next scenario check.
+			var may_repeat: bool = run.current_environment.get("active_game_id") != "slot"
+			var flushed := await ScenarioSession.flush_facts_in_steps(run, run._crew_action_index(), frame_boundary, may_repeat)
 			if not bool(flushed.get("ok", false)):
 				return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(flushed.get("errors", []))}
 		forced_failure = _environment_turn_test_failure(run, "fact_flush")
