@@ -14,16 +14,7 @@ const LATE := preload("res://scripts/games/roulette/late_chip.gd")
 const DICE_TRICKS := preload("res://scripts/games/bar_dice/tricks.gd")
 
 
-func _run() -> void:
-	app = TestHost.new()
-	app.continuous_environment_clock_enabled = false
-	app.script_prewarm_stopping = true
-	root.add_child(app)
-	await process_frame
-	app.set_process(false)
-	app.user_settings.coach_tips_enabled = false
-	app._ensure_full_content_library_loaded()
-	var chosen := OS.get_cmdline_user_args()
+func _run_table_checks(chosen: PackedStringArray) -> void:
 	for id: String in ["bar_dice", "craps", "blackjack", "baccarat", "roulette", "crew_draw_poker", "video_poker", "slot", "pull_tabs"]:
 		if chosen.is_empty() or id in chosen:
 			await call("_cheat_" + id)
@@ -31,15 +22,6 @@ func _run() -> void:
 		await _cheat_second_cabinet()
 	if chosen.is_empty() or "refused" in chosen:
 		await _refuse_every_cheat()
-	app.pending_autosave = false
-	app.save_service.wait_for_async_save()
-	for frame in 5:
-		await process_frame
-	app.queue_free()
-	await process_frame
-	for failure in failures:
-		push_error(failure)
-	quit(mini(failures.size(), 1))
 
 
 func _open(game_id: String, loadout: Array = [], variant: String = "") -> bool:

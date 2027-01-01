@@ -93,12 +93,25 @@ func _run() -> void:
 	app.set_process(false)
 	app.user_settings.coach_tips_enabled = false
 	app._ensure_full_content_library_loaded()
+	await _run_table_checks(OS.get_cmdline_user_args())
+	app.pending_autosave = false
+	app.save_service.wait_for_async_save()
+	for _frame in range(5):
+		await process_frame
+	app.queue_free()
+	await process_frame
+	for failure in failures:
+		push_error(failure)
+	quit(0 if failures.is_empty() else 1)
+
+
+func _run_table_checks(chosen: PackedStringArray) -> void:
 	_check_cage_chip_purchase()
-	if OS.get_cmdline_user_args().is_empty() or "blackjack" in OS.get_cmdline_user_args():
+	if chosen.is_empty() or "blackjack" in chosen:
 		await _check_blackjack_after_video_poker()
 	for definition in app.library.games:
 		var game_id := str(definition["id"])
-		if not OS.get_cmdline_user_args().is_empty() and not game_id in OS.get_cmdline_user_args():
+		if not chosen.is_empty() and not game_id in chosen:
 			continue
 		var uninterrupted := await _play(game_id, false)
 		var restored := await _play(game_id, true)
@@ -140,17 +153,8 @@ func _run() -> void:
 			_check_pull_tab_hand_order()
 			_check_pull_tab_reads()
 			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
-	if OS.get_cmdline_user_args().is_empty() or "scratch_tickets" in OS.get_cmdline_user_args():
+	if chosen.is_empty() or "scratch_tickets" in chosen:
 		await _check_home_ticket_gold()
-	app.pending_autosave = false
-	app.save_service.wait_for_async_save()
-	for _frame in range(5):
-		await process_frame
-	app.queue_free()
-	await process_frame
-	for failure in failures:
-		push_error(failure)
-	quit(0 if failures.is_empty() else 1)
 
 
 func _check_cage_chip_purchase() -> void:
