@@ -18,7 +18,6 @@ const RoomCatalog := preload("res://scripts/ui/foundation/rooms/room_catalog.gd"
 const RoomInteraction := preload("res://scripts/ui/foundation/rooms/room_interaction.gd")
 const RoomRuntime := preload("res://scripts/ui/foundation/rooms/room_runtime.gd")
 const RunConfiguration := preload("res://scripts/ui/foundation/session/run_configuration.gd")
-const RunEnding := preload("res://scripts/ui/foundation/session/run_ending.gd")
 const RunStart := preload("res://scripts/ui/foundation/session/run_start.gd")
 const SceneOverlays := preload("res://scripts/ui/foundation/presentation/scene_overlays.gd")
 const ScriptLoader := preload("res://scripts/ui/foundation/session/script_loader.gd")
@@ -195,6 +194,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"BagOpenReelScript": "res://scripts/ui/collection/bag_open_reel.gd",
 	"RunReportViewModelScript": "res://scripts/ui/reports/run_report_view_model.gd",
 	"RunReportScreenScript": "res://scripts/ui/reports/run_report_screen.gd",
+	"RunEndingScript": "res://scripts/ui/foundation/session/run_ending.gd",
 	"VictoryCheckoutScript": "res://scripts/ui/reports/victory_checkout.gd",
 	"LossCloseoutScript": "res://scripts/ui/run_loss_closeout.gd",
 	"FoundationHudBarScript": "res://scripts/ui/hud/foundation_hud_bar.gd",
@@ -740,7 +740,12 @@ var room_workshop: RefCounted:
 			room_workshop = load("res://scripts/ui/foundation/menus/room_workshop.gd").new(self)
 		return room_workshop
 var run_configuration: RunConfiguration = RunConfiguration.new(self)
-var run_ending: RunEnding = RunEnding.new(self)
+var RunEndingScript: Script
+var run_ending: RefCounted:
+	get:
+		if run_ending == null:
+			run_ending = script_loader.create_controller("RunEndingScript")
+		return run_ending
 var run_start: RunStart = RunStart.new(self)
 var ScenarioActionsScript: Script
 var scenario_actions: RefCounted:
@@ -901,7 +906,8 @@ func _process(delta: float) -> void:
 	if _desktop_manual_save_generation > 0 or pending_autosave or (save_service != null and save_service.async_save_in_flight()):
 		_timed("autosave_flush", _flush_pending_autosave_callable)
 	status_hud.flush_money_feedback()
-	run_ending.advance_terminal_game_result_presentation()
+	if not terminal_game_result_presentation.is_empty():
+		run_ending.advance_terminal_game_result_presentation()
 	scene_overlays.maybe_present_rourke_call()
 
 

@@ -118,7 +118,7 @@ func confirm_first_lesson_skip() -> void:
 	if app.first_lesson_choice == null or not app.first_lesson_choice.visible:
 		return
 	close_first_lesson_choice()
-	if not app.run_ending.complete_tutorial_profile("Could not save the tutorial choice."):
+	if not app.store_saves.complete_tutorial_profile("Could not save the tutorial choice."):
 		return
 	app.run_start.queue_player_start(start_generated_foundation_run_confirmed.bind(true))
 
@@ -189,7 +189,7 @@ func start_tutorial_run(player_request: bool = false) -> bool:
 func _complete_started_tutorial(accepted: bool) -> bool:
 	if not accepted:
 		return false
-	app.run_ending.complete_tutorial_profile()
+	app.store_saves.complete_tutorial_profile()
 	return true
 
 
@@ -200,7 +200,7 @@ func confirm_skip_tutorial() -> void:
 		return
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return
-	if not app.run_ending.complete_tutorial_profile():
+	if not app.store_saves.complete_tutorial_profile():
 		return
 	if not app.autosaves.clear_tutorial_resume_slot():
 		return
@@ -295,7 +295,7 @@ func _save_before_leaving(status_text: String) -> bool:
 		app.autosaves.pause_queued_save()
 		return true
 	if app.run_state.is_tutorial_run() and app.run_state.is_terminal():
-		return app.run_ending.complete_tutorial_profile() and app.autosaves.clear_tutorial_resume_slot()
+		return app.store_saves.complete_tutorial_profile() and app.autosaves.clear_tutorial_resume_slot()
 	app.surface_refresh.invalidate_deferred_embedded_action_refresh()
 	var settling_game := app.current_game
 	var was_settling := app.game_exit_settle_active

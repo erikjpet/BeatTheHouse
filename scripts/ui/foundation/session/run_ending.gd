@@ -209,8 +209,6 @@ func _defer_terminal_game_result_presentation(result: Dictionary) -> bool:
 
 
 func advance_terminal_game_result_presentation() -> void:
-	if app.terminal_game_result_presentation.is_empty():
-		return
 	if app.run_state == null or not app.run_state.is_terminal() or app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null:
 		app.terminal_game_result_presentation = {}
 		app.terminal_game_result_ready_msec = -1
@@ -364,21 +362,6 @@ func _clear_terminal_interaction_state() -> void:
 		app.environment_canvas.set_selected_object("")
 
 
-func complete_tutorial_profile(error_message: String = "Could not save lesson completion.") -> bool:
-	if app._crt_practice_active():
-		return true
-	app.store_saves.ensure_profile_inventory()
-	if app.profile_inventory.tutorial_completed:
-		return true
-	app.profile_inventory.tutorial_completed = true
-	var error := app.profile_inventory.save()
-	if error == OK:
-		return true
-	app.profile_inventory.tutorial_completed = false
-	app._show_message(error_message)
-	return false
-
-
 func route_ended_run_if_needed(terminal_result: Dictionary = {}, restoring := false) -> bool:
 	if app.run_state == null or app.run_state.run_status != RunState.RUN_STATUS_ENDED:
 		return false
@@ -432,7 +415,7 @@ func route_failed_run_if_needed(terminal_result: Dictionary = {}, restoring := f
 func _complete_run(terminal_result: Dictionary, screen: String) -> void:
 	var tutorial_exit := app.run_state.is_tutorial_run()
 	var meta_outcome_saved := _process_terminal_meta_bag_drops()
-	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and complete_tutorial_profile())
+	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and app.store_saves.complete_tutorial_profile())
 	record_profile_run_result_once(terminal_result)
 	if tutorial_exit and tutorial_exit_saved:
 		tutorial_exit_saved = app.autosaves.clear_tutorial_resume_slot()

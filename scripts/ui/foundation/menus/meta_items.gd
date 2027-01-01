@@ -36,6 +36,20 @@ class StoreSaves:
 		_app.profile_inventory = ProfileInventoryScript.new()
 		_app.profile_inventory.load()
 
+	func complete_tutorial_profile(error_message: String = "Could not save lesson completion.") -> bool:
+		if _app._crt_practice_active():
+			return true
+		ensure_profile_inventory()
+		if _app.profile_inventory.tutorial_completed:
+			return true
+		_app.profile_inventory.tutorial_completed = true
+		var error := _app.profile_inventory.save()
+		if error == OK:
+			return true
+		_app.profile_inventory.tutorial_completed = false
+		_app._show_message(error_message)
+		return false
+
 	func ensure_meta_collection(require_drop_service := false) -> void:
 		if _app.meta_collection_service != null and (not require_drop_service or _app.collection_drop_service != null):
 			return

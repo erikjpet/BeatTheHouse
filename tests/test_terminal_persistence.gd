@@ -518,13 +518,13 @@ func _check_container_recovery(app: FoundationMain) -> String:
 	app.meta_collection_service = CollectionWriteFailure.new()
 	var original_count := _container_count(app.meta_collection_service)
 
-	var rejected := app.run_ending.persist_victory_container_claim("backpack")
+	var rejected: Dictionary = app.run_ending.persist_victory_container_claim("backpack")
 	if bool(rejected.get("ok", false)) or _container_count(app.meta_collection_service) != original_count \
 			or bool(app.run_state.narrative_flags.get(REPORT.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
 		return "A failed Home write kept or acknowledged an uncommitted container."
 
 	app.meta_collection_service = MetaCollectionService.new()
-	var interrupted := app.run_ending.persist_victory_container_claim("backpack")
+	var interrupted: Dictionary = app.run_ending.persist_victory_container_claim("backpack")
 	if bool(interrupted.get("ok", false)) or _container_count(app.meta_collection_service) != original_count + 1 \
 			or bool(app.run_state.narrative_flags.get(REPORT.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
 		return "The run write did not leave one saved Home claim pending: %s" % str(interrupted)
@@ -535,7 +535,7 @@ func _check_container_recovery(app: FoundationMain) -> String:
 		return "No run was available to reconcile after the interrupted write."
 	app.meta_collection_service = MetaCollectionService.new()
 	app.meta_collection_service.load()
-	var recovered := app.run_ending.persist_victory_container_claim("suitcase")
+	var recovered: Dictionary = app.run_ending.persist_victory_container_claim("suitcase")
 	var restored := app.save_service.load_run(app.autosave_slot_id) as RunState
 	if not bool(recovered.get("resolved", false)) or restored == null \
 			or str(restored.narrative_flags.get(REPORT.TAKE_HOME_ITEM_ID_FLAG, "")) != "backpack" \
@@ -577,7 +577,7 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 			return "Replaying the ending repeated the prize or bypassed the keepsake."
 		var offer_id := str(run.pending_bag_markers()[0].marker_id)
 		var hand_first: bool = route != RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID
-		var result := app.run_ending.persist_victory_container_claim("creased_luck_card") if hand_first else app.run_ending.persist_victory_bag_claim(offer_id)
+		var result: Dictionary = app.run_ending.persist_victory_container_claim("creased_luck_card") if hand_first else app.run_ending.persist_victory_bag_claim(offer_id)
 		if not result.get("resolved") or app._terminal_reward_selection_pending():
 			return "The chosen keepsake did not settle."
 		if hand_first:
