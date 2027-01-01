@@ -190,6 +190,13 @@ func _sealed_action_host_transaction_candidate(action_id: String = "", slot_cont
 		var key := _ready_slot_key(run)
 		if not key.is_empty() and run.get_script() == RunState \
 				and _foundation.current_game.get_script().resource_path == GameModuleRegistry.SLOT_MODULE_PATH:
+			# Press already prepared the room. Movement writes the private
+			# machine session only. Release still starts a full transaction.
+			if action_id == "slot_handle_pull_gesture":
+				var drag := run.detached_host_resolution_candidate(key)
+				# Setting current_environment cleared the unchanged room publication.
+				drag._room_presentation_publication = run._room_presentation_publication
+				return drag
 			return RunState.TurnTransaction.detached_host_action_candidate(run, key, true)
 	return _foundation.run_state if _sealed_action_host_can_commit_in_place(action_id) else _sealed_action_host_detached()
 
