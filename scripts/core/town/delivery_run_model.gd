@@ -466,12 +466,13 @@ static func apply_host_action(state_value: Variant, verb: String, receipt_key: S
 	var envelope := {"command_id": action, "host_context": host_context}
 	if not _required_target_room_archetype_id(state).is_empty():
 		envelope["current_archetype_id"] = clean_archetype_id
-	var replay := _depth_receipt_replay(state, clean_receipt, envelope)
+	var receipts: Array = state.depth_state.command_receipts
+	var replay := _depth_receipt_replay(receipts, clean_receipt, envelope)
 	if replay >= 0:
 		return state
 	if replay == -2 or str(state.get("status", "")) != "active":
 		return state
-	if JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(state.get("depth_state", {})).get("command_receipts", [])).size() >= MAX_DEPTH_COMMAND_RECEIPTS:
+	if receipts.size() >= MAX_DEPTH_COMMAND_RECEIPTS:
 		return state
 	var node_id := str(host_context.get("node_id", ""))
 	var destination_node_id := str(host_context.get("destination_node_id", ""))
@@ -596,7 +597,7 @@ static func apply_host_action(state_value: Variant, verb: String, receipt_key: S
 			if JSON.stringify(handed) == JSON.stringify(state):
 				return state
 			state = handed
-	state = _append_depth_receipt(state, clean_receipt, action, envelope)
+	_append_depth_receipt(state, clean_receipt, action, envelope)
 	return state
 
 
@@ -728,10 +729,9 @@ static func _normalize_host_context(value: Variant) -> Dictionary:
 	return result
 
 
-static func _depth_receipt_replay(state: Dictionary, receipt_key: String, envelope: Dictionary) -> int:
+static func _depth_receipt_replay(receipts: Array, receipt_key: String, envelope: Dictionary) -> int:
 	var expected_fingerprint := _command_fingerprint(envelope)
-	for receipt_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(state.get("depth_state", {})).get("command_receipts", [])):
-		var receipt := JsonCoerceScript._copy_dict(receipt_value)
+	for receipt: Dictionary in receipts:
 		if str(receipt.get("receipt_key", "")) != receipt_key:
 			continue
 		return int(receipt.get("sequence", 0)) if str(receipt.get("command_record_fingerprint", "")) == expected_fingerprint else -2
@@ -739,19 +739,20 @@ static func _depth_receipt_replay(state: Dictionary, receipt_key: String, envelo
 
 
 static func _depth_has_command(depth: Dictionary, command_id: String) -> bool:
-	for receipt_value in JsonCoerceScript._copy_array(depth.get("command_receipts", [])):
-		if str(JsonCoerceScript._copy_dict(receipt_value).get("command_id", "")) == command_id:
+	for receipt: Dictionary in depth.command_receipts:
+		if receipt.command_id == command_id:
 			return true
 	return false
 
 
-static func _append_depth_receipt(state_value: Dictionary, receipt_key: String, command_id: String, envelope: Dictionary) -> Dictionary:
-	var state := state_value.duplicate(true)
-	var depth := JsonCoerceScript._copy_dict(state.get("depth_state", {}))
-	var receipts := JsonCoerceScript._copy_array(depth.get("command_receipts", []))
+# apply_host_action owns the normalized run and its receipts. Read the
+# final depth here because a move or handoff can replace the working state.
+static func _append_depth_receipt(state: Dictionary, receipt_key: String, command_id: String, envelope: Dictionary) -> void:
+	var depth: Dictionary = state.get_or_add("depth_state", {})
+	var receipts: Array = depth.get_or_add("command_receipts", [])
 	if receipts.size() >= MAX_DEPTH_COMMAND_RECEIPTS:
-		return state_value
-	var previous_fingerprint := "0".repeat(64) if receipts.is_empty() else str(JsonCoerceScript._copy_dict(receipts[receipts.size() - 1]).get("receipt_fingerprint", ""))
+		return
+	var previous_fingerprint := "0".repeat(64) if receipts.is_empty() else str(receipts.back().receipt_fingerprint)
 	var receipt := {
 		"receipt_key": receipt_key,
 		"command_id": command_id,
@@ -761,10 +762,7 @@ static func _append_depth_receipt(state_value: Dictionary, receipt_key: String, 
 	}
 	receipt["receipt_fingerprint"] = _command_fingerprint(receipt)
 	receipts.append(receipt)
-	depth["command_receipts"] = receipts
 	depth["command_sequence"] = receipts.size()
-	state["depth_state"] = depth
-	return state
 
 
 static func _initial_depth_state(mode: String, spec: Dictionary) -> Dictionary:
