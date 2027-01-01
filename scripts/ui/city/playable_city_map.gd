@@ -249,13 +249,8 @@ func _prepare_compatibility_shaders() -> void:
 	if _compatibility_warmup != null or DisplayServer.get_name() == "headless" \
 			or RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		return
-	var paint := StandardMaterial3D.new()
-	var locator := ShaderMaterial.new()
-	locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
-	var variants: Array[Material] = [Palette.surface(paint), Palette.cutaway(paint),
-		paint, street.neon, street.occluded, locator]
 	_compatibility_warmup = CompatibilityWarmup.new()
-	_compatibility_warmup.prepare(city_view.world_3d.environment, city_view.msaa_3d, variants,
+	_compatibility_warmup.prepare(city_view.world_3d.environment, city_view.msaa_3d, street,
 		silhouette.material as ShaderMaterial, silhouette_crop.atlas, get_theme_font("font", "Label"))
 	add_child(_compatibility_warmup)
 

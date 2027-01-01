@@ -1,5 +1,6 @@
 extends SubViewport
 
+const Palette := preload("res://scripts/ui/city/city_palette.gd")
 const StreetRoute := preload("res://scripts/ui/city/street_route.gd")
 const VenueCard := preload("res://scripts/ui/city/map_venue_card.gd")
 
@@ -13,13 +14,17 @@ var glyph_jobs: Array[Array] = []
 var next_glyph_job := 0
 
 
-func prepare(lighting: Environment, antialiasing: Viewport.MSAA, variants: Array[Material],
+func prepare(lighting: Environment, antialiasing: Viewport.MSAA, street: StreetRoute,
 		outline_material: Material, mask: Texture2D, ui_font: Font) -> void:
 	size = Vector2i(4, 4)
 	world_3d = World3D.new()
 	world_3d.environment = lighting
 	msaa_3d = antialiasing
-	materials = variants
+	var paint := StandardMaterial3D.new()
+	var locator := ShaderMaterial.new()
+	locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
+	materials = [Palette.surface(paint), null,
+		paint, street.neon, street.occluded, locator]
 	var camera_node := Camera3D.new()
 	camera_node.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera_node.position.z = 4.0
@@ -74,6 +79,12 @@ func draw_next_variant() -> bool:
 		var job: Array = glyph_jobs[next_glyph_job]
 		TextServerManager.get_primary_interface().font_render_range(job[0], job[1], job[2], job[3])
 		next_glyph_job += 1
+	# Setting a shader prepares it on first use. Build one cutaway pass
+	# per frame so both are ready for the second sample draw.
+	if step == 0:
+		materials[1] = Palette.cutaway_pass(materials[0], Palette.CUTAWAY)
+	elif step == 1:
+		materials[1].next_pass = Palette.cutaway_pass(materials[0], Palette.FADED)
 	if step < materials.size():
 		sample.material_override = materials[step]
 	elif step == materials.size():

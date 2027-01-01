@@ -31,9 +31,12 @@ static func surface(original: Material, venue := false) -> ShaderMaterial:
 
 static func cutaway(original: Material, venue := false) -> ShaderMaterial:
 	var paint := surface(original, venue)
-	var solid := paint.duplicate() as ShaderMaterial
-	var overlap := paint.duplicate() as ShaderMaterial
-	solid.shader = CUTAWAY
-	overlap.shader = FADED
-	solid.next_pass = overlap
+	var solid := cutaway_pass(paint, CUTAWAY)
+	solid.next_pass = cutaway_pass(paint, FADED)
 	return solid
+
+
+static func cutaway_pass(paint: ShaderMaterial, shader: Shader) -> ShaderMaterial:
+	var layer := paint.duplicate() as ShaderMaterial
+	layer.shader = shader
+	return layer
