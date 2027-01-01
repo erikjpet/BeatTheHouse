@@ -6,7 +6,6 @@ const Autosaves := preload("res://scripts/ui/foundation/session/autosaves.gd")
 const CabinetEntry := preload("res://scripts/ui/foundation/tables/cabinet_entry.gd")
 const CityTravel := preload("res://scripts/ui/foundation/travel/city_travel.gd")
 const CoachGuidance := preload("res://scripts/ui/foundation/dialogue/coach_guidance.gd")
-const Conversations := preload("res://scripts/ui/foundation/dialogue/conversations.gd")
 const Events := preload("res://scripts/ui/foundation/rooms/events.gd")
 const GameAudio := preload("res://scripts/ui/foundation/presentation/game_audio.gd")
 const InputPolicy := preload("res://scripts/ui/foundation/presentation/input_policy.gd")
@@ -205,6 +204,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
+	"ConversationsScript": "res://scripts/ui/foundation/dialogue/conversations.gd",
 	"ObjectPanelScript": "res://scripts/ui/foundation/rooms/object_panel.gd",
 	"ScenarioActionsScript": "res://scripts/ui/foundation/rooms/scenario_actions.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
@@ -689,7 +689,14 @@ var autosaves: Autosaves = Autosaves.new(self)
 var cabinet_entry: CabinetEntry = CabinetEntry.new(self)
 var city_travel: CityTravel = CityTravel.new(self)
 var coach_guidance: CoachGuidance = CoachGuidance.new(self)
-var conversations: Conversations = Conversations.new(self)
+var ConversationsScript: Script
+var conversations: RefCounted:
+	get:
+		if conversations == null:
+			if ConversationsScript == null:
+				script_loader.ensure_scripts(["ConversationsScript"])
+			conversations = ConversationsScript.new(self)
+		return conversations
 var events: Events = Events.new(self)
 var game_audio: GameAudio = GameAudio.new(self)
 var input_policy: InputPolicy = InputPolicy.new(self)

@@ -617,7 +617,7 @@ func refresh_talk_dock() -> void:
 	if dialogue_id.is_empty() and app._event_uses_canonical_popup_choice_surface(event_id):
 		app.talk_dock.clear_entry()
 		return
-	var option := app.conversations.dialogue_option_for_entry(entry) if not dialogue_id.is_empty() else {}
+	var option: Dictionary = app.conversations.dialogue_option_for_entry(entry) if not dialogue_id.is_empty() else {}
 	if entry.get("context",{}).get("type") == "ticket_haggle" and app.ticket_desk != null:
 		option = app.ticket_desk.haggle_option(entry)
 		if MetaCollectionService.TicketCollection.Trade.Terms.trip(app.run_state) >= 0:
@@ -639,7 +639,7 @@ func refresh_talk_dock() -> void:
 	var entry_speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
 	var entry_context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
 	var summary_override := str(entry_context.get("summary_override", "")).strip_edges()
-	var summary_tracks_live_conditions := bool(entry_context.get("summary_tracks_live_conditions", false)) \
+	var summary_tracks_live_conditions: bool = bool(entry_context.get("summary_tracks_live_conditions", false)) \
 		or app.conversations.event_summary_tracks_live_conditions(event_id)
 	if not summary_override.is_empty() and not summary_tracks_live_conditions:
 		option = option.duplicate(true)

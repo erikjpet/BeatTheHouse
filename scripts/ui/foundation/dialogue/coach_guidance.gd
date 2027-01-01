@@ -199,7 +199,7 @@ func advance_completed_tutorial_action_dialogue(lesson_id: String) -> void:
 	var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
 	if str(context.get("tutorial_lesson_id", "")).strip_edges() != clean_lesson_id:
 		return
-	var choice := app.conversations.tutorial_acknowledgement(entry)
+	var choice: Dictionary = app.conversations.tutorial_acknowledgement(entry)
 	var choice_id := str(choice.get("id", "")).strip_edges()
 	if choice_id.is_empty():
 		return

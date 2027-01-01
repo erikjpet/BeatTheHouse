@@ -143,7 +143,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	if app._event_choice_popup_is_visible() and not app.input_policy.event_choice_popup_allows_event_resolution(event_id):
 		app.scene_overlays.show_blocking_message("Finish the current prompt first.")
 		return {"terminal_result": {"ok": false, "errors": ["Finish the current prompt first."]}}
-	var talk_entry := app.conversations.pending_talk_event_entry(event_id)
+	var talk_entry: Dictionary = app.conversations.pending_talk_event_entry(event_id)
 	if not app._event_choice_popup_is_visible() and not talk_entry.is_empty() and not str(talk_entry.get("dialogue_id", "")).strip_edges().is_empty():
 		app.conversations.resolve_dialogue_choice(talk_entry, choice_id)
 		return {"terminal_result": {"ok": true, "delegated": true, "errors": []}}
@@ -399,7 +399,7 @@ func on_talk_dock_choice_requested(event_id: String, choice_id: String) -> void:
 	if event_id == FoundationMain.CLOSING_TIME_TALK_EVENT_ID:
 		_acknowledge_closing_time_talk(choice_id)
 		return
-	var lender_entry := app.conversations.pending_talk_event_entry(event_id)
+	var lender_entry: Dictionary = app.conversations.pending_talk_event_entry(event_id)
 	if lender_entry.get("context",{}).get("type") == "ticket_haggle":
 		app.ticket_desk.resolve_haggle(lender_entry,choice_id)
 		return
@@ -422,7 +422,7 @@ func _is_authored_talk_choice(event_id: String, choice_id: String) -> bool:
 	var entry := app.run_state.pending_talk_event(event_id) if app.run_state != null else {}
 	if str(entry.get("type", "")) == "dialogue":
 		var dialogue := app.library.dialogue(str(entry.get("dialogue_id", "")))
-		var node := app.conversations.dialogue_node(dialogue, str(entry.get("current_node", dialogue.get("start", ""))))
+		var node: Dictionary = app.conversations.dialogue_node(dialogue, str(entry.get("current_node", dialogue.get("start", ""))))
 		return not app.conversations.dialogue_choice_definition(node, choice_id).is_empty()
 	var payload: Variant = app.library.event(event_id).get("payload")
 	return payload is Dictionary and not app.conversations.dialogue_choice_definition(payload, choice_id).is_empty()
@@ -609,7 +609,7 @@ func _pending_event_trigger_context(event_id: String) -> Dictionary:
 	if ["triggered_event", "unavoidable_event"].has(popup_type) and str(app.pending_event_choice_popup_snapshot.get("event_id", "")) == event_id:
 		var context: Dictionary = app.pending_event_choice_popup_snapshot.get("trigger_context", {}) if typeof(app.pending_event_choice_popup_snapshot.get("trigger_context", {})) == TYPE_DICTIONARY else {}
 		return context.duplicate(true)
-	var talk_entry := app.conversations.pending_talk_event_entry(event_id)
+	var talk_entry: Dictionary = app.conversations.pending_talk_event_entry(event_id)
 	if not talk_entry.is_empty():
 		return FoundationMain.JsonCoerceScript._copy_dict(talk_entry.get("context", {}))
 	return {}
