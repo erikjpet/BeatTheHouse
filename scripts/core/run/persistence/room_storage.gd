@@ -314,12 +314,19 @@ static func normalize_world_map_environment_snapshots(map_data: Dictionary, fram
 			continue
 		var environment: Variant = node.get("environment", {})
 		if environment is Dictionary and not environment.is_empty():
-			if not frame_boundary.is_null():
+			if frame_boundary.is_null():
+				node["environment"] = _project_normalized_environment(environment)
+			else:
 				await frame_boundary
-			# Projection and normalization both rebuild the room's object inventory.
-			var started := Time.get_ticks_usec() if not frame_boundary.is_null() else 0
-			var projected := _project_normalized_environment(environment)
-			if not frame_boundary.is_null() and Time.get_ticks_usec() - started >= 6000:
-				await frame_boundary
-			node["environment"] = SaveNormalization.normalize_owned_environment(projected)
+				# Continue owns these rooms. Use the autosave steps so a saved floor
+				# can resume next frame without waiting between every pair of steps.
+				var rooms: Array[Dictionary] = [{"owner": node, "key": "environment", "active": false, "authority": {}}]
+				var job := {"rooms": rooms, "room_index": 0}
+				var started := Time.get_ticks_usec()
+				while not RunState.advance_autosave_projection(job, 6000):
+					await frame_boundary
+					started = Time.get_ticks_usec()
+				if Time.get_ticks_usec() - started >= 6000:
+					await frame_boundary
+			node["environment"] = SaveNormalization.normalize_owned_environment(node["environment"])
 	return map_data
