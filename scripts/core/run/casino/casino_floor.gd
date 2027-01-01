@@ -95,74 +95,29 @@ static func _runtime_object_manifest_entries(run: RunState, environment: Diction
 	var escort := JsonCoerceScript._copy_dict(snapshot.get("escort", {}))
 	var rourke := JsonCoerceScript._copy_dict(snapshot.get("rourke", {}))
 	if not escort.is_empty():
-		entries.append({
-			"object_id": "grand_living:rourke",
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rourke",
-			"label": "Rourke",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
+		entries.append(_floor_character(entries.size(), "grand_living:rourke",
+			"grand_rourke", "Rourke", {
 				"role": "escort",
 				"facing": "right",
-			},
-		})
+			}))
 		var escorted_id := str(escort.get("cheater_id", "escorted_rival")).strip_edges()
 		if escorted_id.is_empty():
 			escorted_id = "escorted_rival"
-		entries.append({
-			"object_id": "grand_living:rival:%s" % escorted_id,
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rival",
-			"label": str(escort.get("cheater_name", "Rival Counter")),
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 1,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
+		entries.append(_floor_character(entries.size(), "grand_living:rival:%s" % escorted_id,
+			"grand_rival", str(escort.get("cheater_name", "Rival Counter")), {
 				"role": "escort",
 				"tell": str(escort.get("tell", "heel_tap")),
 				"idle_phase": 0,
-			},
-		})
+			}))
 		return entries
 
 	if bool(rourke.get("present", false)):
-		entries.append({
-			"object_id": "grand_living:rourke",
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rourke",
-			"label": "Rourke",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": entries.size(),
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
+		entries.append(_floor_character(entries.size(), "grand_living:rourke",
+			"grand_rourke", "Rourke", {
 				"role": "pit_boss",
 				"spot": str(rourke.get("spot", "")),
 				"facing": str(rourke.get("facing", "right")),
-			},
-		})
+			}))
 	var rivals := JsonCoerceScript._copy_array(snapshot.get("rivals", []))
 	rivals.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
 		return str(JsonCoerceScript._copy_dict(left_value).get("id", "")) < str(JsonCoerceScript._copy_dict(right_value).get("id", ""))
@@ -174,29 +129,34 @@ static func _runtime_object_manifest_entries(run: RunState, environment: Diction
 		var rival_id := str(rival.get("id", "")).strip_edges()
 		if rival_id.is_empty():
 			continue
-		entries.append({
-			"object_id": "grand_living:rival:%s" % rival_id,
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rival",
-			"label": str(rival.get("display_name", "Rival Counter")),
-			"spot_field": "runtime_object_manifest_entries",
-			"index": entries.size(),
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
+		entries.append(_floor_character(entries.size(), "grand_living:rival:%s" % rival_id,
+			"grand_rival", str(rival.get("display_name", "Rival Counter")), {
 				"role": "rival",
 				"spot": int(rival.get("spot", 0)),
 				"tell": str(rival.get("tell", "chip_riffle")),
 				"idle_phase": int(rival.get("idle_phase", 0)),
-			},
-		})
+			}))
 	return entries
+
+
+static func _floor_character(index: int, object_id: String, render_key: String, label: String, metadata: Dictionary) -> Dictionary:
+	return {
+		"object_id": object_id,
+		"runtime_owner": "grand_casino_living_floor",
+		"object_type": "character",
+		"visual_type": "character",
+		"slot_family": "event",
+		"placement_class": "standing_person",
+		"render_key": render_key,
+		"label": label,
+		"spot_field": "runtime_object_manifest_entries",
+		"index": index,
+		"required": true,
+		"active": true,
+		"physical": true,
+		"action_ids": [],
+		"metadata": metadata,
+	}
 
 
 static func sync_runtime_object_manifest_entries(run: RunState, environment: Dictionary) -> bool:
