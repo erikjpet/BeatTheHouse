@@ -102,7 +102,7 @@ static func finalize_in_steps(run: RunState, library: ContentLibrary, layout_con
 	}
 	authoritative_environment["layout"] = _refresh_authoritative_baseline_layout(authoritative_environment, library, placement_context)
 	var authoritative_physical_errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(authoritative_environment, placement_context))
-	for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(authoritative_environment.get("layout", {})).get("placement_errors", [])):
+	for error_value in EnvironmentInstance.placement_errors(authoritative_environment):
 		var message := str(error_value).strip_edges()
 		if not message.is_empty() and not authoritative_physical_errors.has(message):
 			authoritative_physical_errors.append(message)
@@ -403,7 +403,7 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 		semantic_environment = _authoritative_environment_for_finalization(run, definition)
 		semantic_environment["layout"] = _refresh_authoritative_baseline_layout(semantic_environment, library)
 		var physical_errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(semantic_environment))
-		for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(semantic_environment.get("layout", {})).get("placement_errors", [])):
+		for error_value in EnvironmentInstance.placement_errors(semantic_environment):
 			var message := str(error_value).strip_edges()
 			if not message.is_empty() and not physical_errors.has(message):
 				physical_errors.append(message)
@@ -503,7 +503,7 @@ static func _finalize_trusted_base_semantics(run: RunState, trusted_records: Arr
 			return refresh_layout
 		candidate["layout"] = EnvironmentInstance.ensure_generated_layout(candidate)
 		var physical_inventory_errors := EnvironmentInstance.object_manifest_errors(candidate)
-		physical_inventory_errors.append_array(JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(candidate.get("layout", {})).get("placement_errors", [])))
+		physical_inventory_errors.append_array(EnvironmentInstance.placement_errors(candidate))
 		if not physical_inventory_errors.is_empty():
 			return {
 				"ok": false,

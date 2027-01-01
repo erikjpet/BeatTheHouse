@@ -732,6 +732,12 @@ static func reconcile_object_manifest(environment_data: Dictionary, library: Con
 	return entries
 
 
+# Keep diagnostics independent from the room without copying its entire layout.
+static func placement_errors(environment: Dictionary) -> Array:
+	var layout: Variant = environment.get("layout")
+	return JsonCoerceScript._copy_array(layout.get("placement_errors")) if layout is Dictionary else []
+
+
 static func object_manifest_errors(environment_data: Dictionary, placement_context: Dictionary = {}) -> Array:
 	var surface_map: Dictionary = placement_context["surface_map"] if placement_context.has("surface_map") else EnvironmentPlacementScript.surface_map(environment_data)
 	var entries := _physical_manifest_layout_entries(environment_data, surface_map)

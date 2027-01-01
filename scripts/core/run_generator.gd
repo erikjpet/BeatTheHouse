@@ -581,7 +581,7 @@ func _grand_casino_room_install_errors(environment: Dictionary, target_id: Strin
 	var errors := EnvironmentInstance.object_manifest_errors(environment)
 	var authority := EnvironmentSlotBinderScript.validate_base_layout_authority(environment)
 	errors.append_array(JsonCoerceScript._copy_array(authority.get("errors", [])))
-	errors.append_array(JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(environment.get("layout", {})).get("placement_errors", [])))
+	errors.append_array(EnvironmentInstance.placement_errors(environment))
 	if target_id == RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
 		var flags := JsonCoerceScript._copy_dict(environment.get("local_narrative_flags", {}))
 		var authored_flags := JsonCoerceScript._copy_dict(_archetype_by_id(target_id).get("local_narrative_flags", {}))
