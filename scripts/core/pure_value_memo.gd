@@ -9,10 +9,12 @@ static var _operations: Dictionary = {}
 
 
 ## Borrowed hits must stay local to a read-only comparison.
-static func get_value(operation: StringName, input: Variant, compute: Callable, mode := Mode.COPY) -> Variant:
+## A short key can narrow the search for order-independent inputs.
+## Hits still compare the entire input, including nested records.
+static func get_value(operation: StringName, input: Variant, compute: Callable, mode := Mode.COPY, short_key: Variant = null) -> Variant:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return compute.call()
-	var key := var_to_bytes(input)
+	var key := var_to_bytes(input if short_key == null else short_key)
 	if key.is_empty() or key.size() > MAX_INPUT_BYTES:
 		return compute.call()
 	# Check the most recent inputs first. Comparing at most sixteen buffers
@@ -32,7 +34,12 @@ static func get_value(operation: StringName, input: Variant, compute: Callable, 
 	var result: Variant = compute.call()
 	if mode == Mode.LOOKUP_ONLY:
 		return result
-	var detached: Variant = bytes_to_var(key)
+	var full_key := key
+	if short_key != null:
+		full_key = var_to_bytes(input)
+		if full_key.is_empty() or full_key.size() > MAX_INPUT_BYTES:
+			return result
+	var detached: Variant = bytes_to_var(full_key)
 	if detached == input:
 		if entries.size() >= MAX_ENTRIES_PER_OPERATION:
 			entries.pop_front()

@@ -908,8 +908,17 @@ static func _layout_digests(
 	# whether or not the caller passed that digest along.
 	if supplied_map_digest.is_empty() and memo_source.surface_map is Array:
 		supplied_map_digest = EnvironmentSlotBinderScript.slot_map_digest(surface_map)
+	# The signature sorts keys and every row has normalized fields
+	# except metadata. Keep exact metadata bytes and compare the full
+	# rows on a hit, including after a frame boundary.
+	var lookup := memo_source.duplicate(false)
+	var metadata: Array = []
+	for row: Dictionary in active_entries:
+		metadata.append(row.get("metadata"))
+	lookup["active_entries"] = metadata
 	return PureValueMemo.get_value(&"layout_digests", [memo_source, supplied_map_digest],
-		_compute_layout_digests.bind(signature_source, supplied_map_digest))
+		_compute_layout_digests.bind(signature_source, supplied_map_digest),
+		PureValueMemo.Mode.COPY, [lookup, supplied_map_digest])
 
 
 static func _compute_layout_digests(source: Dictionary, supplied_map_digest: String) -> Dictionary:
