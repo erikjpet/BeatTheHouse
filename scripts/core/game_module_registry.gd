@@ -111,14 +111,6 @@ static func implemented_game_ids(library: ContentLibrary) -> Array:
 	return result
 
 
-static func definition_declares_recovery_hook(definition: Dictionary) -> bool:
-	return bool(definition.get("declares_recovery_hook", false))
-
-
-static func definition_defers_bankroll_zero(definition: Dictionary) -> bool:
-	return bool(definition.get("defers_bankroll_zero", false))
-
-
 static func cache_script(module_path: String, module_script: Script) -> void:
 	module_path = module_path.strip_edges()
 	if is_game_script_path(module_path) and module_script != null:

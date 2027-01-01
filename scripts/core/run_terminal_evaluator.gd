@@ -150,14 +150,18 @@ static func _has_valid_wager(run_state: RunState, library: ContentLibrary) -> bo
 	return false
 
 
+static func _recovery_game(library: ContentLibrary, game_id: String, flag: String) -> GameModule:
+	var definition := library.game(game_id)
+	if not bool(definition.get(flag, false)):
+		return null
+	return GameModuleRegistryScript.create_module(definition, library)
+
+
 static func _has_deferred_bankroll_zero_failure(run_state: RunState, library: ContentLibrary) -> bool:
 	if run_state == null or library == null or run_state.current_environment.is_empty():
 		return false
 	for game_id in JsonCoerceScript._string_array(run_state.current_environment.get("game_ids", [])):
-		var definition := library.game(game_id)
-		if not GameModuleRegistryScript.definition_defers_bankroll_zero(definition):
-			continue
-		var game := GameModuleRegistryScript.create_module(definition, library)
+		var game := _recovery_game(library, game_id, "defers_bankroll_zero")
 		if game == null:
 			continue
 		var runtime_state := game.environment_runtime_state(run_state, run_state.current_environment)
@@ -291,10 +295,7 @@ static func _has_merchant_sale_recovery(run_state: RunState, library: ContentLib
 
 static func _has_game_hook_recovery(run_state: RunState, library: ContentLibrary) -> bool:
 	for game_id in JsonCoerceScript._string_array(run_state.current_environment.get("game_ids", [])):
-		var definition := library.game(game_id)
-		if not GameModuleRegistryScript.definition_declares_recovery_hook(definition):
-			continue
-		var game := GameModuleRegistryScript.create_module(definition, library)
+		var game := _recovery_game(library, game_id, "declares_recovery_hook")
 		if game == null:
 			continue
 		for hook_value in game.environment_interactable_objects(run_state, run_state.current_environment):
