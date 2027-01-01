@@ -9,6 +9,7 @@ func _init() -> void:
 	var player := SfxPlayerScript.new()
 	var total_bytes := 0
 	var count := 0
+	var sample_rates: Array[int] = []
 	for event_value in SfxPlayerScript.NATIVE_SLOT_DELIVERY_EVENTS.keys():
 		var event_id := str(event_value)
 		var stream: AudioStreamWAV = player.render_event_master_stream(event_id)
@@ -38,6 +39,8 @@ func _init() -> void:
 		keep.close()
 		total_bytes += FileAccess.get_file_as_bytes(path).size()
 		count += 1
+		if not sample_rates.has(stream.mix_rate):
+			sample_rates.append(stream.mix_rate)
 	player.free()
-	print(JSON.stringify({"count": count, "bytes": total_bytes, "sample_rate": SfxPlayerScript.SAMPLE_RATE}))
+	print(JSON.stringify({"count": count, "bytes": total_bytes, "sample_rates": sample_rates}))
 	quit(0)

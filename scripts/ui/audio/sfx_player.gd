@@ -182,6 +182,7 @@ const EVENT_SECONDS := {
 const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"coin_flood": true, "coin_flood_big": true,
 	"crt_move": true, "crt_select": true,
+	"phone_call": true, "phone_out_of_service": true,
 	"blackjack_card": true, "blackjack_chip": true, "blackjack_felt": true, "blackjack_payout": true,
 	"blackjack_bust": true, "blackjack_peek": true, "blackjack_count": true, "blackjack_distraction": true,
 	"button": true, "button_buffalo": true, "button_digital": true,
