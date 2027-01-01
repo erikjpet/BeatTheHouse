@@ -356,7 +356,7 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 		var completed_lesson_id: String = app.coach_overlay.active_lesson_id()
 		if app.coach_overlay.notify_action(coach_travel_action) and not completed_lesson_id.is_empty():
 			app.coach_guidance.advance_completed_tutorial_action_dialogue(completed_lesson_id)
-	var travel_choice := FoundationMain.JsonCoerceScript._copy_dict(result.get("choice", {}))
+	var travel_choice: Dictionary = result["choice"]
 	travel_choice["_caller_presents_travel_failure"] = true
 	travel_choice["presentation_from_travel_menu"] = true
 	var travel_result: Dictionary = app.travel_arrival.travel_to_with_lifecycle_snapshot(str(result.get("target_id", "")), str(result.get("label", result.get("target_id", ""))), travel_choice, true, caller_rollback, prepare_for_player)
@@ -422,8 +422,7 @@ func _reject_map_travel(result: Dictionary, caller_rollback: Dictionary, fallbac
 	var message := str(result.get("message", ""))
 	if not message.is_empty():
 		app._show_message(message)
-	if bool(result.get("refresh", false)):
-		refresh_world_map_overlay()
+	refresh_world_map_overlay()
 	app.ui_recovery.restore(caller_rollback)
 	return {"ok": false, "errors": [message if not message.is_empty() else fallback]}
 

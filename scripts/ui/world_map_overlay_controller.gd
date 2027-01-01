@@ -542,26 +542,24 @@ func select_meta_node(node_id: String, location_id: String, node_ids: Array, cho
 
 
 func confirm_run_selection(choice: Dictionary) -> Dictionary:
-	var confirmed_target_id := selected_node_id
-	if confirmed_target_id.is_empty() and not selected_travel_target_id.is_empty():
-		confirmed_target_id = selected_travel_target_id
-	if confirmed_target_id.is_empty():
-		return _confirm_result("message", "", "", {}, "Select a map stop first.", true)
+	if selected_node_id.is_empty() and selected_travel_target_id.is_empty():
+		return {"message": "Select a map stop first."}
 	if choice.is_empty():
-		return _confirm_result("message", confirmed_target_id, "", {}, "That stop is not available from here right now.", true)
+		return {"message": "That stop is not available from here right now."}
 	if not bool(choice.get("enabled", true)):
-		return _confirm_result("message", confirmed_target_id, "", {}, str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop.")), true)
+		return {"message": str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop."))}
 	selected_travel_target_id = str(choice.get("id", ""))
 	selected_travel_label = str(choice.get("label", selected_travel_target_id))
-	return _confirm_result("travel", selected_travel_target_id, selected_travel_label, choice, "", false)
+	# The trip adds presentation flags to its own copy of the quote.
+	return {"action": "travel", "target_id": selected_travel_target_id, "label": selected_travel_label, "choice": choice.duplicate(true)}
 
 
 func confirm_meta_selection(location_id: String, choice: Dictionary) -> Dictionary:
 	if selected_node_id == location_id:
-		return _confirm_result("message", selected_node_id, "", {}, "You are here.", true)
+		return {"message": "You are here."}
 	if choice.is_empty():
-		return _confirm_result("message", selected_node_id, "", {}, "That meta stop is not available.", true)
-	return _confirm_result("meta_travel", str(choice.get("id", "home")), str(choice.get("label", choice.get("id", ""))), choice, "", false)
+		return {"message": "That meta stop is not available."}
+	return {"action": "meta_travel", "target_id": str(choice.get("id", "home"))}
 
 
 func sync_from_host(node_id: String, target_id: String, target_label: String, cache_key: String, canvas_key: String) -> void:
@@ -916,20 +914,6 @@ func _node_id_at_holder_position(local_position: Vector2) -> String:
 func _result(ok: bool, message: String, refresh: bool) -> Dictionary:
 	return {
 		"ok": ok,
-		"message": message,
-		"refresh": refresh,
-		"selected_node_id": selected_node_id,
-		"selected_travel_target_id": selected_travel_target_id,
-		"selected_travel_label": selected_travel_label,
-	}
-
-
-func _confirm_result(action: String, target_id: String, label: String, choice: Dictionary, message: String, refresh: bool) -> Dictionary:
-	return {
-		"action": action,
-		"target_id": target_id,
-		"label": label,
-		"choice": choice.duplicate(true),
 		"message": message,
 		"refresh": refresh,
 		"selected_node_id": selected_node_id,
