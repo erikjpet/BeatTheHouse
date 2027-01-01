@@ -21,6 +21,7 @@ const MARK_FROM := 12
 const STATE_SCHEMA := "crew_draw_table"
 const STATE_VERSION := 5
 const PLAYER_ID := "player"
+const NO_SEAT := {}
 const MAX_OPPONENT_SEATS := 5
 const DEALER_STATION_LAYOUT := Deal.STATION
 const CARD_ANIMATION_CHANNEL := Deal.CARDS
@@ -46,13 +47,14 @@ func uses_room_focus() -> bool:
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result := super.enter(run_state, environment)
 	var state := _table_state(environment)
-	if _npc_turn_waiting(state):
+	var seat := _waiting_npc_seat(state)
+	if not seat.is_empty():
 		# Saved monotonic timestamps do not survive a process/re-entry clock change.
 		state["npc_turn_actor"] = str(state.get("turn_owner", ""))
 		state["npc_turn_started_msec"] = 0
 		state["npc_turn_due_msec"] = 0
 		state["npc_turn_resume_pending"] = true
-		_ensure_resumed_tell(state)
+		_ensure_resumed_tell(state, seat)
 		_update_environment_state(environment, state)
 	if not _buy_in_open(run_state, state):
 		result["message"] = "The table is friendly, not open. An associate at the table has to vouch for your chair."
@@ -261,7 +263,7 @@ func surface_uses_auto_tick() -> bool:
 
 func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
 	var state := _peek_table_state(environment)
-	if not _npc_turn_waiting(state):
+	if _waiting_npc_seat(state).is_empty():
 		return false
 	var actor := str(state.get("turn_owner", ""))
 	if str(state.get("npc_turn_actor", "")) != actor:
@@ -295,7 +297,7 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 	var peek := _peek_table_state(environment)
 	if bool(peek.get("npc_turn_resume_pending", false)):
 		var resumed := _table_state(environment)
-		if not _npc_turn_waiting(resumed):
+		if _waiting_npc_seat(resumed).is_empty():
 			return {"handled": false}
 		var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
 		var delay_msec := maxi(450, int(resumed.get("npc_turn_delay_msec", 0)))
@@ -396,7 +398,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				seats[seat_index] = presentation_seat
 	var last := _copy_dict(state.get("last_result", {}))
 	var actions_now := legal_actions(run_state, environment)
-	if str(state.get("turn_engine", "legacy_v1")) == ORDERED_ENGINE and _npc_turn_waiting(state):
+	if not _waiting_npc_seat(state).is_empty():
 		actions_now = []
 	var active_tell := _active_npc_tell(seats, str(state.get("turn_owner", "")))
 	var minimum_raise_to := _minimum_raise_to(state)
@@ -1131,21 +1133,15 @@ func _ordered_npc_turn(state: Dictionary, rng: RngStream, run_state: RunState) -
 
 func _prepare_npc_turn(state: Dictionary, rng: RngStream, ui_state: Dictionary, animation: Dictionary) -> void:
 	_clear_npc_turn_timer(state)
-	if not _npc_turn_waiting(state):
+	var seat := _waiting_npc_seat(state)
+	if seat.is_empty():
 		return
 	var actor := str(state.get("turn_owner", ""))
-	var seat_index := _seat_index(state, actor)
-	if seat_index < 0:
-		return
-	var seats: Array = state.get("seats", [])
-	var seat: Dictionary = seats[seat_index]
 	var tell := _npc_tell_for_turn(state, seat, rng)
 	seat["tell_emotion"] = str(tell.get("emotion", "neutral"))
 	seat["tell_cue"] = str(tell.get("cue", "keeps an unreadable rhythm"))
 	seat["tell_street"] = str(state.get("phase", ""))
 	seat["thinking"] = true
-	seats[seat_index] = seat
-	state["seats"] = seats
 	var now_msec := int(ui_state.get("surface_time_msec", ui_state.get("surface_presentation_time_msec", 0)))
 	var animation_msec := maxi(int(animation.get("card_duration_msec", 0)), maxi(int(animation.get("chip_duration_msec", 0)), int(animation.get("payout_duration_msec", 0))))
 	var delay_msec := _npc_think_delay_msec(state, seat, tell, rng, bool(ui_state.get("reduce_motion", false)))
@@ -1155,13 +1151,13 @@ func _prepare_npc_turn(state: Dictionary, rng: RngStream, ui_state: Dictionary, 
 	state["npc_turn_due_msec"] = now_msec + animation_msec + delay_msec if now_msec > 0 else 0
 
 
-func _npc_turn_waiting(state: Dictionary) -> bool:
+func _waiting_npc_seat(state: Dictionary) -> Dictionary:
 	if state.is_empty() or str(state.get("turn_engine", "legacy_v1")) != ORDERED_ENGINE:
-		return false
+		return NO_SEAT
 	if str(state.get("phase", "")) not in ["preflop", "flop", "turn", "river"]:
-		return false
+		return NO_SEAT
 	var actor := str(state.get("turn_owner", ""))
-	return not actor.is_empty() and actor != PLAYER_ID and _actor_can_act(state, actor)
+	return NO_SEAT if actor.is_empty() or actor == PLAYER_ID else _eligible_npc_seat(state, actor)
 
 
 func _clear_npc_turn_timer(state: Dictionary) -> void:
@@ -1172,20 +1168,12 @@ func _clear_npc_turn_timer(state: Dictionary) -> void:
 	state["npc_turn_resume_pending"] = false
 
 
-func _ensure_resumed_tell(state: Dictionary) -> void:
-	var actor := str(state.get("turn_owner", ""))
-	var seat_index := _seat_index(state, actor)
-	if seat_index < 0:
-		return
-	var seats: Array = state.get("seats", [])
-	var seat: Dictionary = seats[seat_index]
+func _ensure_resumed_tell(state: Dictionary, seat: Dictionary) -> void:
 	if not TELL_EMOTIONS.has(str(seat.get("tell_emotion", ""))):
 		seat["tell_emotion"] = "neutral"
 		seat["tell_cue"] = "returns to the same measured rhythm"
 		seat["tell_street"] = str(state.get("phase", ""))
 	seat["thinking"] = true
-	seats[seat_index] = seat
-	state["seats"] = seats
 
 
 func _clear_seat_tells(state: Dictionary) -> void:
@@ -1545,10 +1533,16 @@ func _actors_who_can_act(state: Dictionary) -> Array:
 func _actor_can_act(state: Dictionary, actor: String) -> bool:
 	if actor == PLAYER_ID:
 		return bool(state.get("player_active", true)) and not bool(state.get("player_all_in", false)) and int(state.get("player_stack", 0)) > 0
+	return not _eligible_npc_seat(state, actor).is_empty()
+
+
+func _eligible_npc_seat(state: Dictionary, actor: String) -> Dictionary:
 	for seat in _owned_array(state.get("seats")):
 		if seat is Dictionary and str(seat.get("member_id", "")) == actor:
-			return bool(seat.get("active", false)) and not bool(seat.get("all_in", false)) and int(seat.get("stack", 0)) > 0
-	return false
+			if bool(seat.get("active", false)) and not bool(seat.get("all_in", false)) and int(seat.get("stack", 0)) > 0:
+				return seat
+			break
+	return NO_SEAT
 
 
 func _first_actor_who_can_act(state: Dictionary, order: Array) -> String:
