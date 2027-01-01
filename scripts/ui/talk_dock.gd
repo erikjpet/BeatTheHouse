@@ -330,7 +330,13 @@ class ResponseIcon:
 			_:
 				return VisualStyle.SOFT
 var entry: Dictionary = {}
-var option: Dictionary = {}
+var _reserve_inputs: Array = []
+var _reserved_rect := Rect2()
+var option: Dictionary = {}:
+	set(value):
+		option = value
+		# Includes restored conversations and changes to a live quote.
+		_reserve_inputs.clear()
 var queue_count: int = 0
 var expanded := false
 var armed_choice_id := ""
@@ -643,10 +649,15 @@ func occupied_global_rect() -> Rect2:
 func environment_reserved_global_rect() -> Rect2:
 	if not is_inside_tree():
 		return Rect2()
-	var layout := _expanded_layout_rects(true)
-	var local_rect: Rect2 = layout.get("portrait_rect", Rect2())
-	local_rect = local_rect.merge(layout.get("panel_rect", Rect2()))
-	return _local_rect_global_aabb(local_rect)
+	# The map and coach ask for the same reservation as the camera moves.
+	# Rourke and package offers also depend on live child minimum sizes.
+	var inputs := [size, small_screen_mode, locked_layout_side, expanded,
+		armed_choice_id, reserved_choice_grid_height, reserved_body_line_count]
+	if inputs != _reserve_inputs:
+		var layout := _expanded_layout_rects(true)
+		_reserved_rect = layout.portrait_rect.merge(layout.panel_rect)
+		_reserve_inputs = inputs if not _is_rourke_message() and _package_offer_terms().is_empty() else []
+	return _local_rect_global_aabb(_reserved_rect)
 
 
 func set_reduce_motion(enabled: bool) -> void:
