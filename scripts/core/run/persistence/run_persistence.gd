@@ -361,7 +361,12 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run.music_choreography_state = MusicArrangement.normalize_choreography_state(JsonCoerceScript._copy_dict(data.get("music_choreography_state", {})))
 	run.environment_history_archive_count = maxi(0, int(data.get("environment_history_archive_count", 0)))
 	run.travel_journey_receipt = TravelJourneyReceiptScript.normalize(data.get("travel_journey_receipt", {}))
-	run.environment_history = SaveNormalization.normalize_environment_history(JsonCoerceScript._copy_array(data.get("environment_history", [])))
+	# Normalization builds fresh visit records. Only shared snapshots need
+	# protection from nested values carried over from older saves.
+	var saved_history: Variant = data.get("environment_history")
+	run.environment_history = SaveNormalization.normalize_environment_history(
+		saved_history if owns_payload and saved_history is Array else JsonCoerceScript._copy_array(saved_history)
+	)
 	run._compact_environment_history()
 	run.unlocked_travel = JsonCoerceScript._copy_array(data.get("unlocked_travel", run.current_environment.get("travel_hooks", [])))
 	run.narrative_flags = JsonCoerceScript._copy_dict(data.get("narrative_flags", {}))
