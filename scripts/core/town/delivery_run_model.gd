@@ -463,17 +463,16 @@ static func apply_host_action(state_value: Variant, verb: String, receipt_key: S
 	if action not in HOST_VERBS or clean_receipt.is_empty() or clean_receipt.length() > MAX_DEPTH_TEXT or clean_receipt != receipt_key \
 			or clean_archetype_id.length() > MAX_DEPTH_TEXT or clean_archetype_id != current_archetype_id or host_context.is_empty():
 		return state
+	var receipts: Array = state.depth_state.command_receipts
+	if str(state.get("status", "")) != "active" or receipts.size() >= MAX_DEPTH_COMMAND_RECEIPTS:
+		return state
+	# Both a retry and a different command using a spent key leave the run unchanged.
+	for receipt: Dictionary in receipts:
+		if receipt.receipt_key == clean_receipt:
+			return state
 	var envelope := {"command_id": action, "host_context": host_context}
 	if not _required_target_room_archetype_id(state).is_empty():
 		envelope["current_archetype_id"] = clean_archetype_id
-	var receipts: Array = state.depth_state.command_receipts
-	var replay := _depth_receipt_replay(receipts, clean_receipt, envelope)
-	if replay >= 0:
-		return state
-	if replay == -2 or str(state.get("status", "")) != "active":
-		return state
-	if receipts.size() >= MAX_DEPTH_COMMAND_RECEIPTS:
-		return state
 	var node_id := str(host_context.get("node_id", ""))
 	var destination_node_id := str(host_context.get("destination_node_id", ""))
 	var target_id := str(host_context.get("target_id", ""))
@@ -727,15 +726,6 @@ static func _normalize_host_context(value: Variant) -> Dictionary:
 			return {}
 		result[key] = str(source.get(key, ""))
 	return result
-
-
-static func _depth_receipt_replay(receipts: Array, receipt_key: String, envelope: Dictionary) -> int:
-	var expected_fingerprint := _command_fingerprint(envelope)
-	for receipt: Dictionary in receipts:
-		if str(receipt.get("receipt_key", "")) != receipt_key:
-			continue
-		return int(receipt.get("sequence", 0)) if str(receipt.get("command_record_fingerprint", "")) == expected_fingerprint else -2
-	return -1
 
 
 static func _depth_has_command(depth: Dictionary, command_id: String) -> bool:
