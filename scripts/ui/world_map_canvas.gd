@@ -40,6 +40,7 @@ var _marker_selection := ""
 var _route_revision := 0
 var _city_pins := false
 var _destination_font: Font
+var _label_revision := 0
 var _current_label_size := Vector2.ZERO
 var node_screen_position_cache: Dictionary = {}
 var map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
@@ -686,6 +687,7 @@ func _destination_node_label(node: Dictionary) -> Dictionary:
 
 
 func _clear_destination_labels() -> void:
+	_label_revision += 1
 	_destination_labels.clear()
 	_current_label_size = Vector2.ZERO
 

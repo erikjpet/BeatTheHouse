@@ -14,6 +14,7 @@ const PLAYER_PIN := Color("#69ffda")
 const OPTION_PIN := Color("#ffb742")
 const ROUTE_PIN := Color("#49adff")
 const PIN_INK := Color("#081425")
+const YOU_TAG_SIZE := Vector2(39, 18)
 
 const PIN_ARCHETYPES := [
 	"gas_station_casino", "corner_store", "pawn_shop", "bar",
@@ -119,6 +120,7 @@ var pan_limit_high := Vector2.ZERO
 var view_key := ""
 var route_origin := ""
 var route_options := {}
+var _player_tag_bounds := Rect2()
 var route_legs := {}
 var has_view := false
 enum Framing { ROUTES, CITY, VENUE, MANUAL }
@@ -638,8 +640,9 @@ func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selecte
 
 # Both visibility and visual bounds refresh the projected stops before this lookup.
 func _you_tag_rect(node_id: String) -> Rect2:
+	if _player_tag_bounds.has_area():
+		return _player_tag_bounds
 	var pos: Vector2 = node_screen_position_cache.get(node_id, Vector2.ZERO)
-	var tag_size := Vector2(39, 18)
 	var above := pos.y >= 41
 	if above and pos.y + 42 < size.y:
 		for id in route_options:
@@ -648,14 +651,22 @@ func _you_tag_rect(node_id: String) -> Rect2:
 				above = false
 				break
 	var y := pos.y - 39 if above else pos.y + 22
-	return Rect2(Vector2(clampf(pos.x - tag_size.x/2, 2, maxf(2, size.x - tag_size.x - 2)), y).round(), tag_size)
+	_player_tag_bounds = Rect2(Vector2(clampf(pos.x - YOU_TAG_SIZE.x/2, 2, maxf(2, size.x - YOU_TAG_SIZE.x - 2)), y).round(), YOU_TAG_SIZE)
+	return _player_tag_bounds
 
 
 func _draw_you_tag() -> void:
 	var current := str(snapshot.get("current_node_id", ""))
 	if current.is_empty() or current == snapshot.get("selected_node_id", "") or not node_is_in_view(current):
 		return
-	var rect := _you_tag_rect(current)
+	ink.draw_set_transform(_you_tag_rect(current).position)
+	_label_font()
+	ink.still(&"you_tag", _label_revision, _paint_you_tag)
+	ink.draw_set_transform(Vector2.ZERO)
+
+
+func _paint_you_tag() -> void:
+	var rect := Rect2(Vector2.ZERO, YOU_TAG_SIZE)
 	ink.draw_rect(rect.grow(2), PIN_INK)
 	ink.draw_rect(rect, PLAYER_PIN)
 	var font := ThemeDB.fallback_font
@@ -705,6 +716,7 @@ func _apply_snapshot(warming := false) -> void:
 		last_selected_node_id = selected
 	view_key = key
 	route_options = available
+	_player_tag_bounds = Rect2()
 	stops = visible_stops
 	buildings.set_active_stops(survey, stops)
 	last_selection = _archetype(selected)
@@ -1325,6 +1337,7 @@ func _on_city_resize() -> void:
 
 
 func _rebuild_node_screen_position_cache() -> void:
+	_player_tag_bounds = Rect2()
 	if not _active_city() or not camera.is_inside_tree():
 		super()
 		return
