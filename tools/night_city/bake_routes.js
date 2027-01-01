@@ -258,6 +258,7 @@ function marketBusTrip(a,b) {
 }
 
 const sites = Object.fromEntries([...model.leases,...model.venues].map(s=>[s.id,s]));
+const modes = ['walk','taxi','bus'];
 const segments = [], keys = new Map(), trips = {};
 function segment(leg, mode) {
   const item = [leg.edge.name, mode, leg.pts.map(p=>p.map(v=>Math.round(v*100)/100))];
@@ -268,7 +269,7 @@ function segment(leg, mode) {
 for (const a of Object.values(sites)) for (const b of Object.values(sites)) {
   if (a.id===b.id) continue;
   const tripsByMode = {};
-  for (const mode of ['walk','taxi','bus']) {
+  for (const mode of modes) {
     const legs = mode==='bus' ? marketBusTrip(a.node,b.node) :
       mode==='walk' ? steps(tree(walks,foot,a.node).get(b.node)) : cabTrip(a.node,b.node);
     if (legs?.length) tripsByMode[mode] = legs.map(l=>segment(l,mode==='walk'||l.edge.kind==='foot'?'walk':mode));
@@ -278,7 +279,10 @@ for (const a of Object.values(sites)) for (const b of Object.values(sites)) {
 // Walking, driving and bus routes share the same rounded street coordinates.
 const points = [], pointIds = new Map();
 const paths = [], pathIds = new Map();
+const names = [...new Set(segments.map(segment => segment[0]))];
 for (const segment of segments) {
+  segment[0] = names.indexOf(segment[0]);
+  segment[1] = modes.indexOf(segment[1]);
   const path = segment[2].map(point => {
     const key = point.join(',');
     if (!pointIds.has(key)) {pointIds.set(key, points.length); points.push(point);}
@@ -289,4 +293,4 @@ for (const segment of segments) {
   segment[2] = pathIds.get(key);
 }
 fs.writeFileSync(process.argv[2], JSON.stringify({sites, groups:model.leaseGroups, meters:model.metersPerUnit,
-  bounds:model.bounds, terrainBounds:model.terrainBounds, rail:model.rail, segments,trips,points,paths}));
+  bounds:model.bounds, terrainBounds:model.terrainBounds, rail:model.rail, segments,trips,points,paths,names,modes}));

@@ -28,8 +28,14 @@ func _init() -> void:
 		for i in path.size():
 			path[i] = points[int(path[i])]
 		paths[index] = PackedVector2Array(path)
+	var names: Array = data.names
+	var modes: Array = data.modes
 	for segment: Array in data.segments:
+		segment[0] = names[int(segment[0])]
+		segment[1] = modes[int(segment[1])]
 		segment[2] = paths[int(segment[2])]
+	data.erase("names")
+	data.erase("modes")
 	data.erase("points")
 	data.erase("paths")
 	# Each trip only needs the indices of its shared segments.

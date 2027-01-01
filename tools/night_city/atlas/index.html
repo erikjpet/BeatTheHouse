@@ -578,7 +578,8 @@ function pick(){
   const from=leases.assignments.get(a.id)||a.id,to=leases.assignments.get(b.id)||b.id;
   const indices=network.trips[from+'/'+to]?.[method]||[];
   const legs=indices.map(index=>{
-   const [name,mode,pathId]=network.segments[index];
+   const [nameId,modeId,pathId]=network.segments[index];
+   const name=network.names[nameId], mode=network.modes[modeId];
    const pts=network.paths[pathId].map(i=>network.points[i]);
    return {pts,edge:{name,kind:mode==='walk'?'foot':mode,m:arc(pts).length*network.meters}};
   });
