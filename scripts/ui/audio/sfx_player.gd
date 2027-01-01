@@ -164,6 +164,7 @@ const EVENT_SECONDS := {
 const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"cheat_riffle": true, "cheat_tick": true, "cheat_square": true,
 	"cheat_clean": true, "cheat_noticed": true, "cheat_caught": true,
+	"cheat_plug": true, "cheat_charge": true, "cheat_breaker": true,
 	"coin_flood": true, "coin_flood_big": true,
 	"crt_move": true, "crt_select": true,
 	"phone_call": true, "phone_out_of_service": true,
