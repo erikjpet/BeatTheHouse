@@ -15,7 +15,6 @@ const PopupChoices := preload("res://scripts/ui/foundation/dialogue/popup_choice
 const Practice := preload("res://scripts/ui/foundation/menus/practice.gd")
 const ReportView := preload("res://scripts/ui/foundation/menus/report_view.gd")
 const RoomCatalog := preload("res://scripts/ui/foundation/rooms/room_catalog.gd")
-const RoomInteraction := preload("res://scripts/ui/foundation/rooms/room_interaction.gd")
 const RoomRuntime := preload("res://scripts/ui/foundation/rooms/room_runtime.gd")
 const RunConfiguration := preload("res://scripts/ui/foundation/session/run_configuration.gd")
 const RunStart := preload("res://scripts/ui/foundation/session/run_start.gd")
@@ -215,6 +214,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"CoachOverlayScript": "res://scripts/ui/hud/coach_overlay.gd",
 	"SfxPlayerScript": "res://scripts/ui/audio/sfx_player.gd",
 	"EnvironmentInteractionViewModelScript": "res://scripts/ui/rooms/environment_interaction_view_model.gd",
+	"RoomInteractionScript": "res://scripts/ui/foundation/rooms/room_interaction.gd",
 	"EnvironmentInteractionControllerScript": "res://scripts/ui/rooms/environment_interaction_controller.gd",
 	"FoundationActionViewModelScript": "res://scripts/ui/foundation_action_view_model.gd",
 	"TerminalConsequenceViewModelScript": "res://scripts/ui/reports/terminal_consequence_view_model.gd",
@@ -730,7 +730,12 @@ var popup_choices: PopupChoices = PopupChoices.new(self)
 var practice: Practice = Practice.new(self)
 var report_view: ReportView = ReportView.new(self)
 var room_catalog: RoomCatalog = RoomCatalog.new(self)
-var room_interaction: RoomInteraction = RoomInteraction.new(self)
+var RoomInteractionScript: Script
+var room_interaction: RefCounted:
+	get:
+		if room_interaction == null:
+			room_interaction = script_loader.create_controller("RoomInteractionScript")
+		return room_interaction
 var room_runtime: RoomRuntime = RoomRuntime.new(self)
 var room_workshop: RefCounted:
 	get:
