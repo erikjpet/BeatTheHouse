@@ -284,19 +284,12 @@ func _pinball_legacy_true_win_plan(reel_count: int, format_id: String, rng: RngS
 
 func _sanitize_pinball_grid(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> void:
 	MathScript.limit_symbol_count(grid, "PINBALL", 2, protected_cells)
-	var guard := 0
-	while guard < 96:
-		var violation: Dictionary = _first_pinball_win_violation(grid, definition, protected_cells)
-		if violation.is_empty():
+	for _attempt in 96:
+		if not _break_pinball_win(grid, definition, protected_cells):
 			return
-		var break_cell: Dictionary = MathScript.first_unprotected_cell(JsonCoerceScript._copy_array(violation.get("cells", [])), protected_cells)
-		if break_cell.is_empty():
-			return
-		MathScript.set_cell(grid, int(break_cell.get("reel", 0)), int(break_cell.get("row", 0)), "BLANK")
-		guard += 1
 
 
-func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> Dictionary:
+func _break_pinball_win(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> bool:
 	var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
 	var row_count := MathScript.first_reel_height(grid)
 	for line_index in range(MathScript.payline_count(row_count)):
@@ -326,9 +319,9 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 				if count < MIN_LINE_MATCH:
 					continue
 				var cells := MathScript.payline_cells_from(grid.size(), row_count, line_index, start_index, count)
-				if not MathScript.all_cells_protected(cells, protected_cells):
-					return {"cells": cells, "symbol": candidate, "line_index": line_index}
-	return {}
+				if MathScript.blank_unprotected_cell(grid, cells, protected_cells):
+					return true
+	return false
 
 
 func _random_payline(reel_count: int, row_count: int, count: int, rng: RngStream) -> Dictionary:

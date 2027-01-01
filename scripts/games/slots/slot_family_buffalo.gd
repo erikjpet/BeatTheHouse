@@ -1496,19 +1496,12 @@ func _bonus_step_result(complete: bool, award: int, message: String, active: Dic
 
 func _sanitize_buffalo_grid(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> void:
 	MathScript.limit_symbol_count(grid, "GOLD_TOKEN", 0, protected_cells)
-	var guard := 0
-	while guard < 128:
-		var violation: Dictionary = _first_buffalo_ways_violation(grid, definition, protected_cells)
-		if violation.is_empty():
+	for _attempt in 128:
+		if not _break_buffalo_win(grid, definition, protected_cells):
 			return
-		var break_cell: Dictionary = MathScript.first_unprotected_cell(JsonCoerceScript._copy_array(violation.get("cells", [])), protected_cells)
-		if break_cell.is_empty():
-			return
-		MathScript.set_cell(grid, int(break_cell.get("reel", 0)), int(break_cell.get("row", 0)), "BLANK")
-		guard += 1
 
 
-func _first_buffalo_ways_violation(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> Dictionary:
+func _break_buffalo_win(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> bool:
 	var symbols: Dictionary = _buffalo_symbol_lookup(_buffalo_config(definition))
 	var reel_count := maxi(1, grid.size())
 	var row_count := _grid_row_count(grid)
@@ -1520,9 +1513,9 @@ func _first_buffalo_ways_violation(grid: Array, definition: Dictionary, protecte
 		if candidate.is_empty() or not symbols.has(candidate):
 			continue
 		var cells := MathScript.payline_cells(reel_count, row_count, line_index)
-		if not MathScript.all_cells_protected(cells, protected_cells):
-			return {"cells": cells, "symbol": candidate, "start_reel": 0, "line_index": line_index}
-	return {}
+		if MathScript.blank_unprotected_cell(grid, cells, protected_cells):
+			return true
+	return false
 
 
 func _grid_row_count(grid: Array) -> int:

@@ -248,24 +248,16 @@ static func protected_cell_lookup(cells: Array) -> Dictionary:
 	return lookup
 
 
-static func first_unprotected_cell(cells: Array, protected_cells: Dictionary) -> Dictionary:
-	var index := cells.size() - 1
-	while index >= 0:
-		var cell: Dictionary = cells[index] if typeof(cells[index]) == TYPE_DICTIONARY else {}
-		if not bool(protected_cells.get("%d:%d" % [int(cell.get("reel", -1)), int(cell.get("row", -1))], false)):
-			return cell.duplicate(true)
-		index -= 1
-	return {}
-
-
-static func all_cells_protected(cells: Array, protected_cells: Dictionary) -> bool:
-	if cells.is_empty():
-		return false
-	for cell_value in cells:
-		var cell: Dictionary = cell_value if typeof(cell_value) == TYPE_DICTIONARY else {}
-		if not bool(protected_cells.get("%d:%d" % [int(cell.get("reel", -1)), int(cell.get("row", -1))], false)):
-			return false
-	return true
+# Break an unintended win from the right, preserving the forced outcome.
+static func blank_unprotected_cell(grid: Array, cells: Array, protected_cells: Dictionary) -> bool:
+	for index in range(cells.size() - 1, -1, -1):
+		var cell: Dictionary = cells[index]
+		var reel := int(cell["reel"])
+		var row := int(cell["row"])
+		if not bool(protected_cells.get("%d:%d" % [reel, row], false)):
+			set_cell(grid, reel, row, "BLANK")
+			return true
+	return false
 
 
 static func payline_rows(reel_count: int, row_count: int, line_index: int) -> Array:
