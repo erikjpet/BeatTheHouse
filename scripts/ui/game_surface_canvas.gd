@@ -295,6 +295,10 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 		return
 	_arm_animation_heartbeat()
 	var defer_redraw := bool(patch.get("surface_defer_patch_redraw", false))
+	# Realtime patches can repeat the same channel definitions while their
+	# clocks advance. Keep the running channels, including any fast stop.
+	var channels_changed := patch.has("surface_animation_channels") and _is_new_value(
+		view_data.get("surface_animation_channels"), patch["surface_animation_channels"])
 	for key in patch.keys():
 		if str(key) == "surface_defer_patch_redraw":
 			continue
@@ -321,7 +325,7 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 		drunk_effect_mode = _normalized_drunk_effect_mode(str(state.get("drunk_effect_mode", drunk_effect_mode)))
 	if patch.has("drunk_level") or patch.has("drunk_effect_mode") or patch.has("reduce_motion"):
 		_update_drunk_distortion_overlay()
-	if patch.has("surface_animation_channels"):
+	if channels_changed:
 		_update_surface_animation_channels()
 	surface_render_state_dirty = true
 	if not defer_redraw:
