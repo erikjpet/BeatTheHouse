@@ -456,8 +456,8 @@ static func resolve_in_steps(base_records: Array, projection: Dictionary, enviro
 		"collision_adjustment_count": 0,
 		"board_size": _size_snapshot(BOARD_SIZE),
 		"small_screen_target": _size_snapshot(SMALL_SCREEN_TARGET),
-		"walk_lane": _rect_snapshot(WALK_LANE),
-		"reserved_overlay_rect": _rect_snapshot(_context_overlay_rect(context)),
+		"walk_lane": JsonCoerceScript.rect_to_dict(WALK_LANE),
+		"reserved_overlay_rect": JsonCoerceScript.rect_to_dict(_context_overlay_rect(context)),
 		"production_canvas": context.get("production_canvas", false) if typeof(context.get("production_canvas", false)) == TYPE_BOOL else false,
 		"small_screen_mode": context.get("small_screen_mode", false) if typeof(context.get("small_screen_mode", false)) == TYPE_BOOL else false,
 		"reduce_motion": context.get("reduce_motion", false) if typeof(context.get("reduce_motion", false)) == TYPE_BOOL else false,
@@ -2012,10 +2012,6 @@ static func _pixel_point(point: Dictionary) -> Vector2:
 
 static func _size_snapshot(value: Vector2) -> Dictionary:
 	return {"w": value.x, "h": value.y}
-
-
-static func _rect_snapshot(value: Rect2) -> Dictionary:
-	return {"x": value.position.x, "y": value.position.y, "w": value.size.x, "h": value.size.y}
 
 
 static func _finite_point(point: Vector2) -> bool:

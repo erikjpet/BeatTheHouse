@@ -431,7 +431,7 @@ func _interactive_control_has_point(control: Control, point: Vector2) -> bool:
 func current_snapshot() -> Dictionary:
 	var snapshot := prepared_snapshot.duplicate(true)
 	if live_anchor_rect_valid:
-		snapshot["anchor_rect"] = CoachViewModelScript._rect_dict(live_anchor_rect)
+		snapshot["anchor_rect"] = JsonCoerceScript.rect_to_dict(live_anchor_rect)
 		snapshot["anchor_found"] = live_anchor_rect.has_area()
 	snapshot["visible"] = visible and not active_lesson.is_empty()
 	snapshot["queued_count"] = queued_lessons.size()
@@ -698,7 +698,7 @@ func update_active_anchor_rect(anchor_kind: String, anchor_id: String, next_rect
 		if viewport_rect.has_area() and previous_bubble.has_area():
 			var bubble_rect := CoachViewModelScript.bubble_rect_for_live_anchor(viewport_rect, clipped_rect,
 				previous_bubble.size, str(active_lesson.get("bubble_placement", "")))
-			prepared_snapshot["bubble_rect"] = CoachViewModelScript._rect_dict(bubble_rect)
+			prepared_snapshot["bubble_rect"] = JsonCoerceScript.rect_to_dict(bubble_rect)
 			panel.position = bubble_rect.position
 			panel.custom_minimum_size = bubble_rect.size
 			panel.size = bubble_rect.size

@@ -383,7 +383,7 @@ func current_view_snapshot() -> Dictionary:
 	snapshot.merge({
 		"state": view_data.duplicate(true),
 		"uses_foundation_snapshot": uses_foundation_snapshot,
-		"board_rect": _rect_snapshot(board_rect()),
+		"board_rect": JsonCoerceScript.rect_to_dict(board_rect()),
 		"board_size": _vector_snapshot(_active_board_size()),
 		"board_aspect_ratio": _active_board_aspect_ratio(),
 		"preserves_aspect_ratio": true,
@@ -406,7 +406,7 @@ func surface_runtime_status() -> Dictionary:
 		"surface_renderer": _surface_renderer(),
 		"surface_life": _surface_life(),
 		"surface_cast": _surface_cast(),
-		"board_rect": _rect_snapshot(board_rect()),
+		"board_rect": JsonCoerceScript.rect_to_dict(board_rect()),
 		"board_size": _vector_snapshot(_active_board_size()),
 		"board_aspect_ratio": _active_board_aspect_ratio(),
 		"preserves_aspect_ratio": true,
@@ -2075,15 +2075,6 @@ func _hit_region_snapshots() -> Array:
 			"invisible": bool(region.get("invisible", false)),
 		})
 	return snapshots
-
-
-func _rect_snapshot(rect: Rect2) -> Dictionary:
-	return {
-		"x": rect.position.x,
-		"y": rect.position.y,
-		"w": rect.size.x,
-		"h": rect.size.y,
-	}
 
 
 func _vector_snapshot(value: Vector2) -> Dictionary:

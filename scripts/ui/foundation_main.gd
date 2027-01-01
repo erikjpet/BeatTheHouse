@@ -3426,11 +3426,7 @@ func _current_environment_layout() -> Dictionary:
 func _rect_to_dict(rect: Rect2) -> Dictionary:
 	if EnvironmentInteractionViewModelScript != null:
 		return EnvironmentInteractionViewModelScript.rect_to_dict(rect)
-	return _builtin_rect_to_dict(rect)
-
-
-func _builtin_rect_to_dict(rect: Rect2) -> Dictionary:
-	return {"x": rect.position.x, "y": rect.position.y, "w": rect.size.x, "h": rect.size.y}
+	return JsonCoerceScript.rect_to_dict(rect)
 
 
 func _rect_from_dict(value: Variant) -> Rect2:

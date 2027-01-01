@@ -80,6 +80,10 @@ static func _dictionary_array(value: Variant) -> Array:
 	return result
 
 
+static func rect_to_dict(rect: Rect2) -> Dictionary:
+	return {"x": rect.position.x, "y": rect.position.y, "w": rect.size.x, "h": rect.size.y}
+
+
 static func _int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
 	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
 		var first := int((value as Array)[0])

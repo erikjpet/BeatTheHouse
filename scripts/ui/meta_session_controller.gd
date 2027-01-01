@@ -596,8 +596,8 @@ func _make_interactable_object(source: Dictionary, hover_target_id: String, focu
 		"identity_summary": str(source.get("identity_summary", "")),
 		"enabled": enabled,
 		"disabled_reason": str(source.get("disabled_reason", "")) if not enabled else "",
-		"normalized_rect": _rect_to_dict(focus_rect),
-		"focus_rect": _rect_to_dict(focus_rect),
+		"normalized_rect": JsonCoerceScript.rect_to_dict(focus_rect),
+		"focus_rect": JsonCoerceScript.rect_to_dict(focus_rect),
 		"focus_point": _vector2_to_dict(focus_point),
 		"action_summary": str(source.get("action_summary", "")),
 		"status_summary": str(source.get("status_summary", "")),
@@ -689,15 +689,6 @@ func _normalized_interaction_rect(object_type: String, index: int) -> Rect2:
 			center = Vector2(0.50, 0.23)
 			size = Vector2(96.0 / board_size.x, 76.0 / board_size.y)
 	return Rect2(center - size * 0.5, size)
-
-
-func _rect_to_dict(rect: Rect2) -> Dictionary:
-	return {
-		"x": rect.position.x,
-		"y": rect.position.y,
-		"w": rect.size.x,
-		"h": rect.size.y,
-	}
 
 
 func _rect_from_dict(value: Variant) -> Rect2:

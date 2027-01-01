@@ -89,7 +89,7 @@ static func build(lesson: Dictionary, context: Dictionary) -> Dictionary:
 	for additional_id in JsonCoerceScript._string_array(lesson.get("additional_anchor_ids", [])):
 		var additional_rect := _anchor_rect(anchor_kind, additional_id, context)
 		if additional_rect.has_area():
-			additional_anchor_rects.append(_rect_dict(additional_rect.intersection(viewport_rect)))
+			additional_anchor_rects.append(JsonCoerceScript.rect_to_dict(additional_rect.intersection(viewport_rect)))
 	var small_screen := bool(context.get("small_screen", false))
 	var completion := _dict(lesson.get("completion", {}))
 	var completion_type := str(completion.get("type", "any_action"))
@@ -124,7 +124,7 @@ static func build(lesson: Dictionary, context: Dictionary) -> Dictionary:
 				already_included = true
 				break
 		if not already_included:
-			additional_anchor_rects.append(_rect_dict(suggested_rect))
+			additional_anchor_rects.append(JsonCoerceScript.rect_to_dict(suggested_rect))
 	var delivery := str(lesson.get("delivery", "coach")).strip_edges().to_lower()
 	if not ["coach", "dialogue"].has(delivery):
 		delivery = "coach"
@@ -137,10 +137,10 @@ static func build(lesson: Dictionary, context: Dictionary) -> Dictionary:
 		"anchor_kind": anchor_kind,
 		"anchor_id": anchor_id,
 		"anchor_found": anchor_kind == "none" or anchor_rect.has_area(),
-		"anchor_rect": _rect_dict(anchor_rect),
+		"anchor_rect": JsonCoerceScript.rect_to_dict(anchor_rect),
 		"additional_anchor_rects": additional_anchor_rects,
-		"bubble_rect": _rect_dict(bubble_rect),
-		"viewport_rect": _rect_dict(viewport_rect),
+		"bubble_rect": JsonCoerceScript.rect_to_dict(bubble_rect),
+		"viewport_rect": JsonCoerceScript.rect_to_dict(viewport_rect),
 		"completion_type": completion_type,
 		"delivery": delivery,
 		"dialogue_id": str(lesson.get("dialogue_id", "")).strip_edges(),
@@ -357,10 +357,6 @@ static func _rect(value: Variant) -> Rect2:
 		Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))),
 		Vector2(float(data.get("w", data.get("width", 0.0))), float(data.get("h", data.get("height", 0.0))))
 	)
-
-
-static func _rect_dict(rect: Rect2) -> Dictionary:
-	return {"x": rect.position.x, "y": rect.position.y, "w": rect.size.x, "h": rect.size.y}
 
 
 static func _dict(value: Variant) -> Dictionary:
