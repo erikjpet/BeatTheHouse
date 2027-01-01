@@ -266,20 +266,11 @@ func request_run_ui_script_prewarm() -> void:
 		return
 	# Home can open a sealed pack before the first Scratch cabinet loads.
 	_queue_script_prewarm_request(run_ui_script_prewarm_requests, MetaCollectionService.TicketCollection.ROLL_PATH)
-	var ordered_fields: Array = []
+	# The request dictionary keeps each path at its first position.
 	for fields: Array in RUN_UI_STAGE_SCRIPT_FIELDS.values():
-		for field_name_value in fields:
-			if not ordered_fields.has(field_name_value):
-				ordered_fields.append(field_name_value)
-	for field_name_value in ordered_fields:
-		var field_name := str(field_name_value)
-		var script_path := _run_ui_script_path(field_name)
-		if script_path.is_empty() \
-				or app.get(field_name) is Script \
-				or app.script_prewarm_terminal_results.has(script_path) \
-				or run_ui_script_prewarm_requests.has(script_path):
-			continue
-		_queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
+		for field: String in fields:
+			if not app.get(field) is Script:
+				_queue_script_prewarm_request(run_ui_script_prewarm_requests, _run_ui_script_path(field))
 	if _should_prewarm_first_night():
 		_queue_script_prewarm_request(run_ui_script_prewarm_requests, FIRST_NIGHT)
 
