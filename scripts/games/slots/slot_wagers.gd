@@ -80,7 +80,7 @@ func active_item_command(item_id: String, run_state: RunState, environment: Dict
 
 
 func host_action_rollback_snapshot(action_id: String, run_state: RunState, environment: Dictionary) -> Dictionary:
-	if _normalize_action(action_id) != "spin" or run_state == null:
+	if ResolverScript.normalize_action(action_id) != "spin" or run_state == null:
 		return {}
 	var state_key := _machine_state_key(environment)
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
@@ -359,7 +359,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	if _bonus_recovery_required(_peek_machine(environment)):
 		return _empty_slot_result(action_id, environment, BonusRecoveryScript.recovery_message())
 	var machine: Dictionary = _ensure_machine_state(run_state, environment, rng)
-	var normalized_action := _normalize_action(action_id)
+	var normalized_action := ResolverScript.normalize_action(action_id)
 	if normalized_action.begins_with("slot_bonus_"):
 		# _ensure_machine_state returns a private, current-schema candidate.
 		var bonus_resolved: Dictionary = resolver.resolve_bonus_action_owned(machine, normalized_action, rng, definition, environment, run_state, _slot_cross_game_item_effects(run_state, machine, false), _ui_state)
@@ -468,7 +468,7 @@ func _apply_tutorial_first_night_match(resolved: Dictionary, machine: Dictionary
 
 
 func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> int:
-	var normalized_action := _normalize_action(action_id)
+	var normalized_action := ResolverScript.normalize_action(action_id)
 	if normalized_action.begins_with("slot_bonus_") or normalized_action in [Token.ACTION, Plug.ID, "slot_bet", "slot_auto_toggle", "slot_handpay_acknowledge"]:
 		return 0
 	var machine: Dictionary = _query_machine(run_state, environment, "slot_cost")
@@ -478,7 +478,7 @@ func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState,
 
 
 func minimum_wager_return_for_context(action_id: String, _stake: int, wager_cost: int, run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> int:
-	if _normalize_action(action_id) != "spin" or wager_cost <= 0:
+	if ResolverScript.normalize_action(action_id) != "spin" or wager_cost <= 0:
 		return 0
 	var machine := _query_machine(run_state, environment, "slot_minimum_return")
 	var item_effects := _slot_cross_game_item_effects(run_state, machine, false)
@@ -719,16 +719,6 @@ func _empty_slot_result(action_id: String, environment: Dictionary, text: String
 		"environment_id": str(environment.get("id", "")),
 		"message": text,
 	})
-
-
-func _normalize_action(action_id: String) -> String:
-	match action_id:
-		"slot_spin", "spin":
-			return "spin"
-		"slot_counterfeit", "counterfeit":
-			return Token.ACTION
-		_:
-			return action_id
 
 
 func _slot_autoplay_next_msec(machine: Dictionary, ui_state: Dictionary, run_state: RunState = null) -> int:

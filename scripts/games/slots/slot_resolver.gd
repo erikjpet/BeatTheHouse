@@ -37,7 +37,7 @@ func machine_has_feature_entry(machine: Dictionary, definition: Dictionary) -> b
 	var family = _family_hook(str(machine.get("type_id", "pinball")))
 	if family == null:
 		return false
-	return not _feature_entry_for_family(machine, family, definition, false).is_empty()
+	return not _feature_entry_for_family(machine, family, definition).is_empty()
 
 
 func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
@@ -55,7 +55,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var include_presentation_payload := bool(options.values.get("include_presentation_payload", true))
 	if normalize_machine:
 		machine = StateScript.normalize(machine)
-	var normalized_action := _normalize_action(action_id)
+	var normalized_action := normalize_action(action_id)
 	var resolved_item_effects: Dictionary = item_effects.duplicate(false) if not include_presentation_payload else item_effects.duplicate(true)
 	var family_id := str(machine.get("type_id", "pinball"))
 	var family = _family_hook(family_id)
@@ -67,7 +67,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		return _blocked_result(machine, normalized_action, stake, environment, "Unknown slot action.")
 	if StateScript.active_bonus_incomplete(machine):
 		return _blocked_result(machine, normalized_action, stake, environment, "Finish the active bonus first.")
-	var free_spin := int(machine.get("free_spins", 0)) > 0 and normalized_action == SPIN_ACTION
+	var free_spin := int(machine.get("free_spins", 0)) > 0
 	var stake_cost := 0 if free_spin else stake
 	machine.erase("token_armed")
 	machine.erase("nudge_armed_msec")
@@ -80,8 +80,9 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var stops: Array = []
 	var previous_grid: Array = [] if audit_metrics_mode or not include_presentation_payload else JsonCoerceScript._copy_array(machine.get("last_grid", []))
 	entry = _select_entry(machine, family, definition, rng, free_spin, resolved_item_effects)
-	entry = _apply_lucky_reel_grease_entry(machine, family, definition, rng, entry, normalized_action, stake_cost)
-	entry = _apply_cumquat_sandwich_entry(machine, family, definition, entry, normalized_action, stake_cost, free_spin)
+	if not free_spin:
+		entry = _apply_lucky_reel_grease_entry(machine, family, definition, rng, entry)
+		entry = _apply_cumquat_sandwich_entry(machine, family, definition, entry)
 	if audit_metrics_mode and family_id == "pinball":
 		grid = StateScript.blank_grid(int(machine.get("reel_count", 3)), int(machine.get("row_count", 1)))
 	else:
@@ -110,7 +111,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 			machine["slot_bonus_trigger_revealed"] = false
 	var immediate_payout := 0
 	machine["last_grid"] = grid
-	if family_id == "buffalo" and normalized_action == SPIN_ACTION and stake_cost > 0:
+	if family_id == "buffalo" and stake_cost > 0:
 		buffalo.record_paid_spin(machine, bet_id, feature_triggered)
 		buffalo.advance_grand_prize(machine, stake_cost, stake, bet_id)
 	if feature_triggered:
@@ -255,7 +256,7 @@ func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream,
 			if hit.again:
 				hit["extra"] = Token.sweeten(bonus)
 		else:
-			entry = _feature_entry_for_family(machine, family, definition, false, rng)
+			entry = _feature_entry_for_family(machine, family, definition, rng)
 			if entry.is_empty():
 				return _blocked_result(machine, Token.ACTION, 0, environment, "No bonus on this reel.")
 			if buffalo_game:
@@ -594,13 +595,11 @@ func _slot_item_adjusted_outcome_table(machine: Dictionary, family, definition: 
 	return result
 
 
-func _apply_cumquat_sandwich_entry(machine: Dictionary, family, definition: Dictionary, entry: Dictionary, action_id: String, stake_cost: int, free_spin: bool) -> Dictionary:
-	if action_id != SPIN_ACTION or stake_cost <= 0 or free_spin:
-		return entry
+func _apply_cumquat_sandwich_entry(machine: Dictionary, family, definition: Dictionary, entry: Dictionary) -> Dictionary:
 	var item_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_item_state", {}))
 	if not bool(item_state.get("cumquat_force_bonus_pending", false)):
 		return entry
-	var forced_entry: Dictionary = _feature_entry_for_family(machine, family, definition, free_spin)
+	var forced_entry: Dictionary = _feature_entry_for_family(machine, family, definition)
 	if forced_entry.is_empty():
 		item_state.erase("cumquat_force_bonus_pending")
 		item_state.erase("cumquat_force_bonus_item_id")
@@ -615,10 +614,10 @@ func _apply_cumquat_sandwich_entry(machine: Dictionary, family, definition: Dict
 	return forced_entry
 
 
-func _feature_entry_for_family(machine: Dictionary, family, definition: Dictionary, free_spin: bool, rng: RngStream = null) -> Dictionary:
+func _feature_entry_for_family(machine: Dictionary, family, definition: Dictionary, rng: RngStream = null) -> Dictionary:
 	if family == null:
 		return {}
-	var table: Array = family.outcome_table(machine, definition, free_spin)
+	var table: Array = family.outcome_table(machine, definition, false)
 	var features := []
 	for entry_value in table:
 		if typeof(entry_value) != TYPE_DICTIONARY:
@@ -633,9 +632,7 @@ func _feature_entry_for_family(machine: Dictionary, family, definition: Dictiona
 	return MathScript.weighted_pick(features, rng) if not features.is_empty() else {}
 
 
-func _apply_lucky_reel_grease_entry(machine: Dictionary, family, definition: Dictionary, rng: RngStream, entry: Dictionary, action_id: String, stake_cost: int) -> Dictionary:
-	if action_id != SPIN_ACTION or stake_cost <= 0:
-		return entry
+func _apply_lucky_reel_grease_entry(machine: Dictionary, family, definition: Dictionary, rng: RngStream, entry: Dictionary) -> Dictionary:
 	var item_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_item_state", {}))
 	var remaining := maxi(0, int(item_state.get("lucky_reel_grease_spins", 0)))
 	if remaining <= 0:
@@ -1512,11 +1509,11 @@ func _family_hook_strict(family_id: String):
 	return null
 
 
-func _normalize_action(action_id: String) -> String:
+static func normalize_action(action_id: String) -> String:
 	match action_id:
-		"slot_spin", "spin":
+		"slot_spin":
 			return SPIN_ACTION
-		"slot_counterfeit", "counterfeit":
+		"slot_counterfeit":
 			return Token.ACTION
 		_:
 			return action_id
