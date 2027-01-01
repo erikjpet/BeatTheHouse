@@ -2785,12 +2785,13 @@ func _refresh_over_room(slot_bet := 0) -> void:
 	_invalidate_run_screen_layout()
 	inventory_ui.request_crystal_ball_refresh()
 	var room_revision := run_state.room_presentation_revision()
-	var room_unchanged := _refresh_run_boundary() and run_state.room_presentation_revision() == room_revision \
-		and room_catalog.room_view_is_current()
-	if room_unchanged and slot_bet > 0:
+	var boundary_unchanged := _refresh_run_boundary() and run_state.room_presentation_revision() == room_revision
+	if boundary_unchanged and slot_bet > 0 and room_catalog.room_view_has_current_owner():
+		# The full snapshot checked by patch_slot_bet includes the room signature.
 		_prepare_room_presentation_at_boundary()
 		_finish_foundation_refresh(true, room_catalog.patch_slot_bet(slot_bet))
 		return
+	var room_unchanged := boundary_unchanged and room_catalog.room_view_is_current()
 	_finish_foundation_refresh(room_unchanged, room_unchanged)
 
 

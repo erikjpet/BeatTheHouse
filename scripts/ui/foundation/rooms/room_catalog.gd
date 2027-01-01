@@ -581,7 +581,7 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 # interaction with the displayed list before updating just the cabinet.
 func patch_slot_bet(bet: int) -> bool:
 	var canvas := app.environment_canvas
-	if canvas == null or canvas.developer_slot_placement_mode or not room_view_is_current() \
+	if canvas == null or canvas.developer_slot_placement_mode or not room_view_has_current_owner() \
 			or environment_canvas_snapshot_is_stale() or app.run_state.is_tutorial_run():
 		return false
 	var revision: Variant = app.run_state.current_environment.get("environment_runtime_revision")
@@ -611,11 +611,14 @@ func environment_canvas_snapshot_is_stale() -> bool:
 	return rendered_environment_snapshot_signature != environment_snapshot_signature()
 
 
+func room_view_has_current_owner() -> bool:
+	return app.run_state != null and not app.run_state.is_terminal() and not _rendered_room_signature.is_empty() \
+		and app._room_catalog_owner == current_room_catalog_owner()
+
+
 ## Whether the room behind an open table still shows the right people and things.
 func room_view_is_current() -> bool:
-	return app.run_state != null and not app.run_state.is_terminal() and not _rendered_room_signature.is_empty() \
-		and app._room_catalog_owner == current_room_catalog_owner() \
-		and _rendered_room_signature == app.EnvironmentInteractionViewModelScript.room_signature(app.run_state)
+	return room_view_has_current_owner() and _rendered_room_signature == app.EnvironmentInteractionViewModelScript.room_signature(app.run_state)
 
 
 func environment_snapshot_signature() -> PackedByteArray:
