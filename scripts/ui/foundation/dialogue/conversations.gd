@@ -235,26 +235,6 @@ func _enqueue_table_talk(request: Variant, dialogue_id: String) -> void:
 		app.talk_queue.refresh_talk_dock()
 
 
-func start_event_dialogue(event_id: String) -> bool:
-	if app.library == null:
-		return false
-	var event_definition := app.library.event(event_id)
-	var dialogue_id := str(event_definition.get("dialogue_id", "")).strip_edges()
-	if dialogue_id.is_empty():
-		return false
-	var event_option := app._eligible_event_option(event_id)
-	if event_option.is_empty():
-		app._show_message("Nothing is happening here right now.")
-		app._refresh()
-		return false
-	return start_dialogue(dialogue_id, {
-		"event_id": event_id,
-		"source_event_id": event_id,
-		"source": "event_object",
-		"source_object_id": "event:%s" % event_id,
-	})
-
-
 func event_is_person_conversation(event_id: String, inspect_live_object: bool = false) -> bool:
 	if app.library == null:
 		return false
@@ -282,14 +262,19 @@ func start_person_event_conversation(event_id: String) -> bool:
 	var event_definition := app.library.event(event_id)
 	if event_definition.is_empty():
 		return false
-	var dialogue_id := str(event_definition.get("dialogue_id", "")).strip_edges()
-	if not dialogue_id.is_empty():
-		return start_event_dialogue(event_id)
 	var event_option := app._eligible_event_option(event_id)
 	if event_option.is_empty():
 		app._show_message("Nothing is happening here right now.")
 		app._refresh()
 		return false
+	var dialogue_id := str(event_definition.get("dialogue_id", "")).strip_edges()
+	if not dialogue_id.is_empty():
+		return start_dialogue(dialogue_id, {
+			"event_id": event_id,
+			"source_event_id": event_id,
+			"source": "event_object",
+			"source_object_id": "event:%s" % event_id,
+		})
 	if _show_pending_conversation(event_id):
 		return true
 	app._clear_recent_result_feedback()

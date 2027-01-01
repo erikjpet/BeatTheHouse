@@ -261,11 +261,8 @@ func _add_context_event_actions(card: VBoxContainer, event_id: String) -> void:
 		card.add_child(app._muted_label("Nothing is happening here right now.", 13))
 		return
 	var event_definition := app.library.event(event_id) if app.library != null else {}
-	if app.conversations.event_is_person_conversation(event_id):
+	if EventModule.is_person_conversation_definition(event_definition) or not str(event_definition.get("dialogue_id", "")).strip_edges().is_empty():
 		app._add_card_button(card, "Talk", app.conversations.start_person_event_conversation.bind(event_id), false, true)
-		return
-	if not str(event_definition.get("dialogue_id", "")).strip_edges().is_empty():
-		app._add_card_button(card, "Talk", app.conversations.start_event_dialogue.bind(event_id), false, true)
 		return
 	if app._event_uses_canonical_popup_choice_surface(event_id):
 		app._add_card_button(card, "Open Responses", Callable(app, "_activate_event_object").bind(event_id), false, true)
