@@ -2111,17 +2111,7 @@ func _measure_coin_pusher_idle(name: String, reduced_motion: bool, fixture: Dict
 	current_tags["conservation_before"] = conservation_before
 	current_tags["conservation_after"] = conservation_after
 	current_tags["solver_backend"] = CoinPusherSolverScript.last_step_backend_for_test()
-	current_tags["draw_sampling"] = {
-		"warmup_samples": warmup_samples,
-		"target_samples": COIN_PUSHER_DRAW_TARGET_SAMPLES,
-		"sample_frames": int(draw_window.get("sample_frames", 0)),
-		"sample_count": int(after_counters.get("draw_sample_count", 0)),
-		"complete": bool(draw_window.get("complete", false)),
-		"p95_percentile": 0.95,
-		"p95_rank": ceili(float(int(after_counters.get("draw_sample_count", 0))) * 0.95),
-		"probe_interval_frames": COIN_PUSHER_DRAW_PROBE_INTERVAL_FRAMES,
-	}
-	_end_scenario()
+	_finish_coin_pusher_draw_sample(warmup_samples, draw_window, after_counters)
 
 
 func _measure_coin_pusher_action(surface_action: String, name: String, fixture: Dictionary) -> void:
@@ -2207,14 +2197,19 @@ func _measure_coin_pusher_action(surface_action: String, name: String, fixture: 
 	current_tags["surface_ui_preserved"] = _coin_pusher_free_controls_present(after_state)
 	current_tags["bankroll_delta"] = int(result.get("bankroll_delta", 0))
 	current_tags["action_patch_present"] = typeof(result.get("surface_action_view_patch", {})) == TYPE_DICTIONARY and not (result.get("surface_action_view_patch", {}) as Dictionary).is_empty()
+	_finish_coin_pusher_draw_sample(warmup_samples, draw_window, after_counters)
+
+
+func _finish_coin_pusher_draw_sample(warmup_samples: int, draw_window: Dictionary, after_counters: Dictionary) -> void:
+	var count := int(after_counters.get("draw_sample_count", 0))
 	current_tags["draw_sampling"] = {
 		"warmup_samples": warmup_samples,
 		"target_samples": COIN_PUSHER_DRAW_TARGET_SAMPLES,
 		"sample_frames": int(draw_window.get("sample_frames", 0)),
-		"sample_count": int(after_counters.get("draw_sample_count", 0)),
+		"sample_count": count,
 		"complete": bool(draw_window.get("complete", false)),
 		"p95_percentile": 0.95,
-		"p95_rank": ceili(float(int(after_counters.get("draw_sample_count", 0))) * 0.95),
+		"p95_rank": ceili(float(count) * 0.95),
 		"probe_interval_frames": COIN_PUSHER_DRAW_PROBE_INTERVAL_FRAMES,
 	}
 	_end_scenario()
