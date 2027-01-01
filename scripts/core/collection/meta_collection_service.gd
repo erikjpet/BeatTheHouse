@@ -2066,7 +2066,7 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 	var first := dive_bar_bottles_dropped()
 	if count <= 0:
 		return {"ok": true, "count": first, "rewards": []}
-	var before := snapshot()
+	var before := _ticket_rollback()
 	var profile: String = ticket_shelf().profile_namespace
 	var rewards: Array[Dictionary] = []
 	var gold := 0
@@ -2087,7 +2087,7 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 	# Count and currency finds leave the loaded collection's structure intact.
 	var error := save() if added_collectible else _write_current_store()
 	if error != OK:
-		_replace_store(before)
+		_replace_store(before.duplicate(true))
 		return {"ok": false, "count": first, "rewards": []}
 	if not added_collectible:
 		_state_revision += 1
