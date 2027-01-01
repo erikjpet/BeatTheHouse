@@ -147,10 +147,15 @@ static func _reconcile(
 	var rows: Array
 	var compare_first := existing_valid and surface_key is Array
 	if surface_key is Array:
+		# Live scenario rows have a fixed field order. Use the other inputs
+		# to find candidates and still compare all rows, including actions.
+		var lookup: Variant = null
+		if snapshot_present and not scenario_rows.is_empty():
+			lookup = [environment_id, active_entries, surface_key, scenario_owned, omit_saved_scenario]
 		rows = PureValueMemo.get_value(&"inventory_rows",
 			[environment_id, active_entries, surface_key, scenario_owned, omit_saved_scenario, scenario_rows],
 			_inventory_rows.bind(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows),
-			PureValueMemo.Mode.BORROW_FOR_COMPARISON if compare_first else PureValueMemo.Mode.COPY)
+			PureValueMemo.Mode.BORROW_FOR_COMPARISON if compare_first else PureValueMemo.Mode.COPY, lookup)
 	else:
 		rows = _inventory_rows(environment_id, active_entries, surface_map, scenario_owned, omit_saved_scenario, scenario_rows)
 
