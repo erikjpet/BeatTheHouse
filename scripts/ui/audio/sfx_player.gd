@@ -270,10 +270,6 @@ var _blackjack_turn := -1
 var _roulette_audio := RouletteAudio.new()
 var _baccarat_deal_id: String = ""
 var _baccarat_payout_id: String = ""
-var _coin_pusher_action_id: String = ""
-var _coin_pusher_action_observed_active := false
-var _coin_pusher_audio_baseline_initialized := false
-var _coin_pusher_silent_baseline_action_id := ""
 var _coin_pusher_live_event_serial := -1
 var _web_surface_loop_active := false
 var _pending_web_loop_retry: Dictionary = {}
@@ -536,12 +532,7 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 						]
 					_sync_manifest_timed_events("bar_dice_table", active_id, elapsed, surface_state, dice_events)
 		"coin_pusher_state":
-			sync_coin_pusher_state(
-				surface_state,
-				_timing_elapsed(timing, "animation_channel"),
-				_timing_active(timing, "animation_channel"),
-				_timing_active_id(timing, "animation_channel")
-			)
+			sync_coin_pusher_state(surface_state)
 
 
 func _craps_felt_beats(surface_state: Dictionary) -> Array:
@@ -587,76 +578,10 @@ func _sync_manifest_timed_events(profile_id: String, active_id: String, elapsed:
 		)
 
 
-func sync_coin_pusher_state(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
+func sync_coin_pusher_state(surface_state: Dictionary) -> void:
 	var profile := _surface_sfx_profile("coin_pusher")
 	if profile.is_empty():
 		return
-	if surface_state.has("coin_pusher_audio_serial"):
-		_sync_live_coin_pusher_state(surface_state, profile)
-		return
-	var snapshot := _dict(surface_state.get("coin_pusher_snapshot", {}))
-	var motor: Dictionary = _dict(profile.get("motor_loop", {}))
-	var motor_event := str(motor.get("event_id", "coin_pusher_motor"))
-	var body_count := int(snapshot.get("body_count", 0)) if snapshot.has("body_count") \
-		else JsonCoerceScript._dictionary_array(snapshot.get("bodies", [])).size()
-	var loaded := body_count >= 80
-	var phase_milli := int(snapshot.get("lower_phase_milli", 0))
-	var phase_domain_milli := maxi(1, int(snapshot.get("phase_domain_milli", 8000)))
-	var phase_energy := absf(sin(float(phase_milli) / float(phase_domain_milli) * TAU))
-	var motor_volume := float(motor.get("loaded_volume_db", -13.0) if loaded else motor.get("idle_volume_db", -18.0))
-	var motor_pitch := float(motor.get("loaded_pitch", 0.96) if loaded else motor.get("idle_pitch", 0.88)) + phase_energy * 0.035
-	if _surface_loop_event_id != motor_event or (_loop_player != null and not _loop_player.playing and not _web_surface_loop_active):
-		_start_reel_loop(motor_event, motor_volume, motor_pitch)
-	elif _loop_player != null:
-		_loop_player.volume_db = motor_volume
-		_loop_player.pitch_scale = motor_pitch
-	if not _coin_pusher_audio_baseline_initialized:
-		_coin_pusher_audio_baseline_initialized = true
-		_coin_pusher_action_id = active_id
-		_coin_pusher_action_observed_active = animation_active
-		_coin_pusher_silent_baseline_action_id = active_id
-		_clear_markers_with_prefix("coin_pusher_event_")
-		return
-	if active_id.is_empty():
-		_coin_pusher_action_id = ""
-		_coin_pusher_action_observed_active = false
-		return
-	if active_id != _coin_pusher_action_id:
-		_coin_pusher_action_id = active_id
-		# Each new action ID starts a cue.
-		_coin_pusher_action_observed_active = true
-		if active_id != _coin_pusher_silent_baseline_action_id:
-			_coin_pusher_silent_baseline_action_id = ""
-		_clear_markers_with_prefix("coin_pusher_event_")
-	elif animation_active:
-		_coin_pusher_action_observed_active = true
-	if not _coin_pusher_silent_baseline_action_id.is_empty() and active_id == _coin_pusher_silent_baseline_action_id:
-		return
-	if not animation_active and not _coin_pusher_action_observed_active:
-		return
-	var event_classes: Dictionary = _dict(profile.get("event_classes", {}))
-	var events := JsonCoerceScript._dictionary_array(snapshot.get("events", []))
-	for index in range(events.size()):
-		var event: Dictionary = events[index]
-		if not _coin_pusher_event_is_audio_primary(event):
-			continue
-		var tick_offset := clampi(int(event.get("tick_offset", 0)), 0, 48)
-		var event_time := float(tick_offset) / 60.0
-		var cue := _coin_pusher_event_cue(event, event_classes)
-		if cue.is_empty():
-			continue
-		var intensity := clampf(float(int(event.get("intensity_milli", 500))) / 1000.0, 0.0, 1.0)
-		var context := _coin_pusher_event_mix(event, intensity)
-		_trigger(
-			"coin_pusher_event_%s_%d" % [active_id, index],
-			not animation_active or elapsed >= event_time,
-			cue,
-			float(context.get("volume_db", -5.0)),
-			float(context.get("pitch", 1.0))
-		)
-
-
-func _sync_live_coin_pusher_state(surface_state: Dictionary, profile: Dictionary) -> void:
 	var motor: Dictionary = _dict(profile.get("motor_loop", {}))
 	var motor_event := str(motor.get("event_id", "coin_pusher_motor"))
 	var body_count := maxi(0, int(surface_state.get("coin_pusher_body_count", 0)))
@@ -1267,10 +1192,6 @@ func stop_all() -> void:
 	_roulette_audio.reset()
 	_baccarat_deal_id = ""
 	_baccarat_payout_id = ""
-	_coin_pusher_action_id = ""
-	_coin_pusher_action_observed_active = false
-	_coin_pusher_audio_baseline_initialized = false
-	_coin_pusher_silent_baseline_action_id = ""
 	_coin_pusher_live_event_serial = -1
 	_played_markers.clear()
 	for player in _players:
