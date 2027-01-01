@@ -122,9 +122,9 @@ func _replace_store(store: Dictionary) -> void:
 	_state_revision += 1
 
 
-func load() -> void:
+func load(backup_on_failure_only := false) -> void:
 	var path := store_path()
-	last_load_outcome = DurableStoreScript.read_json(path, Callable(self, "_meta_payload_valid"), true)
+	last_load_outcome = DurableStoreScript.read_json(path, Callable(self, "_meta_payload_valid"), true, backup_on_failure_only)
 	_validated_primary_sha256 = str(last_load_outcome.get("validated_sha256", ""))
 	last_load_outcome.erase("validated_sha256")
 	var data: Dictionary = last_load_outcome.get("data", {})

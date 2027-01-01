@@ -136,12 +136,19 @@ static func write_json_text(path: String, text: String, validator: Callable = Ca
 	return saved_result
 
 
-static func read_json(path: String, validator: Callable = Callable(), capture_primary_sha256 := false) -> Dictionary:
+# On a primary hit, callers interested only in recovery can skip the
+# backup parse. Leave backup_loadable unset when it was not checked.
+static func read_json(path: String, validator: Callable = Callable(), capture_primary_sha256 := false, backup_on_failure_only := false) -> Dictionary:
 	var primary := _read_generation(path, validator, capture_primary_sha256)
 	if bool(primary.get("loadable", false)):
 		var result := _result(true, OK, "", OUTCOME_PRIMARY, primary.get("data", {}))
 		if capture_primary_sha256:
 			result["validated_sha256"] = primary["validated_sha256"]
+		if backup_on_failure_only:
+			result["primary_exists"] = true
+			result["primary_loadable"] = true
+			result["backup_exists"] = FileAccess.file_exists(backup_path(path))
+			return result
 		_merge_status(result, primary, _read_generation(backup_path(path), validator))
 		return result
 	var backup := _read_generation(backup_path(path), validator)

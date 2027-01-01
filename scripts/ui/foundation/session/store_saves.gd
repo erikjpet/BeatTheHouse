@@ -46,7 +46,8 @@ func ensure_meta_collection(require_drop_service := false) -> void:
 	if _app.meta_collection_service != null and (not require_drop_service or _app.collection_drop_service != null):
 		return
 	_app.meta_collection_service = FoundationMain.MetaCollectionServiceScript.new()
-	_app.meta_collection_service.load()
+	# The menu only shows whether the collection was recovered.
+	_app.meta_collection_service.load(true)
 	_app.meta_collection_service.gold_delta_applied.connect(_app.status_hud.on_meta_gold_delta_applied)
 	surface_durable_load_outcome("Collection progress", _app.meta_collection_service.last_load_result())
 	_app.meta_session_controller = MetaSessionController.new()
