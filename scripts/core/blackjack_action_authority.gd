@@ -291,21 +291,27 @@ static func result_fingerprint(result: Dictionary) -> String:
 
 
 static func receipt_for(delivery: Dictionary, table_binding: String, result: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String) -> Dictionary:
-	return {
+	var receipt := {
 		"version": LEDGER_VERSION,
 		"cause": RECEIPT_CAUSE,
 		"table_binding": table_binding,
 		"request_key": str(delivery.get("request_key", "")),
-		"boundary_ordinal": int(delivery.get("boundary_ordinal", -1)),
-		"intent_fingerprint": str(delivery.get("intent_fingerprint", "")),
-		"trusted_context_fingerprint": str(delivery.get("trusted_context_fingerprint", "")),
-		"recovery_session_fingerprint": str(delivery.get("recovery_session_fingerprint", "")),
-		"stake": int(delivery.get("stake", 0)),
-		"proposal_fingerprint": proposal_fingerprint,
-		"run_fingerprint": run_fingerprint,
-		"rng_fingerprint": rng_fingerprint,
-		"result_fingerprint": result_fingerprint(result),
 	}
+	_write_response_fields(receipt, delivery, proposal_fingerprint, run_fingerprint, rng_fingerprint, result_fingerprint(result))
+	return receipt
+
+
+# Receipts, cached responses and the journal bind the same wager to its outcome.
+static func _write_response_fields(record: Dictionary, delivery: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String, verified_result_fingerprint: String) -> void:
+	record["boundary_ordinal"] = int(delivery.get("boundary_ordinal", -1))
+	record["intent_fingerprint"] = str(delivery.get("intent_fingerprint", ""))
+	record["trusted_context_fingerprint"] = str(delivery.get("trusted_context_fingerprint", ""))
+	record["recovery_session_fingerprint"] = str(delivery.get("recovery_session_fingerprint", ""))
+	record["stake"] = int(delivery.get("stake", 0))
+	record["proposal_fingerprint"] = proposal_fingerprint
+	record["run_fingerprint"] = run_fingerprint
+	record["rng_fingerprint"] = rng_fingerprint
+	record["result_fingerprint"] = verified_result_fingerprint
 
 
 static func valid_receipt_with_result_fingerprint(receipt: Variant, pending: Variant, table_binding: String, verified_result_fingerprint: String) -> bool:
@@ -346,20 +352,13 @@ static func commit_response_cow_with_result_fingerprint(ledger: Dictionary, deli
 	var cache: Dictionary = (ledger.get("request_cache", {}) as Dictionary).duplicate(false)
 	var order: Array = (ledger.get("request_order", []) as Array).duplicate()
 	var replay_limit := clampi(active_replay_limit, 1, ACTIVE_REPLAY_LIMIT)
-	cache[request_key] = {
+	var cached := {
 		"request_key": request_key,
 		"action_id": str(delivery.get("action_id", "")),
-		"boundary_ordinal": int(delivery.get("boundary_ordinal", -1)),
-		"intent_fingerprint": str(delivery.get("intent_fingerprint", "")),
-		"trusted_context_fingerprint": str(delivery.get("trusted_context_fingerprint", "")),
-		"recovery_session_fingerprint": str(delivery.get("recovery_session_fingerprint", "")),
-		"stake": int(delivery.get("stake", 0)),
-		"proposal_fingerprint": proposal_fingerprint,
-		"run_fingerprint": run_fingerprint,
-		"rng_fingerprint": rng_fingerprint,
-		"result_fingerprint": verified_result_fingerprint,
-		"response": response.duplicate(true),
 	}
+	_write_response_fields(cached, delivery, proposal_fingerprint, run_fingerprint, rng_fingerprint, verified_result_fingerprint)
+	cached["response"] = response.duplicate(true)
+	cache[request_key] = cached
 	if not order.has(request_key):
 		order.append(request_key)
 	while order.size() > replay_limit:
@@ -367,19 +366,9 @@ static func commit_response_cow_with_result_fingerprint(ledger: Dictionary, deli
 	next["request_cache"] = cache
 	next["request_order"] = order
 	var previous := str(next.get("journal_head", ""))
-	var journal_entry := {
-		"request_key": request_key,
-		"boundary_ordinal": int(delivery.get("boundary_ordinal", -1)),
-		"intent_fingerprint": str(delivery.get("intent_fingerprint", "")),
-		"trusted_context_fingerprint": str(delivery.get("trusted_context_fingerprint", "")),
-		"recovery_session_fingerprint": str(delivery.get("recovery_session_fingerprint", "")),
-		"stake": int(delivery.get("stake", 0)),
-		"proposal_fingerprint": proposal_fingerprint,
-		"run_fingerprint": run_fingerprint,
-		"rng_fingerprint": rng_fingerprint,
-		"result_fingerprint": verified_result_fingerprint,
-		"previous_fingerprint": previous,
-	}
+	var journal_entry := {"request_key": request_key}
+	_write_response_fields(journal_entry, delivery, proposal_fingerprint, run_fingerprint, rng_fingerprint, verified_result_fingerprint)
+	journal_entry["previous_fingerprint"] = previous
 	var journal: Array = (ledger.get("journal", []) as Array).duplicate()
 	journal.append(journal_entry)
 	if journal.size() > replay_limit:
