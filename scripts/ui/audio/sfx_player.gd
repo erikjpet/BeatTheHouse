@@ -502,36 +502,15 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 				_timing_active(timing, "animation_channel"),
 				_timing_active_id(timing, "animation_channel")
 			)
-		"blackjack_table_state":
-			sync_blackjack_state(
-				surface_state,
-				_timing_elapsed(timing, "deal_animation_channel"),
-				_timing_active(timing, "deal_animation_channel"),
-				_timing_active_id(timing, "deal_animation_channel"),
-				_timing_elapsed(timing, "payout_animation_channel"),
-				_timing_active(timing, "payout_animation_channel"),
-				_timing_active_id(timing, "payout_animation_channel")
-			)
-		"roulette_table_state":
-			sync_roulette_state(
-				surface_state,
-				_timing_elapsed(timing, "spin_animation_channel"),
-				_timing_active(timing, "spin_animation_channel"),
-				_timing_active_id(timing, "spin_animation_channel"),
-				_timing_elapsed(timing, "payout_animation_channel"),
-				_timing_active(timing, "payout_animation_channel"),
-				_timing_active_id(timing, "payout_animation_channel")
-			)
-		"baccarat_table_state":
-			sync_baccarat_state(
-				surface_state,
-				_timing_elapsed(timing, "deal_animation_channel"),
-				_timing_active(timing, "deal_animation_channel"),
-				_timing_active_id(timing, "deal_animation_channel"),
-				_timing_elapsed(timing, "payout_animation_channel"),
-				_timing_active(timing, "payout_animation_channel"),
-				_timing_active_id(timing, "payout_animation_channel")
-			)
+		"blackjack_table_state", "roulette_table_state", "baccarat_table_state":
+			_ensure_players()
+			var motion_key := "spin_animation_channel" if method == "roulette_table_state" else "deal_animation_channel"
+			var motion := _timing_entry(timing, motion_key)
+			var payout := _timing_entry(timing, "payout_animation_channel")
+			match method:
+				"blackjack_table_state": sync_blackjack_state(surface_state, motion, payout)
+				"roulette_table_state": sync_roulette_state(surface_state, motion, payout)
+				"baccarat_table_state": sync_baccarat_state(surface_state, motion, payout)
 		"craps_felt_state":
 			var reduced := bool(surface_state.get("reduce_motion", false))
 			var times: Array = surface_state.get("craps_contact_times", [0.16, 0.55, 0.83, 1.13])
@@ -794,8 +773,16 @@ func _timing_entry(timing: Dictionary, key: String) -> Dictionary:
 	return _dict(timing.get(key, {}))
 
 
+func _active_channel_id(channel: Dictionary) -> String:
+	return str(channel.get("active_id", "")) if bool(channel.get("active", false)) else ""
+
+
+func _channel_elapsed(channel: Dictionary) -> float:
+	return float(channel.get("elapsed", 999.0))
+
+
 func _timing_elapsed(timing: Dictionary, key: String) -> float:
-	return float(_timing_entry(timing, key).get("elapsed", 999.0))
+	return _channel_elapsed(_timing_entry(timing, key))
 
 
 func _timing_active(timing: Dictionary, key: String) -> bool:
@@ -1141,10 +1128,7 @@ func sync_scratch_dispense(surface_state: Dictionary, elapsed: float, animation_
 		_trigger("scratch_tray_%s" % key, elapsed >= start + tray_land, "pull_tab_thump", -3.2, 0.94 + pitch_step)
 
 
-func sync_blackjack_state(surface_state: Dictionary, deal_elapsed: float, deal_animation_active: bool, deal_active_id: String, payout_elapsed: float, payout_animation_active: bool, payout_active_id: String) -> void:
-	if not audio_enabled or _running_headless():
-		return
-	_ensure_players()
+func sync_blackjack_state(surface_state: Dictionary, deal: Dictionary, payout: Dictionary) -> void:
 	# Only public motions make sound. Do not inspect cards, even for pitch.
 	var peek: Dictionary = surface_state.get("peek", {})
 	var lift := int(peek.get("started", -1))
@@ -1157,9 +1141,11 @@ func sync_blackjack_state(surface_state: Dictionary, deal_elapsed: float, deal_a
 		_play("blackjack_felt", -9, 1.18, "blackjack_table", 6)
 	_blackjack_lift = lift
 	_blackjack_turn = turn
-	if deal_active_id.is_empty() or not deal_animation_active:
+	var deal_active_id := _active_channel_id(deal)
+	if deal_active_id.is_empty():
 		_blackjack_deal_id = ""
 	else:
+		var deal_elapsed := _channel_elapsed(deal)
 		if deal_active_id != _blackjack_deal_id:
 			_blackjack_deal_id = deal_active_id
 			_clear_markers_with_prefix("blackjack_deal_")
@@ -1179,9 +1165,11 @@ func sync_blackjack_state(surface_state: Dictionary, deal_elapsed: float, deal_a
 			if flip:
 				_blackjack_contact(marker + "_turn", age - duration * 0.47, "blackjack_peek", -7, 0.9)
 			_blackjack_contact(marker + "_land", age - duration * 0.87, "blackjack_felt", level - 1.5, pitch + 0.06)
-	if payout_active_id.is_empty() or not payout_animation_active or deal_animation_active:
+	var payout_active_id := _active_channel_id(payout)
+	if payout_active_id.is_empty() or bool(deal.get("active", false)):
 		_blackjack_payout_id = ""
 		return
+	var payout_elapsed := _channel_elapsed(payout)
 	if payout_active_id != _blackjack_payout_id:
 		_blackjack_payout_id = payout_active_id
 		_clear_markers_with_prefix("blackjack_payout_")
@@ -1202,11 +1190,11 @@ func _blackjack_contact(marker: String, age: float, event: String, level: float,
 		_play(event, level, pitch, "blackjack_table", 6)
 
 
-func sync_roulette_state(surface_state: Dictionary, spin_elapsed: float, spin_animation_active: bool, spin_active_id: String, payout_elapsed: float, payout_animation_active: bool, payout_active_id: String) -> void:
-	if not audio_enabled or _running_headless():
-		return
-	_ensure_players()
-	var spinning := spin_animation_active and not spin_active_id.is_empty()
+func sync_roulette_state(surface_state: Dictionary, spin: Dictionary, payout: Dictionary) -> void:
+	var spin_active_id := _active_channel_id(spin)
+	var payout_active_id := _active_channel_id(payout)
+	var spin_elapsed := _channel_elapsed(spin)
+	var spinning := not spin_active_id.is_empty()
 	if _surface_loop_event_id == "roulette_ball_loop" and (not spinning or spin_elapsed >= RouletteAudio.LOOP_END):
 		_stop_reel_loop()
 	if spinning:
@@ -1219,10 +1207,10 @@ func sync_roulette_state(surface_state: Dictionary, spin_elapsed: float, spin_an
 			if spin_elapsed < RouletteAudio.DROP:
 				_start_reel_loop("roulette_ball_loop", -11.5, 1.0)
 		_roulette_audio.advance(spin_elapsed, _play_roulette_cue)
-	elif payout_animation_active and not payout_active_id.is_empty():
+	elif not payout_active_id.is_empty():
 		if payout_active_id != _roulette_audio.channel:
 			_roulette_audio.payout(payout_active_id, _dict(surface_state.get("last_result", {})))
-		_roulette_audio.advance(payout_elapsed, _play_roulette_cue)
+		_roulette_audio.advance(_channel_elapsed(payout), _play_roulette_cue)
 	elif not _roulette_audio.channel.is_empty():
 		_roulette_audio.reset()
 
@@ -1231,13 +1219,12 @@ func _play_roulette_cue(event: String, volume: float, pitch: float) -> void:
 	_play(event, volume, pitch, "roulette_table", 8)
 
 
-func sync_baccarat_state(surface_state: Dictionary, deal_elapsed: float, deal_animation_active: bool, deal_active_id: String, payout_elapsed: float, payout_animation_active: bool, payout_active_id: String) -> void:
-	if not audio_enabled or _running_headless():
-		return
-	_ensure_players()
-	if deal_active_id.is_empty() or not deal_animation_active:
+func sync_baccarat_state(surface_state: Dictionary, deal: Dictionary, payout: Dictionary) -> void:
+	var deal_active_id := _active_channel_id(deal)
+	if deal_active_id.is_empty():
 		_baccarat_deal_id = ""
 	else:
+		var deal_elapsed := _channel_elapsed(deal)
 		if deal_active_id != _baccarat_deal_id:
 			_baccarat_deal_id = deal_active_id
 			_clear_markers_with_prefix("baccarat_deal_")
@@ -1253,9 +1240,11 @@ func sync_baccarat_state(surface_state: Dictionary, deal_elapsed: float, deal_an
 				pitch -= 0.035
 			_trigger("baccarat_deal_%s_%d" % [deal_active_id, i], deal_elapsed >= delay, "blackjack_card", -4.0, pitch)
 		_trigger("baccarat_marker_%s" % deal_active_id, deal_elapsed >= 3.55, "blackjack_felt", -4.8, 0.92)
-	if payout_active_id.is_empty() or not payout_animation_active:
+	var payout_active_id := _active_channel_id(payout)
+	if payout_active_id.is_empty():
 		_baccarat_payout_id = ""
 		return
+	var payout_elapsed := _channel_elapsed(payout)
 	if payout_active_id != _baccarat_payout_id:
 		_baccarat_payout_id = payout_active_id
 		_clear_markers_with_prefix("baccarat_payout_")
