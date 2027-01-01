@@ -173,6 +173,18 @@ func wager_activity_incomplete(run_state: RunState, environment: Dictionary, ui_
 	return bool(_normalized_ui_state(run_state, environment, ui_state, state).get("rolled", false))
 
 
+func _table_patrons(state: Dictionary, ui_state: Dictionary) -> Array:
+	return GameModule.patrons_with_talk_focus(state.patrons, ui_state.get("focused_talk_speaker", {}))
+
+
+func table_approach_talk_snapshot(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
+	var state := _dice_state_preview(run_state, environment)
+	# A legacy open cup can still need its seeded rival rolls restored.
+	if ui_state.get("rolled", false):
+		_normalized_ui_state(run_state, environment, ui_state, state)
+	return {"patrons": _table_patrons(state, ui_state), "rounds_played": state.rounds_played}
+
+
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	var state := _dice_state_preview(run_state, environment)
 	var ui := _normalized_ui_state(run_state, environment, ui_state, state)
@@ -219,7 +231,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			projection.available_controls.append("bar_dice_double")
 	elif rolled and moving.is_empty():
 		projection.available_controls.erase("bar_dice_shake")
-	var patrons := GameModule.patrons_with_talk_focus(state.patrons, ui_state.get("focused_talk_speaker", {}))
+	var patrons := _table_patrons(state, ui_state)
 	var pit := run_state.pit_boss_watch_status(environment) if run_state != null else {}
 	var settlement: Dictionary = last.get("settlement", {})
 	var delta := int(settlement.get("delta", last.get("bankroll_delta", 0))) if settled else 0
