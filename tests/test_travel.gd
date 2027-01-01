@@ -1405,12 +1405,12 @@ func _check_roadside_map_scout(app) -> String:
 		var door: Array = streets.sites[lot].door
 		var entrance := Vector2(door[0], door[1])
 		for mode in ["walk", "bus", "taxi"]:
-			var inbound: Array = streets.trips["alley/" + lot].get(mode, [])
-			var outbound: Array = streets.trips[lot + "/alley"].get(mode, [])
+			var inbound: PackedInt32Array = streets.trips["alley/" + lot].get(mode, PackedInt32Array())
+			var outbound: PackedInt32Array = streets.trips[lot + "/alley"].get(mode, PackedInt32Array())
 			if inbound.is_empty() or outbound.is_empty():
 				return "A gas station is missing its round trip by %s." % mode
-			var arrival: Array = streets.segments[inbound.back()][2].back()
-			var departure: Array = streets.segments[outbound.front()][2].front()
+			var arrival: Array = streets.segments[inbound[-1]][2].back()
+			var departure: Array = streets.segments[outbound[0]][2].front()
 			if entrance.distance_to(Vector2(arrival[0], arrival[1])) > 0.01 or entrance.distance_to(Vector2(departure[0], departure[1])) > 0.01:
 				return "The %s route misses the gas station entrance." % mode
 	# The bar and Punchline swap leases.
