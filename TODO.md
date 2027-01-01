@@ -31,10 +31,10 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 Include the in-game steps and what the player sees.
 
-- Enter the Punchline club on Linux, or start a run after visiting Sal and quit while the city
-  loads. Each crashed once during automation. Neither crash is confirmed in player sessions.
-- On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
-  The original crashes have no faulting stack, and the same route has since completed.
+- The game has crashed in Linux automation on entering the Punchline or quitting as the city
+  loads after Sal, and on Windows on the first Gold Blackjack Deal after Linda awards Silver.
+- Play two Video Poker hands or open two Pull Tabs and keep playing. Leo at the machine
+  and Jo at the counter never stop by to offer their tips.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.
   Deal and Stand can feel slow even between room changes.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
