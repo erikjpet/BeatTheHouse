@@ -222,7 +222,6 @@ func build_world_map_overlay() -> void:
 	app.world_map_detail_popup.visible = false
 	app.world_map_holder.add_child(app.world_map_detail_popup)
 
-	app.world_map_badge_slot = app.world_map_detail_popup.badges
 	app.world_map_detail_label = app.world_map_detail_popup.details
 	app.world_map_confirm_button = app._button("Travel", app.city_travel.queue_player_map_travel)
 	app.world_map_confirm_button.custom_minimum_size = Vector2(84, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
@@ -231,7 +230,7 @@ func build_world_map_overlay() -> void:
 	app.world_map_detail_popup.footer.add_child(app.world_map_confirm_button)
 	app.world_map_detail_popup.minimum_size_changed.connect(app.city_travel.request_world_map_button_relayout)
 	app.world_map_detail_label.minimum_size_changed.connect(app.city_travel.request_world_map_button_relayout)
-	app.world_map_overlay_controller.configure_nodes(app.world_map_overlay, app.world_map_holder, app.world_map_nodes_layer, app.world_map_title_label, app.world_map_detail_popup, app.world_map_badge_slot, app.world_map_confirm_button, app.world_map_close_button)
+	app.world_map_overlay_controller.configure_nodes(app.world_map_overlay, app.world_map_holder, app.world_map_nodes_layer, app.world_map_title_label, app.world_map_detail_popup, app.world_map_confirm_button, app.world_map_close_button)
 	layout_world_map_panel()
 
 

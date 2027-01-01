@@ -23,9 +23,10 @@ func debug_soak_snapshot() -> Dictionary:
 		"world_route_cache_size": app.world_route_cache.size(),
 		"world_map_snapshot_cache_size": app.world_map_snapshot_cache.size(),
 		"world_map_button_count": app.world_map_overlay_controller.button_ids.size() if app.world_map_overlay_controller != null else 0,
-		"world_map_badge_slot_child_count": app.world_map_badge_slot.get_child_count() if app.world_map_badge_slot != null else 0,
-		"world_map_badge_slot_visible": app.world_map_badge_slot.visible if app.world_map_badge_slot != null else false,
-		"world_map_detail_badges_key": app.world_map_detail_badges_key,
+		# Keep the existing snapshot fields for the retired badge row.
+		"world_map_badge_slot_child_count": 0,
+		"world_map_badge_slot_visible": false,
+		"world_map_detail_badges_key": "__unset__",
 		"event_choice_popup_child_count": app.event_choice_popup_choices_list.get_child_count() if app.event_choice_popup_choices_list != null else 0,
 		"conclusion_animation_child_count": app.conclusion_animation_overlay.get_child_count() if app.conclusion_animation_overlay != null else 0,
 		"conclusion_animation_tween_count": app.conclusion_animation_tweens.size(),
@@ -63,7 +64,6 @@ func _debug_signal_connection_count(object: Object) -> int:
 
 
 func current_screen_snapshot() -> Dictionary:
-	var map_detail_badges: Array = app.world_map_overlay_controller.detail_badges() if app.world_map_overlay_controller != null else []
 	var environment: Dictionary = app.run_state.current_environment if app.run_state != null else {}
 	return {
 		"screen": app.current_screen,
@@ -91,8 +91,8 @@ func current_screen_snapshot() -> Dictionary:
 		"world_map_detail_popup_visible": app.world_map_detail_popup != null and app.world_map_detail_popup.visible,
 		"world_map_detail_popup_rect": FoundationMain.JsonCoerceScript.rect_to_dict(app.world_map_detail_popup.get_global_rect()) if app.world_map_detail_popup != null and app.world_map_detail_popup.visible else {},
 		"world_map_holder_rect": FoundationMain.JsonCoerceScript.rect_to_dict(app.world_map_holder.get_global_rect()) if app.world_map_holder != null else {},
-		"world_map_detail_badge_count": map_detail_badges.size() if app.world_map_badge_slot != null and app.world_map_badge_slot.visible else 0,
-		"world_map_detail_badges": map_detail_badges,
+		"world_map_detail_badge_count": 0,
+		"world_map_detail_badges": [],
 		"world_map_confirm_enabled": app.world_map_confirm_button != null and not app.world_map_confirm_button.disabled,
 		"world_map": app.FoundationTravelViewModelScript.world_map_snapshot(app) if app.run_state != null else {},
 		"conclusion_animation": app.current_conclusion_animation_snapshot(),

@@ -549,7 +549,6 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 		return
 	if app.selected_world_map_node_id.is_empty():
 		_set_world_map_confirm_enabled(false)
-		_set_world_map_detail_badges([])
 		app.world_map_detail_label.max_lines_visible = 8
 		app.world_map_detail_label.text = "Select a revealed stop."
 		return
@@ -557,7 +556,6 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 	var node: Dictionary = FoundationMain.WorldMapScript.node_metadata_by_id(app.run_state.world_map, app.selected_world_map_node_id)
 	if node.is_empty() or not FoundationMain.WorldMapScript.is_node_visible(app.run_state.world_map, app.selected_world_map_node_id):
 		_set_world_map_confirm_enabled(false)
-		_set_world_map_detail_badges([])
 		app.world_map_detail_label.max_lines_visible = 8
 		app.world_map_detail_label.text = "That stop is not visible from here."
 		return
@@ -621,12 +619,6 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 		"Open" if open_status.get("open", true) else "Closed", travel_line)
 	app.world_map_detail_label.text = "\n".join(detail_lines)
 	_set_world_map_confirm_enabled(can_travel)
-	_set_world_map_detail_badges([])
-
-
-func _set_world_map_detail_badges(badges_value: Variant) -> void:
-	app.scene_overlays.ensure_world_map_overlay_controller()
-	app.world_map_overlay_controller.set_detail_badges(badges_value)
 
 
 func on_world_map_holder_gui_input(event: InputEvent) -> void:
@@ -704,7 +696,6 @@ func _refresh_meta_world_map_detail() -> void:
 	app.world_map_detail_label.max_lines_visible = 8
 	var detail := app.meta_session().world_map_detail_view(app.meta_session_location_id, app.selected_world_map_node_id)
 	_set_world_map_confirm_enabled(bool(detail.get("confirm_enabled", false)))
-	_set_world_map_detail_badges(FoundationMain.JsonCoerceScript._copy_array(detail.get("badges", [])))
 	app.world_map_detail_label.text = str(detail.get("text", ""))
 
 

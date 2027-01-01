@@ -25,7 +25,6 @@ const CollectionItemResolverScript := preload("res://scripts/core/collection/col
 const EnvironmentSlotBinderScript := preload("res://scripts/core/rooms/environment_slot_binder.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
-const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 
 var library: ContentLibrary
 var meta_collection_service: MetaCollectionService
@@ -234,7 +233,7 @@ func map_icon_archetype_id(node_id: String) -> String:
 
 func world_map_detail_view(location_id: String, selected_node_id: String) -> Dictionary:
 	if selected_node_id.is_empty():
-		return {"text": "Select a revealed stop.", "confirm_enabled": false, "badges": []}
+		return {"text": "Select a revealed stop.", "confirm_enabled": false}
 	var label := "Home"
 	var description := "Your room, storage, and loadout."
 	if selected_node_id == pawn_location_id():
@@ -249,7 +248,7 @@ func world_map_detail_view(location_id: String, selected_node_id: String) -> Dic
 		description,
 		"0 min * 0$ * Walk",
 	]
-	return {"text": "\n".join(lines), "confirm_enabled": selected_node_id != location_id, "badges": []}
+	return {"text": "\n".join(lines), "confirm_enabled": selected_node_id != location_id}
 
 
 func _build_home_environment(run_state: RunState) -> Dictionary:

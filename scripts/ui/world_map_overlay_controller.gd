@@ -1,31 +1,24 @@
 class_name WorldMapOverlayController
 extends RefCounted
 
-const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-
 signal node_pressed(node_id: String)
 
 const WORLD_MAP_NODE_BUTTON_POOL_SIZE := 24
-const MAX_DETAIL_BADGES := 6
 const WORLD_MAP_POPUP_ICON_GAP := 12.0
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
-const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
 
 var overlay: Control
 var holder: Control
 var nodes_layer: Control
 var title_label: Label
 var detail_popup: PanelContainer
-var badge_slot: VBoxContainer
 var confirm_button: Button
 var close_button: Button
 var button_ids: Array = []
 var node_button_pool: Array[Button] = []
 var button_layout_size := Vector2(-1.0, -1.0)
-var detail_badges_key := "__unset__"
-var detail_badges_snapshot: Array = []
 var reserved_overlay_global_rect := Rect2()
 var selected_node_id: String = ""
 var selected_travel_target_id: String = ""
@@ -53,10 +46,9 @@ func clear_selection(keep_canvas_content := false) -> void:
 		snapshot_cache_key = ""
 		canvas_snapshot_key = ""
 		canvas_content_key = ""
-	detail_badges_key = "__unset__"
 
 
-func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_node: Control, title_node: Label, detail_popup_node: PanelContainer, badge_slot_node: VBoxContainer, confirm_node: Button, close_node: Button = null) -> void:
+func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_node: Control, title_node: Label, detail_popup_node: PanelContainer, confirm_node: Button, close_node: Button = null) -> void:
 	_clear_pressed_node()
 	overlay = overlay_node
 	holder = holder_node
@@ -70,7 +62,6 @@ func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_no
 	nodes_layer = nodes_layer_node
 	title_label = title_node
 	detail_popup = detail_popup_node
-	badge_slot = badge_slot_node
 	confirm_button = confirm_node
 	close_button = close_node
 	if confirm_button != null:
@@ -329,24 +320,6 @@ static func _holder_bounds(rect: Rect2, to_holder: Transform2D, to_global := Tra
 	return Rect2(low, high - low)
 
 
-func set_detail_badges(badges_value: Variant) -> void:
-	if badge_slot == null:
-		return
-	detail_badges_snapshot = JsonCoerceScript._copy_array(badges_value)
-	var should_show := not detail_badges_snapshot.is_empty()
-	var badges_key := JSON.stringify(detail_badges_snapshot)
-	if badges_key == detail_badges_key and badge_slot.visible == should_show:
-		if not should_show or badge_slot.get_child_count() > 0:
-			return
-	detail_badges_key = badges_key
-	badge_slot.visible = should_show
-	for child in badge_slot.get_children():
-		badge_slot.remove_child(child)
-		child.queue_free()
-	if should_show:
-		AttributeBadgeRowScript.add_to(badge_slot, detail_badges_snapshot.slice(0, MAX_DETAIL_BADGES))
-
-
 func detail_badge_prewarm_sample() -> Array:
 	return AttributeBadgesScript.for_world_map_detail("casino", {
 		"risk_decay": 35,
@@ -355,10 +328,6 @@ func detail_badge_prewarm_sample() -> Array:
 			"suspicion_delta": 2,
 		},
 	})
-
-
-func detail_badges() -> Array:
-	return detail_badges_snapshot.duplicate(true)
 
 
 func handle_holder_gui_input(event: InputEvent) -> bool:

@@ -12,7 +12,6 @@ var heading := HBoxContainer.new()
 var venue_name := Widgets.label("", 22)
 var status := Widgets.label("", 12)
 var address := Widgets.label("", 13)
-var badges := VBoxContainer.new()
 var details := Widgets.label("", 13)
 var reading_area := ScrollContainer.new()
 var footer := HBoxContainer.new()
@@ -69,8 +68,6 @@ func _init() -> void:
 	status.autowrap_mode = TextServer.AUTOWRAP_OFF
 	stack.add_child(address)
 	Widgets.set_control_font_color(address, MUTED)
-	stack.add_child(badges)
-	badges.hide()
 	stack.add_child(reading_area)
 	reading_area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	reading_area.add_child(details)

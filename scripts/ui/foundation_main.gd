@@ -601,7 +601,6 @@ var city_map_controls: HBoxContainer
 var world_map_title_label: Label
 var world_map_detail_popup: PanelContainer
 var world_map_detail_label: Label
-var world_map_badge_slot: VBoxContainer
 var world_map_confirm_button: Button
 var world_map_close_button: Button
 var world_map_overlay_controller
@@ -627,7 +626,6 @@ var _world_map_topology_snapshot: Dictionary = {}
 var _travel_availability_memo: Dictionary = {}
 var _travel_choice_projection_clock := -1
 var world_map_canvas_snapshot_key: String = ""
-var world_map_detail_badges_key: String = "__unset__"
 var rendered_character_offer_presence_stamp: int = 0
 var action_panel_refresh_scheduled := false
 var action_panel_refresh_generation_counter := 0
