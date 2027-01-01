@@ -93,7 +93,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 			return false
 	elif app.scene_overlays.guard_player_input_route(force_closing_allowed, "map"):
 		return false
-	var previous_room := app.inventory_ui.read_only_room_stamp(app.current_screen)
+	var previous_room: PackedInt64Array = app.inventory_ui.read_only_room_stamp(app.current_screen)
 	app.world_map_previous_focus_owner = app.get_viewport().gui_get_focus_owner() if app.modal_focus_scope == null else null
 	app.room_catalog.clear_interaction_focus(false, false)
 	if app.environment_canvas != null:
@@ -145,7 +145,7 @@ func prewarm_world_map_overlay_for_run() -> void:
 
 func close_world_map() -> void:
 	var previous_room := _world_map_room_stamp
-	var reuse_room := not previous_room.is_empty() and previous_room == app.inventory_ui.read_only_room_stamp(FoundationMain.SCREEN_TRAVEL) \
+	var reuse_room: bool = not previous_room.is_empty() and previous_room == app.inventory_ui.read_only_room_stamp(FoundationMain.SCREEN_TRAVEL) \
 		and app.input_policy.world_map_overlay_is_visible()
 	_world_map_room_stamp = PackedInt64Array()
 	if app.world_map_overlay_controller != null:

@@ -570,7 +570,7 @@ func resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 	var event_environment := app.talk_queue.event_environment_for_context(context)
 	var event_module := EventModule.new()
 	event_module.setup(_dialogue_choice_event_definition(entry, option, choice_definition, effects), app.library)
-	var inventory_before := app.inventory_ui.run_inventory_id_set()
+	var inventory_before: Dictionary = app.inventory_ui.run_inventory_id_set()
 	var result := event_module.resolve(app.run_state, event_environment, choice_id)
 	app.inventory_ui.show_item_found_popups(result, inventory_before)
 	app.report_view.start_conclusion_animation(result, app.talk_queue.talk_dock_panel_rect())
@@ -627,7 +627,7 @@ func _resolve_scratch_scalper_gift(entry: Dictionary) -> void:
 		app._refresh()
 		return
 	var rollback_run := app.run_state.capture_runtime_rollback()
-	var inventory_before := app.inventory_ui.run_inventory_id_set()
+	var inventory_before: Dictionary = app.inventory_ui.run_inventory_id_set()
 	var rng := app.run_state.create_rng()
 	var result: Dictionary = game.call("resolve_scalper_gift", app.run_state, app.run_state.current_environment, rng)
 	if not bool(result.get("ok", false)):

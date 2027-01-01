@@ -190,7 +190,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	var popup_type := str(app.pending_event_choice_popup_snapshot.get("popup_type", ""))
 	var was_triggered_popup := popup_type == "triggered_event"
 	var return_to_game_after_event := app.current_game != null
-	var inventory_before := app.inventory_ui.run_inventory_id_set()
+	var inventory_before: Dictionary = app.inventory_ui.run_inventory_id_set()
 	var caller_owns_event_rollback := not lifecycle_rollback.is_empty()
 	var event_rollback := lifecycle_rollback if caller_owns_event_rollback else app.ui_recovery.capture()
 	return {

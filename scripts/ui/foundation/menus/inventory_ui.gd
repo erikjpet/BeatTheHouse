@@ -15,6 +15,7 @@ var _crystal_ball_presented_tip := false
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+	app.room_runtime.views_refreshing.connect(request_crystal_ball_refresh)
 
 
 func build_crystal_ball_reveal() -> void:

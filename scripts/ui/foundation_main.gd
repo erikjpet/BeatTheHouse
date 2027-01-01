@@ -7,7 +7,6 @@ const CabinetEntry := preload("res://scripts/ui/foundation/tables/cabinet_entry.
 const CoachGuidance := preload("res://scripts/ui/foundation/dialogue/coach_guidance.gd")
 const GameAudio := preload("res://scripts/ui/foundation/presentation/game_audio.gd")
 const InputPolicy := preload("res://scripts/ui/foundation/presentation/input_policy.gd")
-const InventoryUi := preload("res://scripts/ui/foundation/menus/inventory_ui.gd")
 const LoadSession := preload("res://scripts/ui/foundation/session/load_session.gd")
 const MainMenu := preload("res://scripts/ui/foundation/menus/main_menu.gd")
 const MetaItems := preload("res://scripts/ui/foundation/menus/meta_items.gd")
@@ -205,6 +204,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"ConversationsScript": "res://scripts/ui/foundation/dialogue/conversations.gd",
 	"RoomEventsScript": "res://scripts/ui/foundation/rooms/events.gd",
+	"InventoryUiScript": "res://scripts/ui/foundation/menus/inventory_ui.gd",
 	"ObjectPanelScript": "res://scripts/ui/foundation/rooms/object_panel.gd",
 	"ScenarioActionsScript": "res://scripts/ui/foundation/rooms/scenario_actions.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
@@ -706,7 +706,12 @@ var events: RefCounted:
 		return events
 var game_audio: GameAudio = GameAudio.new(self)
 var input_policy: InputPolicy = InputPolicy.new(self)
-var inventory_ui: InventoryUi = InventoryUi.new(self)
+var InventoryUiScript: Script
+var inventory_ui: RefCounted:
+	get:
+		if inventory_ui == null:
+			inventory_ui = script_loader.create_controller("InventoryUiScript")
+		return inventory_ui
 var load_session: LoadSession = LoadSession.new(self)
 var main_menu: MainMenu = MainMenu.new(self)
 var store_saves := MetaItems.StoreSaves.new(self)
@@ -769,7 +774,6 @@ func _init() -> void:
 	cabinet_entry.practice_exited.connect(practice.return_to_crt_selector)
 	talk_queue.entry_presented.connect(coach_guidance.sync_coach_panel_for_talk_dock)
 	talk_queue.entry_presented.connect(coach_guidance.sync_talk_dock_coach_avoid_rect)
-	room_runtime.views_refreshing.connect(inventory_ui.request_crystal_ball_refresh)
 	financial_hud_refresh_callable = status_hud.refresh_financial_hud_if_dirty
 	_apply_run_screen_layout_callable = Callable(self, "_apply_run_screen_layout")
 	_advance_run_game_clock_callable = Callable(self, "_advance_run_game_clock_for_frame")
@@ -2668,7 +2672,8 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		return
 	if scratch_queue_update.is_empty():
 		_invalidate_run_screen_layout()
-	inventory_ui.request_crystal_ball_refresh()
+	if crystal_ball_reveal != null:
+		inventory_ui.request_crystal_ball_refresh()
 	var has_run := run_state != null
 	if not has_run or current_screen == SCREEN_START:
 		coach_guidance.clear_run_guidance_for_start_screen()

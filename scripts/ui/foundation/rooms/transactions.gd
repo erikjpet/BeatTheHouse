@@ -47,7 +47,7 @@ func use_service_hook(service_id: String) -> bool:
 	app.service_hook_resolution_locked = true
 	app.call_deferred("_clear_service_hook_resolution_lock")
 	app._refresh_run_action_service()
-	var inventory_before := app.inventory_ui.run_inventory_id_set()
+	var inventory_before: Dictionary = app.inventory_ui.run_inventory_id_set()
 	var resolved := app.run_action_service.use_hook("service", service_id)
 	if not bool(resolved.get("ok", false)):
 		app._show_message(str(resolved.get("message", "This service is only informational right now.")))
