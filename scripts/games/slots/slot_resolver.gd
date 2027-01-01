@@ -302,29 +302,34 @@ func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream,
 	return {"machine": machine, "result": result}
 
 
-func _offscreen_spin_result(machine: Dictionary, entry: Dictionary, stake: int, stake_cost: int, payout: int, bankroll_delta: int, feature_triggered: bool, environment: Dictionary, cross_effects: Dictionary) -> Dictionary:
-	var classification := str(machine.get("last_classification", "zero_loss"))
-	var environment_id := str(environment.get("id", ""))
-	var story_entry := _compact_story_receipt({
+func _spin_story_entry(machine: Dictionary, entry: Dictionary, action_id: String, stake_cost: int, payout: int, bankroll_delta: int, cross_effects: Dictionary, suspicion_delta := 0) -> Dictionary:
+	return {
 		"type": "game_action",
 		"slot_event": "slot_spin",
 		"game_id": "slot",
-		"action_id": "spin",
+		"action_id": action_id,
 		"family": str(machine.get("type_id", "")),
 		"format_id": str(machine.get("format_id", "")),
 		"outcome_id": str(entry.get("id", "")),
-		"classification": classification,
+		"classification": str(machine.get("last_classification", "zero_loss")),
 		"stake_cost": stake_cost,
 		"payout": payout,
 		"bankroll_delta": bankroll_delta,
 		"currency": "cash",
 		"currency_delta": bankroll_delta,
+		"suspicion_delta": suspicion_delta,
 		"luck_payout_bonus": int(cross_effects.get("luck_payout_bonus", 0)),
 		"item_payout_bonus": int(cross_effects.get("item_payout_bonus", 0)),
 		"item_loss_reduction": int(cross_effects.get("item_loss_reduction", 0)),
 		"slot_loss_refund": int(cross_effects.get("slot_loss_refund", 0)),
-		"environment_id": environment_id,
-	})
+	}
+
+
+func _offscreen_spin_result(machine: Dictionary, entry: Dictionary, stake: int, stake_cost: int, payout: int, bankroll_delta: int, feature_triggered: bool, environment: Dictionary, cross_effects: Dictionary) -> Dictionary:
+	var story_entry := _spin_story_entry(machine, entry, "spin", stake_cost, payout, bankroll_delta, cross_effects)
+	var classification: String = story_entry["classification"]
+	var environment_id := str(environment.get("id", ""))
+	story_entry["environment_id"] = environment_id
 	return {
 		"ok": true,
 		"type": "game_action",
@@ -338,7 +343,7 @@ func _offscreen_spin_result(machine: Dictionary, entry: Dictionary, stake: int, 
 		"message": "",
 		"won": payout > stake_cost or feature_triggered,
 		"host_apply_result": true,
-		"deltas": {"bankroll_delta": bankroll_delta, "story_log": [story_entry]},
+		"deltas": {"bankroll_delta": bankroll_delta, "story_log": [_compact_story_receipt(story_entry)]},
 		"slot_outcome_id": str(entry.get("id", "")),
 		"slot_classification": classification,
 		"slot_payout": payout,
@@ -1039,13 +1044,14 @@ func _spin_result(options: Dictionary) -> Dictionary:
 	var token_event: Dictionary = options.get("token_event", {})
 	var cross_effects: Dictionary = options.get("cross_effects", {})
 	var include_presentation_payload := bool(options.get("include_presentation_payload", true))
-	var classification := str(machine.get("last_classification", "zero_loss"))
+	var story_entry := _spin_story_entry(machine, entry, action_id, stake_cost, payout, bankroll_delta, cross_effects, suspicion_delta)
+	var classification: String = story_entry["classification"]
 	var grade := str(token_event.get("skill_outcome", ""))
 	var accuracy := 100 if grade == "perfect" else 50 if grade == "close" else 0
 	var margin := int(token_event.get("margin_msec", 0))
 	var base_suspicion_delta := maxi(0, int(cross_effects.get("base_suspicion_delta", suspicion_delta)))
 	var message := _message_for_spin(classification, payout, stake_cost, feature_triggered, active_bonus, token_event)
-	var slot_loss_refund := int(cross_effects.get("slot_loss_refund", 0))
+	var slot_loss_refund: int = story_entry["slot_loss_refund"]
 	if slot_loss_refund > 0:
 		message = "%s Coin-Return Shim kicks back $%d." % [message, slot_loss_refund]
 	if bool(cross_effects.get("slot_cold_quarter_used", false)):
@@ -1061,37 +1067,18 @@ func _spin_result(options: Dictionary) -> Dictionary:
 	deltas["suspicion_delta"] = suspicion_delta
 	deltas["messages"] = [message]
 	deltas["ended"] = bool(cross_effects.get("security_ended", false))
-	deltas["story_log"] = [_compact_story_receipt({
-		"type": "game_action",
-		"slot_event": "slot_spin",
-		"game_id": "slot",
-		"action_id": action_id,
-		"family": str(machine.get("type_id", "")),
-		"format_id": str(machine.get("format_id", "")),
-		"outcome_id": str(entry.get("id", "")),
-		"classification": classification,
-		"stake_cost": stake_cost,
-		"payout": payout,
-		"bankroll_delta": bankroll_delta,
-		"currency": "cash",
-		"currency_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"luck_payout_bonus": int(cross_effects.get("luck_payout_bonus", 0)),
-		"item_payout_bonus": int(cross_effects.get("item_payout_bonus", 0)),
-		"item_loss_reduction": int(cross_effects.get("item_loss_reduction", 0)),
-		"slot_loss_refund": slot_loss_refund,
-		"slot_cold_quarter_used": bool(cross_effects.get("slot_cold_quarter_used", false)),
-		"slot_grease_failed_nudge_heat_bonus": grease_heat_bonus,
-		"security_bankroll_delta": int(cross_effects.get("security_bankroll_delta", 0)),
-		"skill_outcome": grade,
-		"skill_grade": grade,
-		"skill_accuracy": accuracy,
-		"skill_margin_msec": margin,
-		"base_suspicion_delta": base_suspicion_delta,
-		"pit_boss_watched": bool(cross_effects.get("pit_boss_watched", false)),
-		"pit_boss_heat_bonus": int(cross_effects.get("pit_boss_heat_bonus", 0)),
-		"environment_id": str(environment.get("id", "")),
-	})]
+	story_entry["slot_cold_quarter_used"] = bool(cross_effects.get("slot_cold_quarter_used", false))
+	story_entry["slot_grease_failed_nudge_heat_bonus"] = grease_heat_bonus
+	story_entry["security_bankroll_delta"] = int(cross_effects.get("security_bankroll_delta", 0))
+	story_entry["skill_outcome"] = grade
+	story_entry["skill_grade"] = grade
+	story_entry["skill_accuracy"] = accuracy
+	story_entry["skill_margin_msec"] = margin
+	story_entry["base_suspicion_delta"] = base_suspicion_delta
+	story_entry["pit_boss_watched"] = bool(cross_effects.get("pit_boss_watched", false))
+	story_entry["pit_boss_heat_bonus"] = int(cross_effects.get("pit_boss_heat_bonus", 0))
+	story_entry["environment_id"] = str(environment.get("id", ""))
+	deltas["story_log"] = [_compact_story_receipt(story_entry)]
 	var result := GameModule.build_canonical_owned_action_result({
 		"ok": true,
 		"type": "game_action",
