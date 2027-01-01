@@ -14,7 +14,6 @@ const InventoryUi := preload("res://scripts/ui/foundation/menus/inventory_ui.gd"
 const LoadSession := preload("res://scripts/ui/foundation/session/load_session.gd")
 const MainMenu := preload("res://scripts/ui/foundation/menus/main_menu.gd")
 const MetaItems := preload("res://scripts/ui/foundation/menus/meta_items.gd")
-const ObjectPanel := preload("res://scripts/ui/foundation/rooms/object_panel.gd")
 const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
 const PopupChoices := preload("res://scripts/ui/foundation/dialogue/popup_choices.gd")
 const Practice := preload("res://scripts/ui/foundation/menus/practice.gd")
@@ -207,6 +206,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
+	"ObjectPanelScript": "res://scripts/ui/foundation/rooms/object_panel.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
 	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
 	"CrystalBallRevealScript": "res://scripts/ui/hud/crystal_ball_reveal.gd",
@@ -703,7 +703,14 @@ var numbers_desk: RefCounted:
 		if numbers_desk == null:
 			numbers_desk = load("res://scripts/ui/foundation/rooms/numbers_desk.gd").new(self)
 		return numbers_desk
-var object_panel: ObjectPanel = ObjectPanel.new(self)
+var ObjectPanelScript: Script
+var object_panel: RefCounted:
+	get:
+		if object_panel == null:
+			if ObjectPanelScript == null:
+				script_loader.ensure_scripts(["ObjectPanelScript"])
+			object_panel = ObjectPanelScript.new(self)
+		return object_panel
 var offers: Offers = Offers.new(self)
 var popup_choices: PopupChoices = PopupChoices.new(self)
 var practice: Practice = Practice.new(self)
