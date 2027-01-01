@@ -412,7 +412,8 @@ static func sync_all_manifest_entries(run: RunState, environment: Dictionary) ->
 	staged_change = sync_crew_heist_manifest_entries(environment) or staged_change
 	staged_change = run._sync_grand_casino_runtime_object_manifest_entries(environment) or staged_change
 	var current_entries := runtime_entries_view(environment)
-	var changed := var_to_bytes(prior_entries) != var_to_bytes(current_entries)
+	# A sequence of replacements can end with the original order.
+	var changed := staged_change and var_to_bytes(prior_entries) != var_to_bytes(current_entries)
 	if not changed and staged_change:
 		changed = not is_same(environment, run.current_environment) or run._room_presentation_publication == null \
 				or not run._room_presentation_publication.matches_environment(environment)
