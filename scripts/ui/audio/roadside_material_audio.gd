@@ -1,25 +1,28 @@
 extends Node
 
-const TEAR := preload("res://assets/audio/roadside_foley/tear.wav")
-const SCRATCH := preload("res://assets/audio/roadside_foley/scratch.wav")
 const TOOTH := preload("res://assets/audio/roadside_foley/tooth.wav")
 const RELEASE := preload("res://assets/audio/roadside_foley/release.wav")
 const SLIP := preload("res://assets/audio/roadside_foley/slip.wav")
 const LAND := preload("res://assets/audio/roadside_foley/landing.wav")
-const FLECK := preload("res://assets/audio/roadside_foley/fleck.wav")
-const SLEEVE := preload("res://assets/audio/roadside_foley/sleeve.wav")
-const ADHESIVE := preload("res://assets/audio/roadside_foley/adhesive.wav")
 const HINGE := preload("res://assets/audio/roadside_foley/hinge.wav")
 const SLEEVE_FREE := preload("res://assets/audio/roadside_foley/sleeve_free.wav")
 const TAB_FREE := preload("res://assets/audio/roadside_foley/tab_free.wav")
 const LID_STOP := preload("res://assets/audio/roadside_foley/lid_stop.wav")
-const FOIL_EDGE := preload("res://assets/audio/roadside_foley/foil_edge.wav")
-const FOIL_PAIR_EDGE := preload("res://assets/audio/roadside_foley/foil_pair_edge.wav")
-const FOIL_BAND := preload("res://assets/audio/roadside_foley/foil_band.wav")
 const FOIL_PRINT := preload("res://assets/audio/roadside_foley/foil_print.wav")
-const RETURN_AHEAD := preload("res://assets/audio/roadside_foley/return_ahead.wav")
-const RETURN_EVEN := preload("res://assets/audio/roadside_foley/return_even.wav")
-const RETURN_BEHIND := preload("res://assets/audio/roadside_foley/return_behind.wav")
+
+# Closeout screens use the constants above directly. Load the other clips
+# with the player so opening Home doesn't pin them in memory.
+var TEAR := load("res://assets/audio/roadside_foley/tear.wav") as AudioStreamWAV
+var SCRATCH := load("res://assets/audio/roadside_foley/scratch.wav") as AudioStreamWAV
+var FLECK := load("res://assets/audio/roadside_foley/fleck.wav") as AudioStreamWAV
+var SLEEVE := load("res://assets/audio/roadside_foley/sleeve.wav") as AudioStreamWAV
+var ADHESIVE := load("res://assets/audio/roadside_foley/adhesive.wav") as AudioStreamWAV
+var FOIL_EDGE := load("res://assets/audio/roadside_foley/foil_edge.wav") as AudioStreamWAV
+var FOIL_PAIR_EDGE := load("res://assets/audio/roadside_foley/foil_pair_edge.wav") as AudioStreamWAV
+var FOIL_BAND := load("res://assets/audio/roadside_foley/foil_band.wav") as AudioStreamWAV
+var RETURN_AHEAD := load("res://assets/audio/roadside_foley/return_ahead.wav") as AudioStreamWAV
+var RETURN_EVEN := load("res://assets/audio/roadside_foley/return_even.wav") as AudioStreamWAV
+var RETURN_BEHIND := load("res://assets/audio/roadside_foley/return_behind.wav") as AudioStreamWAV
 
 var friction := AudioStreamPlayer.new()
 var sheen := AudioStreamPlayer.new()
