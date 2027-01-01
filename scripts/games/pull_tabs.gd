@@ -528,9 +528,7 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 
 
 func _glimmer_update_due(ui_state: Dictionary, glimmer_surface_time: int) -> bool:
-	var initialized := bool(ui_state.get("pull_tab_glimmer_initialized", false))
-	var session_matches := int(ui_state.get("pull_tab_glimmer_session_ordinal", -1)) == _pull_tab_glimmer_session_ordinal
-	if not initialized or not session_matches:
+	if not _glimmer_session_matches(ui_state):
 		return true
 	if bool(ui_state.get("pull_tab_glimmer_enabled", false)):
 		var hide_due_msec := int(ui_state.get("pull_tab_glimmer_hide_due_msec", 0))
@@ -602,11 +600,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 func _pull_tab_glimmer_auto_command(ui_state: Dictionary, run_state: RunState, environment: Dictionary, machine: Dictionary, surface_time: int) -> Dictionary:
 	if _pull_tab_glimmer_session_ordinal <= 0:
 		_pull_tab_glimmer_session_ordinal = 1
-	var initialized := (
-		bool(ui_state.get("pull_tab_glimmer_initialized", false))
-		and int(ui_state.get("pull_tab_glimmer_session_ordinal", -1)) == _pull_tab_glimmer_session_ordinal
-	)
-	if not initialized:
+	if not _glimmer_session_matches(ui_state):
 		_pull_tab_glimmer_target = {}
 		_pull_tab_glimmer_target_machine_fingerprint = ""
 		var initialized_state := ui_state.duplicate(true)

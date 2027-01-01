@@ -219,12 +219,16 @@ func _ticket_set_offer(deals: Array, capacity: int) -> Dictionary:
 	return {"indices": indices, "cost": cost}
 
 
+func _glimmer_session_matches(ui_state: Dictionary) -> bool:
+	return bool(ui_state.get("pull_tab_glimmer_initialized", false)) \
+		and int(ui_state.get("pull_tab_glimmer_session_ordinal", -1)) == _pull_tab_glimmer_session_ordinal
+
+
 func _pull_tab_glimmer_public_projection(machine: Dictionary, environment: Dictionary, ui_state: Dictionary) -> Dictionary:
 	var hidden := {"visible": false, "deal_index": -1, "offset": -1}
 	if (
-		not bool(ui_state.get("pull_tab_glimmer_initialized", false))
+		not _glimmer_session_matches(ui_state)
 		or not bool(ui_state.get("pull_tab_glimmer_enabled", false))
-		or int(ui_state.get("pull_tab_glimmer_session_ordinal", -1)) != _pull_tab_glimmer_session_ordinal
 		or int(ui_state.get("pull_tab_glimmer_hide_due_msec", 0)) <= _pull_tab_glimmer_surface_time_msec(ui_state)
 	):
 		return hidden
