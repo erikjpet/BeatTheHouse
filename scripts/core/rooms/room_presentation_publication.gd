@@ -179,7 +179,7 @@ func matches_environment(environment: Dictionary) -> bool:
 	# Used only at a causal mutation boundary, never by a catalog getter.
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
-	return _can_reuse_proof() and shell == _environment \
+	return shell == _environment and _can_reuse_proof() \
 			and _game_authority_input_view(environment) == _authority_game_inputs
 
 
