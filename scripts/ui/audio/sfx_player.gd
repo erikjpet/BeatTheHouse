@@ -1977,13 +1977,14 @@ func _process_prewarm_chunk() -> void:
 		_prewarm_active_frame_cursor + WEB_PREWARM_SAMPLES_PER_FRAME,
 		_prewarm_active_frame_count
 	) if web_prewarm else _prewarm_active_frame_count
+	var sample := Samples.event_sampler(_prewarm_active_event_id)
 	while _prewarm_active_frame_cursor < chunk_limit:
 		var frame := _prewarm_active_frame_cursor
 		var t := float(frame) / float(_prewarm_active_sample_rate)
 		AudioDeliveryScript.write_pcm_sample(
 			_prewarm_active_data,
 			frame * PCM_BYTES_PER_FRAME,
-			_soft_limit(Samples.event_sample(_prewarm_active_event_id, t, frame, _prewarm_active_seconds))
+			_soft_limit(sample.call(t, frame, _prewarm_active_seconds))
 		)
 		_prewarm_active_frame_cursor += 1
 		if (
@@ -2094,9 +2095,10 @@ func _synthesized_event_stream(normalized: String) -> AudioStreamWAV:
 func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, frames: int) -> PackedByteArray:
 	var data := PackedByteArray()
 	data.resize(frames * PCM_BYTES_PER_FRAME)
+	var sample := Samples.event_sampler(event_id)
 	for i in range(frames):
 		var t := float(i) / float(sample_rate)
-		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, _soft_limit(Samples.event_sample(event_id, t, i, seconds)))
+		AudioDeliveryScript.write_pcm_sample(data, i * PCM_BYTES_PER_FRAME, _soft_limit(sample.call(t, i, seconds)))
 	return data
 
 

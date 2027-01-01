@@ -3,194 +3,217 @@ extends RefCounted
 const CheatSfx := preload("res://scripts/ui/audio/cheat_sfx.gd")
 
 
-static func event_sample(event_id: String, t: float, frame: int, seconds: float) -> float:
+# Select the formula once per sound or prewarm chunk. Every sampler
+# accepts elapsed seconds, the sample index and the cue duration.
+static func event_sampler(event_id: String) -> Callable:
 	if CheatSfx.SECONDS.has(event_id):
-		return CheatSfx.sample(event_id, t, frame, seconds)
+		return func(t: float, frame: int, seconds: float) -> float:
+			return CheatSfx.sample(event_id, t, frame, seconds)
 	match event_id:
 		"crt_move":
-			return _sample_crt_move(t, seconds)
+			return func(t: float, _frame: int, seconds: float) -> float:
+				return _sample_crt_move(t, seconds)
 		"crt_select":
-			return _sample_crt_select(t, seconds)
+			return func(t: float, _frame: int, seconds: float) -> float:
+				return _sample_crt_select(t, seconds)
 		"button", "button_pinball":
-			return _sample_button(t, frame, seconds)
+			return _sample_button
 		"button_buffalo":
-			return _sample_buffalo_button(t, frame, seconds)
+			return _sample_buffalo_button
 		"button_digital":
-			return _sample_digital_button(t, frame, seconds)
+			return _sample_digital_button
 		"drink_consumed":
-			return _sample_drink_consumed(t, frame, seconds)
+			return _sample_drink_consumed
 		"phone_call":
-			return _sample_phone_call(t, frame, seconds)
+			return _sample_phone_call
 		"phone_out_of_service":
-			return _sample_phone_out_of_service(t, frame, seconds)
+			return _sample_phone_out_of_service
 		"heat_gain":
-			return _sample_heat_gain(t, frame, seconds)
+			return _sample_heat_gain
 		"coin_pusher_motor":
-			return _sample_coin_pusher_motor(t, frame, seconds)
+			return _sample_coin_pusher_motor
 		"coin_pusher_coin_metal":
-			return _sample_coin_pusher_impact(t, frame, seconds, false)
+			return _sample_coin_pusher_impact.bind(false)
 		"coin_pusher_coin_stack":
-			return _sample_coin_pusher_impact(t, frame, seconds, true)
+			return _sample_coin_pusher_impact.bind(true)
 		"coin_pusher_slide":
-			return _sample_coin_pusher_slide(t, frame, seconds)
+			return _sample_coin_pusher_slide
 		"coin_pusher_fall":
-			return _sample_coin_pusher_fall(t, frame, seconds)
+			return _sample_coin_pusher_fall
 		"coin_pusher_topple":
-			return _sample_coin_pusher_topple(t, frame, seconds)
+			return _sample_coin_pusher_topple
 		"coin_pusher_ledge_tip":
-			return _sample_coin_pusher_ledge_tip(t, frame, seconds)
+			return _sample_coin_pusher_ledge_tip
 		"coin_pusher_tray":
-			return _sample_coin_pusher_tray(t, frame, seconds)
+			return _sample_coin_pusher_tray
 		"coin_pusher_gutter":
-			return _sample_coin_pusher_gutter(t, frame, seconds)
+			return _sample_coin_pusher_gutter
 		"coin_pusher_shake", "coin_pusher_tell_rock":
-			return _sample_coin_pusher_shake(t, frame, seconds)
+			return _sample_coin_pusher_shake
 		"coin_pusher_chirp":
-			return _sample_coin_pusher_chirp(t, frame, seconds)
+			return _sample_coin_pusher_chirp
 		"coin_pusher_alarm":
-			return _sample_coin_pusher_alarm(t, frame, seconds)
+			return _sample_coin_pusher_alarm
 		"scratch_paper_foley_loop":
-			return _sample_scratch_paper_foley_loop(t, frame, seconds)
+			return _sample_scratch_paper_foley_loop
 		"scratch_box_pop":
-			return _sample_scratch_box_pop(t, frame, seconds)
+			return _sample_scratch_box_pop
 		"lever":
-			return _sample_lever(t, frame, seconds)
+			return _sample_lever
 		"lever_buffalo":
-			return _sample_lever(t, frame, seconds) * 0.55 + _sample_buffalo_reel_stop(t, frame, seconds) * 0.55
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_lever(t, frame, seconds) * 0.55 + _sample_buffalo_reel_stop(t, frame, seconds) * 0.55
 		"lever_digital":
-			return _sample_digital_button(t, frame, seconds) * 0.70 + _sample_bonus_start_digital(t, frame, seconds) * 0.35
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_digital_button(t, frame, seconds) * 0.70 + _sample_bonus_start_digital(t, frame, seconds) * 0.35
 		"nudge", "nudge_pinball":
-			return _sample_nudge(t, frame, seconds)
+			return _sample_nudge
 		"nudge_buffalo":
-			return _sample_nudge(t, frame, seconds) * 0.45 + _sample_buffalo_reel_stop(t, frame, seconds) * 0.80
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_nudge(t, frame, seconds) * 0.45 + _sample_buffalo_reel_stop(t, frame, seconds) * 0.80
 		"nudge_digital":
-			return _sample_digital_glitch(t, frame, seconds)
+			return _sample_digital_glitch
 		"reel_loop", "reel_loop_pinball":
-			return _sample_reel_loop(t, frame, seconds)
+			return _sample_reel_loop
 		"reel_loop_buffalo":
-			return _sample_buffalo_reel_loop(t, frame, seconds)
+			return _sample_buffalo_reel_loop
 		"reel_loop_digital":
-			return _sample_digital_reel_loop(t, frame, seconds)
+			return _sample_digital_reel_loop
 		"reel_stop", "reel_stop_pinball":
-			return _sample_reel_stop(t, frame, seconds)
+			return _sample_reel_stop
 		"reel_stop_buffalo":
-			return _sample_buffalo_reel_stop(t, frame, seconds)
+			return _sample_buffalo_reel_stop
 		"reel_stop_digital":
-			return _sample_digital_reel_stop(t, frame, seconds)
+			return _sample_digital_reel_stop
 		"gold_coin_tease":
-			return _sample_gold_coin_tease(t, frame, seconds)
+			return _sample_gold_coin_tease
 		"double_gold_coin_tease":
-			return _sample_double_gold_coin_tease(t, frame, seconds)
+			return _sample_double_gold_coin_tease
 		"bonus_start", "bonus_start_pinball":
-			return _sample_bonus_start(t, frame, seconds)
+			return _sample_bonus_start
 		"bonus_start_buffalo":
-			return _sample_bonus_start_buffalo(t, frame, seconds)
+			return _sample_bonus_start_buffalo
 		"bonus_start_digital":
-			return _sample_bonus_start_digital(t, frame, seconds)
+			return _sample_bonus_start_digital
 		"bumper":
-			return _sample_bumper(t, frame, seconds)
+			return _sample_bumper
 		"pinball_money_ding":
-			return _sample_pinball_money_ding(t, frame, seconds)
+			return _sample_pinball_money_ding
 		"bonus_step_buffalo":
-			return _sample_bonus_step_buffalo(t, frame, seconds)
+			return _sample_bonus_step_buffalo
 		"bonus_step_digital":
-			return _sample_bonus_step_digital(t, frame, seconds)
+			return _sample_bonus_step_digital
 		"jackpot_hit":
-			return _sample_jackpot_hit(t, frame, seconds)
+			return _sample_jackpot_hit
 		"jackpot_hit_buffalo":
-			return _sample_bonus_start_buffalo(t, frame, seconds) * 0.55 + _sample_coin_cascade(t, frame, seconds, 5) * 0.50
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_bonus_start_buffalo(t, frame, seconds) * 0.55 + _sample_coin_cascade(t, frame, seconds, 5) * 0.50
 		"jackpot_hit_digital":
-			return _sample_jackpot_hit(t, frame, seconds) * 0.45 + _sample_bonus_step_digital(t, frame, seconds) * 0.85
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_jackpot_hit(t, frame, seconds) * 0.45 + _sample_bonus_step_digital(t, frame, seconds) * 0.85
 		"payout":
-			return _sample_coin_cascade(t, frame, seconds, 7)
+			return _sample_coin_cascade.bind(7)
 		"payout_digital":
-			return _sample_coin_cascade(t, frame, seconds, 5) * 0.65 + _sample_bonus_step_digital(t, frame, seconds) * 0.45
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_coin_cascade(t, frame, seconds, 5) * 0.65 + _sample_bonus_step_digital(t, frame, seconds) * 0.45
 		"bonus_total":
-			return _sample_bonus_total(t, frame, seconds)
+			return _sample_bonus_total
 		"bonus_total_buffalo":
-			return _sample_bonus_start_buffalo(t, frame, seconds) * 0.42 + _sample_coin_cascade(t, frame, seconds, 10) * 0.68
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_bonus_start_buffalo(t, frame, seconds) * 0.42 + _sample_coin_cascade(t, frame, seconds, 10) * 0.68
 		"bonus_total_digital":
-			return _sample_bonus_total(t, frame, seconds) * 0.45 + _sample_bonus_start_digital(t, frame, seconds) * 0.85
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_bonus_total(t, frame, seconds) * 0.45 + _sample_bonus_start_digital(t, frame, seconds) * 0.85
 		"jackpot":
-			return _sample_jackpot(t, frame, seconds)
+			return _sample_jackpot
 		"jackpot_buffalo":
-			return _sample_bonus_start_buffalo(t, frame, seconds) * 0.54 + _sample_jackpot(t, frame, seconds) * 0.62
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_bonus_start_buffalo(t, frame, seconds) * 0.54 + _sample_jackpot(t, frame, seconds) * 0.62
 		"jackpot_digital":
-			return _sample_jackpot(t, frame, seconds) * 0.42 + _sample_bonus_start_digital(t, frame, seconds) * 0.95
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_jackpot(t, frame, seconds) * 0.42 + _sample_bonus_start_digital(t, frame, seconds) * 0.95
 		"lose":
-			return _sample_lose(t, frame, seconds)
+			return _sample_lose
 		"pull_tab_click":
-			return _sample_pull_tab_click(t, frame, seconds)
+			return _sample_pull_tab_click
 		"pull_tab_thump":
-			return _sample_pull_tab_thump(t, frame, seconds)
+			return _sample_pull_tab_thump
 		"paper_peek":
-			return _sample_paper_peek(t, frame, seconds)
+			return _sample_paper_peek
 		"paper_peel":
-			return _sample_paper_peel(t, frame, seconds)
+			return _sample_paper_peel
 		"blackjack_card":
-			return _sample_blackjack_card(t, frame, seconds)
+			return _sample_blackjack_card
 		"blackjack_chip":
-			return _sample_blackjack_chip(t, frame, seconds)
+			return _sample_blackjack_chip
 		"blackjack_felt":
-			return _sample_blackjack_felt(t, frame, seconds)
+			return _sample_blackjack_felt
 		"blackjack_payout":
-			return _sample_blackjack_payout(t, frame, seconds)
+			return _sample_blackjack_payout
 		"blackjack_bust":
-			return _sample_blackjack_bust(t, frame, seconds)
+			return _sample_blackjack_bust
 		"blackjack_peek":
-			return _sample_blackjack_peek(t, frame, seconds)
+			return _sample_blackjack_peek
 		"blackjack_count":
-			return _sample_blackjack_count(t, frame, seconds)
+			return _sample_blackjack_count
 		"blackjack_distraction":
-			return _sample_blackjack_distraction(t, frame, seconds)
+			return _sample_blackjack_distraction
 		"video_poker_button":
-			return _sample_button(t, frame, seconds) * 0.72 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.35
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_button(t, frame, seconds) * 0.72 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.35
 		"video_poker_deal":
-			return _sample_blackjack_card(t, frame, seconds) * 0.70 + _sample_blackjack_card(t - 0.090, frame + 31, maxf(0.01, seconds - 0.090)) * 0.50 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.35
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_blackjack_card(t, frame, seconds) * 0.70 + _sample_blackjack_card(t - 0.090, frame + 31, maxf(0.01, seconds - 0.090)) * 0.50 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.35
 		"video_poker_hold":
-			return _sample_rounded_cabinet_click(t, frame, seconds)
+			return _sample_rounded_cabinet_click
 		"video_poker_draw":
-			return _sample_blackjack_card(t, frame, seconds) * 0.60 + _sample_blackjack_card(t - 0.105, frame + 37, maxf(0.01, seconds - 0.105)) * 0.52 + _sample_blackjack_card(t - 0.220, frame + 71, maxf(0.01, seconds - 0.220)) * 0.44 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.22
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_blackjack_card(t, frame, seconds) * 0.60 + _sample_blackjack_card(t - 0.105, frame + 37, maxf(0.01, seconds - 0.105)) * 0.52 + _sample_blackjack_card(t - 0.220, frame + 71, maxf(0.01, seconds - 0.220)) * 0.44 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.22
 		"video_poker_cheat":
-			return _sample_bonus_start_digital(t, frame, seconds) * 0.38 + _sample_blackjack_peek(t, frame, seconds) * 0.65
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_bonus_start_digital(t, frame, seconds) * 0.38 + _sample_blackjack_peek(t, frame, seconds) * 0.65
 		"video_poker_cheat_beat":
-			return _sample_bonus_step_digital(t, frame, seconds) * 0.45 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.55
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_bonus_step_digital(t, frame, seconds) * 0.45 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.55
 		"video_poker_double":
-			return _sample_gold_coin_tease(t, frame, seconds) * 0.42 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.45
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_gold_coin_tease(t, frame, seconds) * 0.42 + _sample_rounded_cabinet_click(t, frame, seconds) * 0.45
 		"video_poker_win":
-			return _sample_coin_cascade(t, frame, seconds, 7) * 0.60 + _sample_bonus_total(t, frame, seconds) * 0.35
+			return func(t: float, frame: int, seconds: float) -> float:
+				return _sample_coin_cascade(t, frame, seconds, 7) * 0.60 + _sample_bonus_total(t, frame, seconds) * 0.35
 		"roulette_chip_select":
-			return _sample_roulette_chip_select(t, frame, seconds)
+			return _sample_roulette_chip_select
 		"roulette_chip_place":
-			return _sample_roulette_chip_place(t, frame, seconds)
+			return _sample_roulette_chip_place
 		"roulette_chip_lift":
-			return _sample_roulette_chip_lift(t, frame, seconds)
+			return _sample_roulette_chip_lift
 		"roulette_chip_stack":
-			return _sample_roulette_chip_stack(t, frame, seconds)
+			return _sample_roulette_chip_stack
 		"roulette_chip_sweep", "roulette_felt_sweep":
-			return _sample_roulette_chip_sweep(t, frame, seconds)
+			return _sample_roulette_chip_sweep
 		"roulette_rotor_launch":
-			return _sample_roulette_rotor_launch(t, frame, seconds)
+			return _sample_roulette_rotor_launch
 		"roulette_ball_loop":
-			return _sample_roulette_ball_loop(t, frame, seconds)
+			return _sample_roulette_ball_loop
 		"roulette_ball_rim_tick":
-			return _sample_roulette_ball_rim_tick(t, frame, seconds)
+			return _sample_roulette_ball_rim_tick
 		"roulette_ball_roll":
-			return _sample_roulette_ball_roll(t, frame, seconds)
+			return _sample_roulette_ball_roll
 		"roulette_ball_drop":
-			return _sample_roulette_ball_drop(t, frame, seconds)
+			return _sample_roulette_ball_drop
 		"roulette_ball_scatter":
-			return _sample_roulette_ball_scatter(t, frame, seconds)
+			return _sample_roulette_ball_scatter
 		"roulette_ball_bounce":
-			return _sample_roulette_ball_bounce(t, frame, seconds)
+			return _sample_roulette_ball_bounce
 		"roulette_ball_pocket":
-			return _sample_roulette_ball_pocket(t, frame, seconds)
+			return _sample_roulette_ball_pocket
 		"roulette_dolly_tap":
-			return _sample_roulette_dolly_tap(t, frame, seconds)
+			return _sample_roulette_dolly_tap
 		"roulette_payout":
-			return _sample_roulette_payout(t, frame, seconds)
+			return _sample_roulette_payout
 		_:
-			return 0.0
+			return func(_t: float, _frame: int, _seconds: float) -> float:
+				return 0.0
 
 
 static func _sample_crt_move(t: float, seconds: float) -> float:
