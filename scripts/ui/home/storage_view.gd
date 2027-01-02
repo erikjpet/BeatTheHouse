@@ -22,6 +22,8 @@ var sides := []
 var detail := VBoxContainer.new()
 var selection := ""
 var _detail_row: Dictionary = {}
+var _effect_lines: Array[Label] = []
+var _next_effect := 0
 
 
 class ItemButton extends Button:
@@ -166,13 +168,20 @@ func _clear_rows() -> void:
 
 func _clear_detail() -> void:
 	_detail_row = {}
+	_effect_lines.clear()
 	_clear(detail)
 
 
 func _clear(box: Control) -> void:
+	if box == detail:
+		_next_effect = 0
+		# Recreate lines if a settings change restyled the receipt.
+		if not _effect_lines.is_empty() and _effect_lines[0].has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META):
+			_effect_lines.clear()
 	for node in box.get_children():
 		# Keep the pressed control in the tree through the touch release.
 		node.hide()
+		if node is Label and node in _effect_lines: continue
 		node.queue_free()
 
 
@@ -287,6 +296,21 @@ func _copy(line: String, font: int) -> void:
 	detail.add_child(label)
 
 
+func _effect_line(line: String) -> void:
+	var text := line.strip_edges()
+	if text.is_empty(): return
+	if _next_effect == _effect_lines.size():
+		var label := Counter.label(text, 14, Counter.INK)
+		_effect_lines.append(label)
+		detail.add_child(label)
+	else:
+		var label := _effect_lines[_next_effect]
+		label.text = text
+		detail.move_child(label, -1)
+		label.show()
+	_next_effect += 1
+
+
 func _details(row: Dictionary) -> void:
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 12)
@@ -315,7 +339,7 @@ func _details(row: Dictionary) -> void:
 	if row.effects.is_empty():
 		_copy(row.summary, 15)
 	else:
-		for line: String in row.effects: _copy(line, 14)
+		for line: String in row.effects: _effect_line(line)
 	var spring := Control.new()
 	spring.size_flags_vertical = SIZE_EXPAND_FILL
 	detail.add_child(spring)
