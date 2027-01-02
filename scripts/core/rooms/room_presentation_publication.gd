@@ -91,8 +91,21 @@ func _init(environment: Dictionary, proof: Dictionary, defer_reuse_proof: bool =
 	# Borrow live machine buffers without granting write access.
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
-	_environment = shell.duplicate(true)
-	_proof = proof.duplicate(true)
+	var layers: Variant = shell.get("layer_states")
+	if layers is Dictionary and not layers.is_empty() and Thread.is_main_thread() \
+			and not OS.has_feature("web") and OS.get_processor_count() > 2:
+		# Keep the key in order. Both copies read the live room and finish
+		# before any part of this publication can be reused.
+		shell["layer_states"] = {}
+		var pending: Array[Dictionary] = []
+		var task := WorkerThreadPool.add_task(func(): pending.append(layers.duplicate(true)), true)
+		_environment = shell.duplicate(true)
+		_proof = proof.duplicate(true)
+		WorkerThreadPool.wait_for_task_completion(task)
+		_environment["layer_states"] = layers.duplicate(true) if pending.is_empty() else pending[0]
+	else:
+		_environment = shell.duplicate(true)
+		_proof = proof.duplicate(true)
 	if not defer_reuse_proof:
 		capture_live_reuse_proof(environment)
 
