@@ -186,12 +186,14 @@ static func _box_mark(opening: float, spot: float) -> float:
 	return lerpf(opening,spot,exposure)
 
 
-static func _average_print(run: RunState, series: String, minute: int) -> float:
+static func _average_print(run: RunState, series: String, minute: int, prices: Dictionary) -> float:
 	var paper := 0
 	var titles := Paper.Series.titles(series)
 	for title: String in titles:
-		var definition := Paper.Series.definition(title)
-		paper += Market.quote_at(run, definition, minute, false)
+		if prices.has("paper"):
+			paper += int(prices.paper[title])
+		else:
+			paper += Market.quote_at(run, Paper.Series.definition(title), minute, false)
 	return float(paper) / maxi(1,titles.size())
 
 
@@ -199,7 +201,7 @@ static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectib
 	var series := str(bag.get("series",Paper.Series.LEGACY))
 	var prices: Dictionary = print_averages.get_or_add(minute, {})
 	if not prices.has(series):
-		prices[series] = _average_print(run, series, minute)
+		prices[series] = _average_print(run, series, minute, prices)
 	var average_print: float = prices[series]
 	var foil_premium := average_print * (Market.FOIL_MULTIPLIER-1.0) * Market.Factors.level(run,"foil",minute)
 	var pack := Paper.Series.PACK_SIZE * (average_print + foil_premium / Paper.NATURAL_FOIL_ODDS)

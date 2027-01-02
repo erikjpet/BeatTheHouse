@@ -95,9 +95,12 @@ static func run_premium(run: RunState, minute: int) -> float:
 	return 1.0 + DAILY_PREMIUM * quoted_minutes / EnvironmentHours.MINUTES_PER_DAY
 
 
-static func title_mark(run: RunState, title: String, raw: float, minute: int, include_run_premium := true) -> int:
+static func title_mark(run: RunState, title: String, raw: float, minute: int, include_run_premium := true, paper = null) -> int:
 	var series := set_of(title)
 	if not series.is_empty(): raw *= level(run,"set/"+series,minute)
+	# The index also needs the rounded print inside a sealed wrapper.
+	# Only apply appreciation once, to the entire wrapper at the end.
+	if paper != null: paper[title] = maxi(1,roundi(raw))
 	if include_run_premium: raw *= run_premium(run,minute)
 	return maxi(1,roundi(raw))
 

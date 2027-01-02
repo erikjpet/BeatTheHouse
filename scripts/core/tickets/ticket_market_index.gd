@@ -51,9 +51,10 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 	var ticket_points := 0.0
 	var counts := {}
 	var definitions := Market.Series.catalog()
+	var paper := {}
 	var ticket_openings: Dictionary = cache.get_or_add("ticket_openings", {})
 	for definition: Dictionary in definitions:
-		var quote := Market.quote_at(run, definition, minute)
+		var quote := Market.quote_at(run, definition, minute, true, paper)
 		if not ticket_openings.has(definition.id):
 			ticket_openings[definition.id] = quote if minute == 0 else Market.quote_at(run, definition, 0)
 		var value := 100.0 * quote / int(ticket_openings[definition.id])
@@ -67,6 +68,8 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 	# A trade at minute zero invalidates the whole index, including the
 	# opening paper averages used by booster boxes. Later marks stay local.
 	var print_averages := {0: cache.get_or_add("opening_averages", {}), "index_basket": true}
+	var prices: Dictionary = print_averages.get_or_add(minute, {})
+	prices.paper = paper
 	var baskets := _sealed_baskets()
 	var openings: Dictionary = cache.get_or_add("sealed_openings", {})
 	for format: String in baskets:
