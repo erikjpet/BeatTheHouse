@@ -238,6 +238,16 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 			if from_normalizer:
 				verified.normalized = true
 			return errors
+		# Continue sorts dictionary keys. A normalized inventory may
+		# already be verified with the original order of those fields.
+		if from_normalizer and manifest.size() == 8:
+			for prior in _verified_manifests.values():
+				# The normalizer fixes all row field types except metadata.
+				if prior.normalized and prior.input == manifest \
+						and _has_plain_metadata(manifest.rows) and _has_plain_metadata(prior.input.rows):
+					_last_verified = prior.input
+					_remember(_verified_manifests, key, prior)
+					return errors
 	if typeof(manifest.get("schema_version")) != TYPE_INT or int(manifest.get("schema_version", 0)) != SCHEMA_VERSION:
 		errors.append("Environment object manifest has an unsupported schema version.")
 	if typeof(manifest.get("revision")) != TYPE_INT or int(manifest.get("revision", 0)) <= 0:
