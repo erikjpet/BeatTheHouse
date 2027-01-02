@@ -282,7 +282,6 @@ func _build_challenge_controls(parent: VBoxContainer) -> void:
 	challenge_list.add_theme_constant_override("separation", 6)
 	challenge_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(challenge_list)
-	_rebuild_challenge_options()
 	refresh_challenge_controls()
 
 
@@ -312,13 +311,11 @@ func toggle_challenge_selection() -> void:
 
 
 func open_challenge_selection() -> void:
-	var rebuild := app.challenge_panel != null
 	_ensure_start_menu_config_panels_built()
 	if app.challenge_panel == null or not _challenge_pack_loaded():
 		return
-	if rebuild:
-		_rebuild_challenge_options()
-		refresh_challenge_controls()
+	_rebuild_challenge_options()
+	refresh_challenge_controls()
 	_show_run_configuration(app.challenge_panel)
 
 
