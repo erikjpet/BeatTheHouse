@@ -281,7 +281,7 @@ func _complete_choice_in_steps(prepared: Dictionary, result: Dictionary, step: S
 	app.inventory_ui.show_item_found_popups(result, inventory_before)
 	var destination: Dictionary = prepared["table_destination"]
 	if was_triggered_popup:
-		app._animate_decision_exit(str(destination.get("id", prepared["choice_id"])))
+		app.popup_choices.animate_decision_exit(str(destination.get("id", prepared["choice_id"])))
 	app.report_view.start_conclusion_animation(result, popup_rect)
 	app.game_audio.play_result_environment_audio_cue(result)
 	app.game_audio.play_result_drink_audio_cue(result)
@@ -325,7 +325,7 @@ func _complete_choice_in_steps(prepared: Dictionary, result: Dictionary, step: S
 		app._refresh()
 		return result
 	if was_triggered_popup:
-		app._show_event_receipt(result)
+		app.popup_choices.show_receipt(result)
 	if bool(result.get("duel_ready", false)):
 		app.cabinet_entry.enter_prepared_grand_casino_duel_surface(prepared_duel_surface)
 		return result

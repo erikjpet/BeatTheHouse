@@ -4147,18 +4147,6 @@ func _tutorial_forced_event_choice(event_id: String) -> String:
 	return str(choices.get(event_id.strip_edges(), "")).strip_edges()
 
 
-func _show_event_decision(entry: Dictionary) -> void:
-	popup_choices.show_event_decision(entry)
-
-
-func _show_event_receipt(result: Dictionary) -> void:
-	popup_choices.show_receipt(result)
-
-
-func _animate_decision_exit(choice_id: String) -> void:
-	popup_choices.animate_decision_exit(choice_id)
-
-
 func _table_change_targets() -> Dictionary:
 	return cabinet_entry.table_change_targets()
 

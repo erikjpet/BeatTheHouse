@@ -564,7 +564,7 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 		return false
 	event_option["event_id"] = event_id
 	event_option["trigger_context"] = context
-	app._show_event_decision(event_option)
+	app.popup_choices.show_event_decision(event_option)
 	return true
 
 
