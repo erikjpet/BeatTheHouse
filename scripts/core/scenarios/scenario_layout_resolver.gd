@@ -187,19 +187,28 @@ static func _ordered_semantic_values(value: Dictionary) -> Array:
 	var keys := value.keys()
 	keys.sort()
 	for key in keys:
-		result.append(_dict(value.get(key, {})))
+		result.append(_record_view(value.get(key)))
 	return result
 
 
-# Copy geometry from the sealed layout.
 static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
+	return _renderer_view(layout_result).duplicate(true)
+
+
+static func matches_sealed_renderer(layout_result: Dictionary, renderer: Dictionary) -> bool:
+	var view := _renderer_view(layout_result)
+	return bool(view.get("ok", false)) and view == renderer
+
+
+# Only the comparison may borrow records. Detach the whole view for storage.
+static func _renderer_view(layout_result: Dictionary) -> Dictionary:
 	if not bool(layout_result.get("ok", false)):
 		return {"ok": false, "errors": _array(layout_result.get("errors", ["Scenario renderer requires sealed layout authority."]))}
 	var projection := _record_view(layout_result.get("projection", {}))
 	var semantic_state := _record_view(projection.get("semantic_state", {}))
-	var authority := _dict(layout_result.get("layout_authority", {}))
+	var authority := _record_view(layout_result.get("layout_authority", {}))
 	var authority_digest := str(layout_result.get("layout_authority_digest", ""))
-	var layout_audit := _dict(layout_result.get("layout_audit", {}))
+	var layout_audit := _record_view(layout_result.get("layout_audit", {}))
 	var sealed_passive := not bool(layout_audit.get("active", true))
 	if not JsonCoerceScript._valid_sha256(authority_digest) or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest:
 		return {"ok": false, "errors": ["Scenario renderer authority digest is missing or stale."]}
@@ -237,11 +246,11 @@ static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 				"visible": bool(sealed.get("presentation_visible", true)),
 				"presentation_required": bool(sealed.get("presentation_required", true)),
 				"presentation_mode": str(sealed.get("presentation_mode", "room")),
-				"normalized_rect": _dict(sealed.get("normalized_hit_rect", {})),
-				"focus_rect": _dict(sealed.get("normalized_hit_rect", {})),
-				"small_screen_rect": _dict(sealed.get("small_screen_rect", {})),
-				"label_rect": _dict(sealed.get("label_rect", {})),
-				"small_screen_label_rect": _dict(sealed.get("small_screen_label_rect", {})),
+				"normalized_rect": _record_view(sealed.get("normalized_hit_rect", {})),
+				"focus_rect": _record_view(sealed.get("normalized_hit_rect", {})),
+				"small_screen_rect": _record_view(sealed.get("small_screen_rect", {})),
+				"label_rect": _record_view(sealed.get("label_rect", {})),
+				"small_screen_label_rect": _record_view(sealed.get("small_screen_label_rect", {})),
 				"fixed_slot_geometry": true,
 				"owner_namespace": str(semantic.get("owner_namespace", "")),
 				"stable_object_id": str(semantic.get("stable_object_id", "")),

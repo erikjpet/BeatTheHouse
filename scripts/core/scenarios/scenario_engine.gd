@@ -825,11 +825,11 @@ static func unchanged_sequence_flush_result(environment: Dictionary, prepared: D
 	if bool(audit.get("active", true)):
 		# Reuse only the same authenticated renderer proof.
 		var stored_projection := _dict_view(candidate.get("scenario_sequence_projection"))
-		projection["semantic_state"] = JsonCoerceScript._copy_dict(stored_projection.get("semantic_state", {}))
-		var verified_renderer := ScenarioLayoutResolverScript.sealed_renderer_snapshot({"ok": true,
-			"projection": projection, "layout_authority": authority,
-			"layout_authority_digest": digest, "layout_audit": audit, "warnings": []})
-		if not bool(verified_renderer.get("ok", false)) or verified_renderer != renderer:
+		var stored_semantics := _dict_view(stored_projection.get("semantic_state"))
+		projection["semantic_state"] = stored_semantics.duplicate(true) if include_snapshot else stored_semantics
+		if not ScenarioLayoutResolverScript.matches_sealed_renderer({"ok": true,
+				"projection": projection, "layout_authority": authority,
+				"layout_authority_digest": digest, "layout_audit": audit, "warnings": []}, renderer):
 			return {}
 	else:
 		if not bool(audit.get("sealed_passive", false)) or not authority.is_empty() \
