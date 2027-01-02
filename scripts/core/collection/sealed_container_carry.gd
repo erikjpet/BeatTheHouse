@@ -210,6 +210,13 @@ static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectib
 	if bag.product != "pack":
 		var count := int(Paper.PRODUCTS[bag.product].packs)
 		contents = count*pack + collectible + (guarantee if bag.product=="booster" else 0.0)
+	# The index has one wrapper of each format and edition per series,
+	# without a lot premium. Actual inventory can have distinct lots.
+	if print_averages.has("index_basket"):
+		var key: String = bag.product + "/" + bag.edition
+		if not prices.has(key):
+			prices[key] = Market.Factors.wrapper_multiplier(run,bag,minute)
+		return contents * prices[key]
 	return contents * Market.Factors.wrapper_multiplier(run,bag,minute)
 
 

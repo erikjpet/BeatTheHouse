@@ -66,7 +66,7 @@ static func levels(run: RunState, minute: int) -> Dictionary:
 	marks["format/ticket"] = ticket_points / definitions.size()
 	# A trade at minute zero invalidates the whole index, including the
 	# opening paper averages used by booster boxes. Later marks stay local.
-	var print_averages := {0: cache.get_or_add("opening_averages", {})}
+	var print_averages := {0: cache.get_or_add("opening_averages", {}), "index_basket": true}
 	var baskets := _sealed_baskets()
 	var openings: Dictionary = cache.get_or_add("sealed_openings", {})
 	for format: String in baskets:
