@@ -38,6 +38,7 @@ var item_sectors := {}
 var reveal_cells: Dictionary[Vector2i, PackedInt32Array] = {}
 var tall_cells: Dictionary[Vector2i, PackedInt32Array] = {}
 var candidate_cache := {}
+var _seen_buildings := PackedByteArray()
 var reveal_cache := {}
 var tallest_blocker := 0.0
 var _placement_seed: Variant
@@ -213,9 +214,9 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> PackedInt32Array:
 	# Visit its first cell as usual to keep cutaway creation in order.
 	nearby = nearby.grow_individual(1, 1, 0, 0)
 	var candidates := PackedInt32Array()
-	var seen := PackedByteArray()
-	seen.resize(buildings.size())
-	seen.fill(0)
+	if _seen_buildings.size() != buildings.size():
+		_seen_buildings.resize(buildings.size())
+	_seen_buildings.fill(0)
 	for row in range(cells.position.y, cells.end.y):
 		for col in range(cells.position.x, cells.end.x):
 			var cell := Vector2i(col, row)
@@ -223,8 +224,8 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> PackedInt32Array:
 			if not grid.has(cell):
 				continue
 			for index: int in grid[cell]:
-				if not seen[index]:
-					seen[index] = 1
+				if not _seen_buildings[index]:
+					_seen_buildings[index] = 1
 					candidates.append(index)
 	if candidate_cache.size() >= CANDIDATE_CACHE_LIMIT:
 		candidate_cache.clear()
