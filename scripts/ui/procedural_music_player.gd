@@ -2500,7 +2500,11 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 		var sends := _music_send_matrix_from_vector(vector)
 		sends = _merge_authored_send_preferences(sends, _current_stem_set)
 		_apply_music_outcome_reverb_to_send_matrix(sends, _adaptive_tempo_transport_beats)
-		_apply_music_send_matrix(_scaled_music_send_matrix(sends, 0.72), _current_feature_stem_set, _feature_send_players, true)
+		if _current_feature_stem_set.is_empty():
+			for player: AudioStreamPlayer in _feature_send_players.values():
+				player.volume_db = MUSIC_MIN_VOLUME_DB
+		else:
+			_apply_music_send_matrix(_scaled_music_send_matrix(sends, 0.72), _current_feature_stem_set, _feature_send_players, true)
 		if not _state_layer_streams.is_empty():
 			var volumes := _music_role_volume_db_map(_music_mix_live)
 			_balance_state_sends(sends, state_fx, volumes)
