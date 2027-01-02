@@ -86,7 +86,6 @@ var attention_tween: Tween
 var lifecycle_protected_attention_tweens: Array[Tween] = []
 var lifecycle_attention_checkpoints: Dictionary = {}
 var lifecycle_attention_checkpoint_counter := 0
-var tutorial_input_owner: Control
 var dismiss_pointer_active := false
 var presentation_suspended := false
 
@@ -359,12 +358,8 @@ func _hide_active_lesson() -> void:
 	_stop_attention_motion()
 
 
-func set_tutorial_input_owner(owner: Control) -> void:
-	tutorial_input_owner = owner
-
-
 func _input(event: InputEvent) -> void:
-	if _consume_dismiss_pointer_input(event) or _consume_blocked_pointer_input(event):
+	if _consume_dismiss_pointer_input(event):
 		get_viewport().set_input_as_handled()
 
 
@@ -386,46 +381,6 @@ func _consume_dismiss_pointer_input(event: InputEvent) -> bool:
 	if over_dismiss:
 		_on_ok_pressed()
 	return true
-
-
-func _consume_blocked_pointer_input(event: InputEvent) -> bool:
-	if presentation_suspended:
-		return false
-	if not visible or active_lesson.is_empty() or str(active_lesson.get("scope", "")) != "tutorial_run":
-		return false
-	# Only gated lessons can intercept input.
-	if not bool(prepared_snapshot.get("gating", false)):
-		return false
-	if not (event is InputEventMouseButton) or not (event as InputEventMouseButton).pressed:
-		return false
-	var point := (event as InputEventMouseButton).position
-	if _tutorial_input_owner_has_point(point):
-		return false
-	if panel != null and panel.visible and panel.get_global_rect().has_point(point):
-		return false
-	var anchor := active_anchor_rect()
-	if anchor.has_area() and anchor.has_point(point):
-		return false
-	for rect_value in prepared_snapshot.get("additional_anchor_rects", []):
-		var additional := CoachViewModelScript._rect(rect_value)
-		if additional.has_area() and additional.has_point(point):
-			return false
-	return true
-
-
-func _tutorial_input_owner_has_point(point: Vector2) -> bool:
-	if tutorial_input_owner == null or not is_instance_valid(tutorial_input_owner) or not tutorial_input_owner.visible:
-		return false
-	return _interactive_control_has_point(tutorial_input_owner, point)
-
-
-func _interactive_control_has_point(control: Control, point: Vector2) -> bool:
-	if not control.visible:
-		return false
-	for child_value in control.get_children():
-		if child_value is Control and _interactive_control_has_point(child_value as Control, point):
-			return true
-	return control.mouse_filter != Control.MOUSE_FILTER_IGNORE and control.get_global_rect().has_point(point)
 
 
 func current_snapshot() -> Dictionary:

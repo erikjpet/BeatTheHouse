@@ -115,7 +115,6 @@ func build_coach_overlay() -> void:
 	app.coach_overlay.lesson_completed.connect(app.coach_guidance.on_coach_lesson_completed)
 	app.coach_overlay.dialogue_requested.connect(app.coach_guidance.on_coach_dialogue_requested)
 	app.add_child(app.coach_overlay)
-	app.coach_overlay.set_tutorial_input_owner(app.talk_dock)
 	app.coach_overlay.set_lessons(app.library.tutorial_lessons if app.library != null else [])
 	app.coach_overlay.restore_seen(app.profile_inventory.tips_seen if app.profile_inventory != null else {})
 	app.coach_overlay.set_tips_enabled(app.user_settings == null or app.user_settings.coach_tips_enabled)
