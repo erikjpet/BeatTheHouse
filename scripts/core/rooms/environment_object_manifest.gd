@@ -830,6 +830,19 @@ static func _sequence_presentation(environment: Dictionary) -> SequencePresentat
 	return SequencePresentation.WITHOUT_SNAPSHOT
 
 
+# Room persistence and inventory checks use the same fields. Nested
+# values are borrowed until the caller takes a durable copy.
+static func durable_semantic_view(sequence_state: Dictionary) -> Dictionary:
+	var durable_semantic := _dict(sequence_state.get("semantic_state", {})).duplicate(false)
+	for transient_key in [
+		"target_inventory", "declared_targets", "base_interactions", "event_choices",
+		"scene_objects", "interactions", "actors", "services", "games", "routes",
+		"transition_queue", "tombstones",
+	]:
+		durable_semantic.erase(transient_key)
+	return durable_semantic
+
+
 static func _source_digest(environment: Dictionary, active_entries: Array, surface_map: Dictionary) -> String:
 	var offer_ids: Array = []
 	for offer_value in _array(environment.get("item_offers", [])):
@@ -845,14 +858,6 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 	var sequence_state := _dict(environment.get("scenario_sequence_state", {}))
 	var resolved_event_ids := JsonCoerceScript._unique_string_array(environment.get("resolved_event_ids", []))
 	resolved_event_ids.sort()
-	# Only top-level keys are removed before hashing the durable sequence proof.
-	var durable_semantic := _dict(sequence_state.get("semantic_state", {})).duplicate(false)
-	for transient_key in [
-		"target_inventory", "declared_targets", "base_interactions", "event_choices",
-		"scene_objects", "interactions", "actors", "services", "games", "routes",
-		"transition_queue", "tombstones",
-	]:
-		durable_semantic.erase(transient_key)
 	var scenario_source := {
 		"scenario_id": str(state.get("id", sequence_state.get("scenario_id", environment.get("scenario_id", "")))),
 		"phase_index": int(state.get("phase_index", environment.get("scenario_phase_index", 0))),
@@ -860,7 +865,7 @@ static func _source_digest(environment: Dictionary, active_entries: Array, surfa
 		"status": str(sequence_state.get("status", "")),
 		"phase_id": str(sequence_state.get("phase_id", "")),
 		"boundary_serial": int(sequence_state.get("boundary_serial", 0)),
-		"durable_semantic": durable_semantic,
+		"durable_semantic": durable_semantic_view(sequence_state),
 	}
 	var entry_source: Array = []
 	for entry_value in active_entries:

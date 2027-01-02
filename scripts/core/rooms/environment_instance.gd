@@ -459,13 +459,12 @@ static func _durable_sequence_state(value: Variant) -> Dictionary:
 	if (value as Dictionary).is_empty(): return {}
 	if not ScenarioOperationRegistryScript.validate_bounded_variant("persisted environment scenario sequence state", value).is_empty(): return {}
 	if not ScenarioSequenceRuntimeScript._persisted_collections_within_limits(value as Dictionary): return {}
-	var state := (value as Dictionary).duplicate(true)
-	var semantic := JsonCoerceScript._copy_dict(state.get("semantic_state", {}))
-	for key in ["target_inventory", "declared_targets", "base_interactions", "event_choices", "scene_objects", "interactions", "actors", "services", "games", "routes", "transition_queue", "tombstones"]: semantic.erase(key)
-	state["semantic_state"] = semantic
+	# Remove transient fields before detaching the retained sequence.
+	var state := (value as Dictionary).duplicate(false)
+	state["semantic_state"] = EnvironmentObjectManifestScript.durable_semantic_view(state)
 	state.erase("resolved_branches")
 	state.erase("resolved_outcomes")
-	return state
+	return state.duplicate(true)
 
 
 static func _persisted_sequence_state_requires_migration(raw_value: Variant, durable_state: Dictionary) -> bool:
