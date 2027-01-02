@@ -45,8 +45,7 @@ var _current_label_size := Vector2.ZERO
 var node_screen_position_cache: Dictionary = {}
 var map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
 var target_map_view_bounds_cache := Rect2(Vector2.ZERO, Vector2.ONE)
-var travel_edge_ids_cache: Array = []
-var enabled_travel_edge_ids_cache: Array = []
+var travel_edge_availability: Dictionary = {}
 var courier_edge_reads_by_id: Dictionary = {}
 var courier_active := false
 var courier_header_text := ""
@@ -402,12 +401,13 @@ func _draw_edges() -> void:
 		var width := 1.5
 		if distance == "far" or distance == "remote":
 			color = Color("#a56a62", 0.32)
-		if travel_edge_ids_cache.has(edge_id):
-			color = Color("#ffd36a", 0.50)
-			width = 2.2
-		if enabled_travel_edge_ids_cache.has(edge_id):
-			color = Color("#5df2a2", 0.86)
-			width = 3.0
+		match travel_edge_availability.get(edge_id):
+			true:
+				color = Color("#5df2a2", 0.86)
+				width = 3.0
+			false:
+				color = Color("#ffd36a", 0.50)
+				width = 2.2
 		if courier_edge_reads_by_id.has(edge_id):
 			var read: Dictionary = courier_edge_reads_by_id.get(edge_id, {})
 			match str(read.get("band", "low")):
@@ -777,8 +777,7 @@ func _rebuild_snapshot_cache() -> void:
 			nodes_by_id_cache[node_id] = node
 	_warm_texture_cache()
 	_rebuild_layout_cache()
-	travel_edge_ids_cache = _travel_edge_ids(false)
-	enabled_travel_edge_ids_cache = _travel_edge_ids(true)
+	travel_edge_availability = _travel_edge_availability()
 
 
 func _warm_texture_cache() -> void:
@@ -1250,19 +1249,19 @@ func _visible_route_segment_snapshots() -> Array:
 	return result
 
 
-func _travel_edge_ids(enabled_only: bool) -> Array:
-	var result: Array = []
+func _travel_edge_availability() -> Dictionary:
+	var result := {}
 	for path_value in _array_view(snapshot.get("travel_paths", [])):
 		if typeof(path_value) != TYPE_DICTIONARY:
 			continue
 		var path_data: Dictionary = path_value
-		if enabled_only and not bool(path_data.get("enabled", false)):
-			continue
+		var enabled := bool(path_data.get("enabled", false))
 		var path := JsonCoerceScript._string_array(path_data.get("path", []))
 		for index in range(path.size() - 1):
 			var edge_id := WorldMap.edge_id_for_nodes(str(path[index]), str(path[index + 1]))
-			if not edge_id.is_empty() and not result.has(edge_id):
-				result.append(edge_id)
+			if not edge_id.is_empty():
+				# One open route keeps a shared edge available.
+				result[edge_id] = enabled or result.get(edge_id, false)
 	return result
 
 
