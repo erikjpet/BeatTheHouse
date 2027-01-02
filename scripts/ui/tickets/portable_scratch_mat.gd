@@ -66,6 +66,12 @@ var primary_action := ""
 var last_hint := ""
 
 
+# Both ticket mats use this counter. Load its configured texture with
+# the mat script during delivery or while browsing the shelf.
+static func _static_init() -> void:
+	var _counter := Wrapper.ItemArt.STOCK.counter
+
+
 func install(app) -> void:
 	host = app
 	visible = false
