@@ -120,7 +120,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 			placement = {"kind": "tease", "symbol": "GOLD_TOKEN", "cells": cells_near.slice(0, tease_coin_count), "skill_line_cells": cells_near, "side_effect_gold_token_count": mini(2, cells_near.size()), "line_index": int((cells_near[0] as Dictionary).get("row", center_row)) if not cells_near.is_empty() else center_row}
 		"replay", "ldw":
 			var ldw_plan: Dictionary = _full_payline_plan(reel_count, row_count, rng)
-			var cells_ldw: Array = JsonCoerceScript._copy_array(ldw_plan.get("cells", []))
+			var cells_ldw: Array = ldw_plan["cells"]
 			for cell in cells_ldw:
 				MathScript.set_cell(result, int((cell as Dictionary).get("reel", 0)), int((cell as Dictionary).get("row", 0)), "10")
 			_trim_forced_reel_matches(result, cells_ldw, "10")
@@ -132,7 +132,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 			var wild_reel := int(win_plan.get("wild_reel", -1))
 			var wild_cell_index := int(win_plan.get("wild_cell_index", -1))
 			var wild_symbol := str(win_plan.get("wild_symbol", "SUNSET_2X"))
-			var cells_win: Array = JsonCoerceScript._copy_array(line_plan.get("cells", []))
+			var cells_win: Array = line_plan["cells"]
 			for index in range(cells_win.size()):
 				var cell: Dictionary = cells_win[index]
 				var reel := int(cell.get("reel", index))
@@ -166,7 +166,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 	if not placement.is_empty():
 		entry["forced_placement"] = placement
 	if not FEATURE_CLASSES.has(classification):
-		_sanitize_buffalo_grid(result, definition, MathScript.protected_cell_lookup(JsonCoerceScript._copy_array(placement.get("cells", []))))
+		_sanitize_buffalo_grid(result, definition, MathScript.protected_cell_lookup(placement.get("cells", [])))
 	return result
 
 
@@ -1602,28 +1602,19 @@ func _buffalo_profile_wild_symbol(profile: Dictionary, rng: RngStream) -> String
 func _trim_forced_reel_matches(grid: Array, cells: Array, symbol: String) -> void:
 	if cells.is_empty() or symbol.is_empty():
 		return
-	var keep := {}
-	var reel_lookup := {}
-	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		var reel_index := int(cell.get("reel", -1))
-		var row_index := int(cell.get("row", -1))
-		if reel_index < 0 or row_index < 0:
+	# A full payline supplies exactly one protected row per reel.
+	for cell: Dictionary in cells:
+		var reel_index: int = cell["reel"]
+		var keep_row: int = cell["row"]
+		if reel_index >= grid.size() or not grid[reel_index] is Array:
 			continue
-		keep["%d:%d" % [reel_index, row_index]] = true
-		reel_lookup[reel_index] = true
-	for reel_value in reel_lookup.keys():
-		var reel_index := int(reel_value)
-		if reel_index < 0 or reel_index >= grid.size() or typeof(grid[reel_index]) != TYPE_ARRAY:
-			continue
-		var column: Array = grid[reel_index] as Array
-		for row_index in range(column.size()):
-			if bool(keep.get("%d:%d" % [reel_index, row_index], false)):
+		var column: Array = grid[reel_index]
+		for row_index in column.size():
+			if row_index == keep_row:
 				continue
 			var current := str(column[row_index])
 			if current == symbol or WILD_SYMBOLS.has(current):
 				column[row_index] = _safe_buffalo_fill_symbol(reel_index, row_index, symbol)
-		grid[reel_index] = column
 
 
 func _safe_buffalo_fill_symbol(reel_index: int, row_index: int, avoid_symbol: String) -> String:
