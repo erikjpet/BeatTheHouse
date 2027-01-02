@@ -22,8 +22,7 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 	var context := {"powers": [PackedInt64Array([1])], "cache": {}}
 	var replacements: Dictionary = {}
 	var occupied: Dictionary = {}
-	var pieces := PackedStringArray()
-	var copy_from := 0
+	var edits := _NumberEdits.new()
 	var index := 0
 	var next_id := 0
 	var text_length := text.length()
@@ -31,7 +30,6 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 	# a time. Only split a unique, unescaped key in compact JSON.
 	var opening := -1
 	var depth := 0
-	var shift := 0
 	var cuts := PackedInt32Array()
 	if staged and not split_key.is_empty() and text_length > 256 * 1024 and text.begins_with("{") and not text.contains("\\"):
 		var key := JSON.stringify(split_key)
@@ -82,18 +80,18 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 			if opening >= 0:
 				if code == 123 or code == 91: # { or [
 					if index == opening and depth == 1:
-						cuts.append(index + shift + 1)
+						cuts.append(index + 1)
 					depth += 1
 				elif code == 125 or code == 93: # } or ]
 					depth -= 1
 					if depth == 1 and not cuts.is_empty():
 						if code == 125:
-							cuts.append(index + shift + 1)
+							cuts.append(index + 1)
 						else:
 							cuts.clear()
 						opening = -1
 				elif code == 44 and depth == 2 and not cuts.is_empty() and text[index - 1] == "}":
-					cuts.append(index + shift + 1)
+					cuts.append(index + 1)
 			index += 1
 			continue
 		var end := index + 1
@@ -162,26 +160,22 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 				quoted = JSON.stringify(marker)
 				if context.cache.size() < CACHE_LIMIT:
 					context.cache[token] = quoted
-			pieces.append(text.substr(copy_from, index - copy_from))
-			pieces.append(quoted)
-			shift += quoted.length() - (end - index)
-			copy_from = end
+			edits.add(index, end, quoted)
 		index = end
-	# Drop scan data before building the JSON tree across frames.
 	context.clear()
 	occupied.clear()
-	var source := text
-	if not replacements.is_empty():
-		pieces.append(text.substr(copy_from))
-		source = "".join(pieces)
-		pieces.clear()
+	var split := opening < 0 and cuts.size() > 2 and not original_checked
+	var root := text
+	if split:
+		root = edits.slice(text, 0, cuts[0]) + edits.slice(text, cuts[-1] - 1, text_length)
+	elif not replacements.is_empty():
+		root = edits.slice(text, 0, text_length)
 	if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 		await frame_boundary
 		frame_started = Time.get_ticks_usec()
 	var parsed := JSON.new()
-	var split := opening < 0 and cuts.size() > 2 and not original_checked
-	var root := source.left(cuts[0]) + source.substr(cuts[-1] - 1) if split else source
 	var parse_error := parsed.parse(root)
+	root = ""
 	if parse_error != OK:
 		return {"error": parse_error, "data": null}
 	var result: Variant = parsed.data
@@ -204,7 +198,7 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 			if Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 				await frame_boundary
 				frame_started = Time.get_ticks_usec()
-			var member := source.substr(cuts[i - 1], cuts[i] - cuts[i - 1] - 1)
+			var member := edits.slice(text, cuts[i - 1], cuts[i] - 1)
 			var part := JSON.new()
 			parse_error = part.parse(prefix + member + "}}")
 			if parse_error != OK:
@@ -214,6 +208,32 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 				_restore_numbers(room, replacements)
 			rooms.merge(room, true)
 	return {"error": OK, "data": result}
+
+
+# Room boundaries never cut through a number. Keep offsets into the
+# original text so each parse only builds the fragment it needs.
+class _NumberEdits:
+	var starts := PackedInt32Array()
+	var ends := PackedInt32Array()
+	var markers := PackedStringArray()
+
+	func add(start: int, end: int, marker: String) -> void:
+		starts.append(start)
+		ends.append(end)
+		markers.append(marker)
+
+	func slice(text: String, start: int, end: int) -> String:
+		var i := starts.bsearch(start)
+		if i == starts.size() or starts[i] >= end:
+			return text.substr(start, end - start)
+		var pieces := PackedStringArray()
+		while i < starts.size() and starts[i] < end:
+			pieces.append(text.substr(start, starts[i] - start))
+			pieces.append(markers[i])
+			start = ends[i]
+			i += 1
+		pieces.append(text.substr(start, end - start))
+		return "".join(pieces)
 
 
 static func stringify_utf8(value: Variant, byte_limit: int) -> PackedByteArray:
