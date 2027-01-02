@@ -115,7 +115,7 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 		FoundationMain.CONTEXT_MODE_GAME:
 			card.add_child(app._muted_label("Double-click the machine to enter.", 13))
 		FoundationMain.CONTEXT_MODE_EVENT:
-			if not _add_context_event_inline_actions(card, source_id, object_data.get("inline_actions", [])):
+			if not _add_context_event_inline_actions(card, object_data.get("inline_actions", [])):
 				_add_context_event_actions(card, source_id)
 		FoundationMain.CONTEXT_MODE_ITEM:
 			_add_context_item_actions(card, source_id)
@@ -274,10 +274,12 @@ func _add_context_event_actions(card: VBoxContainer, event_id: String) -> void:
 		var choice_id := str(choice_data.get("id", ""))
 		if choice_id.is_empty():
 			continue
-		_add_event_choice_action_option(card, event_id, choice_data)
+		var selected := event_id == app.selected_event_id and choice_id == app.selected_event_choice_id
+		_add_event_choice_action_option(card, choice_data, choice_id, app.popup_choices.event_choice_action_detail(choice_data),
+				selected, Callable(app, "activate_event_choice_action").bind(event_id, choice_id))
 
 
-func _add_context_event_inline_actions(card: VBoxContainer, event_id: String, inline_actions_value: Variant) -> bool:
+func _add_context_event_inline_actions(card: VBoxContainer, inline_actions_value: Variant) -> bool:
 	if typeof(inline_actions_value) != TYPE_ARRAY:
 		return false
 	var inline_actions := inline_actions_value as Array
@@ -291,34 +293,18 @@ func _add_context_event_inline_actions(card: VBoxContainer, event_id: String, in
 		var choice_id := emit_id.substr(separator + 1) if separator > 0 and separator < emit_id.length() - 1 else ""
 		if choice_id.is_empty():
 			continue
-		var label := str(action_data.get("label", choice_id))
-		var selected := bool(action_data.get("selected", false))
-		var button := app._add_card_button(card, label, app.events.activate_event_response_action.bind(emit_id), false, selected)
-		button.custom_minimum_size = Vector2(0, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-		app._set_control_font_size(button, 16)
-		var detail := str(action_data.get("text", "")).strip_edges()
-		if not detail.is_empty():
-			var detail_label := app._muted_label(detail, 11)
-			app._set_control_font_color(detail_label, VisualStyle.SOFT)
-			detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			detail_label.max_lines_visible = FoundationMain.EVENT_CHOICE_TEXT_MAX_LINES
-			detail_label.clip_text = true
-			card.add_child(detail_label)
-		FoundationMain.AttributeBadgeRowScript.add_to(card, action_data.get("attribute_badges", []))
+		_add_event_choice_action_option(card, action_data, choice_id, str(action_data.get("text", "")).strip_edges(),
+				bool(action_data.get("selected", false)), app.events.activate_event_response_action.bind(emit_id))
 		rendered = true
 	return rendered
 
 
-func _add_event_choice_action_option(stack: VBoxContainer, event_id: String, choice_data: Dictionary) -> void:
-	var choice_id := str(choice_data.get("id", ""))
-	if choice_id.is_empty():
-		return
-	var selected := event_id == app.selected_event_id and choice_id == app.selected_event_choice_id
+func _add_event_choice_action_option(stack: VBoxContainer, choice_data: Dictionary, choice_id: String,
+		detail: String, selected: bool, callback: Callable) -> void:
 	var label := str(choice_data.get("label", choice_id))
-	var button := app._add_card_button(stack, label, Callable(app, "activate_event_choice_action").bind(event_id, choice_id), false, selected)
+	var button := app._add_card_button(stack, label, callback, false, selected)
 	button.custom_minimum_size = Vector2(0, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	app._set_control_font_size(button, 16)
-	var detail: String = app.popup_choices.event_choice_action_detail(choice_data)
 	if not detail.is_empty():
 		var detail_label := app._muted_label(detail, 11)
 		app._set_control_font_color(detail_label, VisualStyle.SOFT)
