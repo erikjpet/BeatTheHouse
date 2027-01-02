@@ -293,8 +293,22 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int, ph
 	if slot_write or phase_write:
 		if not bool(_proof.get("ok", false)):
 			return null
-		turn_bytes = _turn_room_bytes if phase_write == _tracks_phase and not _turn_room_bytes.is_empty() else _turn_room_inputs(expected, phase_write)
-		if _turn_room_inputs(shell, phase_write) != turn_bytes \
+		# On a cold desktop turn the two encodings are independent. Only
+		# the private publication goes to the worker. Join before reuse.
+		var pending: Array[PackedByteArray] = []
+		var task := -1
+		if phase_write == _tracks_phase and not _turn_room_bytes.is_empty():
+			turn_bytes = _turn_room_bytes
+		elif Thread.is_main_thread() and not OS.has_feature("web") and OS.get_processor_count() > 2:
+			task = WorkerThreadPool.add_task(func(): pending.append(_turn_room_inputs(expected, phase_write)), true)
+		var live_bytes := _turn_room_inputs(shell, phase_write)
+		if task >= 0:
+			WorkerThreadPool.wait_for_task_completion(task)
+			if not pending.is_empty():
+				turn_bytes = pending[0]
+		if turn_bytes.is_empty():
+			turn_bytes = _turn_room_inputs(expected, phase_write)
+		if live_bytes != turn_bytes \
 				or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
 				or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)):
 			return null
