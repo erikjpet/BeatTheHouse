@@ -123,9 +123,7 @@ static func wrapper_piece(canvas, item: Dictionary, style: Profile, points: Pack
 
 static func _masked_glaze(canvas, points: PackedVector2Array, uvs: PackedVector2Array, mask: Texture2D,
 		finish: String, light: float, opacity: float) -> void:
-	var ink := _painter(canvas)
 	var gradient := _gradient(finish).gradient
-	var triangles := Geometry2D.triangulate_polygon(uvs)
 	var bands := gradient.offsets
 	# Each torn flap is a narrow slice. Project it onto the same axis as
 	# the light bands and leave a margin for polygon clipping precision.
@@ -135,6 +133,10 @@ static func _masked_glaze(canvas, points: PackedVector2Array, uvs: PackedVector2
 		var position := uv.x + 0.4 * uv.y
 		first = minf(first, position - 0.001)
 		last = maxf(last, position + 0.001)
+	if light + (bands[0]-0.5) / 1.62 + 0.2 > last or light + (bands[-1]-0.5) / 1.62 + 0.2 < first:
+		return
+	var ink := _painter(canvas)
+	var triangles := Geometry2D.triangulate_polygon(uvs)
 	for i in range(0, triangles.size(), 3):
 		var a := triangles[i]
 		var b := triangles[i+1]
