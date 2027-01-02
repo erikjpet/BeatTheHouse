@@ -414,8 +414,8 @@ func _cue_direction() -> Vector2:
 	return Art.project(pool.balls[0]).direction_to(Art.project(pool.balls[0] + shot.aim))
 
 
-func _crosshair() -> Vector2:
-	return Art.project(pool.balls[0] + shot.aim * minf(48.0, pool.aim_distance(shot.aim)))
+func _crosshair(distance: float = pool.aim_distance(shot.aim)) -> Vector2:
+	return Art.project(pool.balls[0] + shot.aim * minf(48.0, distance))
 
 
 func _can_grab_cue(at: Vector2, cue: Vector2, axis: Vector2) -> bool:
@@ -475,8 +475,11 @@ func _draw() -> void:
 			Regular.draw_stroke(self, regular, _regular_foot, _house_cue, _house_axis, _house_cue_length, gap)
 	var available := pool.can_shoot()
 	var repositioning := gesture == Gesture.REPOSITION and pool.can_reposition_cue()
+	var crosshair: Vector2
 	if available and not repositioning:
-		_draw_cue()
+		var contact := pool.aim_contact(shot.aim)
+		_draw_cue(contact)
+		crosshair = _crosshair(contact.distance)
 	for index in ball_art.order:
 		if index == 0 and repositioning:
 			continue
@@ -494,7 +497,7 @@ func _draw() -> void:
 		ball_art.draw_ball(self, 0, preview - Vector2(0.0, 3.0), radius, true)
 		draw_arc(preview, radius + 2.0, 0.0, TAU, 20, rim, 1.0, true)
 	elif available:
-		_draw_crosshair()
+		_draw_crosshair(crosshair)
 	if _player_placing() and _on_felt(_hover):
 		var valid := pool.can_place_cue(Art.unproject(_hover))
 		draw_circle(_hover, 6.5, Color("f0debb99") if valid else Color("d7787299"))
@@ -525,10 +528,9 @@ func _draw() -> void:
 	Board.paint_score(self, pool, "Dot" if bracket.get("phase") == "final_call" else regular)
 
 
-func _draw_cue() -> void:
+func _draw_cue(contact: Dictionary) -> void:
 	var middle := Art.project(pool.balls[0])
 	var direction := _cue_direction()
-	var contact := pool.aim_contact(shot.aim)
 	var distance := float(contact.distance)
 	if distance > 2.0:
 		var end := Art.project(pool.balls[0] + shot.aim * distance)
@@ -558,8 +560,7 @@ func _draw_cue() -> void:
 	Regular.cue(self, tip, butt)
 
 
-func _draw_crosshair() -> void:
-	var center := _crosshair()
+func _draw_crosshair(center: Vector2) -> void:
 	var color := ShotPanel.GOLD if shot.locked else ShotPanel.IVORY
 	draw_arc(center, 5.5, 0.0, TAU, 20, Color("#183b34"), 2.8)
 	draw_arc(center, 5.5, 0.0, TAU, 20, color, 1.2)
