@@ -812,10 +812,12 @@ static func _placement_manifest_rows(environment_data: Dictionary, family: Strin
 
 static func _physical_manifest_layout_entries(environment_data: Dictionary, surface_map: Dictionary) -> Array:
 	var result: Array = []
-	var class_overrides := JsonCoerceScript._copy_dict(surface_map.get("class_overrides", {}))
-	var action_host_ids := JsonCoerceScript._copy_dict(surface_map.get("scenario_instance_action_host_ids", {}))
+	var overrides: Variant = surface_map.get("class_overrides")
+	var class_overrides: Dictionary = overrides if overrides is Dictionary else {}
+	var hosts: Variant = surface_map.get("scenario_instance_action_host_ids")
+	var action_host_ids: Dictionary = hosts if hosts is Dictionary else {}
 	# Layout generation owns every row and detaches runtime entries and hints.
-	for entry: Dictionary in _active_object_layout_entries(environment_data, surface_map):
+	for entry: Dictionary in _active_object_layout_entries(environment_data, surface_map, class_overrides):
 		var object_id := str(entry.get("object_id", "")).strip_edges()
 		if object_id.is_empty():
 			continue
@@ -1293,7 +1295,7 @@ static func _game_layout_entries(environment_data: Dictionary, layout: Dictionar
 	return entries
 
 
-static func _active_object_layout_entries(environment_data: Dictionary, surface_map: Dictionary) -> Array:
+static func _active_object_layout_entries(environment_data: Dictionary, surface_map: Dictionary, class_overrides: Dictionary) -> Array:
 	var source: Variant = environment_data.get("layout")
 	var layout: Dictionary = source if source is Dictionary else {}
 	var game_ids := JsonCoerceScript._string_array(environment_data.get("game_ids", []))
@@ -1369,8 +1371,6 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	var filtered := _filter_unique_object_layout_entries(entries)
 	var hints: Variant = layout.get("object_placement_hints")
 	var placement_hints: Dictionary = hints if hints is Dictionary else {}
-	var overrides: Variant = surface_map.get("class_overrides")
-	var class_overrides: Dictionary = overrides if overrides is Dictionary else {}
 	if placement_hints.is_empty() and class_overrides.is_empty():
 		return filtered
 	for entry: Dictionary in filtered:
