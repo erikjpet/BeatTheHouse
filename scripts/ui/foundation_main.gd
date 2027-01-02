@@ -9,7 +9,6 @@ const InputPolicy := preload("res://scripts/ui/foundation/presentation/input_pol
 const LoadSession := preload("res://scripts/ui/foundation/session/load_session.gd")
 const MainMenu := preload("res://scripts/ui/foundation/menus/main_menu.gd")
 const StoreSaves := preload("res://scripts/ui/foundation/session/store_saves.gd")
-const Offers := preload("res://scripts/ui/foundation/dialogue/offers.gd")
 const Practice := preload("res://scripts/ui/foundation/menus/practice.gd")
 const RoomCatalog := preload("res://scripts/ui/foundation/rooms/room_catalog.gd")
 const RunConfiguration := preload("res://scripts/ui/foundation/session/run_configuration.gd")
@@ -197,6 +196,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"TalkQueueScript": "res://scripts/ui/foundation/dialogue/talk_queue.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"ConversationsScript": "res://scripts/ui/foundation/dialogue/conversations.gd",
+	"OffersScript": "res://scripts/ui/foundation/dialogue/offers.gd",
 	"RoomEventsScript": "res://scripts/ui/foundation/rooms/events.gd",
 	"InventoryUiScript": "res://scripts/ui/foundation/menus/inventory_ui.gd",
 	"ObjectPanelScript": "res://scripts/ui/foundation/rooms/object_panel.gd",
@@ -733,7 +733,12 @@ var object_panel: RefCounted:
 		if object_panel == null:
 			object_panel = script_loader.create_controller("ObjectPanelScript")
 		return object_panel
-var offers: Offers = Offers.new(self)
+var OffersScript: Script
+var offers: RefCounted:
+	get:
+		if offers == null:
+			offers = script_loader.create_controller("OffersScript")
+		return offers
 var PopupChoicesScript: Script
 var popup_choices: RefCounted:
 	get:
