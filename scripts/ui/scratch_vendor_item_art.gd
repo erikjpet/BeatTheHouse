@@ -25,6 +25,9 @@ class Coating:
 	var indices := PackedInt32Array()
 	var colors := PackedColorArray()
 	var highlights := PackedInt32Array()
+	var last_transform := Transform2D.IDENTITY
+	var last_shine := -1.0
+	var last_vertices := PackedVector2Array()
 
 	func _init(type_id: String) -> void:
 		for region: Dictionary in Regions.layout_template(type_id):
@@ -60,19 +63,25 @@ class Coating:
 	func draw(surface, transform: Transform2D, shine: float) -> void:
 		if points.is_empty():
 			return
-		var vertices := transform * points
-		# Expand each top edge into its highlight after scaling the ticket.
-		var half := Vector2(0, shine * 0.5)
-		for i in highlights:
-			vertices[i] -= half
-			vertices[i + 1] -= half
-			vertices[i + 2] += half
-			vertices[i + 3] += half
+		# Fanning the hand moves the whole ticket in canvas space.
+		# Keep just the last local fit for this coating.
+		if transform != last_transform or shine != last_shine:
+			last_transform = transform
+			last_shine = shine
+			var vertices := transform * points
+			# Expand each top edge into its highlight after scaling the ticket.
+			var half := Vector2(0, shine * 0.5)
+			for i in highlights:
+				vertices[i] -= half
+				vertices[i + 1] -= half
+				vertices[i + 2] += half
+				vertices[i + 3] += half
+			last_vertices = vertices
 		var ink := Finish._painter(surface)
 		if ink != null:
-			ink.draw_triangles(vertices, colors, indices)
+			ink.draw_triangles(last_vertices, colors, indices)
 		else:
-			RenderingServer.canvas_item_add_triangle_array(surface.get_canvas_item(), indices, vertices, colors)
+			RenderingServer.canvas_item_add_triangle_array(surface.get_canvas_item(), indices, last_vertices, colors)
 
 
 static func wrapper_texture(item: Dictionary, style: Styles.Profile) -> Texture2D:
