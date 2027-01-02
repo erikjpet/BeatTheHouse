@@ -743,20 +743,18 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 	_pending_native_music = {}
 	_configure_adaptive_tempo(profile, authored_stem_set)
 	_configure_music_choreography(profile, authored_stem_set)
-	if not authored_stem_set.is_empty():
+	var authored := not authored_stem_set.is_empty()
+	if authored:
 		cache_key = "%s:selection:%s" % [cache_key, str(authored_stem_set.get("selection_key", "base"))]
 	_remember_profile(cache_key, profile)
-	if not authored_stem_set.is_empty():
+	if authored:
 		_store_pcm_cache_entry("full", cache_key, authored_stem_set)
 		if _pending_restore_matches_authored_stem_set(authored_stem_set):
 			_apply_pending_authored_arrangement_restore(cache_key, authored_stem_set)
 			return
-		if cache_key == _current_cache_key and _music_is_playing() and not _current_stream_is_primer:
-			if WebAudioBridgeScript.available() and _current_web_music_bed_cache_key != cache_key:
-				_play_web_music_bed_for_cache(cache_key, _director_playback_position(), _current_stem_set)
-			return
-		if WebAudioBridgeScript.available():
-			_play_web_music_bed_for_cache(cache_key, 0.0, authored_stem_set)
+	if cache_key == _current_cache_key and _music_is_playing() and not _current_stream_is_primer:
+		return
+	if authored:
 		if _authored_phrase_boundary_dispatch:
 			_accept_authored_boundary_stem_set(cache_key, authored_stem_set)
 			return
@@ -765,10 +763,6 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 			_set_deferred_transition_stem_set(cache_key, authored_stem_set)
 			return
 		_accept_full_stem_set(cache_key, authored_stem_set)
-		return
-	if cache_key == _current_cache_key and _music_is_playing() and not _current_stream_is_primer:
-		if WebAudioBridgeScript.available() and _current_web_music_bed_cache_key != cache_key:
-			_play_web_music_bed_for_cache(cache_key, _director_playback_position(), _current_stem_set)
 		return
 	if _should_defer_music_change(cache_key):
 		_schedule_breakpoint_music_change(profile, cache_key)
