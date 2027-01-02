@@ -96,8 +96,9 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 			continue
 		var end := index + 1
 		var has_exponent := false
+		var next := 0
 		while end < text_length:
-			var next := text.unicode_at(end)
+			next = text.unicode_at(end)
 			if next < 48 or next > 57:
 				if next == 69 or next == 101: # E or e
 					has_exponent = true
@@ -112,7 +113,8 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 		# A plain decimal this short always fits _number's exact coefficient
 		# and scale limits, so it would keep the native value unchanged.
 		if end - index <= 15 and not has_exponent:
-			index = end
+			# A comma after a number cannot separate two room objects.
+			index = end + 1 if next == 44 else end
 			continue
 		var token := text.substr(index, end - index)
 		# Cache the quoted marker per spelling. Null means the native
