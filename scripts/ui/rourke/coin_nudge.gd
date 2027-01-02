@@ -13,6 +13,7 @@ var won := false
 var hits := 0
 var required := 1
 var _art := Symbols.new()
+var _cabinet := Node2D.new()
 var _rng := RngStream.new()
 var _seed := 1
 var _side := -1
@@ -25,6 +26,10 @@ var _still := false
 func _init() -> void:
 	size = Vector2(720, 240)
 	texture_filter = TEXTURE_FILTER_NEAREST
+	_cabinet.show_behind_parent = true
+	_cabinet.draw.connect(_draw_cabinet)
+	add_child(_cabinet)
+	resized.connect(_cabinet.queue_redraw)
 
 
 func configure_seed(value: int) -> void:
@@ -48,6 +53,7 @@ func start(reduced: bool) -> void:
 
 
 func _launch() -> void:
+	_cabinet.queue_redraw()
 	_phase = 0.0
 	_side = _rng.pick([-1, 1])
 	if hits == 0:
@@ -77,6 +83,7 @@ func choices() -> Array[String]:
 
 func advance(delta: float) -> void:
 	if not paused and not done and not _still:
+		var was_lit := can_nudge()
 		_phase += delta
 		# An untouched token returns from the far side if time allows.
 		var pass_time := 2.0 * _delay + _window
@@ -84,6 +91,10 @@ func advance(delta: float) -> void:
 			if floori(_phase / pass_time) % 2 == 1:
 				_side *= -1
 			_phase = fposmod(_phase, pass_time)
+		# The coin moves every tick. The cabinet changes as it enters
+		# and leaves the ring, and when a catch or miss is recorded.
+		if was_lit != can_nudge():
+			_cabinet.queue_redraw()
 		queue_redraw()
 
 
@@ -129,43 +140,50 @@ func play(index: int) -> void:
 			return
 	won = hits == required
 	done = true
+	_cabinet.queue_redraw()
 	queue_redraw()
 	finished.emit(won)
 
 
-func _draw() -> void:
+func _draw_cabinet() -> void:
 	var lit := won or can_nudge()
 	var ink := JADE if lit else Trim.ROSE if done else Trim.GOLD
 	var box := Rect2(0, 0, 720, size.y)
-	Trim.wash(self, box, Color("#8a283e"), Color("#370f29"))
-	Trim.rim(self, box.grow(-4), Trim.GOLD)
+	Trim.wash(_cabinet, box, Color("#8a283e"), Color("#370f29"))
+	Trim.rim(_cabinet, box.grow(-4), Trim.GOLD)
 	for y in [15.0, size.y - 15.0]:
 		for x in range(24, 704, 28):
 			var bulb := Vector2(x, y)
-			draw_circle(bulb, 6, Trim.INK)
-			draw_circle(bulb, 4, ink if lit or x % 56 == 24 else Trim.BRASS)
-			draw_circle(bulb - Vector2.ONE, 1.5, Trim.IVORY)
+			_cabinet.draw_circle(bulb, 6, Trim.INK)
+			_cabinet.draw_circle(bulb, 4, ink if lit or x % 56 == 24 else Trim.BRASS)
+			_cabinet.draw_circle(bulb - Vector2.ONE, 1.5, Trim.IVORY)
 	var window := box.grow_individual(-34, -27, -34, -27)
-	draw_rect(window.grow(3), Trim.BRASS)
-	draw_rect(window, Trim.INK)
+	_cabinet.draw_rect(window.grow(3), Trim.BRASS)
+	_cabinet.draw_rect(window, Trim.INK)
 	for side in [-1, 1]:
 		_drum(Rect2(274 + side * 222, 31, 172, size.y - 62))
 	var p := _center()
-	Trim.rim(self, Rect2(249, 34, 222, size.y - 68), Trim.BRASS)
-	draw_circle(p, RING + 6, Color(ink, 0.26 if lit else 0.10))
-	draw_circle(p, RING + 6, ink, false, 1)
-	draw_circle(p, RING, ink, false, 3)
+	Trim.rim(_cabinet, Rect2(249, 34, 222, size.y - 68), Trim.BRASS)
+	_cabinet.draw_circle(p, RING + 6, Color(ink, 0.26 if lit else 0.10))
+	_cabinet.draw_circle(p, RING + 6, ink, false, 1)
+	_cabinet.draw_circle(p, RING, ink, false, 3)
 	for side in [-1, 1]:
-		Trim.diamond(self, p + Vector2(82 * side, 0), Vector2(8, 14), ink)
+		Trim.diamond(_cabinet, p + Vector2(82 * side, 0), Vector2(8, 14), ink)
 	var label := Rect2(p.x - 66, p.y + 56, 132, 26)
 	var cue := ("CAUGHT" if won else "MISS") if done else ("NOW" if lit else "WAIT")
-	draw_rect(label, ink)
-	draw_string(Display, label.position + Vector2(0, 20), cue, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, 19, Trim.INK)
+	_cabinet.draw_rect(label, ink)
+	_cabinet.draw_string(Display, label.position + Vector2(0, 20), cue, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, 19, Trim.INK)
 	for i in required:
 		var pip := p + Vector2(26 * (i - (required - 1) * 0.5), 96)
-		draw_circle(pip, 8, JADE if i < hits else Trim.BRASS, false, 2)
+		_cabinet.draw_circle(pip, 8, JADE if i < hits else Trim.BRASS, false, 2)
 		if i < hits:
-			draw_circle(pip, 5, JADE)
+			_cabinet.draw_circle(pip, 5, JADE)
+
+
+func _draw() -> void:
+	var lit := won or can_nudge()
+	var p := _center()
+	var box := Rect2(0, 0, 720, size.y)
 	var coin := p + Vector2(0.0 if won else _side * _offset(), 0)
 	if not lit and not _still and not done:
 		for row in [-1, 0, 1]:
@@ -176,15 +194,15 @@ func _draw() -> void:
 
 
 func _drum(cell: Rect2) -> void:
-	draw_rect(cell, Trim.IVORY)
+	_cabinet.draw_rect(cell, Trim.IVORY)
 	var center := cell.get_center()
 	for side in [-1, 1]:
 		var seam := center + Vector2(0, side * 62)
-		draw_rect(Rect2(seam - Vector2(81, 1), Vector2(162, 2)), Trim.BRASS)
-		_art.draw(self, "CHERRY", Rect2(center + Vector2(-54, side * 119 - 54), Vector2(108, 108)), cell)
-		Trim.diamond(self, center + Vector2(side * 81, 0), Vector2(9, 12), Trim.RED)
-	_art.draw(self, "7", Rect2(center - Vector2(59, 59), Vector2(118, 118)), cell)
+		_cabinet.draw_rect(Rect2(seam - Vector2(81, 1), Vector2(162, 2)), Trim.BRASS)
+		_art.draw(_cabinet, "CHERRY", Rect2(center + Vector2(-54, side * 119 - 54), Vector2(108, 108)), cell)
+		Trim.diamond(_cabinet, center + Vector2(side * 81, 0), Vector2(9, 12), Trim.RED)
+	_art.draw(_cabinet, "7", Rect2(center - Vector2(59, 59), Vector2(118, 118)), cell)
 	var shade := Rect2(cell.position, Vector2(cell.size.x, 40))
-	Trim.wash(self, shade, Trim.SHADOW, Color(Trim.SHADOW, 0))
+	Trim.wash(_cabinet, shade, Trim.SHADOW, Color(Trim.SHADOW, 0))
 	shade.position.y = cell.end.y - 40
-	Trim.wash(self, shade, Color(Trim.SHADOW, 0), Trim.SHADOW)
+	Trim.wash(_cabinet, shade, Color(Trim.SHADOW, 0), Trim.SHADOW)
