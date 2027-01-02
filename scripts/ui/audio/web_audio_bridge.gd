@@ -17,6 +17,7 @@ static var _shared_pcm_owner_bytes := 0
 static var _shared_pcm_budget_bytes := 64 * 1024 * 1024
 static var _bridge_pcm_budget_bytes := 64 * 1024 * 1024
 
+const BTH_ADPCM_BYTES_META: StringName = &"_bth_adpcm_bytes"
 const PCM_BASE64_META: StringName = &"_bth_web_pcm_base64"
 const WEB_AUDIO_BRIDGE_ENABLED := true
 const WEB_MUSIC_MIX_MIN_INTERVAL_MSEC := 140
@@ -1371,11 +1372,15 @@ static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: f
 	var is_web_adpcm := wav.format == AudioStreamWAV.FORMAT_IMA_ADPCM
 	if not is_pcm16 and not is_web_adpcm:
 		return {}
-	var data := wav.data
+	var byte_count := int(wav.get_meta(BTH_ADPCM_BYTES_META, 0))
+	var data: PackedByteArray
+	if byte_count == 0:
+		data = wav.data
+		byte_count = data.size()
 	var channels := 2 if wav.stereo else 1
 	var bytes_per_frame := maxi(1, channels * 2)
-	var frames := maxi(1, int(data.size() / bytes_per_frame)) if is_pcm16 else maxi(1, int(wav.loop_end))
-	if data.is_empty():
+	var frames := maxi(1, int(byte_count / bytes_per_frame)) if is_pcm16 else maxi(1, int(wav.loop_end))
+	if byte_count == 0:
 		return {}
 	var sample_rate := maxi(1, wav.mix_rate)
 	var loop_begin := clampi(int(wav.loop_begin), 0, maxi(0, frames - 1))
@@ -1388,7 +1393,7 @@ static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: f
 	if safe_stream_id.is_empty():
 		safe_stream_id = "pcm"
 	var codec := "pcm_s16le" if is_pcm16 else "bth_ima_adpcm4"
-	var stream_key := "%s|%s|sr%d|ch%d|bytes%d|loop%d:%d" % [safe_stream_id, codec, sample_rate, channels, data.size(), loop_begin, loop_end]
+	var stream_key := "%s|%s|sr%d|ch%d|bytes%d|loop%d:%d" % [safe_stream_id, codec, sample_rate, channels, byte_count, loop_begin, loop_end]
 	# Registering another sound or decoding a music bar can evict this key
 	# between budget updates. Only omit the data while the browser has it.
 	var registered := bool(_registered_pcm_keys.get(stream_key, false))
@@ -1415,7 +1420,7 @@ static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: f
 		var preencoded := str(wav.get_meta(PCM_BASE64_META, ""))
 		if preencoded.is_empty():
 			_synchronous_payload_encodes += 1
-			preencoded = Marshalls.raw_to_base64(data)
+			preencoded = Marshalls.raw_to_base64(wav.data if data.is_empty() else data)
 		else:
 			_preencoded_payload_hits += 1
 		payload["data"] = preencoded
@@ -1426,11 +1431,14 @@ static func prepare_pcm_stream_for_bridge(stream: AudioStream) -> bool:
 	if not (stream is AudioStreamWAV):
 		return false
 	var wav := stream as AudioStreamWAV
-	if not [AudioStreamWAV.FORMAT_16_BITS, AudioStreamWAV.FORMAT_IMA_ADPCM].has(wav.format) or wav.data.is_empty():
+	if not [AudioStreamWAV.FORMAT_16_BITS, AudioStreamWAV.FORMAT_IMA_ADPCM].has(wav.format):
+		return false
+	var data := wav.data
+	if data.is_empty():
 		return false
 	if not str(wav.get_meta(PCM_BASE64_META, "")).is_empty():
 		return true
-	wav.set_meta(PCM_BASE64_META, Marshalls.raw_to_base64(wav.data))
+	wav.set_meta(PCM_BASE64_META, Marshalls.raw_to_base64(data))
 	return true
 
 
@@ -1529,7 +1537,16 @@ static func _sync_registered_pcm_from_result(result: Dictionary) -> void:
 	_registered_pcm_keys = retained
 
 
+static func wav_byte_count(wav: AudioStreamWAV) -> int:
+	if wav.has_meta(BTH_ADPCM_BYTES_META):
+		return int(wav.get_meta(BTH_ADPCM_BYTES_META))
+	return wav.data.size()
+
+
 static func wav_has_signal(wav: AudioStreamWAV) -> bool:
+	# Packed tracks always start with the verified, nonzero BTHA header.
+	if wav.has_meta(BTH_ADPCM_BYTES_META):
+		return true
 	var data := wav.data
 	var size := data.size()
 	if size <= 0:

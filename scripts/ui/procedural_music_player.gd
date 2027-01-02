@@ -511,7 +511,7 @@ func _pcm_variant_retained_bytes(value: Variant, seen: Dictionary, retained: Dic
 		if seen.has(instance_id):
 			return
 		seen[instance_id] = true
-		retained["raw_bytes"] = int(retained.get("raw_bytes", 0)) + wav.data.size()
+		retained["raw_bytes"] = int(retained.get("raw_bytes", 0)) + WebAudioBridgeScript.wav_byte_count(wav)
 		var encoded := str(wav.get_meta(WebAudioBridgeScript.PCM_BASE64_META, ""))
 		if not encoded.is_empty():
 			# Both bridge and packaged payloads are Base64, one byte per character.
@@ -4435,17 +4435,18 @@ func _prebuilt_state_layers(profile: Dictionary, prepare: Callable = Callable())
 func _web_playback_strides(stems: Dictionary, layers: Dictionary, bars: int) -> Dictionary:
 	var available := _pcm_cache_budget_bytes
 	for stream: AudioStreamWAV in stems.values():
-		available -= stream.data.size() + stream.loop_end * 4
+		available -= WebAudioBridgeScript.wav_byte_count(stream) + stream.loop_end * 4
 	var peak_layer := 0
 	for role in layers:
 		var stream: AudioStreamWAV = layers[role]
 		# Godot keeps the packed file. The bridge retains a packed copy
 		# for each state but always decodes the short one-shot fill.
-		available -= stream.data.size()
+		var packed_bytes := WebAudioBridgeScript.wav_byte_count(stream)
+		available -= packed_bytes
 		if role == "fill":
 			available -= _u32_le(stream.data, 12) * 4
 			continue
-		available -= stream.data.size()
+		available -= packed_bytes
 		if role in MUSIC_STATE_LAYER_ROLES:
 			peak_layer = maxi(peak_layer, int(stream.loop_end / bars) * 4)
 		else:
@@ -5501,7 +5502,7 @@ func _web_audio_stem_set_pcm_bytes(stem_set: Dictionary) -> int:
 		var stream := stream_value as AudioStreamWAV
 		if not WebAudioBridgeScript.wav_has_signal(stream):
 			continue
-		total += stream.data.size()
+		total += WebAudioBridgeScript.wav_byte_count(stream)
 	return total
 
 
@@ -5950,6 +5951,9 @@ func _load_web_adpcm_stream(path: String, loop_frames: int, loop_enabled: bool =
 	stream.mix_rate = sample_rate
 	stream.stereo = channels > 1
 	stream.data = bytes
+	# These packaged streams are immutable. Reading WAV.data just to
+	# count bytes copies the entire track during travel and arrival.
+	stream.set_meta(WebAudioBridgeScript.BTH_ADPCM_BYTES_META, bytes.size())
 	_configure_wav_loop(stream, source_frames if loop_enabled else 0, loop_enabled)
 	return stream
 
