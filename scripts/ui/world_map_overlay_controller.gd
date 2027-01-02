@@ -553,7 +553,9 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 	# The city surface owns pointer gestures even over a pin. Buttons retain
 	# their keyboard focus and activation.
 	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
-	var use_positions := nodes_layer.size.x > 0.0 and nodes_layer.size.y > 0.0 and nodes_layer.has_method("position_node_button")
+	var view_size := nodes_layer.size
+	var use_positions := view_size.x > 0.0 and view_size.y > 0.0 and nodes_layer.has_method("node_button_positions")
+	var positions: Dictionary = nodes_layer.node_button_positions() if use_positions else {}
 	var check_view := not use_positions and nodes_layer.has_method("node_is_in_view")
 	var focus_changed := false
 	# Camera motion reuses the bindings until child_order_changed or a resize.
@@ -587,7 +589,9 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 			button.mouse_filter = pointer_filter
 		var in_view: bool
 		if use_positions:
-			in_view = nodes_layer.position_node_button(node_id, button)
+			var center: Variant = positions.get(node_id)
+			button.position = (center if center != null else Vector2.ZERO) - button.size * 0.5
+			in_view = center != null and WorldMapCanvas.point_in_view(center, view_size)
 		else:
 			button.position = _fallback_node_position(node) - button.size * 0.5
 			in_view = not check_view or bool(nodes_layer.node_is_in_view(node_id))

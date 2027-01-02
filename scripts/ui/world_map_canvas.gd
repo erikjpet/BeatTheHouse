@@ -253,9 +253,10 @@ func current_solver_navigation(visible_bounds: Rect2, touch_size: Vector2) -> Di
 	_ensure_layout_cache()
 	var visible_ids := {}
 	var half_touch := touch_size * 0.5
+	var layout_size := _current_or_default_layout_size()
 	for id: String in node_screen_position_cache:
 		var center: Vector2 = node_screen_position_cache[id]
-		if visible_bounds.encloses(Rect2(center - half_touch, touch_size)) and _point_in_view(center, MARKER_RADIUS + 8.0):
+		if visible_bounds.encloses(Rect2(center - half_touch, touch_size)) and point_in_view(center, layout_size):
 			visible_ids[id] = true
 	var target := target_map_view_bounds_cache.size
 	var at_minimum := target.distance_to(_navigation_max_size(target.x / maxf(0.001, target.y))) <= 0.0005
@@ -273,14 +274,10 @@ func local_position_for_node(node_id: String) -> Vector2:
 	return node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2
 
 
-func position_node_button(node_id: String, button: Button) -> bool:
+# Borrowed for one button pass. The city updates these positions in place.
+func node_button_positions() -> Dictionary:
 	_ensure_layout_cache()
-	var center: Variant = node_screen_position_cache.get(node_id)
-	if center == null:
-		button.position = -button.size * 0.5
-		return false
-	button.position = center - button.size * 0.5
-	return _point_in_view(center, MARKER_RADIUS + 8.0)
+	return node_screen_position_cache
 
 
 func allows_node_title(_node_id: String) -> bool:
@@ -310,7 +307,7 @@ func node_is_in_view(node_id: String) -> bool:
 	_ensure_layout_cache()
 	if not node_screen_position_cache.has(node_id):
 		return false
-	return _point_in_view(node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2, MARKER_RADIUS + 8.0)
+	return point_in_view(node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2, _current_or_default_layout_size())
 
 
 func _notification(what: int) -> void:
@@ -474,7 +471,7 @@ func _draw_sweep_marker() -> void:
 	if node_id.is_empty() or not node_screen_position_cache.has(node_id):
 		return
 	var center := node_screen_position_cache.get(node_id, Vector2.ZERO) as Vector2
-	if not _point_in_view(center, 22.0):
+	if not point_in_view(center, _current_or_default_layout_size(), 22.0):
 		return
 	var stale_actions := maxi(0, int(marker.get("stale_actions", 0)))
 	var label := "SWEEP · NOW" if bool(marker.get("live", false)) else "SWEEP · %d AGO" % stale_actions
@@ -523,10 +520,11 @@ func _draw_nodes(city_pins := false) -> void:
 		_marker_selection = selected_id
 		_city_pins = city_pins
 		_prepare_stop_markers(selected_id)
+	var layout_size := _current_or_default_layout_size()
 	for marker in _stop_markers:
 		var node_id: String = marker.id
 		var pos := _node_position(nodes_by_id_cache, node_id)
-		if not _point_in_view(pos, MARKER_RADIUS + 8.0):
+		if not point_in_view(pos, layout_size):
 			continue
 		ink.draw_set_transform(pos)
 		ink.still(node_id, marker.stamp, marker.paint)
@@ -1179,8 +1177,7 @@ func _sorted_string_keys(values: Dictionary) -> Array[String]:
 	return keys
 
 
-func _point_in_view(point: Vector2, margin: float = 0.0) -> bool:
-	var layout_size := _current_or_default_layout_size()
+static func point_in_view(point: Vector2, layout_size: Vector2, margin := MARKER_RADIUS + 8.0) -> bool:
 	return point.x >= -margin and point.y >= -margin and point.x <= layout_size.x + margin and point.y <= layout_size.y + margin
 
 
