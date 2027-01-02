@@ -2237,6 +2237,7 @@ func _advance_feature_mix(delta: float) -> void:
 	if _feature_mix_live.is_empty():
 		_feature_mix_live = _neutral_feature_mix_vector()
 	_apply_feature_mix_pending_for_position(_director_playback_position())
+	var previous_duck := float(_feature_mix_live.get("venue_duck", 0.0))
 	var safe_delta := maxf(0.0, delta)
 	for key_value in MUSIC_FEATURE_LERP_KEYS:
 		var key := str(key_value)
@@ -2246,7 +2247,9 @@ func _advance_feature_mix(delta: float) -> void:
 		var amount := 1.0 if safe_delta <= 0.0 else clampf(safe_delta / maxf(0.001, time_constant), 0.0, 1.0)
 		_feature_mix_live[key] = lerpf(live_value, target_value, amount)
 	_apply_feature_mix_vector(_feature_mix_live, false)
-	if _state_layer_streams.is_empty() or WebAudioBridgeScript.available():
+	# The room mix was applied just before this step. Only a change
+	# in how far the feature lowers it can affect those volumes.
+	if previous_duck != _feature_mix_live.venue_duck and (_state_layer_streams.is_empty() or WebAudioBridgeScript.available()):
 		_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), false)
 	if float(_feature_mix_target.get("feature", 0.0)) <= 0.001 and float(_feature_mix_live.get("feature", 0.0)) <= 0.002:
 		_stop_feature_stem_players()
