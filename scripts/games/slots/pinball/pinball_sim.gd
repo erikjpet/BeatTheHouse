@@ -65,6 +65,7 @@ const CONTACT_BANDS := 16
 var _peg_ranges: Array[Vector2i] = []
 var peg_positions := PackedVector2Array()
 var peg_radii := PackedFloat32Array()
+var _peg_reach_squared := PackedFloat64Array()
 var peg_awards := PackedInt32Array()
 var peg_restitution := PackedFloat32Array()
 var peg_bias := PackedFloat32Array()
@@ -72,6 +73,7 @@ var peg_ids := PackedStringArray()
 
 var bumper_positions := PackedVector2Array()
 var bumper_radii := PackedFloat32Array()
+var _bumper_reach_squared := PackedFloat64Array()
 var bumper_awards := PackedInt32Array()
 var bumper_restitution := PackedFloat32Array()
 var bumper_kicks := PackedVector2Array()
@@ -82,6 +84,7 @@ var bumper_ids := PackedStringArray()
 var _sensor_ranges: Array[Vector2i] = []
 var sensor_positions := PackedVector2Array()
 var sensor_radii := PackedFloat32Array()
+var _sensor_reach_squared := PackedFloat64Array()
 var sensor_types := PackedInt32Array()
 var sensor_awards := PackedInt32Array()
 var sensor_kicks := PackedVector2Array()
@@ -192,6 +195,7 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	session_cap = maxi(1, int(params.get("cap", compiled_board.get("cap", 500))))
 	peg_positions = compiled_board.get("peg_positions", PackedVector2Array())
 	peg_radii = compiled_board.get("peg_radii", PackedFloat32Array())
+	_peg_reach_squared = _contact_distances_squared(peg_radii)
 	_peg_ranges = _contact_ranges(peg_positions, peg_radii)
 	peg_awards = compiled_board.get("peg_awards", PackedInt32Array())
 	peg_restitution = compiled_board.get("peg_restitution", PackedFloat32Array())
@@ -199,6 +203,7 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	peg_ids = compiled_board.get("peg_ids", PackedStringArray())
 	bumper_positions = compiled_board.get("bumper_positions", PackedVector2Array())
 	bumper_radii = compiled_board.get("bumper_radii", PackedFloat32Array())
+	_bumper_reach_squared = _contact_distances_squared(bumper_radii)
 	bumper_awards = compiled_board.get("bumper_awards", PackedInt32Array())
 	bumper_restitution = compiled_board.get("bumper_restitution", PackedFloat32Array())
 	bumper_kicks = compiled_board.get("bumper_kicks", PackedVector2Array())
@@ -206,6 +211,7 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	bumper_ids = compiled_board.get("bumper_ids", PackedStringArray())
 	sensor_positions = compiled_board.get("sensor_positions", PackedVector2Array())
 	sensor_radii = compiled_board.get("sensor_radii", PackedFloat32Array())
+	_sensor_reach_squared = _contact_distances_squared(sensor_radii)
 	_sensor_ranges = _contact_ranges(sensor_positions, sensor_radii)
 	sensor_types = compiled_board.get("sensor_types", PackedInt32Array())
 	sensor_awards = compiled_board.get("sensor_awards", PackedInt32Array())
@@ -758,6 +764,16 @@ static func _contact_band(y: float) -> int:
 	return clampi(floori(y * CONTACT_BANDS), 0, CONTACT_BANDS - 1)
 
 
+# Keep the same precision as the radius sum and product in the contact test.
+func _contact_distances_squared(radii: PackedFloat32Array) -> PackedFloat64Array:
+	var distances := PackedFloat64Array()
+	distances.resize(radii.size())
+	for i in radii.size():
+		var reach := ball_radius + radii[i]
+		distances[i] = reach * reach
+	return distances
+
+
 func _contact_ranges(centers: PackedVector2Array, radii: PackedFloat32Array) -> Array[Vector2i]:
 	var ranges: Array[Vector2i] = []
 	ranges.resize(CONTACT_BANDS)
@@ -777,13 +793,11 @@ func _resolve_pegs(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 		var index := next
 		next += 1
 		var peg_pos := peg_positions[index]
-		var min_dist := ball_radius + float(peg_radii[index])
-		var delta := pos - peg_pos
-		var dist_sq := delta.length_squared()
-		if dist_sq >= min_dist * min_dist or dist_sq <= EPSILON:
+		var dist_sq := pos.distance_squared_to(peg_pos)
+		if dist_sq >= _peg_reach_squared[index] or dist_sq <= EPSILON:
 			continue
-		var dist := sqrt(dist_sq)
-		var normal := delta / dist
+		var min_dist := ball_radius + peg_radii[index]
+		var normal := (pos - peg_pos) / sqrt(dist_sq)
 		pos = peg_pos + normal * (min_dist + 0.0002)
 		# Contact can move the ball across bands. Test every remaining
 		# peg in board order against the corrected position.
@@ -798,13 +812,11 @@ func _resolve_pegs(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 func _resolve_bumpers(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 	for index in range(bumper_positions.size()):
 		var bumper_pos := bumper_positions[index]
-		var min_dist := ball_radius + float(bumper_radii[index])
-		var delta := pos - bumper_pos
-		var dist_sq := delta.length_squared()
-		if dist_sq >= min_dist * min_dist or dist_sq <= EPSILON:
+		var dist_sq := pos.distance_squared_to(bumper_pos)
+		if dist_sq >= _bumper_reach_squared[index] or dist_sq <= EPSILON:
 			continue
-		var dist := sqrt(dist_sq)
-		var normal := delta / dist
+		var min_dist := ball_radius + bumper_radii[index]
+		var normal := (pos - bumper_pos) / sqrt(dist_sq)
 		pos = bumper_pos + normal * (min_dist + 0.0003)
 		var kick := bumper_kicks[index]
 		var award := int(bumper_awards[index])
@@ -827,10 +839,7 @@ func _resolve_bumpers(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 func _resolve_sensors(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 	var span := _sensor_ranges[_contact_band(pos.y)]
 	for index in range(span.x, span.y):
-		var sensor_pos := sensor_positions[index]
-		var min_dist := ball_radius + float(sensor_radii[index])
-		var delta := pos - sensor_pos
-		if delta.length_squared() >= min_dist * min_dist:
+		if pos.distance_squared_to(sensor_positions[index]) >= _sensor_reach_squared[index]:
 			continue
 		if tick < int(sensor_ready_tick[index]):
 			continue
