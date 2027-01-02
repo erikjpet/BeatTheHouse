@@ -9,6 +9,7 @@ const COLUMNS := 8
 var order: Array[int] = []
 var _surface := ShaderMaterial.new()
 var _poses := PackedVector4Array()
+var _depths := PackedVector2Array()
 
 
 func _ready() -> void:
@@ -19,6 +20,7 @@ func _ready() -> void:
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 	var colors := PackedColorArray()
 	_poses.resize(Pool.BALL_COUNT)
+	_depths.resize(Pool.BALL_COUNT)
 	for ball in range(Pool.BALL_COUNT):
 		colors.append(Pool.ball_color(ball))
 		order.append(ball)
@@ -33,11 +35,14 @@ func _ready() -> void:
 
 func sync(table: Pool) -> void:
 	for ball in range(Pool.BALL_COUNT):
+		_depths[ball] = Vector2(table.balls[ball].y, ball)
 		var q := table.orientations[ball]
 		_poses[ball] = Vector4(q.x, q.y, q.z, q.w)
 	_surface.set_shader_parameter(&"poses", _poses)
-	order.sort_custom(func(a: int, b: int) -> bool:
-		return a < b if table.balls[a].y == table.balls[b].y else table.balls[a].y < table.balls[b].y)
+	# Vector2 sorts by depth first, then ball number for ties.
+	_depths.sort()
+	for i in order.size():
+		order[i] = int(_depths[i].y)
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
