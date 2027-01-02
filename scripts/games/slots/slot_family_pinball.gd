@@ -90,16 +90,16 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 
 func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machine: Dictionary = {}, definition: Dictionary = {}, entry: Dictionary = {}) -> int:
 	var classification := str(entry.get("classification", ""))
-	var forced_placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
-	if classification in ["true_win", "replay", "ldw"] and str(forced_placement.get("kind", "")) == "line":
-		var cells: Array = JsonCoerceScript._copy_array(forced_placement.get("cells", []))
-		if cells.size() >= mini(3, maxi(1, grid.size())):
+	var forced_placement: Variant = entry.get("forced_placement")
+	if classification in ["true_win", "replay", "ldw"] and forced_placement is Dictionary and str(forced_placement.get("kind", "")) == "line":
+		var cells: Variant = forced_placement.get("cells")
+		if cells is Array and cells.size() >= mini(3, maxi(1, grid.size())):
 			var safe_stake := maxi(1, stake)
 			var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
 			var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
 			var line_symbols: Array = []
 			for cell_value in cells:
-				var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
+				var cell: Dictionary = cell_value if cell_value is Dictionary else {}
 				line_symbols.append(MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
 			return _line_payout(line_symbols, safe_stake, safe_stake_cost, symbols)
 	return grid_payout(grid, stake, stake_cost, machine, definition)
