@@ -2141,6 +2141,11 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 	if d == e and d > 0:
 		repeats += 1
 		high_pair = d
+	var low := a if a > 0 else b if b > 0 else c if c > 0 else d if d > 0 else e
+	var straight := repeats == 0 and (e - low <= 4 or (e == 14 and maxi(1, d) <= 5))
+	# With no wilds, a lone pair below jacks cannot pay on any cabinet.
+	if wilds == 0 and repeats < 2 and high_pair < RANK_JACK and not straight and not flush:
+		return 0
 	# A triple needs at least two adjacent matches in the sorted ranks.
 	var top := 1 if wilds < HAND_SIZE else 0
 	if repeats > 0:
@@ -2152,8 +2157,6 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 			top = 4
 		elif (a > 0 and a == c) or (b > 0 and b == d) or (c > 0 and c == e):
 			top = 3
-	var low := a if a > 0 else b if b > 0 else c if c > 0 else d if d > 0 else e
-	var straight := repeats == 0 and (e - low <= 4 or (e == 14 and maxi(1, d) <= 5))
 	var category := -1
 	if not is_wild:
 		if straight and flush:
