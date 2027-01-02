@@ -13,10 +13,25 @@ const DAVE_RUMOR_ID := "character_chain:dave_true_stop"
 static var _data_cache: Dictionary = {}
 
 
-# Read in place. Only event IDs and scalar settings leave the model.
+# Keep placements in story order. Eligibility still uses the live run.
 static func _definitions() -> Dictionary:
-	if _data_cache.is_empty():
-		_data_cache = _load_dictionary(DATA_PATH)
+	if not _data_cache.is_empty():
+		return _data_cache
+	var data := _load_dictionary(DATA_PATH)
+	if data.is_empty():
+		return {}
+	var beats: Array[Dictionary] = []
+	for chain in JsonCoerceScript._dictionary_array(data.get("chains"), false):
+		for beat in JsonCoerceScript._dictionary_array(chain.get("beats"), false):
+			var placement := _dictionary(beat.get("placement"))
+			var event_id := str(beat.get("event_id", "")).strip_edges()
+			if not event_id.is_empty():
+				beats.append({
+					"event_id": event_id,
+					"archetypes": JsonCoerceScript._string_array(placement.get("archetype_ids")),
+					"layers": JsonCoerceScript._string_array(placement.get("layer_ids")),
+				})
+	_data_cache = {"beats": beats, "tuning": _dictionary(data.get("tuning"))}
 	return _data_cache
 
 
@@ -43,16 +58,19 @@ static func apply_to_environment(
 	for prior_id in prior_ids:
 		event_ids.erase(prior_id)
 	var injected: Array = []
-	for chain in JsonCoerceScript._dictionary_array(_definitions().get("chains", []), false):
-		for beat in JsonCoerceScript._dictionary_array(chain.get("beats", []), false):
-			if not _placement_matches(_dictionary(beat.get("placement", {})), environment):
-				continue
-			var event_id := str(beat.get("event_id", "")).strip_edges()
-			if event_id.is_empty() or injected.has(event_id) or not _beat_projection_active(run_state, event_id, environment):
-				continue
-			injected.append(event_id)
-			if not event_ids.has(event_id):
-				event_ids.append(event_id)
+	var archetype := str(environment.get("archetype_id", ""))
+	var layer := str(environment.get("current_layer_id", ""))
+	for beat: Dictionary in _definitions().get("beats", []):
+		if not beat.archetypes.is_empty() and not beat.archetypes.has(archetype):
+			continue
+		if not beat.layers.is_empty() and not beat.layers.has(layer):
+			continue
+		var event_id: String = beat.event_id
+		if injected.has(event_id) or not _beat_projection_active(run_state, event_id, environment):
+			continue
+		injected.append(event_id)
+		if not event_ids.has(event_id):
+			event_ids.append(event_id)
 	if injected != prior_ids or event_ids != previous_event_ids:
 		if injected.is_empty():
 			environment.erase(INJECTED_EVENT_IDS_KEY)
@@ -288,14 +306,6 @@ static func _has_overdue_lender_debt(run_state: RunState, lender_id: String) -> 
 			if str(debt.get("lender_id", "")) == lender_id and str(debt.get("status", "")) == "overdue":
 				return true
 	return false
-
-
-static func _placement_matches(placement: Dictionary, environment: Dictionary) -> bool:
-	var archetype_ids := JsonCoerceScript._string_array(placement.get("archetype_ids", []))
-	if not archetype_ids.is_empty() and not archetype_ids.has(str(environment.get("archetype_id", ""))):
-		return false
-	var layer_ids := JsonCoerceScript._string_array(placement.get("layer_ids", []))
-	return layer_ids.is_empty() or layer_ids.has(str(environment.get("current_layer_id", "")))
 
 
 static func _load_dictionary(path: String) -> Dictionary:
