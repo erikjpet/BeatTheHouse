@@ -200,6 +200,20 @@ static func _average_print(run: RunState, series: String, minute: int, prices: D
 static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectible: int, print_averages: Dictionary) -> float:
 	var series := str(bag.get("series",Paper.Series.LEGACY))
 	var prices: Dictionary = print_averages.get_or_add(minute, {})
+	# The index holds identical contents across inks and identical premiums
+	# across series. Actual wrappers can have different draws, grades and lots.
+	if print_averages.has("index_basket"):
+		var inside: String = series + "/" + bag.product
+		if not prices.has(inside):
+			prices[inside] = _contents_value(run, bag, minute, collectible, series, prices)
+		var premium: String = bag.product + "/" + bag.edition
+		if not prices.has(premium):
+			prices[premium] = Market.Factors.wrapper_multiplier(run,bag,minute)
+		return prices[inside] * prices[premium]
+	return _contents_value(run, bag, minute, collectible, series, prices) * Market.Factors.wrapper_multiplier(run,bag,minute)
+
+
+static func _contents_value(run: RunState, bag: Dictionary, minute: int, collectible: int, series: String, prices: Dictionary) -> float:
 	if not prices.has(series):
 		prices[series] = _average_print(run, series, minute, prices)
 	var average_print: float = prices[series]
@@ -212,14 +226,7 @@ static func _wrapper_spot(run: RunState, bag: Dictionary, minute: int, collectib
 	if bag.product != "pack":
 		var count := int(Paper.PRODUCTS[bag.product].packs)
 		contents = count*pack + collectible + (guarantee if bag.product=="booster" else 0.0)
-	# The index has one wrapper of each format and edition per series,
-	# without a lot premium. Actual inventory can have distinct lots.
-	if print_averages.has("index_basket"):
-		var key: String = bag.product + "/" + bag.edition
-		if not prices.has(key):
-			prices[key] = Market.Factors.wrapper_multiplier(run,bag,minute)
-		return contents * prices[key]
-	return contents * Market.Factors.wrapper_multiplier(run,bag,minute)
+	return contents
 
 
 static func bid(run: RunState, bag: Dictionary, resolver: CollectionItemResolver, minute: int = -1, print_averages := {}) -> int:
