@@ -12,9 +12,9 @@ func activate_interactable_object(object_id: String, from_room_input: bool = fal
 		return false
 	if object_id.begins_with("event_response:"):
 		return app.events.activate_event_response_action(object_id)
-	# Only departures and the cage can restore the room from this checkpoint.
+	# Only departures and the cage door can restore the room from this checkpoint.
 	# All other actions still protect the coach's attention animation.
-	var can_restore_room := object_id.begins_with("travel:") or object_id.begins_with("casino_fixture:")
+	var can_restore_room := object_id.begins_with("travel:") or object_id == "casino_fixture:cage"
 	var caller_rollback := app.ui_recovery.capture() if can_restore_room else app.ui_recovery.coach_boundary_snapshot()
 	app.ui_recovery.protect_coach_attention(caller_rollback)
 	var action_ok := _activate_room_object(object_id, caller_rollback, from_room_input)
