@@ -182,6 +182,36 @@ func _defer_press_recovery() -> void:
 	finish_event_choice_popup_button_press.call_deferred()
 
 
+func event_inline_response_actions(event_id: String, choices: Array) -> Array:
+	if app.conversations.event_is_person_conversation(event_id):
+		return []
+	if app._event_uses_canonical_popup_choice_surface(event_id):
+		return []
+	var actions: Array = []
+	for choice in choices:
+		if typeof(choice) != TYPE_DICTIONARY:
+			continue
+		var choice_data: Dictionary = choice
+		var choice_id := str(choice_data.get("id", "")).strip_edges()
+		if choice_id.is_empty():
+			continue
+		var label := str(choice_data.get("label", choice_id)).strip_edges()
+		if label.is_empty():
+			label = choice_id
+		var impact := str(choice_data.get("impact_summary", choice_data.get("consequence_summary", ""))).strip_edges()
+		var emit_object_id := "event_response:%s:%s" % [event_id, choice_id]
+		actions.append({
+			"id": emit_object_id,
+			"emit_object_id": emit_object_id,
+			"label": label,
+			"text": event_choice_action_detail(choice_data),
+			"impact_summary": impact,
+			"attribute_badges": FoundationMain.JsonCoerceScript._copy_array(choice_data.get("attribute_badges", [])),
+			"selected": event_id == app.selected_event_id and choice_id == app.selected_event_choice_id,
+		})
+	return actions
+
+
 func event_choice_action_detail(choice_data: Dictionary) -> String:
 	var choice_text := str(choice_data.get("text", "")).strip_edges()
 	return choice_text if not choice_text.is_empty() else "Resolve this response."

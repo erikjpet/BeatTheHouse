@@ -3166,7 +3166,7 @@ func _invalidate_run_screen_layout() -> void:
 
 
 func _event_inline_response_actions(event_id: String, choices: Array) -> Array:
-	return object_panel.event_inline_response_actions(event_id, choices)
+	return popup_choices.event_inline_response_actions(event_id, choices)
 
 
 func _resolve_game_action(action_id: String, skip_stake_validation: bool = false, preserve_surface_ui_state: bool = false, wager_confirmed: bool = false, resolved_surface_ui_state: Dictionary = {}, input_route_guarded: bool = false, stake_override: int = 0, authority_delivery: Dictionary = {}, authority_prepared: Dictionary = {}) -> void:
