@@ -1,5 +1,227 @@
 extends ScenarioSequenceSchema
 
+const SequenceRuntimeScript := preload("res://scripts/core/scenarios/scenario_sequence_runtime.gd")
+const SequenceRolloutManifestScript := preload("res://scripts/core/scenarios/scenario_sequence_rollout_manifest.gd")
+const ScenarioExtensionDispatchScript := preload("res://scripts/core/scenarios/scenario_extension_dispatch.gd")
+
+
+static func validate_sequence_definition(definition: Dictionary, references: Dictionary = {}, target_inventory: Dictionary = {}) -> Array:
+	var errors := validate_definition(definition, DefaultOperationRegistryScript, target_inventory)
+	if not is_sequence(definition):
+		return errors
+	var scenario_id := str(definition.get("id", ""))
+	if definition.has("sequence_package_id"):
+		errors.append_array(ScenarioExtensionDispatchScript.validate_package_extensions(
+			str(definition.get("sequence_package_id", "")),
+			str(definition.get("sequence_handler_pack", "")),
+			str(definition.get("sequence_renderer_id", ""))
+		))
+	var archetype_id := str(definition.get("archetype_id", ""))
+	if not JsonCoerceScript._copy_dict(references.get("archetype_ids", {})).has(archetype_id):
+		errors.append("scenario %s sequence references unknown archetype %s." % [scenario_id, archetype_id])
+	var authoring := JsonCoerceScript._copy_dict(definition.get("sequence_authoring", {}))
+	if str(authoring.get("arrival_summary", "")).strip_edges().is_empty() or JsonCoerceScript._unique_string_array(authoring.get("player_verbs", [])).is_empty() or JsonCoerceScript._unique_string_array(authoring.get("world_connections", [])).is_empty():
+		errors.append("scenario %s sequence authoring requires arrival_summary, player_verbs, and world_connections." % scenario_id)
+	if JsonCoerceScript._unique_string_array(authoring.get("capture_ids", [])).is_empty() or JsonCoerceScript._copy_dict(authoring.get("seed_evidence", {})).is_empty():
+		errors.append("scenario %s sequence authoring requires capture_ids and seed_evidence." % scenario_id)
+	var scenario_local_actor_ids := _valid_scenario_local_actor_ids(definition)
+	_validate_sequence_references(scenario_id, authoring, references, scenario_local_actor_ids, errors)
+	var archetype := JsonCoerceScript._copy_dict(references.get("archetype", {}))
+	for operation_value in _sequence_operations(definition):
+		var operation := JsonCoerceScript._copy_dict(operation_value)
+		var owner := str(operation.get("owner_namespace", ""))
+		var identity := DefaultOperationRegistryScript.identity(owner, str(operation.get("stable_object_id", "")))
+		if owner != "scenario" and not JsonCoerceScript._unique_string_array(JsonCoerceScript._copy_dict(authoring.get("references", {})).get("objects", [])).has(identity):
+			errors.append("scenario %s sequence operation %s mutates unreferenced host identity %s." % [scenario_id, str(operation.get("receipt_id", "")), identity])
+		for anchor_key in ["anchor_id", "zone_id"]:
+			var anchor := str(operation.get(anchor_key, "")).strip_edges()
+			if anchor.is_empty():
+				var payload := JsonCoerceScript._copy_dict(operation.get("object", operation.get("actor", {})))
+				anchor = str(payload.get(anchor_key, "")).strip_edges()
+			if not anchor.is_empty() and not _sequence_anchor_exists(archetype, anchor_key, anchor):
+				errors.append("scenario %s sequence references unknown %s %s." % [scenario_id, anchor_key, anchor])
+		if str(operation.get("family", "")) == "actor_ops" and str(operation.get("op", "")) == "spawn":
+			var actor_id := str(JsonCoerceScript._copy_dict(operation.get("actor", {})).get("actor_id", "")).strip_edges()
+			var local_identity := DefaultOperationRegistryScript.identity(str(operation.get("owner_namespace", "")).strip_edges(), str(operation.get("stable_object_id", "")).strip_edges())
+			if not JsonCoerceScript._copy_dict(references.get("actor_ids", {})).has(actor_id) and str(scenario_local_actor_ids.get(local_identity, "")) != actor_id:
+				errors.append("scenario %s sequence references unknown actor %s." % [scenario_id, actor_id])
+	if errors.is_empty():
+		var layout_environment := {
+			"id": "validation_%s" % scenario_id,
+			"archetype_id": archetype_id,
+			"world_node_id": "validation_%s" % scenario_id,
+			"layout": JsonCoerceScript._copy_dict(archetype.get("layout", {})),
+			"semantic_zones": JsonCoerceScript._copy_dict(archetype.get("semantic_zones", {})),
+			"semantic_anchors": JsonCoerceScript._copy_dict(archetype.get("semantic_anchors", {})),
+			"scenario_semantic_inventory": JsonCoerceScript._copy_dict(references.get("scenario_semantic_inventory", {})),
+			"travel_hooks": JsonCoerceScript._copy_array(archetype.get("travel_hooks", [])),
+			"next_archetypes": JsonCoerceScript._copy_array(archetype.get("next_archetypes", [])),
+		}
+		var initial := SequenceRuntimeScript.initial_state(definition, str(layout_environment.get("world_node_id", "")), "content_validation", {
+			"target_inventory": target_inventory,
+			"event_choices": JsonCoerceScript._copy_dict(target_inventory.get("event_choices", {})),
+		})
+		var prepared := ScenarioExtensionDispatchScript.prepare_render(definition, layout_environment, SequenceRuntimeScript.public_projection(initial, definition))
+		if not bool(prepared.get("ok", false)):
+			for layout_error_value in JsonCoerceScript._copy_array(prepared.get("errors", [])):
+				errors.append("scenario %s layout: %s" % [scenario_id, str(layout_error_value)])
+	return errors
+
+
+# Callers cannot request a bypass or provide validation authority.
+static func validate_sequence_catalog_and_audit(definitions: Array, validation_references: Array, expected_count: int, masked_visual_explanations: Dictionary = {}, target_inventories: Dictionary = {}) -> Dictionary:
+	var validation_errors: Array = []
+	var validation_receipts: Array = []
+	var registry_context_fingerprint := _sequence_validation_registry_context_fingerprint()
+	for definition_index in range(definitions.size()):
+		var definition := JsonCoerceScript._copy_dict(definitions[definition_index])
+		var references := JsonCoerceScript._copy_dict(validation_references[definition_index]) if definition_index < validation_references.size() else {}
+		var scenario_id := str(definition.get("id", "")).strip_edges()
+		var target_inventory := JsonCoerceScript._copy_dict(target_inventories.get(scenario_id, {}))
+		var definition_fingerprint_before := SequenceRuntimeScript.content_fingerprint(definition)
+		var target_inventory_fingerprint_before := SequenceRuntimeScript.content_fingerprint(target_inventory)
+		var definition_errors := validate_sequence_definition(definition, references, target_inventory)
+		var definition_fingerprint_after := SequenceRuntimeScript.content_fingerprint(definition)
+		var target_inventory_fingerprint_after := SequenceRuntimeScript.content_fingerprint(target_inventory)
+		validation_errors.append_array(definition_errors)
+		if definition_errors.is_empty() and definition_fingerprint_before == definition_fingerprint_after and target_inventory_fingerprint_before == target_inventory_fingerprint_after:
+			# Issue the receipt only after full validation.
+			validation_receipts.append(_sequence_validation_receipt(definition, target_inventory, registry_context_fingerprint, definition_fingerprint_after, target_inventory_fingerprint_after))
+	var reuse_validations := _sequence_validation_receipts_match(definitions, expected_count, target_inventories, validation_receipts, registry_context_fingerprint)
+	validation_receipts.clear() # One-shot authority is consumed in this call.
+	var audit := _catalog_uniqueness_report(definitions, expected_count, DefaultOperationRegistryScript, masked_visual_explanations, target_inventories, reuse_validations)
+	return {"validation_errors": validation_errors, "audit": audit}
+
+
+static func _sequence_validation_registry_context_fingerprint() -> String:
+	return SequenceRuntimeScript.content_fingerprint({
+		"registry": "res://scripts/core/scenarios/scenario_operation_registry.gd",
+		"operation_families": DefaultOperationRegistryScript.registered_operations(),
+		"handlers": DefaultOperationRegistryScript.registered_handlers(),
+		"max_operations_per_batch": DefaultOperationRegistryScript.MAX_OPERATIONS_PER_BATCH,
+		"max_actions_per_interaction": DefaultOperationRegistryScript.MAX_ACTIONS_PER_INTERACTION,
+		"max_variant_depth": DefaultOperationRegistryScript.MAX_VARIANT_DEPTH,
+		"max_variant_values": DefaultOperationRegistryScript.MAX_VARIANT_VALUES,
+		"max_variant_text": DefaultOperationRegistryScript.MAX_VARIANT_TEXT,
+		"max_variant_collection": DefaultOperationRegistryScript.MAX_VARIANT_COLLECTION,
+	})
+
+
+static func _sequence_validation_receipt(definition: Dictionary, target_inventory: Dictionary, registry_context_fingerprint: String, definition_fingerprint: String = "", target_inventory_fingerprint: String = "") -> Dictionary:
+	var authority := {
+		"scenario_id": str(definition.get("id", "")).strip_edges(),
+		"definition_fingerprint": definition_fingerprint if not definition_fingerprint.is_empty() else SequenceRuntimeScript.content_fingerprint(definition),
+		"target_inventory_fingerprint": target_inventory_fingerprint if not target_inventory_fingerprint.is_empty() else SequenceRuntimeScript.content_fingerprint(target_inventory),
+		"registry_context_fingerprint": registry_context_fingerprint,
+	}
+	var receipt := authority.duplicate(true)
+	receipt["receipt_fingerprint"] = SequenceRuntimeScript.content_fingerprint(authority)
+	return receipt
+
+
+static func _sequence_validation_receipts_match(definitions: Array, expected_count: int, target_inventories: Dictionary, receipts: Array, registry_context_fingerprint: String) -> bool:
+	if expected_count != SequenceRolloutManifestScript.EXPECTED_COUNT or definitions.size() != expected_count or receipts.size() != expected_count:
+		return false
+	var seen_ids: Dictionary = {}
+	var actual_ids: Array = []
+	for definition_index in range(definitions.size()):
+		var definition := JsonCoerceScript._copy_dict(definitions[definition_index])
+		var scenario_id := str(definition.get("id", "")).strip_edges()
+		if scenario_id.is_empty() or seen_ids.has(scenario_id) or definition_index >= receipts.size():
+			return false
+		seen_ids[scenario_id] = true
+		actual_ids.append(scenario_id)
+		var expected_receipt := _sequence_validation_receipt(definition, JsonCoerceScript._copy_dict(target_inventories.get(scenario_id, {})), registry_context_fingerprint)
+		var actual_receipt := JsonCoerceScript._copy_dict(receipts[definition_index])
+		if str(actual_receipt.get("scenario_id", "")) != str(expected_receipt.get("scenario_id", "")) \
+				or str(actual_receipt.get("definition_fingerprint", "")) != str(expected_receipt.get("definition_fingerprint", "")) \
+				or str(actual_receipt.get("target_inventory_fingerprint", "")) != str(expected_receipt.get("target_inventory_fingerprint", "")) \
+				or str(actual_receipt.get("registry_context_fingerprint", "")) != str(expected_receipt.get("registry_context_fingerprint", "")) \
+				or str(actual_receipt.get("receipt_fingerprint", "")) != str(expected_receipt.get("receipt_fingerprint", "")):
+			return false
+	actual_ids.sort()
+	return actual_ids == SequenceRolloutManifestScript.required_sequence_ids()
+
+
+static func _validate_sequence_references(scenario_id: String, authoring: Dictionary, references: Dictionary, scenario_local_actor_ids: Dictionary, errors: Array) -> void:
+	var authored_refs := JsonCoerceScript._copy_dict(authoring.get("references", {}))
+	var known := {
+		"events": "event_ids", "games": "game_ids", "services": "service_ids",
+		"items": "item_ids", "actors": "actor_ids",
+	}
+	for key_value in authored_refs.keys():
+		var key := str(key_value)
+		if key == "objects":
+			for identity_value in JsonCoerceScript._unique_string_array(authored_refs.get(key, [])):
+				var identity := str(identity_value)
+				var parts := identity.split("::", false)
+				if parts.size() != 2 or not DefaultOperationRegistryScript.OWNER_NAMESPACES.has(str(parts[0])):
+					errors.append("scenario %s sequence references invalid object identity %s." % [scenario_id, identity])
+			continue
+		if not known.has(key):
+			errors.append("scenario %s sequence authoring references unknown registry %s." % [scenario_id, key])
+			continue
+		var valid := JsonCoerceScript._copy_dict(references.get(str(known.get(key, "")), {}))
+		for id_value in JsonCoerceScript._unique_string_array(authored_refs.get(key, [])):
+			var reference_id := str(id_value)
+			if not valid.has(reference_id) and not (key == "actors" and scenario_local_actor_ids.values().has(reference_id)):
+				errors.append("scenario %s sequence references unknown %s id %s." % [scenario_id, key, str(id_value)])
+
+
+static func _sequence_operations(definition: Dictionary) -> Array:
+	var result: Array = []
+	var authored := sequence(definition)
+	for phase_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(authored.get("phase_graph", {})).get("phases", [])):
+		var phase := JsonCoerceScript._copy_dict(phase_value)
+		for family in ["scene_ops", "interaction_ops", "actor_ops", "transition_ops"]:
+			result.append_array(JsonCoerceScript._copy_array(phase.get(family, [])))
+	result.append_array(JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(authored.get("cleanup", {})).get("operations", [])))
+	for aftermath_value in JsonCoerceScript._copy_dict(authored.get("aftermath", {})).values():
+		var aftermath := JsonCoerceScript._copy_dict(aftermath_value)
+		for family in ["scene_ops", "interaction_ops", "actor_ops", "service_ops", "game_ops", "route_ops"]:
+			result.append_array(JsonCoerceScript._copy_array(aftermath.get(family, [])))
+	return result
+
+
+static func _valid_scenario_local_actor_ids(definition: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	for operation_value in _sequence_operations(definition):
+		var operation := JsonCoerceScript._copy_dict(operation_value)
+		if str(operation.get("family", "")) != "actor_ops" or str(operation.get("op", "")) != "spawn":
+			continue
+		if str(operation.get("owner_namespace", "")).strip_edges() != "scenario":
+			continue
+		if str(operation.get("stable_object_id", "")).strip_edges().is_empty():
+			continue
+		var actor := JsonCoerceScript._copy_dict(operation.get("actor", {}))
+		var actor_id := str(actor.get("actor_id", "")).strip_edges()
+		if actor_id.is_empty() or str(actor.get("label", "")).strip_edges().is_empty():
+			continue
+		if str(actor.get("anchor_id", "")).strip_edges().is_empty() and str(actor.get("zone_id", "")).strip_edges().is_empty():
+			continue
+		result[DefaultOperationRegistryScript.identity("scenario", str(operation.get("stable_object_id", "")).strip_edges())] = actor_id
+	return result
+
+
+static func _sequence_anchor_exists(archetype: Dictionary, anchor_kind: String, anchor: String) -> bool:
+	if anchor_kind == "zone_id":
+		if JsonCoerceScript._copy_dict(archetype.get("semantic_zones", {})).has(anchor):
+			return true
+		return anchor in ["left", "right", "center", "foreground", "background", "exit_lane", "service_lane"]
+	if JsonCoerceScript._copy_dict(archetype.get("semantic_anchors", {})).has(anchor):
+		return true
+	var parts := anchor.split(":", false)
+	if parts.size() != 3 or str(parts[0]) != "layout" or not str(parts[2]).is_valid_int():
+		return false
+	var field: String = str({
+		"game": "game_spots", "event": "event_spots", "item": "item_spots",
+		"service": "service_spots", "lender": "lender_spots", "travel": "travel_spots",
+		"shopkeeper": "shopkeeper_spots", "game_hook": "game_hook_spots",
+	}.get(str(parts[1]), ""))
+	if field.is_empty():
+		return false
+	return int(parts[2]) >= 0 and int(parts[2]) < JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(archetype.get("layout", {})).get(field, [])).size()
+
 
 static func _signature_similarity_from_tokens(left_tokens: Dictionary, right_tokens: Dictionary) -> float:
 	if left_tokens.is_empty() and right_tokens.is_empty():

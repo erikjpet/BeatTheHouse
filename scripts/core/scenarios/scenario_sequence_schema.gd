@@ -347,11 +347,6 @@ static func catalog_uniqueness_report(definitions: Array, expected_count: int, o
 	return load(CATALOG_AUDIT)._catalog_uniqueness_report(definitions, expected_count, operation_registry, masked_visual_explanations, target_inventories, false)
 
 
-# Only ScenarioEngine's same-call content receipt can reuse a validation batch.
-static func _catalog_uniqueness_report_after_same_call_validation(definitions: Array, expected_count: int, operation_registry: Variant, masked_visual_explanations: Dictionary, target_inventories: Dictionary) -> Dictionary:
-	return load(CATALOG_AUDIT)._catalog_uniqueness_report(definitions, expected_count, operation_registry, masked_visual_explanations, target_inventories, true)
-
-
 static func catalog_rollout_report(definitions: Array, expected_ids: Array, operation_registry: Variant = null, masked_visual_explanations: Dictionary = {}, required_sequence_ids: Array = [], target_inventories: Dictionary = {}) -> Dictionary:
 	return load(CATALOG_AUDIT).rollout(definitions, expected_ids, operation_registry, masked_visual_explanations, required_sequence_ids, target_inventories)
 
