@@ -34,11 +34,26 @@ func _run() -> void:
 	await _settle()
 	for caught in [false, true]:
 		await _peek(run, caught)
+	await _restore_vendor_choices(run)
 	run.bankroll = 1
 	check(not Trade.peek_offer(run, {}, 10).funded, "Vince let a broke player risk a peek")
 	run.challenge_config.modifiers = {"disable_cheat_actions": true}
 	check(Trade.peek_offer(run, {}, 10).is_empty(), "Vince offered a peek with cheating off")
 	quit(mini(failures, 1))
+
+
+func _restore_vendor_choices(run: RunState) -> void:
+	var cash := run.bankroll
+	app.ticket_desk._table_touch("talk", "")
+	await process_frame
+	var checkpoint: Dictionary = app.ui_recovery.capture()
+	app.ui_recovery.restore(checkpoint)
+	for button in app.talk_dock.choice_list.find_children("*", "Button", true, false):
+		if button.get_meta("choice_id", "") == "exit":
+			button.pressed.emit()
+			check(run.pending_talk_event("vince_swap_offer").is_empty() and run.bankroll == cash, "Leaving Vince after rollback changed the sale or left it open")
+			return
+	check(false, "Rollback left Vince's offer without a way out")
 
 
 func _settle() -> void:

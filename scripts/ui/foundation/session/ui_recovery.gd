@@ -578,6 +578,8 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		for child in app.talk_dock.choice_list.get_children():
 			app.talk_dock.choice_list.remove_child(child)
 			child.queue_free()
+		# The old buttons are gone even if Vince is still quoting the same offer.
+		app.talk_dock.vendor_controls_key = ""
 		app.talk_dock._render_sell_quote()
 		app.talk_dock._render_choices()
 	var layout := DockLayout.new()
