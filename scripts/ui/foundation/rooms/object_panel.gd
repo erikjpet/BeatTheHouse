@@ -390,6 +390,18 @@ func _add_context_game_hook_actions(card: VBoxContainer, object_data: Dictionary
 	app._add_card_button(card, label, Callable(app, "use_game_environment_hook").bind(game_id, hook_id, action_id), false, true)
 
 
+func _add_local_door(card: VBoxContainer, choice: Dictionary, destination: String) -> void:
+	for preview_line in FoundationMain.JsonCoerceScript._copy_array(choice.get("preview_lines", [])):
+		var preview_text := str(preview_line).strip_edges()
+		if not preview_text.is_empty():
+			card.add_child(app._muted_label(preview_text, 12))
+	FoundationMain.AttributeBadgeRowScript.add_to(card, choice.get("attribute_badges", []))
+	if not bool(choice.get("enabled", true)):
+		card.add_child(app._muted_label(str(choice.get("disabled_reason", "That door is not available right now.")), 13))
+		return
+	app._add_card_button(card, "Enter %s" % destination, Callable(app, "_travel_to").bind(str(choice.get("id", "")), str(choice.get("label", destination)), choice), false, true)
+
+
 func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void:
 	if app._is_meta_session() and app.meta_session_location_id == FoundationMain.META_LOCATION_HOME:
 		app._add_card_button(card, "Front door", app.meta_items.front_door, false, true)
@@ -416,29 +428,13 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 			return
 		var direct_room_exit := app._local_parent_home_door_travel_choice(app._parent_home_parent_target_id())
 		if not direct_room_exit.is_empty():
-			for preview_line in FoundationMain.JsonCoerceScript._copy_array(direct_room_exit.get("preview_lines", [])):
-				var preview_text := str(preview_line).strip_edges()
-				if not preview_text.is_empty():
-					card.add_child(app._muted_label(preview_text, 12))
-			FoundationMain.AttributeBadgeRowScript.add_to(card, direct_room_exit.get("attribute_badges", []))
-			if not bool(direct_room_exit.get("enabled", true)):
-				card.add_child(app._muted_label(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")), 13))
-				return
-			app._add_card_button(card, "Enter Lobby", Callable(app, "_travel_to").bind(str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")), direct_room_exit), false, true)
+			_add_local_door(card, direct_room_exit, "Lobby")
 			return
 		app._add_card_button(card, "Open Map", Callable(app, "open_world_map"), app.selected_travel_target_id.is_empty(), app.selected_travel_target_id.is_empty())
 		return
 	var local_door_choice := app._local_parent_home_door_travel_choice(target_id)
 	if not local_door_choice.is_empty():
-		for preview_line in FoundationMain.JsonCoerceScript._copy_array(local_door_choice.get("preview_lines", [])):
-			var preview_text := str(preview_line).strip_edges()
-			if not preview_text.is_empty():
-				card.add_child(app._muted_label(preview_text, 12))
-		FoundationMain.AttributeBadgeRowScript.add_to(card, local_door_choice.get("attribute_badges", []))
-		if not bool(local_door_choice.get("enabled", true)):
-			card.add_child(app._muted_label(str(local_door_choice.get("disabled_reason", "That door is not available right now.")), 13))
-			return
-		app._add_card_button(card, "Enter Room", Callable(app, "_travel_to").bind(str(local_door_choice.get("id", "")), str(local_door_choice.get("label", "Room")), local_door_choice), false, true)
+		_add_local_door(card, local_door_choice, "Room")
 		return
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, target_id)
 	if choice.is_empty():
