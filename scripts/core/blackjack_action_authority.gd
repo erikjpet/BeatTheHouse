@@ -158,16 +158,8 @@ static func stage_session_cow(ledger: Dictionary, session: Dictionary) -> Dictio
 	return next
 
 
-static func issue_delivery(ledger: Dictionary, action_id: String, trusted_context: Dictionary, stake: int, recovery_session: Dictionary) -> Dictionary:
-	return _issue_delivery(ledger, action_id, trusted_context, stake, recovery_session, true)
-
-
 static func issue_delivery_cow(ledger: Dictionary, action_id: String, trusted_context: Dictionary, stake: int, recovery_session: Dictionary) -> Dictionary:
-	return _issue_delivery(ledger, action_id, trusted_context, stake, recovery_session, false)
-
-
-static func _issue_delivery(ledger: Dictionary, action_id: String, trusted_context: Dictionary, stake: int, recovery_session: Dictionary, isolate_nested_values: bool) -> Dictionary:
-	var next := ledger.duplicate(isolate_nested_values)
+	var next := ledger.duplicate(false)
 	var intent_fingerprint := RuntimeScript.canonical_fingerprint({
 		"action_id": action_id,
 		"session": next.get("session", {}),
@@ -206,22 +198,18 @@ static func delivery_matches(ledger: Dictionary, request_key: String, action_id:
 	var pending: Dictionary = ledger.get("pending_delivery", {})
 	if str(pending.get("request_key", "")) != request_key:
 		return {"ok": false, "error_code": "stale_boundary"}
-	var issued := issue_delivery(ledger, action_id, trusted_context, stake, ledger.get("pending_recovery_session", {}))
+	var issued := issue_delivery_cow(ledger, action_id, trusted_context, stake, ledger.get("pending_recovery_session", {}))
 	if not bool(issued.get("ok", false)):
 		return issued
 	return {"ok": true, "delivery": pending.duplicate(true)}
 
 
 static func cancel_delivery_cow(ledger: Dictionary, delivery: Dictionary) -> Dictionary:
-	return _cancel_delivery(ledger, delivery, false)
-
-
-static func _cancel_delivery(ledger: Dictionary, delivery: Dictionary, isolate_nested_values: bool) -> Dictionary:
 	var pending: Dictionary = ledger.get("pending_delivery", {})
 	if not _closed_shape(delivery, DELIVERY_KEYS) \
 			or RuntimeScript.canonical_json(delivery) != RuntimeScript.canonical_json(pending):
 		return {"ok": false, "error_code": "receipt_content_conflict", "ledger": ledger.duplicate(true)}
-	var next := ledger.duplicate(isolate_nested_values)
+	var next := ledger.duplicate(false)
 	next["session"] = (next.get("pending_recovery_session", {}) as Dictionary).duplicate(true)
 	next["pending_delivery"] = {}
 	next["pending_recovery_session"] = {}
