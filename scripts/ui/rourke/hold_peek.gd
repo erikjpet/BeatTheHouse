@@ -29,11 +29,27 @@ var _eye_pos := Vector2(539, 157)
 var _delay := 0.9
 var _window := 1.0
 var _feint := false
+var _wall := Node2D.new()
+var _office := Node2D.new()
+var _table := Node2D.new()
 
 
 func _init() -> void:
 	size = Vector2(720, 240)
 	clip_contents = true
+	# Keep the moving monitors, lamp and dealer between the fixed wall
+	# and the table. The card and beam stay in front.
+	_wall.draw.connect(_draw_wall)
+	_office.draw.connect(_draw_office)
+	_table.draw.connect(_draw_table)
+	for layer in [_wall, _office, _table]:
+		layer.show_behind_parent = true
+		add_child(layer)
+
+
+func _refresh_peek() -> void:
+	_office.queue_redraw()
+	queue_redraw()
 
 
 func configure_seed(value: int) -> void:
@@ -42,6 +58,7 @@ func configure_seed(value: int) -> void:
 	_card = {"rank": rng.randi_range(10, 14), "suit": rng.randi_range(0, 3)}
 	_side = rng.pick([-1, 1])
 	_eye_pos.x = 360 - 179 * _side
+	_table.queue_redraw()
 	_delay = rng.randi_range(58, 148) * 0.01
 	_window = rng.randi_range([85, 50, 31][difficulty], [108, 69, 42][difficulty]) * 0.01
 	_feint = difficulty > 0 and _delay >= 0.95 and rng.randi_range(0, 2) < difficulty
@@ -110,7 +127,7 @@ func begin_peek() -> void:
 	holding = true
 	_retry = false
 	changed.emit()
-	queue_redraw()
+	_refresh_peek()
 
 
 func end_peek() -> void:
@@ -123,7 +140,7 @@ func end_peek() -> void:
 	done = true
 	won = safe
 	_turn = 1.0 if _still else 0.0
-	queue_redraw()
+	_refresh_peek()
 	finished.emit(won)
 
 
@@ -142,7 +159,7 @@ func _reset_hold(retry: bool) -> void:
 	safe = false
 	_retry = retry
 	_held = 0.0
-	queue_redraw()
+	_refresh_peek()
 	changed.emit()
 
 
@@ -169,11 +186,11 @@ func advance(delta: float) -> void:
 	if done:
 		if _turn < 1.0:
 			_turn = minf(1.0, _turn + delta * 1000.0 / Peek.TURN_MSEC)
-			queue_redraw()
+			_refresh_peek()
 		return
 	if not _still:
 		_clock += delta
-		queue_redraw()
+		_refresh_peek()
 	if holding:
 		_held += delta
 		var lifted := surface_simulation_time_msec() >= Peek.LIFT_MSEC
@@ -184,7 +201,7 @@ func advance(delta: float) -> void:
 			if clear and not safe:
 				sounded.emit(Sound.LOOK)
 			safe = clear
-			queue_redraw()
+			_refresh_peek()
 			changed.emit()
 
 
@@ -194,7 +211,8 @@ func _draw() -> void:
 	if _still:
 		lift = 1.0 if peek_ready else 0.0
 	var finish := smoothstep(0.0, 1.0, _turn)
-	_office(look)
+	if look > 0.22:
+		Art._glint(self, Vector2(360 + 226 * _side, 154), roundi(12 * look), Table.IVORY)
 	_down_card(lift * (1.0 - finish), finish)
 	_beam(look)
 	_eye(look)
@@ -224,39 +242,44 @@ func _lift_cue(lift: float) -> void:
 			draw_polyline([center + Vector2(-12, 0), center + Vector2(-4, 8), center + Vector2(13, -10)], ink, 5)
 
 
-func _office(look: float) -> void:
-	Art.Room.wash(self, Rect2(0, 0, 720, 240), Art.INK, Table.WINE)
+func _draw_wall() -> void:
+	Art.Room.wash(_wall, Rect2(0, 0, 720, 240), Art.INK, Table.WINE)
 	for x in [9, 186, 284, 436, 534, 711]:
-		Art.Room._fluted_post(self, x)
+		Art.Room._fluted_post(_wall, x)
 	for x in [232, 488]:
-		Art.Room._sconce(self, x, 61)
-	Art._monitors(self, _clock)
-	Art._lamp(self, _clock)
-	Art.Room._pool(self, Vector2(360, 83), Vector2(134, 83), Color(Art.Room.AMBER, 0.44))
-	Art._rourke(self, _clock if not holding or safe else 0.0, _side * 1.55 * look)
+		Art.Room._sconce(_wall, x, 61)
+
+
+func _draw_office() -> void:
+	var look := _glance()
+	Art._monitors(_office, _clock)
+	Art._lamp(_office, _clock)
+	Art.Room._pool(_office, Vector2(360, 83), Vector2(134, 83), Color(Art.Room.AMBER, 0.44))
+	Art._rourke(_office, _clock if not holding or safe else 0.0, _side * 1.55 * look)
+
+
+func _draw_table() -> void:
 	var rail := Table.rail_path(Rect2(0, 0, 720, 240), 104, 26, 36)
-	draw_polyline(rail, Table.INK, 23)
-	draw_polyline(rail, Table.WALNUT, 18)
+	_table.draw_polyline(rail, Table.INK, 23)
+	_table.draw_polyline(rail, Table.WALNUT, 18)
 	var field := rail.duplicate()
 	field.append_array(PackedVector2Array([Vector2(720, 240), Vector2(0, 240)]))
 	var colors := PackedColorArray()
 	for point in field:
 		colors.append(Color("#8b3042").lerp(Table.VELVET, (point.y - 100) / 140.0))
-	draw_polygon(field, colors)
-	draw_polyline(rail, Table.GOLD, 2)
+	_table.draw_polygon(field, colors)
+	_table.draw_polyline(rail, Table.GOLD, 2)
 	for point in rail:
-		Table.diamond(self, point - Vector2(0, 6), Vector2(3, 2), Table.BRASS)
-	draw_polyline(Table.rail_path(Rect2(0, 0, 720, 240), 222, -19, 36), Table.ETCH, 1)
+		Table.diamond(_table, point - Vector2(0, 6), Vector2(3, 2), Table.BRASS)
+	_table.draw_polyline(Table.rail_path(Rect2(0, 0, 720, 240), 222, -19, 36), Table.ETCH, 1)
 	for side: int in [-1, 1]:
 		var palm := Vector2(360 + 89 * side, 128)
-		Art.Wardrobe.draw_sleeve(self, Vector2(360 + 50 * side, 88), palm, side, 2.4, Art.SUIT, Table.IVORY)
-		Art._hand(self, palm)
+		Art.Wardrobe.draw_sleeve(_table, Vector2(360 + 50 * side, 88), palm, side, 2.4, Art.SUIT, Table.IVORY)
+		Art._hand(_table, palm)
 	# The gleam from the rack draws Rourke's attention.
-	draw_set_transform(Vector2(-265 + 226 * _side, -45), 0.0, Vector2(1.8, 1.5))
-	Salon.tray(self)
-	draw_set_transform(Vector2.ZERO, 0.0)
-	if look > 0.22:
-		Art._glint(self, Vector2(360 + 226 * _side, 154), roundi(12 * look), Table.IVORY)
+	_table.draw_set_transform(Vector2(-265 + 226 * _side, -45), 0.0, Vector2(1.8, 1.5))
+	Salon.tray(_table)
+	_table.draw_set_transform(Vector2.ZERO, 0.0)
 
 
 func _down_card(lift: float, finish: float) -> void:
