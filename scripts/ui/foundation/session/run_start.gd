@@ -413,11 +413,13 @@ func _finish_player_room_catalog(finalized: Dictionary, restored_run: RunState) 
 
 
 func start_daily_challenge_run_confirmed(player_request: bool = false) -> bool:
-	var today: Dictionary = Time.get_datetime_dict_from_system()
-	var day := int(today.get("day", 1))
-	var month := int(today.get("month", 1))
-	var seed_text := _daily_challenge_seed_for_date(day, month, int(today.get("year", 1)))
-	var daily_id := _daily_challenge_id_for_datetime(today)
+	var today := Time.get_datetime_dict_from_system()
+	var year := int(today.get("year", 0))
+	var month := maxi(1, int(today.get("month", 1)))
+	var day := maxi(1, int(today.get("day", 1)))
+	var local_date := "%04d-%02d-%02d" % [maxi(1, year), month, day]
+	var daily_id := local_date if year > 0 else "daily-%02d-%02d" % [month, day]
+	var seed_text := ("BTH-DAILY|" + local_date).sha256_text().left(12)
 	var challenge_config: Dictionary = RunState.daily_challenge(daily_id, seed_text, true)
 	return begin_foundation_run(seed_text, challenge_config, true, player_request, _complete_started_daily)
 
@@ -428,23 +430,6 @@ func _complete_started_daily(accepted: bool) -> bool:
 	app._show_message("Daily challenge begins. The seed is hidden.")
 	app._refresh()
 	return true
-
-
-func _daily_challenge_seed_for_date(day: int, month: int, year: int) -> String:
-	var safe_day := maxi(1, day)
-	var safe_month := maxi(1, month)
-	var safe_year := maxi(1, year)
-	var local_date := "%04d-%02d-%02d" % [safe_year, safe_month, safe_day]
-	return ("BTH-DAILY|" + local_date).sha256_text().left(12)
-
-
-func _daily_challenge_id_for_datetime(datetime: Dictionary) -> String:
-	var year := int(datetime.get("year", 0))
-	var month := maxi(1, int(datetime.get("month", 1)))
-	var day := maxi(1, int(datetime.get("day", 1)))
-	if year <= 0:
-		return "daily-%02d-%02d" % [month, day]
-	return "%04d-%02d-%02d" % [year, month, day]
 
 
 func initialize_foundation(slot_check: Thread = null) -> void:
