@@ -194,7 +194,7 @@ func _clear_detail() -> void:
 	_clear(detail)
 
 
-func _clear(box: Control) -> void:
+func _clear(box: Control, keep_tabs: Array[Button] = []) -> void:
 	if box == detail:
 		_next_effect = 0
 		# Recreate text if a settings change restyled the receipt.
@@ -206,6 +206,7 @@ func _clear(box: Control) -> void:
 		# Keep the pressed control in the tree through the touch release.
 		node.hide()
 		if node == _heading or node is Label and node in _effect_lines: continue
+		if node is Button and node in keep_tabs: continue
 		node.queue_free()
 
 
@@ -305,9 +306,30 @@ func _select(row: Dictionary) -> void:
 	if row.key == selection: return
 	selection = row.key
 	selected.emit(selection)
-	_clear(detail)
+	var tabs := _matching_tabs(row)
+	_clear(detail, tabs)
 	_detail_row = row
-	_details(row)
+	_details(row, tabs)
+
+
+# Only reuse idle tabs while browsing. Transfers rebuild the receipt so
+# a pressed control stays bound to its original item until release.
+func _matching_tabs(row: Dictionary) -> Array[Button]:
+	var tabs: Array[Button] = []
+	if _detail_row.is_empty(): return tabs
+	for node in detail.get_children():
+		if not node is Counter.Tab or not node.visible: continue
+		var i := tabs.size()
+		if i >= row.actions.size() or i >= _detail_row.actions.size(): break
+		var action: Dictionary = row.actions[i]
+		var previous: Dictionary = _detail_row.actions[i]
+		if action.id != previous.id or action.label != previous.label: break
+		if node.button_pressed or node.has_focus() or node.is_hovered(): break
+		if node.has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META): break
+		node.pressed.disconnect(_send.bind(previous))
+		node.pressed.connect(_send.bind(action))
+		tabs.append(node)
+	return tabs
 
 
 func _send(action: Dictionary) -> void:
@@ -320,7 +342,7 @@ func _copy(line: String, font: int) -> void:
 	detail.add_child(label)
 
 
-func _details(row: Dictionary) -> void:
+func _details(row: Dictionary, tabs: Array[Button] = []) -> void:
 	# A second row with the same legacy key needs its own heading.
 	if _heading == null or _heading.visible:
 		_heading = ItemHeading.new()
@@ -356,7 +378,11 @@ func _details(row: Dictionary) -> void:
 		quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		foot.add_child(quote)
 		detail.add_child(foot)
-	for action in row.actions:
+	for button in tabs:
+		detail.move_child(button, -1)
+		button.show()
+	for i in range(tabs.size(), row.actions.size()):
+		var action: Dictionary = row.actions[i]
 		var button := Counter.tab(action.label, _send.bind(action), 1 if action.id == "display" else 0, 16, 46)
 		detail.add_child(button)
 	Counter.turn_page(detail, reduced)
