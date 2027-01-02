@@ -201,7 +201,7 @@ func _swept_cells(target: AABB, direction: Vector3, height: float) -> Rect2i:
 	return Rect2i(first, _cell(swept.end) - first + Vector2i.ONE)
 
 
-func _blocker_candidates(target: AABB, direction: Vector3) -> Array[int]:
+func _blocker_candidates(target: AABB, direction: Vector3) -> PackedInt32Array:
 	var cells := _swept_cells(target, direction, tallest_blocker)
 	# The frontage probe allows 1.5 m clearance. Beyond that height
 	# only tall buildings can still reach the ascending sight line.
@@ -212,7 +212,7 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> Array[int]:
 	# A small roof can start one cell before the one it obstructs.
 	# Visit its first cell as usual to keep cutaway creation in order.
 	nearby = nearby.grow_individual(1, 1, 0, 0)
-	var candidates: Array[int] = []
+	var candidates := PackedInt32Array()
 	var seen := PackedByteArray()
 	seen.resize(buildings.size())
 	seen.fill(0)
