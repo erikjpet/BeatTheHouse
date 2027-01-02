@@ -553,16 +553,27 @@ func _draw_slot_prop_topper(topper: Rect2, profile: Dictionary, pulse: Callable,
 				ink.draw_rect(Rect2(topper.position.x + 4.0, band_y, topper.size.x - 8.0, maxf(2.0, topper.size.y * 0.10)), Color(accent_color.r, accent_color.g, accent_color.b, 0.20 + float(i) * 0.12))
 			ink.draw_circle(topper.position + Vector2(topper.size.x * 0.72, topper.size.y * 0.42), maxf(3.0, topper.size.y * 0.16), light_color)
 		"lanes":
-			for i in range(4):
+			var lanes := PackedVector2Array()
+			for i in 4:
 				var x := topper.position.x + topper.size.x * (0.18 + float(i) * 0.16)
-				ink.live(func(): ink.draw_line(Vector2(x, topper.position.y + topper.size.y * 0.72), Vector2(x + topper.size.x * 0.10, topper.position.y + topper.size.y * 0.20), Color(light_color.r, light_color.g, light_color.b, 0.50 + pulse.call() * 0.20), 1))
+				lanes.append(Vector2(x, topper.position.y + topper.size.y * 0.72))
+				lanes.append(Vector2(x + topper.size.x * 0.10, topper.position.y + topper.size.y * 0.20))
+			ink.live(func():
+				var color := Color(light_color, 0.50 + pulse.call() * 0.20)
+				for i in 4:
+					ink.draw_line(lanes[i * 2], lanes[i * 2 + 1], color, 1))
 		"table":
-			ink.live(func(): ink.draw_rect(Rect2(topper.position + Vector2(5.0, topper.size.y * 0.25), Vector2(topper.size.x - 10.0, maxf(3.0, topper.size.y * 0.16))), Color(light_color.r, light_color.g, light_color.b, 0.34 + pulse.call() * 0.22)))
-			ink.live(func(): ink.draw_rect(Rect2(topper.position + Vector2(5.0, topper.size.y * 0.54), Vector2(topper.size.x - 10.0, maxf(3.0, topper.size.y * 0.16))), Color(accent_color.r, accent_color.g, accent_color.b, 0.34 + pulse.call() * 0.22)))
+			var band_size := Vector2(topper.size.x - 10.0, maxf(3.0, topper.size.y * 0.16))
+			var upper := Rect2(topper.position + Vector2(5.0, topper.size.y * 0.25), band_size)
+			var lower := Rect2(topper.position + Vector2(5.0, topper.size.y * 0.54), band_size)
+			ink.live(func():
+				var alpha: float = 0.34 + pulse.call() * 0.22
+				ink.draw_rect(upper, Color(light_color, alpha))
+				ink.draw_rect(lower, Color(accent_color, alpha)))
 		"wheel":
 			var wheel := topper.position + Vector2(topper.size.x * 0.75, topper.size.y * 0.48)
-			ink.live(func(): ink.draw_circle(wheel, maxf(4.0, topper.size.y * 0.25), Color(light_color.r, light_color.g, light_color.b, 0.24 + pulse.call() * 0.18)))
 			ink.live(func():
+				ink.draw_circle(wheel, maxf(4.0, topper.size.y * 0.25), Color(light_color, 0.24 + pulse.call() * 0.18))
 				var angle := canvas.flicker * (2.8 if preview_phase == "bonus" else 1.2)
 				ink.draw_line(wheel, wheel + Vector2(cos(angle), sin(angle)) * maxf(4.0, topper.size.y * 0.24), trim_color, 1))
 			ink.draw_circle(wheel, maxf(2.0, topper.size.y * 0.11), trim_color)
