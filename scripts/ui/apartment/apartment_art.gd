@@ -553,28 +553,37 @@ func _draw_bedroom_window() -> void:
 	rect(99,103,219,4,"9b8a91")
 
 
-# Anchored curtain folds: motion grows toward the free hem.
+# Adjacent strips share their horizontal edge. Only the positions change.
+const CURTAIN_FOLDS := [Color("64536c"), Color("80677e"), Color("9b7e91"), Color("725c76"), Color("51435e")]
+const CURTAIN_STEPS := 12
+var _curtain_colors := PackedColorArray()
+var _curtain_indices := PackedInt32Array()
+
+
 func _draw_bedroom_curtains() -> void:
-	# A fold always has two horizontal edges of the same width.
-	var strip := PackedVector2Array()
-	strip.resize(4)
-	var uvs := PackedVector2Array()
-	for side in range(2):
+	if _curtain_colors.is_empty():
+		for side in 2:
+			for tint in CURTAIN_FOLDS:
+				for j in CURTAIN_STEPS + 1:
+					var i := _curtain_colors.size()
+					_curtain_colors.append(tint)
+					_curtain_colors.append(tint)
+					if j > 0:
+						_curtain_indices.append_array(PackedInt32Array([i-2, i-1, i+1, i-2, i+1, i]))
+	var points := PackedVector2Array()
+	points.resize(_curtain_colors.size())
+	var index := 0
+	for side in 2:
 		var base := 104.0 if side == 0 else 279.0
-		for fold in range(5):
-			var tint := Color(["64536c","80677e","9b7e91","725c76","51435e"][fold])
-			var colors := PackedColorArray([tint, tint, tint, tint])
+		for fold in CURTAIN_FOLDS.size():
 			var x := base + fold * 7.0
-			strip[0] = Vector2(x, 106.0)
-			strip[1] = strip[0] + Vector2(7.5, 0)
-			for j in range(1,13):
-				var t := float(j)/12.0
+			for j in CURTAIN_STEPS + 1:
+				var t := float(j) / CURTAIN_STEPS
 				var wave := t*t*(sin(clock*1.65-t*4.0+fold*0.55+side)*3.5+sin(clock*0.83+t*2.0+side)*2.0)
-				strip[3] = Vector2(x + wave, 106.0 + t * 174.0)
-				strip[2] = strip[3] + Vector2(7.5, 0)
-				ink.draw_primitive(strip, colors, uvs)
-				strip[0] = strip[3]
-				strip[1] = strip[2]
+				points[index] = Vector2(x + wave, 106.0 + t * 174.0)
+				points[index + 1] = points[index] + Vector2(7.5, 0)
+				index += 2
+	ink.draw_triangles(points, _curtain_colors, _curtain_indices)
 
 
 # Both windows pan past the buildings. The sky and stars only follow the hour.
