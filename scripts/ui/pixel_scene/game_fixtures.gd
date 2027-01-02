@@ -561,7 +561,9 @@ func _draw_slot_prop_topper(topper: Rect2, profile: Dictionary, pulse: Callable,
 		ink.draw_string(font, topper.position + Vector2(4.0, topper.size.y * 0.66), canvas._fit_draw_text(title, font, title_size, topper.size.x - 8.0), HORIZONTAL_ALIGNMENT_CENTER, topper.size.x - 8.0, title_size, VisualStyle.YELLOW)
 
 
-func _draw_slot_prop_reels(screen: Rect2, reel_count: int, row_count: int, profile: Dictionary, glass: Color, phase: float, preview_layer: Dictionary = {}) -> void:
+func _draw_slot_prop_reels(screen: Rect2, reel_count: int, row_count: int, profile: Dictionary, glass: Color, phase: float, preview_layer: Dictionary) -> void:
+	var grid: Array = preview_layer.grid
+	var masks: PackedInt32Array = preview_layer.win_row_masks
 	var family := str(profile.get("family", ""))
 	var light_color: Color = profile.get("light", VisualStyle.CYAN)
 	var preview_phase := str(preview_layer.get("phase", "idle"))
@@ -570,6 +572,8 @@ func _draw_slot_prop_reels(screen: Rect2, reel_count: int, row_count: int, profi
 	var reel_w := (screen.size.x - reel_gap * float(reel_count + 1)) / float(reel_count)
 	var reel_h := screen.size.y * 0.76
 	for i in range(reel_count):
+		var column := RoomObjects.array_view(grid[i % grid.size()]) if not grid.is_empty() else []
+		var wins := masks[i] if i < masks.size() else 0
 		var reel := Rect2(screen.position + Vector2(reel_gap + float(i) * (reel_w + reel_gap), screen.size.y * 0.12), Vector2(reel_w, reel_h))
 		ink.draw_rect(reel, glass)
 		ink.draw_rect(reel, Color("#0f1220"), false, 1)
@@ -579,20 +583,20 @@ func _draw_slot_prop_reels(screen: Rect2, reel_count: int, row_count: int, profi
 				var scroll := fposmod(canvas.flicker * (42.0 + float(i) * 5.0), cell_h)
 				for band in range(3):
 					var symbol_rect := Rect2(reel.position + Vector2(reel.size.x * 0.18, reel.size.y * 0.06 + float(band) * cell_h - scroll), Vector2(reel.size.x * 0.64, cell_h * 0.70))
-					_draw_slot_prop_symbol(symbol_rect, _slot_prop_preview_symbol(preview_layer, i, band), family, i + band, phase, false)
+					_draw_slot_prop_symbol(symbol_rect, _slot_prop_preview_symbol(column, band), family, i + band, phase, false)
 			else:
 				var symbol := Rect2(reel.position + reel.size * 0.22, reel.size * 0.56)
-				_draw_slot_prop_symbol(symbol, _slot_prop_preview_symbol(preview_layer, i, 0), family, i, phase, _slot_prop_preview_cell_highlight(preview_layer, i, 0))
+				_draw_slot_prop_symbol(symbol, _slot_prop_preview_symbol(column, 0), family, i, phase, (wins & 1) != 0)
 		else:
 			var cell_gap := maxf(1.0, reel.size.y * 0.035)
 			var cell_h := (reel.size.y - cell_gap * float(row_count + 1)) / float(row_count)
 			var scroll := fposmod(canvas.flicker * (38.0 + float(i) * 4.0), cell_h + cell_gap) if spin_active else 0.0
 			for row in range(row_count):
 				var cell := Rect2(reel.position + Vector2(reel.size.x * 0.18, cell_gap + float(row) * (cell_h + cell_gap) - scroll), Vector2(reel.size.x * 0.64, cell_h))
-				var symbol_id := _slot_prop_preview_symbol(preview_layer, i, row + (1 if spin_active else 0))
+				var symbol_id := _slot_prop_preview_symbol(column, row + (1 if spin_active else 0))
 				if symbol_id == "BLANK" and row == 1:
 					symbol_id = "BUFFALO" if family == "buffalo" and i % 2 == 0 else "BALL"
-				var highlight := _slot_prop_preview_cell_highlight(preview_layer, i, row)
+				var highlight := row < 31 and (wins & (1 << row)) != 0
 				_draw_slot_prop_symbol(cell, symbol_id, family, i + row * 7, phase, highlight)
 			if spin_active:
 				ink.live(func(): ink.draw_rect(reel, Color(light_color.r, light_color.g, light_color.b, 0.10 + absf(sin(canvas.flicker * 10.0 + float(i))) * 0.12)))
@@ -683,27 +687,8 @@ func _draw_slot_prop_symbol(rect: Rect2, symbol: String, family: String, index: 
 		ink.draw_string(font, rect.position + Vector2(1.0, rect.size.y * 0.68), canvas._fit_draw_text(label, font, label_size, rect.size.x - 2.0), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 2.0, label_size, Color("#070812"))
 
 
-func _slot_prop_preview_symbol(preview_layer: Dictionary, reel_index: int, row_index: int) -> String:
-	var grid_value: Variant = preview_layer.get("grid", [])
-	var grid: Array = grid_value as Array if typeof(grid_value) == TYPE_ARRAY else []
-	if grid.is_empty():
-		return "BLANK"
-	var safe_reel := posmod(reel_index, grid.size())
-	if typeof(grid[safe_reel]) != TYPE_ARRAY:
-		return "BLANK"
-	var column: Array = grid[safe_reel] as Array
-	if column.is_empty():
-		return "BLANK"
-	return str(column[posmod(row_index, column.size())])
-
-
-func _slot_prop_preview_cell_highlight(preview_layer: Dictionary, reel_index: int, row_index: int) -> bool:
-	var masks_value: Variant = preview_layer.get("win_row_masks", PackedInt32Array())
-	if typeof(masks_value) != TYPE_PACKED_INT32_ARRAY:
-		return false
-	var masks := masks_value as PackedInt32Array
-	return reel_index >= 0 and reel_index < masks.size() and row_index >= 0 and row_index < 31 \
-		and (masks[reel_index] & (1 << row_index)) != 0
+func _slot_prop_preview_symbol(column: Array, row_index: int) -> String:
+	return "BLANK" if column.is_empty() else str(column[row_index % column.size()])
 
 
 func _draw_slot_prop_feature_strip(strip: Rect2, profile: Dictionary, pulse: Callable, phase: float, preview: Dictionary = {}) -> void:
