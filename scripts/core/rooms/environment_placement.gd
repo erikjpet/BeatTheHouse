@@ -79,10 +79,6 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		clean_prop = str(object_data.get("visual_prop", object_data.get("environment_prop", ""))).strip_edges().to_lower()
 	if clean_type == "event" and clean_prop in ["card_table", "table"]:
 		return "floor_fixture"
-	var person_semantics := "%s %s %s %s %s %s" % [
-		object_id, clean_type, clean_prop, str(object_data.get("role", "")),
-		str(object_data.get("pose", "")), str(object_data.get("appearance", "")),
-	]
 	var role := str(object_data.get("role", "")).strip_edges().to_lower()
 	var person_roles := ["bartender", "casino_host", "clerk", "dealer", "guard", "host", "lender", "merchant", "musician", "patron", "person", "pit_boss", "shopkeeper", "staff", "teller", "vendor"]
 	var named_person := not str(object_data.get("actor_id", object_data.get("character_id", object_data.get("npc_id", object_data.get("speaker_id", ""))))).strip_edges().is_empty()
@@ -95,7 +91,7 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		if role in ["bartender", "clerk", "dealer", "merchant", "shopkeeper", "teller", "vendor"] \
 				or clean_prop in ["clerk_counter", "host_station"]:
 			return "behind_counter_person"
-		return _person_class(person_semantics)
+		return _person_class(object_data, object_id, clean_type, clean_prop)
 	var text := "%s %s %s %s %s %s" % [
 		object_id, clean_type, clean_prop, str(object_data.get("label", "")),
 		str(object_data.get("role", "")),
@@ -148,7 +144,7 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 			return "standing_person"
 		if clean_prop in ["clerk_counter", "host_station"]:
 			return "behind_counter_person"
-		return _person_class(person_semantics)
+		return _person_class(object_data, object_id, clean_type, clean_prop)
 	if clean_type in ["game", "game_hook"]:
 		return "floor_fixture" if _has_token(text, ["coin pusher", "pull tab", "pull tabs", "scratch ticket", "scratch tickets", "slot", "video poker"]) else "surface_item"
 	if clean_type == "service" and _has_token(text, ["deck walk", "relax", "ride", "sand pile", "shuttle", "walk"]):
@@ -731,8 +727,12 @@ static func _intersects_named_rects(rect: Rect2, entries: Array) -> bool:
 	return false
 
 
-static func _person_class(description: String) -> String:
-	var words := _token_text(description)
+static func _person_class(object_data: Dictionary, object_id: String, clean_type: String, clean_prop: String) -> String:
+	var person_semantics := "%s %s %s %s %s %s" % [
+		object_id, clean_type, clean_prop, str(object_data.get("role", "")),
+		str(object_data.get("pose", "")), str(object_data.get("appearance", "")),
+	]
+	var words := _token_text(person_semantics)
 	if _has_token(words, COUNTER_PERSON_TOKENS):
 		return "behind_counter_person"
 	if _has_token(words, SEATED_TOKENS):
@@ -754,7 +754,8 @@ static func _token_text(text: String) -> String:
 static func _has_token(normalized: String, tokens: Array) -> bool:
 	# Rules use lowercase words separated by spaces. Match whole phrases.
 	for token: String in tokens:
-		if normalized.contains(" " + token + " "):
+		# Most keywords are absent. Only build the boundary check on a hit.
+		if normalized.contains(token) and normalized.contains(" " + token + " "):
 			return true
 	return false
 
