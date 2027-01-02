@@ -14,6 +14,21 @@ static var _plans := {}
 static var _art: ImageTexture
 
 
+# A throw keeps the same index on its side of the tray throughout the pour.
+class Throws:
+	var at := PackedInt32Array()
+	var fly := PackedInt32Array()
+	var rise := PackedFloat64Array()
+	var rest := PackedVector2Array()
+	var glint_phase := PackedFloat64Array()
+	var from := PackedVector2Array()
+	var spin := PackedFloat64Array()
+	var turn := PackedFloat64Array()
+	var tilt := PackedFloat64Array()
+	var tone := PackedFloat64Array()
+	var skip := PackedFloat64Array()
+
+
 # One throw per coin: when it leaves the chute, how it flies and where it rests.
 # Coins roll off a steep heap, and once the tray is full the rest go over the lip.
 static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_msec: int) -> Dictionary:
@@ -28,7 +43,7 @@ static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_ms
 	var heap := PackedFloat32Array()
 	heap.resize(COLUMNS)
 	# Each side of the lip is painted separately, in original throw order.
-	var coins := {false: [], true: []}
+	var coins := {false: Throws.new(), true: Throws.new()}
 	for i in count:
 		# The hopper starts slowly, runs hard, then coughs out the last few.
 		var u := float(i) / maxi(1, count - 1)
@@ -50,11 +65,18 @@ static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_ms
 		var hop := rng.randf_range(14, 46)
 		var rise := sqrt(2.0 * GRAVITY * hop)
 		var fall := sqrt(2.0 * maxf(4.0, rest.y - mouth.y + hop) / GRAVITY)
-		coins[over].append({
-			"at": at, "fly": roundi((rise / GRAVITY + fall) * 1000.0), "rise": rise, "rest": rest, "glint_phase": i * 1.7,
-			"from": mouth + Vector2(rng.randf_range(-16, 16), 0), "spin": rng.randf_range(2.5, 5.5), "turn": rng.randf() * TAU,
-			"tilt": rng.randf_range(0.30, 0.62), "tone": rng.randf(), "skip": rng.randf_range(-9, 9),
-		})
+		var side: Throws = coins[over]
+		side.at.append(at)
+		side.fly.append(roundi((rise / GRAVITY + fall) * 1000.0))
+		side.rise.append(rise)
+		side.rest.append(rest)
+		side.glint_phase.append(i * 1.7)
+		side.from.append(mouth + Vector2(rng.randf_range(-16, 16), 0))
+		side.spin.append(rng.randf_range(2.5, 5.5))
+		side.turn.append(rng.randf() * TAU)
+		side.tilt.append(rng.randf_range(0.30, 0.62))
+		side.tone.append(rng.randf())
+		side.skip.append(rng.randf_range(-9, 9))
 	_plans[key] = coins
 	return coins
 
@@ -67,31 +89,31 @@ static func landed(age: int, spread_msec: int) -> float:
 # Draws the coins inside the tray, or the ones that jump the lip. The caller
 # paints the front of the tray between the two.
 static func draw(s, id: String, count: int, mouth: Vector2, tray: Rect2, age: int, spread_msec: int, over: bool, shift: Vector2 = Vector2.ZERO, clock: int = 0) -> void:
-	var coins: Array = _plan(id, count, mouth, tray, spread_msec)[over]
-	if coins.is_empty():
+	var coins: Throws = _plan(id, count, mouth, tray, spread_msec)[over]
+	if coins.at.is_empty():
 		return
-	var falling: Array[Dictionary] = []
-	for coin: Dictionary in coins:
-		var since := age - int(coin.at)
+	var falling := PackedInt32Array()
+	for i in coins.at.size():
+		var since := age - coins.at[i]
 		if since < 0:
 			break
-		if since < int(coin.fly):
-			falling.append(coin)
+		if since < coins.fly[i]:
+			falling.append(i)
 		elif not over:
-			var after := since - int(coin.fly)
-			var place: Vector2 = coin.rest + shift
+			var after := since - coins.fly[i]
+			var place: Vector2 = coins.rest[i] + shift
 			if after < BOUNCE_MSEC:
 				var u := float(after) / BOUNCE_MSEC
-				place += Vector2(coin.skip * (u - 1.0), -9.0 * sin(PI * u) * (1.0 - u * 0.4))
-			_coin(s, place, 8.5, coin.tilt, coin.tone)
-			var glint := sin(clock / 210.0 + coin.glint_phase) - 0.965
+				place += Vector2(coins.skip[i] * (u - 1.0), -9.0 * sin(PI * u) * (1.0 - u * 0.4))
+			_coin(s, place, 8.5, coins.tilt[i], coins.tone[i])
+			var glint := sin(clock / 210.0 + coins.glint_phase[i]) - 0.965
 			if glint > 0.0:
 				_glint(s, place - Vector2(2, 3), minf(1.0, glint * 40.0))
-	for coin in falling:
-		var t := float(age - int(coin.at)) / 1000.0
-		var share := t * 1000.0 / int(coin.fly)
-		var place := Vector2(lerpf(coin.from.x, coin.rest.x, share), coin.from.y - coin.rise * t + 0.5 * GRAVITY * t * t)
-		_coin(s, place + shift, 9.0, absf(cos(coin.turn + coin.spin * t * TAU)), coin.tone)
+	for i in falling:
+		var t := float(age - coins.at[i]) / 1000.0
+		var share := t * 1000.0 / coins.fly[i]
+		var place := Vector2(lerpf(coins.from[i].x, coins.rest[i].x, share), coins.from[i].y - coins.rise[i] * t + 0.5 * GRAVITY * t * t)
+		_coin(s, place + shift, 9.0, absf(cos(coins.turn[i] + coins.spin[i] * t * TAU)), coins.tone[i])
 
 
 # A handful thrown up from a meter that is not a tray.
