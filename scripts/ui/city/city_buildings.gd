@@ -72,9 +72,9 @@ class SceneryGroup extends Node3D:
 					var mesh: Resource = geometry[i]
 					var instance := RenderingServer.instance_create2(mesh.get_rid(), scenario)
 					instances[i] = instance
-					RenderingServer.instance_set_layer_mask(instance, 1)
-					RenderingServer.instance_geometry_set_cast_shadows_setting(instance, RenderingServer.SHADOW_CASTING_SETTING_ON)
-					RenderingServer.instance_geometry_set_flag(instance, RenderingServer.INSTANCE_FLAG_USE_BAKED_LIGHT, baked[i] != 0)
+					# Godot 4.6 creates geometry on layer 1 with shadows and baked light on.
+					if baked[i] == 0:
+						RenderingServer.instance_geometry_set_flag(instance, RenderingServer.INSTANCE_FLAG_USE_BAKED_LIGHT, false)
 					RenderingServer.instance_set_visible(instance, shown)
 				_position_instances()
 			NOTIFICATION_TRANSFORM_CHANGED:
