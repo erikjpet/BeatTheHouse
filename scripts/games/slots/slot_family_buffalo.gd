@@ -140,27 +140,6 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 				if bool(win_plan.get("classic_dual_wild", false)) and reel == 2:
 					placed_symbol = "SUNSET_3X"
 				MathScript.set_cell(result, reel, int(cell.get("row", center_row)), placed_symbol)
-			if int(win_plan.get("extra_reel", -1)) >= 0 and row_count > 1 and not cells_win.is_empty():
-				var extra_index := clampi(int(win_plan.get("extra_reel", 1)), 0, cells_win.size() - 1)
-				var extra_anchor: Dictionary = JsonCoerceScript._copy_dict(cells_win[extra_index])
-				var extra_reel := clampi(int(extra_anchor.get("reel", extra_index)), 0, reel_count - 1)
-				var occupied_rows := {}
-				for cell_value in cells_win:
-					var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-					if int(cell.get("reel", -1)) == extra_reel:
-						occupied_rows[int(cell.get("row", -1))] = true
-				var extra_target := mini(maxi(1, int(win_plan.get("extra_count", 1))), maxi(1, row_count - occupied_rows.size()))
-				for _extra_index in range(extra_target):
-					var extra_row := rng.randi_range(0, row_count - 1)
-					var guard := 0
-					while bool(occupied_rows.get(extra_row, false)) and guard < row_count + 1:
-						extra_row = posmod(extra_row + 1, row_count)
-						guard += 1
-					if bool(occupied_rows.get(extra_row, false)):
-						continue
-					occupied_rows[extra_row] = true
-					MathScript.set_cell(result, extra_reel, extra_row, symbol)
-					cells_win.append({"reel": extra_reel, "row": extra_row})
 			_trim_forced_reel_matches(result, cells_win, symbol)
 			placement = {"kind": "line", "symbol": symbol, "cells": cells_win, "line_index": int(line_plan.get("line_index", center_row))}
 		"free_games":
@@ -1543,7 +1522,7 @@ func _buffalo_true_win_plan(reel_count: int, format_id: String, rng: RngStream, 
 	if rng.randi_range(1, 100) <= (4 if format_id == "video_feature" or format_id == "line_5x3" else 3):
 		wild_cell_index = rng.randi_range(0, safe_reels - 1)
 		wild_symbol = str(WILD_SYMBOLS[rng.randi_range(0, WILD_SYMBOLS.size() - 1)])
-	return {"count": safe_reels, "symbol": symbol, "wild_reel": -1, "wild_cell_index": wild_cell_index, "wild_symbol": wild_symbol, "extra_reel": -1, "extra_count": 0}
+	return {"count": safe_reels, "symbol": symbol, "wild_reel": -1, "wild_cell_index": wild_cell_index, "wild_symbol": wild_symbol}
 
 
 func _buffalo_true_win_profile_plan(reel_count: int, format_id: String, rng: RngStream, definition: Dictionary) -> Dictionary:
@@ -1600,8 +1579,6 @@ func _buffalo_true_win_profile_plan(reel_count: int, format_id: String, rng: Rng
 		"wild_reel": -1,
 		"wild_cell_index": wild_cell_index,
 		"wild_symbol": wild_symbol,
-		"extra_reel": -1,
-		"extra_count": 0,
 	}
 
 
