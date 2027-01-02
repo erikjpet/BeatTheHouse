@@ -5,7 +5,8 @@ const FILED := "scratch_filed_keepsakes"
 
 
 static func copy_key(run_token: String, ticket: Dictionary) -> String:
-	return str(ticket.get("copy_id", "%s/%s" % [run_token, ticket.get("id", "")]))
+	if ticket.has("copy_id"): return str(ticket.copy_id)
+	return "%s/%s" % [run_token, ticket.get("id", "")]
 
 
 static func finished(ticket: Dictionary) -> bool:
