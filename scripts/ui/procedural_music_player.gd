@@ -3843,11 +3843,6 @@ func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_of
 		samples[start + i] += wave[i] * gain
 
 
-# Apply the five millisecond fade before rounding into the Float32 wave.
-func _state_note_release(remaining: int, rate: int) -> float:
-	return minf(1.0, remaining / (0.005 * rate))
-
-
 func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: PackedFloat32Array, start: int) -> PackedFloat32Array:
 	var voice := str(event.voice)
 	var duration := float(event.d) * beat if event.midi else 0.0
@@ -3860,6 +3855,8 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 	var phase_step := TAU * frequency / rate
 	var phase := 0.0
 	var noise_start := posmod(start * 7, rate)
+	# Apply the five millisecond fade before rounding into the Float32 wave.
+	var fade_frames := 0.005 * rate
 	# Choose the oscillator once per note, outside the sample loop.
 	match voice:
 		"chord", "detuned_chord":
@@ -3875,14 +3872,14 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					y += sin(ph * 1.012) * 0.5
 				y *= 0.055 * minf(1.0, t / attack)
 				y *= exp(-maxf(0.0, t - duration) / release)
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"bell":
 			for i in range(count):
 				var t := float(i) / rate
 				var ph := phase_step * i
 				var y := (sin(ph) * 0.7 + sin(ph * 4) * 0.12 * exp(-t * 3)) * (0.85 + 0.15 * sin(TAU * 5.8 * t))
 				y *= _note_decay(t, 0.004, 1.1) * 0.075
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"bass", "dark_bass", "held_bass":
 			var held := voice == "held_bass"
 			var bright := voice == "bass"
@@ -3897,7 +3894,7 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					y = sin(ph * 0.5) * 0.38 + sin(ph) * 0.58 + sin(ph * 2) * 0.05
 				y *= minf(1.0, t / 0.02) if held else _note_decay(t, 0.02, 0.54)
 				y *= 0.22 * exp(-maxf(0.0, t - duration) / release)
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"lead", "slide":
 			var slide := voice == "slide"
 			var decay := 0.3 if event.d < 0.6 else 0.9
@@ -3910,27 +3907,27 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					ph = phase
 				var y := (sin(ph) * 0.82 + sin(ph * 3) * 0.08 + sin(ph * 5) * 0.03) * 0.12
 				y *= _note_decay(t, 0.018, decay) * exp(-maxf(0.0, t - duration) / 0.06)
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"siren":
 			for i in range(count):
 				var t := float(i) / rate
 				phase += phase_step * pow(2.0, 0.01 * sin(TAU * 6 * t))
 				var y := (sin(phase) * 0.7 + sin(phase * 3) * 0.15) * 0.05
 				y *= minf(1.0, t / 0.03) * exp(-maxf(0.0, t - duration) / 0.05)
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"drone":
 			for i in range(count):
 				var t := float(i) / rate
 				var ph := phase_step * i
 				var y := (sin(ph) * 0.8 + sin(ph * 2) * 0.1) * 0.07
 				y *= minf(1.0, t / 0.25) * exp(-maxf(0.0, t - duration) / 0.3)
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"tick":
 			for i in range(count):
 				var t := float(i) / rate
 				var ph := phase_step * i
 				var y := sin(ph) * _note_decay(t, 0.001, 0.025) * 0.08
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"kick":
 			for i in range(count):
 				var t := float(i) / rate
@@ -3938,7 +3935,7 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 				# elapsed time doubles the drop and jumps phase at 180 ms.
 				phase += TAU * (42.0 + 28.0 * maxf(0.0, 1.0 - t / 0.18)) / rate
 				var y := (sin(phase) * 0.72 + sin(TAU * 24.0 * t) * 0.12) * _note_decay(t, 0.014, 0.23) * 0.55
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"snare":
 			# A two-pole 5 kHz low pass for snare noise.
 			var k := tan(PI * 5000.0 / rate)
@@ -3955,19 +3952,19 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 				z1 = 2 * x - a1 * filtered + z2
 				z2 = x - a2 * filtered
 				var y := (filtered * 0.34 + sin(TAU * 155 * t) * 0.26) * _note_decay(t, 0.01, 0.16) * 0.3
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"hat":
 			for i in range(count):
 				var t := float(i) / rate
 				var previous := noise[noise_start + i - 1] if i > 0 else 0.0
 				var y := (noise[noise_start + i] - previous) * _note_decay(t, 0.001, 0.035) * 0.022
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"tom":
 			for i in range(count):
 				var t := float(i) / rate
 				phase += TAU * (70.0 + 40.0 * maxf(0.0, 1.0 - t / 0.25)) / rate
 				var y := sin(phase) * _note_decay(t, 0.006, 0.38) * 0.45
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"clap":
 			var clap_gap := int(0.011 * rate)
 			for i in range(count):
@@ -3976,13 +3973,13 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					var j := i - tap * clap_gap
 					if j >= 0:
 						y += noise[noise_start + j] * _note_decay(float(j) / rate, 0.001, 0.05) * 0.12
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"heart":
 			for i in range(count):
 				var t := float(i) / rate
 				# The note list already places the quieter second hit in showdown.
 				var y := sin(TAU * 52 * t) * _note_decay(t, 0.008, 0.09) * 0.30
-				wave[i] = y * _state_note_release(count - i, rate)
+				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 	return wave
 
 
