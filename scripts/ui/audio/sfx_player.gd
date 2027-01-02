@@ -297,6 +297,7 @@ var _surface_cue_occurrences: Dictionary = {}
 var _surface_last_variation_step: Dictionary = {}
 var _surface_selection_trace: Array = []
 var _surface_voice_serial := 0
+var _checked_loop_serial := 0
 var _slot_audio_profile_cache_key := ""
 var _slot_audio_profile_cache: Dictionary = {}
 var _surface_audio_authority: RefCounted
@@ -1512,6 +1513,10 @@ func _stop_reel_loop() -> void:
 
 
 func _stop_one_shot_loops() -> void:
+	# Only _play can start another voice in this pool.
+	if _checked_loop_serial == _surface_voice_serial:
+		return
+	_checked_loop_serial = _surface_voice_serial
 	for player in _players:
 		if not (player is AudioStreamPlayer):
 			continue
