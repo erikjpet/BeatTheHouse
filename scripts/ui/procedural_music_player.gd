@@ -1041,9 +1041,11 @@ func _consume_music_events(music_state: Dictionary) -> void:
 
 
 func _music_state_with_event_envelope_at_beat(music_state: Dictionary, transport_beat: float) -> Dictionary:
-	var result := music_state.duplicate(true)
 	if _music_event_envelope.is_empty():
-		return result
+		return music_state
+	# Only the top-level win fields change. Mix and effect readers
+	# consume this view immediately, including at a bar boundary.
+	var result := music_state.duplicate(false)
 	result["big_win"] = false
 	result["big_win_bars_remaining"] = 0
 	# The last settled amount can outlive its event. Don't re-trigger a finished win.
@@ -2832,7 +2834,9 @@ func _feed_float_pcm_player(player_id: int, prefill: bool) -> void:
 
 
 static func _music_fx_state_from_environment(environment: Dictionary, heat_level: int, music_state: Dictionary) -> Dictionary:
-	var result := music_state.duplicate(true)
+	# Playback detaches the complete state in update_music_state.
+	# Travel reads this temporary view to build its own mix input.
+	var result := music_state.duplicate(false)
 	result["heat"] = clampi(int(result.get("heat", result.get("heat_level", heat_level))), 0, 100)
 	if not environment.is_empty():
 		result["environment"] = environment_payload(environment)
