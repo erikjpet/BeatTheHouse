@@ -10,6 +10,13 @@ const TAB_FREE := preload("res://assets/audio/roadside_foley/tab_free.wav")
 const LID_STOP := preload("res://assets/audio/roadside_foley/lid_stop.wav")
 const FOIL_PRINT := preload("res://assets/audio/roadside_foley/foil_print.wav")
 
+const TEAR_PATH := "res://assets/audio/roadside_foley/tear.wav"
+const SLEEVE_PATH := "res://assets/audio/roadside_foley/sleeve.wav"
+const ADHESIVE_PATH := "res://assets/audio/roadside_foley/adhesive.wav"
+const FOIL_EDGE_PATH := "res://assets/audio/roadside_foley/foil_edge.wav"
+const FOIL_PAIR_EDGE_PATH := "res://assets/audio/roadside_foley/foil_pair_edge.wav"
+const FOIL_BAND_PATH := "res://assets/audio/roadside_foley/foil_band.wav"
+
 var TEAR: AudioStreamWAV
 var SCRATCH: AudioStreamWAV
 var FLECK: AudioStreamWAV
@@ -48,17 +55,19 @@ var tonal_tail_usec := 0
 func _init(with_ticket_sounds := true) -> void:
 	if not with_ticket_sounds:
 		return
-	TEAR = load("res://assets/audio/roadside_foley/tear.wav") as AudioStreamWAV
 	SCRATCH = load("res://assets/audio/roadside_foley/scratch.wav") as AudioStreamWAV
 	FLECK = load("res://assets/audio/roadside_foley/fleck.wav") as AudioStreamWAV
-	SLEEVE = load("res://assets/audio/roadside_foley/sleeve.wav") as AudioStreamWAV
-	ADHESIVE = load("res://assets/audio/roadside_foley/adhesive.wav") as AudioStreamWAV
-	FOIL_EDGE = load("res://assets/audio/roadside_foley/foil_edge.wav") as AudioStreamWAV
-	FOIL_PAIR_EDGE = load("res://assets/audio/roadside_foley/foil_pair_edge.wav") as AudioStreamWAV
-	FOIL_BAND = load("res://assets/audio/roadside_foley/foil_band.wav") as AudioStreamWAV
 	RETURN_AHEAD = load("res://assets/audio/roadside_foley/return_ahead.wav") as AudioStreamWAV
 	RETURN_EVEN = load("res://assets/audio/roadside_foley/return_even.wav") as AudioStreamWAV
 	RETURN_BEHIND = load("res://assets/audio/roadside_foley/return_behind.wav") as AudioStreamWAV
+	# Without a mat prewarm worker, keep the clips ready after purchase.
+	if OS.has_feature("web") or OS.has_feature("nothreads"):
+		TEAR = load(TEAR_PATH) as AudioStreamWAV
+		SLEEVE = load(SLEEVE_PATH) as AudioStreamWAV
+		ADHESIVE = load(ADHESIVE_PATH) as AudioStreamWAV
+		FOIL_EDGE = load(FOIL_EDGE_PATH) as AudioStreamWAV
+		FOIL_PAIR_EDGE = load(FOIL_PAIR_EDGE_PATH) as AudioStreamWAV
+		FOIL_BAND = load(FOIL_BAND_PATH) as AudioStreamWAV
 
 
 func _ready() -> void:

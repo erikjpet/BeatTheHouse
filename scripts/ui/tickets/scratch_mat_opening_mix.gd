@@ -28,6 +28,17 @@ var heard := {}
 var landed := false
 
 
+# Prepare wrapper sounds with the mat, during ticket delivery on desktop.
+func _init() -> void:
+	super()
+	TEAR = preload(TEAR_PATH)
+	SLEEVE = preload(SLEEVE_PATH)
+	ADHESIVE = preload(ADHESIVE_PATH)
+	FOIL_EDGE = preload(FOIL_EDGE_PATH)
+	FOIL_PAIR_EDGE = preload(FOIL_PAIR_EDGE_PATH)
+	FOIL_BAND = preload(FOIL_BAND_PATH)
+
+
 func use_mat(active_run: RunState, at_home: bool) -> void:
 	if run != active_run or home != at_home:
 		groups.clear()
