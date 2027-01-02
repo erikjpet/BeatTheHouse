@@ -61,23 +61,23 @@ static func _yield_if_needed(frame_boundary: Signal, started: int) -> int:
 # such as Claw's chute fields. Keep the original keys in the copy.
 # Nil through String are safe leaves in both checks.
 static func _cacheable(value: Variant, json_only: bool) -> bool:
-	match typeof(value):
-		TYPE_DICTIONARY:
-			for key in value:
-				if key is not String and key is not StringName and (json_only or not _cacheable(key, false)):
-					return false
-				var child: Variant = value[key]
-				if typeof(child) > TYPE_STRING and not _cacheable(child, json_only):
-					return false
-		TYPE_ARRAY:
-			for child in value:
-				if typeof(child) > TYPE_STRING and not _cacheable(child, json_only):
-					return false
-		TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL:
-			return false
-		_:
-			return not json_only or typeof(value) <= TYPE_STRING
-	return true
+	if value is Dictionary:
+		var fields: Dictionary = value
+		for key in fields:
+			if key is not String and key is not StringName and (json_only or not _cacheable(key, false)):
+				return false
+			var child: Variant = fields[key]
+			if typeof(child) > TYPE_STRING and not _cacheable(child, json_only):
+				return false
+		return true
+	if value is Array:
+		for child in value as Array:
+			if typeof(child) > TYPE_STRING and not _cacheable(child, json_only):
+				return false
+		return true
+	if json_only:
+		return typeof(value) <= TYPE_STRING
+	return typeof(value) not in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL]
 
 
 func matches(environment: Dictionary, exact_only := false) -> bool:
