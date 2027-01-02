@@ -105,7 +105,7 @@ func open(machine: Dictionary, mode: String, stake: int, rng: RngStream, params:
 		"active_ball_count": 0,
 		"launch_power": int(params.get("launch_power", _default_launch_power(mode, rng))),
 		"launch_angle_degrees": 0,
-		"launch_start": _point_payload(_launch_start_for_angle(mode, 0)),
+		"launch_start": _point_payload(_launch_start_for_angle(0)),
 		"launch_start_manual": false,
 		"launch_meter_offset_msec": session_seed % LAUNCH_METER_PERIOD_MSEC,
 		"skill_power_target": clampi(int(round(float(compiled.get("skill_power", 0.82)) * 100.0)), LAUNCH_METER_MIN_POWER, LAUNCH_METER_MAX_POWER),
@@ -137,14 +137,14 @@ func open(machine: Dictionary, mode: String, stake: int, rng: RngStream, params:
 		"video_jackpots": 0,
 		"video_completed_banks": 0,
 		"video_multiball_ready": false,
-		"physics": _physics_from_point(_launch_start_for_angle(mode, 0), "plunger"),
+		"physics": _physics_from_point(_launch_start_for_angle(0), "plunger"),
 		"physics_tick_budget": 0,
 		"physics_frame_index": 0,
 		"last_launch_skill": {},
 		"launch_skill": {},
 		"animation_duration_msec": 1600,
 	}
-	_refresh_launch_state(active, mode, false, {})
+	_refresh_launch_state(active, false, {})
 	_refresh_active(active, sim, [], [])
 	return active
 
@@ -165,26 +165,26 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	var local_events: Array = []
 	var local_trajectory: Array = []
 	if action_id.begins_with("slot_bonus_aim_"):
-		_apply_direct_aim(active, mode, action_id)
+		_apply_direct_aim(active, action_id)
 		machine["active_bonus"] = active
 		return SlotMachineState.bonus_step_result(false, 0, "Aim set.", active)
 	if action_id.begins_with("slot_bonus_start_"):
-		_apply_direct_start(active, mode, action_id)
+		_apply_direct_start(active, action_id)
 		machine["active_bonus"] = active
 		return SlotMachineState.bonus_step_result(false, 0, "Launch point set.", active)
 	if action_id.begins_with("slot_bonus_power_") and action_id != "slot_bonus_power_down" and action_id != "slot_bonus_power_up":
 		_apply_direct_power(active, action_id)
-		_refresh_launch_state(active, mode, false, ui_state)
+		_refresh_launch_state(active, false, ui_state)
 		machine["active_bonus"] = active
 		return SlotMachineState.bonus_step_result(false, 0, "Launch power set.", active)
 	if action_id == "slot_bonus_power_down":
 		active["launch_power"] = clampi(int(active.get("launch_power", 70)) - 6, 20, 100)
-		_refresh_launch_state(active, mode, false, ui_state)
+		_refresh_launch_state(active, false, ui_state)
 		machine["active_bonus"] = active
 		return SlotMachineState.bonus_step_result(false, 0, "Soft shot.", active)
 	if action_id == "slot_bonus_power_up":
 		active["launch_power"] = clampi(int(active.get("launch_power", 70)) + 6, 20, 100)
-		_refresh_launch_state(active, mode, false, ui_state)
+		_refresh_launch_state(active, false, ui_state)
 		machine["active_bonus"] = active
 		return SlotMachineState.bonus_step_result(false, 0, "Hard shot.", active)
 	var live_before: bool = sim.active_ball_count() > 0
@@ -195,7 +195,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 			_log_input(active, action_id)
 			message = "Left flipper."
 		else:
-			_adjust_aim(active, mode, -AIM_STEP)
+			_adjust_aim(active, -AIM_STEP)
 			machine["active_bonus"] = active
 			return SlotMachineState.bonus_step_result(false, 0, "Aim left.", active)
 	elif action_id == "slot_bonus_right":
@@ -204,7 +204,7 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 			_log_input(active, action_id)
 			message = "Right flipper."
 		else:
-			_adjust_aim(active, mode, AIM_STEP)
+			_adjust_aim(active, AIM_STEP)
 			machine["active_bonus"] = active
 			return SlotMachineState.bonus_step_result(false, 0, "Aim right.", active)
 	elif action_id == "slot_bonus_both" and live_before:
@@ -213,13 +213,13 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 		message = "Both flippers."
 	elif action_id == "slot_bonus_launch":
 		if not live_before and int(active.get("balls_remaining", 0)) > 0:
-			_refresh_launch_state(active, mode, true, ui_state)
+			_refresh_launch_state(active, true, ui_state)
 			if sim.tilted:
 				sim.tilted = false
 				sim.tilt_meter = 0.0
 				sim.nudge_pending = false
 			active["launches_used"] = int(active.get("launches_used",sim.balls_launched))+1
-			sim.launch_ball(_launch_params(active, mode))
+			sim.launch_ball(_launch_params(active))
 			launched_now = true
 			if mode == "video_feature" and int(_dict(sim.compact_snapshot()).get("balls_launched", 0)) == 1:
 				sim.launch_ball({"power": 0.68, "aim": -0.28, "position": Vector2(0.42, 0.135)})
@@ -952,19 +952,17 @@ static func _layout_view(layout: Dictionary) -> Dictionary:
 	}
 
 
-func _refresh_launch_state(active: Dictionary, mode: String, sampled: bool, ui_state: Dictionary) -> void:
-	var skill := _launch_skill_snapshot(active, mode, int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", 0))), int(active.get("launch_power", 70)), sampled)
+func _refresh_launch_state(active: Dictionary, sampled: bool, ui_state: Dictionary) -> void:
+	var time_msec := int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", 0)))
+	var skill := launch_meter_snapshot(active, time_msec, sampled)
 	active["launch_skill"] = skill
 	if sampled:
 		active["last_launch_skill"] = skill.duplicate(true)
 
 
 static func launch_meter_snapshot(active: Dictionary, time_msec: int, sampled: bool = false) -> Dictionary:
-	return _launch_skill_snapshot(active, str(active.get("mode", "em_bumper_drop")), time_msec, int(active.get("launch_power", 70)), sampled)
-
-
-static func _launch_skill_snapshot(active: Dictionary, mode: String, time_msec: int, power: int, sampled: bool) -> Dictionary:
-	var target_power := clampi(power, LAUNCH_METER_MIN_POWER, LAUNCH_METER_MAX_POWER)
+	var angle := int(active.get("launch_angle_degrees", 0))
+	var target_power := clampi(int(active.get("launch_power", 70)), LAUNCH_METER_MIN_POWER, LAUNCH_METER_MAX_POWER)
 	var sampled_power := _launch_meter_power(active, time_msec, target_power)
 	var sweet := clampi(int(active.get("skill_power_target", LAUNCH_METER_DEFAULT_SWEET_POWER)), LAUNCH_METER_MIN_POWER, LAUNCH_METER_MAX_POWER)
 	var sweet_width := maxi(LAUNCH_METER_SWEET_WIDTH, int(active.get("skill_power_width", LAUNCH_METER_SWEET_WIDTH)))
@@ -986,14 +984,14 @@ static func _launch_skill_snapshot(active: Dictionary, mode: String, time_msec: 
 		"sweet_meter": snappedf(_power_to_meter(sweet), 0.001),
 		"error": error,
 		"rating": rating,
-		"angle_degrees": int(active.get("launch_angle_degrees", 0)),
-		"launch_start": _point_payload(_vector2(active.get("launch_start", _launch_start_for_angle(mode, int(active.get("launch_angle_degrees", 0)))), _launch_start_for_angle(mode, int(active.get("launch_angle_degrees", 0))))),
+		"angle_degrees": angle,
+		"launch_start": _point_payload(_vector2(active.get("launch_start"), _launch_start_for_angle(angle))),
 		"controlled": true,
 		"timed": true,
 	}
 
 
-func _launch_params(active: Dictionary, mode: String) -> Dictionary:
+func _launch_params(active: Dictionary) -> Dictionary:
 	var skill: Dictionary = _dict(active.get("last_launch_skill", active.get("launch_skill", {})))
 	var sampled_power := int(skill.get("power", active.get("launch_power", 70)))
 	var aim := clampf(float(int(active.get("launch_angle_degrees", 0))) / 60.0, -1.0, 1.0)
@@ -1005,28 +1003,30 @@ func _launch_params(active: Dictionary, mode: String) -> Dictionary:
 	return {
 		"power": clampf(float(sampled_power) / 100.0, 0.0, 1.0),
 		"aim": aim,
-		"position": _vector2(active.get("launch_start", _launch_start_for_angle(mode, 0)), _launch_start_for_angle(mode, 0)),
+		"position": _vector2(active.get("launch_start"), _launch_start_for_angle(0)),
 	}
 
 
-func _adjust_aim(active: Dictionary, mode: String, delta: int) -> void:
-	active["launch_angle_degrees"] = clampi(int(active.get("launch_angle_degrees", 0)) + delta, AIM_MIN, AIM_MAX)
-	active["selected_lane"] = _lane_for_angle(int(active.get("launch_angle_degrees", 0)))
+func _adjust_aim(active: Dictionary, delta: int) -> void:
+	var angle := clampi(int(active.get("launch_angle_degrees", 0)) + delta, AIM_MIN, AIM_MAX)
+	active["launch_angle_degrees"] = angle
+	active["selected_lane"] = _lane_for_angle(angle)
 	active["selected_path"] = active["selected_lane"]
+	var start := _launch_start_for_angle(angle)
 	if not bool(active.get("launch_start_manual", false)):
-		active["launch_start"] = _point_payload(_launch_start_for_angle(mode, int(active.get("launch_angle_degrees", 0))))
-	active["physics"] = _physics_from_point(_vector2(active.get("launch_start", _launch_start_for_angle(mode, int(active.get("launch_angle_degrees", 0)))), _launch_start_for_angle(mode, int(active.get("launch_angle_degrees", 0)))), "plunger")
-	_refresh_launch_state(active, mode, false, {})
+		active["launch_start"] = _point_payload(start)
+	active["physics"] = _physics_from_point(_vector2(active.get("launch_start"), start), "plunger")
+	_refresh_launch_state(active, false, {})
 
 
-func _apply_direct_aim(active: Dictionary, mode: String, action_id: String) -> void:
+func _apply_direct_aim(active: Dictionary, action_id: String) -> void:
 	var index := _indexed_action_value(action_id, "slot_bonus_aim_", DIRECT_AIM_STEPS)
 	var ratio := float(maxi(0, index)) / float(DIRECT_AIM_STEPS)
 	active["launch_angle_degrees"] = int(round(lerpf(float(AIM_MIN), float(AIM_MAX), ratio)))
-	_adjust_aim(active, mode, 0)
+	_adjust_aim(active, 0)
 
 
-func _apply_direct_start(active: Dictionary, mode: String, action_id: String) -> void:
+func _apply_direct_start(active: Dictionary, action_id: String) -> void:
 	var index := _indexed_action_value(action_id, "slot_bonus_start_", DIRECT_START_STEPS)
 	var ratio := float(maxi(0, index)) / float(DIRECT_START_STEPS)
 	var start := Vector2(lerpf(0.10, 0.90, ratio), 0.075)
@@ -1035,7 +1035,7 @@ func _apply_direct_start(active: Dictionary, mode: String, action_id: String) ->
 	active["selected_lane"] = "left" if ratio < 0.34 else "right" if ratio > 0.66 else "center"
 	active["selected_path"] = active["selected_lane"]
 	active["physics"] = _physics_from_point(start, "plunger")
-	_refresh_launch_state(active, mode, false, {})
+	_refresh_launch_state(active, false, {})
 
 
 func _apply_direct_power(active: Dictionary, action_id: String) -> void:
@@ -1139,7 +1139,7 @@ func _lane_for_angle(angle: int) -> String:
 	return "center"
 
 
-static func _launch_start_for_angle(_mode: String, angle_degrees: int) -> Vector2:
+static func _launch_start_for_angle(angle_degrees: int) -> Vector2:
 	var ratio := clampf(float(angle_degrees - AIM_MIN) / float(AIM_MAX - AIM_MIN), 0.0, 1.0)
 	return Vector2(lerpf(0.10, 0.90, ratio), 0.075)
 
