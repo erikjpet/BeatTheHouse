@@ -183,22 +183,24 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color,
 			buffer.append_array(cached[1])
 			continue
 		var row_buffer := PackedFloat32Array()
-		var column := 0
-		while column < samples.size():
-			var alpha_bucket := _alpha_bucket(int(samples[column]))
-			if alpha_bucket <= 0:
-				column += 1
+		var run_start := 0
+		var alpha_bucket := 0
+		# Round opacity up in steps of eight. A final clear sample closes
+		# the last run without reading the next row.
+		for column in samples.size() + 1:
+			var sample := int(samples[column]) if column < samples.size() else 0
+			var next_bucket := (clampi(sample, 0, 255) + 7) >> 3
+			if next_bucket == alpha_bucket:
 				continue
-			var run_start := column
-			column += 1
-			while column < samples.size() and _alpha_bucket(int(samples[column])) == alpha_bucket:
-				column += 1
-			var alpha := float(alpha_bucket) / 32.0 * opacity
-			var run_rect := Rect2(
-				art_frame.position + Vector2(float(column_start + run_start) * sample_size.x, float(row) * sample_size.y),
-				Vector2(float(column - run_start) * sample_size.x + 0.20, sample_size.y + 0.20)
-			)
-			_append_run(row_buffer, run_rect, row, alpha, dark)
+			if alpha_bucket > 0:
+				var alpha := float(alpha_bucket) / 32.0 * opacity
+				var run_rect := Rect2(
+					art_frame.position + Vector2(float(column_start + run_start) * sample_size.x, float(row) * sample_size.y),
+					Vector2(float(column - run_start) * sample_size.x + 0.20, sample_size.y + 0.20)
+				)
+				_append_run(row_buffer, run_rect, row, alpha, dark)
+			run_start = column
+			alpha_bucket = next_bucket
 		_row_batches[key] = [samples, row_buffer]
 		buffer.append_array(row_buffer)
 	if _sweeping:
@@ -249,9 +251,3 @@ static func _foil_colors(palette: Dictionary) -> Array:
 	var accent := Color(str(palette.get("accent","#b44961")))
 	var base := Color("#a6b4c3").lerp(latex,0.17)
 	return [base,Color("#39485c").lerp(accent,0.13),Color("#f4fcff")]
-
-
-static func _alpha_bucket(alpha: int) -> int:
-	if alpha <= 0:
-		return 0
-	return clampi(ceili(float(alpha) / 8.0), 1, 32)
