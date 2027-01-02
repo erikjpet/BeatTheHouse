@@ -116,35 +116,17 @@ static func build(panel: PlacementPanel) -> void:
 	panel._slot_visibility_row.add_theme_constant_override("separation", 4)
 	panel._slot_visibility_row.visible = canvas.developer_slot_placement_mode
 	stack.add_child(panel._slot_visibility_row)
-	panel._slot_show_empty_button = CheckBox.new()
-	panel._slot_show_empty_button.name = "ShowEmptyCapacity"
-	panel._slot_show_empty_button.text = "Empty slots"
-	panel._slot_show_empty_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._slot_show_empty_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._slot_show_empty_button.size_flags_stretch_ratio = 1.0
-	panel._slot_show_empty_button.button_pressed = slot_model.slot_show_empty_capacity
-	panel._slot_show_empty_button.tooltip_text = "Show unused capacity in the active family. Required missing positions stay visible."
-	panel._slot_show_empty_button.toggled.connect(canvas.set_developer_slot_show_empty_capacity)
+	panel._slot_show_empty_button = _visibility_filter("ShowEmptyCapacity", "Empty slots",
+		slot_model.slot_show_empty_capacity, canvas.set_developer_slot_show_empty_capacity,
+		"Show unused capacity in the active family. Required missing positions stay visible.")
 	panel._slot_visibility_row.add_child(panel._slot_show_empty_button)
-	panel._slot_show_reserves_button = CheckBox.new()
-	panel._slot_show_reserves_button.name = "ShowRuntimeReserves"
-	panel._slot_show_reserves_button.text = "Reserves"
-	panel._slot_show_reserves_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._slot_show_reserves_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._slot_show_reserves_button.size_flags_stretch_ratio = 1.0
-	panel._slot_show_reserves_button.button_pressed = slot_model.slot_show_runtime_reserves
-	panel._slot_show_reserves_button.tooltip_text = "Show positions reserved for delivery and other runtime-injected content."
-	panel._slot_show_reserves_button.toggled.connect(canvas.set_developer_slot_show_runtime_reserves)
+	panel._slot_show_reserves_button = _visibility_filter("ShowRuntimeReserves", "Reserves",
+		slot_model.slot_show_runtime_reserves, canvas.set_developer_slot_show_runtime_reserves,
+		"Show positions reserved for delivery and other runtime-injected content.")
 	panel._slot_visibility_row.add_child(panel._slot_show_reserves_button)
-	panel._slot_edit_shared_button = CheckBox.new()
-	panel._slot_edit_shared_button.name = "EditSharedRoomSlots"
-	panel._slot_edit_shared_button.text = "Shared room"
-	panel._slot_edit_shared_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._slot_edit_shared_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._slot_edit_shared_button.size_flags_stretch_ratio = 1.0
-	panel._slot_edit_shared_button.button_pressed = slot_model.slot_edit_shared_in_scenario
-	panel._slot_edit_shared_button.tooltip_text = "Exact scenarios normally lock room-shared fixed, event, reserve, and exit positions. Enable only to deliberately change the base room; doing so resets completion for that room and all of its scenarios."
-	panel._slot_edit_shared_button.toggled.connect(canvas.set_developer_slot_edit_shared_in_scenario)
+	panel._slot_edit_shared_button = _visibility_filter("EditSharedRoomSlots", "Shared room",
+		slot_model.slot_edit_shared_in_scenario, canvas.set_developer_slot_edit_shared_in_scenario,
+		"Exact scenarios normally lock room-shared fixed, event, reserve, and exit positions. Enable only to deliberately change the base room; doing so resets completion for that room and all of its scenarios.")
 	panel._slot_edit_shared_button.visible = canvas.developer_slot_placement_mode and slot_model.slot_has_active_scenario()
 	panel._slot_visibility_row.add_child(panel._slot_edit_shared_button)
 
@@ -230,25 +212,15 @@ static func build(panel: PlacementPanel) -> void:
 	layout_actions.custom_minimum_size.y = PANEL_CONTROL_HEIGHT
 	layout_actions.add_theme_constant_override("separation", 4)
 	stack.add_child(layout_actions)
-	panel._layout_save_next_button = Button.new()
+	panel._layout_save_next_button = _action_button("Save & Load Next Missing", editor.save_and_load_next_slot_layout,
+		"Save this reviewed layout, then immediately generate the next missing environment/scenario layout.")
 	panel._layout_save_next_button.name = "SaveAndLoadNextLayout"
-	panel._layout_save_next_button.text = "Save & Load Next Missing"
-	panel._layout_save_next_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._layout_save_next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._layout_save_next_button.size_flags_stretch_ratio = 1.0
-	panel._layout_save_next_button.tooltip_text = "Save this reviewed layout, then immediately generate the next missing environment/scenario layout."
 	panel._layout_save_next_button.visible = canvas.developer_slot_placement_mode
-	panel._layout_save_next_button.pressed.connect(editor.save_and_load_next_slot_layout)
 	layout_actions.add_child(panel._layout_save_next_button)
-	panel._layout_save_button = Button.new()
+	panel._layout_save_button = _action_button("Save Current Layout", editor.save_current_slot_layout,
+		"Save every active slot position for this exact environment and scenario layout, then update completion coverage.")
 	panel._layout_save_button.name = "SaveCurrentLayout"
-	panel._layout_save_button.text = "Save Current Layout"
-	panel._layout_save_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._layout_save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._layout_save_button.size_flags_stretch_ratio = 1.0
-	panel._layout_save_button.tooltip_text = "Save every active slot position for this exact environment and scenario layout, then update completion coverage."
 	panel._layout_save_button.visible = canvas.developer_slot_placement_mode
-	panel._layout_save_button.pressed.connect(editor.save_current_slot_layout)
 	layout_actions.add_child(panel._layout_save_button)
 
 	var actions := HBoxContainer.new()
@@ -256,29 +228,14 @@ static func build(panel: PlacementPanel) -> void:
 	actions.custom_minimum_size.y = PANEL_CONTROL_HEIGHT
 	actions.add_theme_constant_override("separation", 4)
 	stack.add_child(actions)
-	panel._lock_button = Button.new()
-	panel._lock_button.text = "Lock"
-	panel._lock_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._lock_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._lock_button.size_flags_stretch_ratio = 1.0
-	panel._lock_button.tooltip_text = "Save the current object or four-family slot position."
-	panel._lock_button.pressed.connect(editor.lock_active_placement)
+	panel._lock_button = _action_button("Lock", editor.lock_active_placement,
+		"Save the current object or four-family slot position.")
 	actions.add_child(panel._lock_button)
-	var cancel_button := Button.new()
+	var cancel_button := _action_button("Cancel", editor.cancel_active_placement_preview)
 	cancel_button.name = "CancelPlacement"
-	cancel_button.text = "Cancel"
-	cancel_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	cancel_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cancel_button.size_flags_stretch_ratio = 1.0
-	cancel_button.pressed.connect(editor.cancel_active_placement_preview)
 	actions.add_child(cancel_button)
-	panel._reset_button = Button.new()
-	panel._reset_button.text = "Reset"
-	panel._reset_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._reset_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._reset_button.size_flags_stretch_ratio = 1.0
-	panel._reset_button.tooltip_text = "Remove the local override for this room/object pair."
-	panel._reset_button.pressed.connect(editor.reset_active_placement)
+	panel._reset_button = _action_button("Reset", editor.reset_active_placement,
+		"Remove the local override for this room/object pair.")
 	actions.add_child(panel._reset_button)
 	var project_actions := HBoxContainer.new()
 	project_actions.name = "ProjectActions"
@@ -286,22 +243,36 @@ static func build(panel: PlacementPanel) -> void:
 	project_actions.custom_minimum_size.y = PANEL_CONTROL_HEIGHT
 	project_actions.add_theme_constant_override("separation", 4)
 	stack.add_child(project_actions)
-	panel._promote_button = Button.new()
+	panel._promote_button = _action_button("Save to Project", editor.save_active_placement_to_project,
+		"Lock the pending position and promote all locked positions into a writable source checkout.")
 	panel._promote_button.name = "SavePlacementToProject"
-	panel._promote_button.text = "Save to Project"
-	panel._promote_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._promote_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._promote_button.size_flags_stretch_ratio = 1.0
-	panel._promote_button.tooltip_text = "Lock the pending position and promote all locked positions into a writable source checkout."
-	panel._promote_button.pressed.connect(editor.save_active_placement_to_project)
 	panel._promote_button.visible = not PlacementPanel.PersistencePathsScript.distribution_build()
 	project_actions.add_child(panel._promote_button)
-	panel._export_button = Button.new()
+	panel._export_button = _action_button("Export Report", editor.export_active_placement_report,
+		"Lock the pending position and export the complete effective placement authority to a shareable JSON report. Works from an EXE build.")
 	panel._export_button.name = "ExportPlacementReport"
-	panel._export_button.text = "Export Report"
-	panel._export_button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
-	panel._export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel._export_button.size_flags_stretch_ratio = 1.0
-	panel._export_button.tooltip_text = "Lock the pending position and export the complete effective placement authority to a shareable JSON report. Works from an EXE build."
-	panel._export_button.pressed.connect(editor.export_active_placement_report)
 	project_actions.add_child(panel._export_button)
+
+
+static func _action_button(caption: String, action: Callable, hint := "") -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_stretch_ratio = 1.0
+	button.tooltip_text = hint
+	button.pressed.connect(action)
+	return button
+
+
+static func _visibility_filter(node_name: String, caption: String, enabled: bool, toggle: Callable, hint: String) -> CheckBox:
+	var button := CheckBox.new()
+	button.name = node_name
+	button.text = caption
+	button.custom_minimum_size = Vector2(0.0, PANEL_CONTROL_HEIGHT)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_stretch_ratio = 1.0
+	button.button_pressed = enabled
+	button.tooltip_text = hint
+	button.toggled.connect(toggle)
+	return button
