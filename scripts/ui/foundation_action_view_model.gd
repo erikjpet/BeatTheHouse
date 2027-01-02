@@ -282,9 +282,7 @@ static func preserved_game_surface_preference_state(host: Variant, ui_state: Dic
 	var preserved: Dictionary = {}
 	var preference_keys = host.GAME_SURFACE_UI_PREFERENCE_KEYS.duplicate()
 	if host.current_game != null and host.run_state != null and not host.run_state.current_environment.is_empty():
-		var surface = host.current_game.surface_state(host.run_state, host.run_state.current_environment, ui_state)
-		var module_keys: Array = surface.get("surface_ui_preference_keys", []) if typeof(surface.get("surface_ui_preference_keys", [])) == TYPE_ARRAY else []
-		for module_key_value in module_keys:
+		for module_key_value in host.current_game.surface_preference_keys(host.run_state, host.run_state.current_environment, ui_state):
 			var module_key = str(module_key_value).strip_edges()
 			if not module_key.is_empty() and not preference_keys.has(module_key):
 				preference_keys.append(module_key)

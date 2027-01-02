@@ -14,6 +14,7 @@ const Glitch := preload("res://scripts/games/video_poker/payout_glitch.gd")
 
 const HAND_SIZE := 5
 const PENDING_HAND_UI_KEY := "pending_hand_ui"
+const PREFERENCE_KEYS := ["easy_mode", "jam"]
 const FLIP_CHANNEL := "video_poker_flip"
 const FLIP_DURATION_MSEC := 760
 const RANK_JACK := 11
@@ -96,6 +97,13 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 		_hand_count(state),
 	]
 	return result
+
+
+func surface_preference_keys(run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> Array:
+	# Keep the live hand and Poker Hat job on the normal projection path.
+	if ui_state.get("hand_active", false) or ui_state.get("double_active", false) or not _strategy_hint_job.is_empty():
+		return super.surface_preference_keys(run_state, environment, ui_state)
+	return PREFERENCE_KEYS
 
 
 # Provides display/input state for the screen without mutating RunState.
@@ -207,7 +215,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 
 	var spec: Dictionary = GameModule.surface_spec({
 		"surface_renderer": "card_machine",
-		"surface_ui_preference_keys": ["easy_mode", "jam"],
+		"surface_ui_preference_keys": PREFERENCE_KEYS.duplicate(),
 		"room_focus_size": VideoPokerRendererScript.DESIGN_SIZE,
 		"surface_back_rect": {"x": 796, "y": 29, "w": 86, "h": 34},
 		"easy_mode": ui.easy_mode,

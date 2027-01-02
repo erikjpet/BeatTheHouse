@@ -194,6 +194,10 @@ func surface_state(_run_state: RunState, _environment: Dictionary, _ui_state: Di
 	return {}
 
 
+func surface_preference_keys(run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> Array:
+	return _owned_array(surface_state(run_state, environment, ui_state).get("surface_ui_preference_keys"))
+
+
 func defers_embedded_action_presentation_refresh(_run_state: RunState, _environment: Dictionary) -> bool:
 	return false
 
