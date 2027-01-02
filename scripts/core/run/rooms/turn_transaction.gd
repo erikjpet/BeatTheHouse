@@ -241,8 +241,19 @@ static func detached_environment_turn_candidate(run: RunState, slot_control_only
 	candidate._crew_job_host_capability = run._crew_job_host_capability
 	candidate._crew_recruitment_host_capability = run._crew_recruitment_host_capability
 	candidate._crew_heist_host_capability = run._crew_heist_host_capability
-	# Town and Numbers restores detach their inputs before any turn can run.
-	apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run, true, slot_control_only), false)
+	# Copy the city while restoring the independent room, Town and Numbers.
+	# Neither side writes to the live run. Join before exposing the candidate.
+	var world := run.world_map
+	var parallel: bool = not slot_control_only and not world.is_empty() and run.get_script() == RunState \
+			and Thread.is_main_thread() and not OS.has_feature("web") and OS.get_processor_count() > 2
+	if parallel:
+		var pending: Array[Dictionary] = []
+		var task := WorkerThreadPool.add_task(func(): pending.append(world.duplicate(true)), true)
+		apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run, true, false, true), false)
+		WorkerThreadPool.wait_for_task_completion(task)
+		candidate.world_map = world.duplicate(true) if pending.is_empty() else pending[0]
+	else:
+		apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run, true, slot_control_only), false)
 	return candidate
 
 
@@ -389,7 +400,7 @@ static func environment_turn_publish_snapshot(run: RunState, live: RunState = nu
 	return snapshot
 
 
-static func environment_turn_snapshot(run: RunState, immediate_restore: bool = false, slot_control_only := false) -> Dictionary:
+static func environment_turn_snapshot(run: RunState, immediate_restore: bool = false, slot_control_only := false, defer_world_copy := false) -> Dictionary:
 	var snapshot: Dictionary = {}
 	for field_name in RunState.TURN_TRANSACTION_SCALAR_FIELDS:
 		snapshot[field_name] = run.get(field_name)
@@ -416,6 +427,8 @@ static func environment_turn_snapshot(run: RunState, immediate_restore: bool = f
 			snapshot[field_name] = history_value.duplicate(false) if typeof(history_value) == TYPE_ARRAY else []
 		elif field_name == "current_environment":
 			collection_graph[field_name] = transaction_environment
+		elif defer_world_copy and field_name == "world_map":
+			collection_graph[field_name] = {}
 		elif field_name == "grand_casino_room_states":
 			collection_graph[field_name] = transaction_rooms
 		else:
