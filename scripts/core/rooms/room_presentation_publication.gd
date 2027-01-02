@@ -255,7 +255,9 @@ static func _turn_room_inputs(room: Dictionary, phase_write: bool) -> PackedByte
 		state["phase_action_counter"] = 0
 		stable["scenario_state"] = state
 		stable["scenario_phase_action_counter"] = 0
-	else:
+	# Paid Slot turns can advance the cabinet clock and both phase counters.
+	# Only normalize an integer revision after the full room comparison.
+	if stable.get("environment_runtime_revision") is int:
 		stable["environment_runtime_revision"] = 0
 	return var_to_bytes(stable)
 
@@ -275,7 +277,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int, ph
 	if phase_write:
 		var counter: Variant = _environment.get("scenario_phase_action_counter")
 		var state := _dict(_environment.get("scenario_state"))
-		if slot_write or not counter is int or counter < 0 or not is_same(state.get("phase_action_counter"), counter) \
+		if not counter is int or counter < 0 or not is_same(state.get("phase_action_counter"), counter) \
 				or not shell.get("scenario_phase_action_counter") is int \
 				or not _dict(shell.get("scenario_state")).get("phase_action_counter") is int:
 			return null
@@ -283,7 +285,7 @@ func advanced_turn_counter(environment: Dictionary, previous: int, next: int, ph
 		updated["phase_action_counter"] = counter + (next - previous)
 		expected["scenario_state"] = updated
 		expected["scenario_phase_action_counter"] = updated["phase_action_counter"]
-	elif slot_write:
+	if slot_write:
 		expected["active_game_id"] = "slot"
 		expected["environment_runtime_revision"] = environment["environment_runtime_revision"]
 	var game_inputs := _game_authority_input_view(environment)
