@@ -1904,16 +1904,7 @@ func _hit_rect_from_source(source: Variant) -> Rect2:
 		return _design_rect_to_board(rect_value as Rect2)
 	if typeof(rect_value) != TYPE_DICTIONARY:
 		return Rect2()
-	var data: Dictionary = rect_value
-	var x := float(data.get("x", data.get("left", 0.0)))
-	var y := float(data.get("y", data.get("top", 0.0)))
-	var width := float(data.get("w", data.get("width", -1.0)))
-	var height := float(data.get("h", data.get("height", -1.0)))
-	if width < 0.0 and data.has("right"):
-		width = float(data.get("right", x)) - x
-	if height < 0.0 and data.has("bottom"):
-		height = float(data.get("bottom", y)) - y
-	return _design_rect_to_board(Rect2(Vector2(x, y), Vector2(maxf(0.0, width), maxf(0.0, height))))
+	return _design_rect_to_board(_surface_state_rect(rect_value))
 
 
 func _screen_to_board(point: Vector2) -> Vector2:
