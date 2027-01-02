@@ -2505,7 +2505,7 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 			for player: AudioStreamPlayer in _feature_send_players.values():
 				player.volume_db = MUSIC_MIN_VOLUME_DB
 		else:
-			_apply_music_send_matrix(_scaled_music_send_matrix(sends, 0.72), _current_feature_stem_set, _feature_send_players, true)
+			_apply_music_send_matrix(sends, _current_feature_stem_set, _feature_send_players, true)
 		if not _state_layer_streams.is_empty():
 			var volumes := _music_role_volume_db_map(_music_mix_live)
 			_balance_state_sends(sends, state_fx, volumes)
@@ -2666,17 +2666,6 @@ static func _music_send_matrix_from_vector(vector: Dictionary) -> Dictionary:
 	}
 
 
-static func _scaled_music_send_matrix(matrix: Dictionary, scale: float) -> Dictionary:
-	var result := {}
-	for effect_value in matrix.keys():
-		var roles := _copy_dict_static(matrix.get(effect_value, {}))
-		var scaled_roles := {}
-		for role_value in roles.keys():
-			scaled_roles[role_value] = float(roles.get(role_value, 0.0)) * scale
-		result[effect_value] = scaled_roles
-	return result
-
-
 static func _merge_authored_send_preferences(matrix: Dictionary, stem_set: Dictionary) -> Dictionary:
 	if stem_set.is_empty():
 		return matrix
@@ -2702,13 +2691,14 @@ func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players:
 		return
 	var stems: Dictionary = stem_set.get("stems", {})
 	var phase_group := "feature_sends" if feature else "venue_sends"
+	var scale := 0.72 if feature else 1.0
 	var roles := MUSIC_STEM_PLAYBACK_ROLES if feature else MUSIC_STEM_PLAYBACK_ROLES + _state_layer_players.keys()
 	for effect_key: String in MUSIC_SEND_EFFECT_ORDER:
 		var role_sends: Dictionary = matrix.get(effect_key, {})
 		for slot: String in roles:
 			var role: String = _state_layer_roles.get(slot, slot)
 			var key := effect_key + ":" + slot
-			var gain := clampf(float(role_sends.get(role, 0.0)), 0.0, 1.0)
+			var gain := clampf(float(role_sends.get(role, 0.0)) * scale, 0.0, 1.0)
 			var stream: AudioStream = stems.get(role, null)
 			var layer: AudioStreamPlayer = _state_layer_players.get(slot)
 			if layer != null and layer.playing:
