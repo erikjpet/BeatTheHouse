@@ -104,12 +104,11 @@ static func _img_circle(image: Image, cx: int, cy: int, radius: int, color: Colo
 	var r2 := radius * radius
 	var first_y := maxi(0, cy - radius)
 	var last_y := mini(image.get_height(), cy + radius + 1)
-	for px in range(maxi(0, cx - radius), mini(image.get_width(), cx + radius + 1)):
-		for py in range(first_y, last_y):
-			var dx := px - cx
-			var dy := py - cy
-			if dx * dx + dy * dy <= r2:
-				image.set_pixel(px, py, color)
+	# The integer offsets satisfying dx² + dy² <= r² form one span per row.
+	for py in range(first_y, last_y):
+		var dy := py - cy
+		var extent := floori(sqrt(r2 - dy * dy))
+		image.fill_rect(Rect2i(cx - extent, py, 2 * extent + 1, 1), color)
 
 
 static func _img_line(image: Image, start: Vector2i, end: Vector2i, width: int, color: Color) -> void:
@@ -117,6 +116,11 @@ static func _img_line(image: Image, start: Vector2i, end: Vector2i, width: int, 
 	var steps := maxi(abs(delta.x), abs(delta.y))
 	if steps <= 0:
 		_img_rect(image, start.x, start.y, width, width, color)
+		return
+	if delta.x == 0 or delta.y == 0:
+		# Overlapping square strokes cover one rectangle, including both ends.
+		var corner := start.min(end) - Vector2i.ONE * (width / 2)
+		image.fill_rect(Rect2i(corner, delta.abs() + Vector2i.ONE * width), color)
 		return
 	for i in range(steps + 1):
 		var t := float(i) / float(steps)
