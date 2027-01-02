@@ -13,6 +13,7 @@ const START := Vector2(360, 195)
 
 
 func deal() -> void:
+	felt()
 	count = 3 + int(difficulty == 2)
 	slot = rng.randi_range(0, count - 1)
 	swaps.clear()
@@ -91,7 +92,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	felt()
 	var pos := hand if holding else START
 	if done:
 		pos = START.lerp(_at(picked) + Vector2(0, 34), reaction())

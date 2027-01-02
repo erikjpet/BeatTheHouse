@@ -9,6 +9,7 @@ var span := 0.0
 
 
 func deal() -> void:
+	felt(Color("#642842"), Color("#291628"))
 	hands = [0, rng.randi_range(8, 14)]
 	for i in difficulty:
 		hands.append(0 if rng.randi_range(0, 1) == 0 else rng.randi_range(8, 14))
@@ -66,7 +67,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	felt(Color("#642842"), Color("#291628"))
 	Portrait._rourke(self, 0 if still else clock, -1.5 if played else 0.0)
 	Art._wood(self, FIELD, 158, 82)
 	var rank := int(hands[round_index])

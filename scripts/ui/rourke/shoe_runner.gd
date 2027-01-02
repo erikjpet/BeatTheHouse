@@ -11,6 +11,7 @@ var interval := 0.0
 
 
 func deal() -> void:
+	felt(Color("#6c3446"), Color("#361b37"))
 	answer = rng.randi_range(0, 2)
 	marks.clear()
 	for i in 3 + 2 * difficulty:
@@ -80,7 +81,6 @@ func _symbol(p: Vector2, i: int, radius: float) -> void:
 
 
 func paint_board() -> void:
-	felt(Color("#6c3446"), Color("#361b37"))
 	if dealing:
 		for j in 5:
 			Art.back(self, Rect2(74+j*5, 50-j*3, 108, 147))

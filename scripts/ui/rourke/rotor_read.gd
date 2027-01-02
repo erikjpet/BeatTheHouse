@@ -13,6 +13,7 @@ var picked := -1
 
 
 func deal() -> void:
+	felt(Color("#19435c"), Color("#092c31"))
 	direction = int(rng.pick([-1, 1]))
 	bias = rng.pick(RouletteGame.WHEEL_BIAS_PAIRS.slice(0, 2 + 2 * difficulty))
 	bets = rng.shuffled([bias.favored_label, bias.opposed_label])
@@ -78,7 +79,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	felt(Color("#19435c"), Color("#092c31"))
 	var seq := RouletteGame.EUROPEAN_SEQUENCE
 	draw_circle(HUB, 115, INK)
 	for i in seq.size():

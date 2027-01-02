@@ -12,6 +12,7 @@ var charge := 0.0
 
 
 func deal() -> void:
+	felt()
 	goal = Vector2(rng.randi_range(395, 604), rng.randi_range(75, 165))
 	radius = [73, 60, 47][difficulty] + (12 if helped else 0)
 	aim = ORIGIN
@@ -77,7 +78,6 @@ func _path(t: float) -> Vector2:
 
 
 func paint_board() -> void:
-	felt()
 	for x in [206, 276, 346]:
 		draw_line(Vector2(x, 35), Vector2(x, 205), Color(PAPER, 0.17), 3)
 	var inside := aim.distance_to(goal) <= radius

@@ -11,6 +11,7 @@ var first := 0.0
 
 
 func deal() -> void:
+	felt()
 	var wanted := [1, -1, 1, 0]
 	for j in difficulty:
 		wanted.append(int(rng.pick([1, 0, -1])))
@@ -77,7 +78,6 @@ func update_round(_delta: float) -> void:
 
 
 func paint_board() -> void:
-	felt()
 	draw_rect(Rect2(298, 37, 124, 164), Color(GOLD, 0.13))
 	draw_rect(Rect2(298, 37, 124, 164), GOLD, false, 4)
 	for i in cards.size():

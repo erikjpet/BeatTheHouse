@@ -11,6 +11,7 @@ var origin := Vector2.ZERO
 
 
 func deal() -> void:
+	felt(Color("#543458"), Color("#201831"))
 	goal = 5 if difficulty == 0 else rng.randi_range(2, 6)
 	slot = rng.randi_range(0, 4)
 	faces = [goal, goal, goal, goal, goal]
@@ -78,7 +79,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	felt(Color("#543458"), Color("#201831"))
 	var home := Vector2(0, 0)
 	for i in 5:
 		var p := Vector2(184 + i*88, 49)

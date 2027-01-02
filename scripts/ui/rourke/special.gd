@@ -27,7 +27,8 @@ var touching := false
 var command := ""
 var tip := ""
 var moves: Array[String] = []
-var _cabinet: Node2D
+var _backdrop: Node2D
+var _has_lamps := false
 
 
 @abstract func deal() -> void
@@ -113,8 +114,8 @@ func advance(delta: float) -> void:
 	else:
 		var phase := int(clock * 6)
 		clock += delta
-		if _cabinet != null and not still and int(clock * 6) != phase:
-			_cabinet.queue_redraw()
+		if _has_lamps and not still and int(clock * 6) != phase:
+			_backdrop.queue_redraw()
 		update_round(delta)
 	queue_redraw()
 
@@ -192,35 +193,45 @@ func badge(value: Variant, p: Vector2, ink := GOLD, width := 104.0, points := 19
 	label(value, p, points, ink, width)
 
 
+# Each trick has one fixed set of colors. The felt and wood never
+# change during a deal. Only cabinets follow the lamp clock.
+func _backdrop_for(paint: Callable) -> void:
+	if _backdrop == null:
+		_backdrop = Node2D.new()
+		_backdrop.show_behind_parent = true
+		_backdrop.draw.connect(paint)
+		add_child(_backdrop)
+	_backdrop.queue_redraw()
+
+
 func felt(top := Color("#19654e"), bottom := Color("#062630")) -> void:
-	Art.wash(self, FIELD, top, bottom)
+	_backdrop_for(_draw_felt.bind(top, bottom))
+
+
+func _draw_felt(top: Color, bottom: Color) -> void:
+	Art.wash(_backdrop, FIELD, top, bottom)
 	for y in [0, 223]:
-		Art._wood(self, FIELD, y, 17)
-		draw_line(Vector2(0, y + 8), Vector2(720, y + 8), Art.BRASS, 2)
+		Art._wood(_backdrop, FIELD, y, 17)
+		_backdrop.draw_line(Vector2(0, y + 8), Vector2(720, y + 8), Art.BRASS, 2)
 		for j in 13:
-			Art.diamond(self, Vector2(36 + j * 54, y + 8), Vector2(6, 4), GOLD)
+			Art.diamond(_backdrop, Vector2(36 + j * 54, y + 8), Vector2(6, 4), GOLD)
 
 
 func cabinet(top := Color("#5a325f"), bottom := Color("#17162d")) -> void:
-	if _cabinet == null:
-		# Each trick uses the same cabinet colors for every deal.
-		_cabinet = Node2D.new()
-		_cabinet.show_behind_parent = true
-		_cabinet.draw.connect(_draw_cabinet.bind(top, bottom))
-		add_child(_cabinet)
-	_cabinet.queue_redraw()
+	_has_lamps = true
+	_backdrop_for(_draw_cabinet.bind(top, bottom))
 
 
 func _draw_cabinet(top: Color, bottom: Color) -> void:
 	var phase := 0 if still else int(clock * 6)
-	Art.wash(_cabinet, FIELD, top, bottom)
+	Art.wash(_backdrop, FIELD, top, bottom)
 	for x in [0, 697]:
-		_cabinet.draw_rect(Rect2(x, 0, 23, 240), INK)
-		Art.rim(_cabinet, Rect2(x + 2, 0, 19, 240), Art.BRASS)
+		_backdrop.draw_rect(Rect2(x, 0, 23, 240), INK)
+		Art.rim(_backdrop, Rect2(x + 2, 0, 19, 240), Art.BRASS)
 		for j in 10:
 			var p := Vector2(x + 11, j * 24 + 12)
-			_cabinet.draw_circle(p, 7, Art.COPPER)
-			_cabinet.draw_circle(p, 4, PAPER if (j + phase) % 4 == 0 else GOLD)
+			_backdrop.draw_circle(p, 7, Art.COPPER)
+			_backdrop.draw_circle(p, 4, PAPER if (j + phase) % 4 == 0 else GOLD)
 
 
 func texture_at(tex: Texture2D, p: Vector2, side: float, shade := Color.WHITE) -> void:
