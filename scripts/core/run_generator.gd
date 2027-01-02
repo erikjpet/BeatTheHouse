@@ -340,19 +340,19 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 	}
 
 
-func enter_grand_casino_room_result_with_caller_rollback(run_state: RunState, target_archetype_id: String) -> Dictionary:
-	return _grand_casino_room_result_steps.call(run_state, target_archetype_id, true)
+func enter_grand_casino_room_result_with_caller_rollback(run_state: RunState, target_archetype_id: String, include_room := true) -> Dictionary:
+	return _grand_casino_room_result_steps.call(run_state, target_archetype_id, true, Signal(), include_room)
 
 
 func enter_grand_casino_room_result(run_state: RunState, target_archetype_id: String) -> Dictionary:
 	return _grand_casino_room_result_steps.call(run_state, target_archetype_id, false)
 
 
-func prepare_staged_player_grand_casino_room(run_state: RunState, target_id: String, frame_boundary: Signal) -> Dictionary:
-	return await _grand_casino_room_result_steps(run_state, target_id, true, frame_boundary)
+func prepare_staged_player_grand_casino_room(run_state: RunState, target_id: String, frame_boundary: Signal, include_room := true) -> Dictionary:
+	return await _grand_casino_room_result_steps(run_state, target_id, true, frame_boundary, include_room)
 
 
-func _grand_casino_room_result_steps(run_state: RunState, target_archetype_id: String, caller_owns_rollback: bool, frame_boundary: Signal = Signal()) -> Dictionary:
+func _grand_casino_room_result_steps(run_state: RunState, target_archetype_id: String, caller_owns_rollback: bool, frame_boundary: Signal = Signal(), include_room := true) -> Dictionary:
 	if run_state == null:
 		return {"ok": false, "errors": ["Casino room travel requires an active run."]}
 	var source_id := str(run_state.current_environment.get("archetype_id", "")).strip_edges()
@@ -366,7 +366,8 @@ func _grand_casino_room_result_steps(run_state: RunState, target_archetype_id: S
 		if not caller_owns_rollback:
 			_restore_travel_snapshot(run_state, rollback)
 		return {"ok": false, "errors": _last_environment_install_errors.duplicate(true)}
-	return {"ok": true, "errors": [], "source_id": source_id, "target_id": target_id, "environment": run_state.current_environment.duplicate(true), "scenario_finalized": true}
+	return {"ok": true, "errors": [], "source_id": source_id, "target_id": target_id,
+		"environment": run_state.current_environment.duplicate(true) if include_room else {}, "scenario_finalized": true}
 
 
 func _travel_rollback_snapshot(run_state: RunState) -> Dictionary:

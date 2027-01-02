@@ -2259,10 +2259,10 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
 	if result.is_empty():
+		# Publication takes the room from the candidate itself.
 		if local_casino_room_move:
-			result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary)
+			result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary, false)
 		else:
-			# Publication takes the room from the candidate itself.
 			result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary, false)
 	if bool(result.get("ok", false)):
 		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
@@ -2305,7 +2305,7 @@ func _prepare_native_travel_with_modules(travel_generator: RunGenerator, candida
 	var clock_failure: Dictionary = _prepare_detached_travel_clock.call(candidate, route, worker_clock_minutes)
 	if not clock_failure.is_empty():
 		return clock_failure
-	var result := travel_generator.enter_grand_casino_room_result_with_caller_rollback(candidate, target_id) if local_move \
+	var result := travel_generator.enter_grand_casino_room_result_with_caller_rollback(candidate, target_id, false) if local_move \
 		else travel_generator.prepare_player_world_travel(candidate, target_id, false)
 	if not bool(result.get("ok", false)):
 		return result
