@@ -50,8 +50,9 @@ func _notification(what: int) -> void:
 func open(model: Dictionary) -> void:
 	_name_sizes.clear()
 	_model = model.duplicate(true)
-	_sequence = JsonCoerceScript._dictionary_array(_model.get("sequence", []))
-	_contents = JsonCoerceScript._dictionary_array(_model.get("contents", []))
+	# The reel already owns the snapshot. Both lists only read its cards.
+	_sequence = JsonCoerceScript._dictionary_array(_model.get("sequence", []), false)
+	_contents = JsonCoerceScript._dictionary_array(_model.get("contents", []), false)
 	_reduced_motion = bool(_model.get("reduce_motion", false))
 	_elapsed_sec = float(_model.get("spin_duration_sec", 0.0)) if _reduced_motion else 0.0
 	_spin_complete = _reduced_motion or float(_model.get("spin_duration_sec", 0.0)) <= 0.0
