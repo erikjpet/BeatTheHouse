@@ -256,7 +256,7 @@ var _feature_mix_target: Dictionary = {}
 var _feature_mix_live: Dictionary = {}
 var _feature_mix_pending: Dictionary = {}
 var _feature_stinger_pending: Array[Dictionary] = []
-var _feature_stinger_history: Array = []
+var _feature_stinger_history_count := 0
 var _music_fx_runtime_bus_index := -1
 var _music_fx_runtime_indices: Dictionary = {}
 var _music_send_players: Dictionary = {}
@@ -267,8 +267,6 @@ var _last_big_win_event_token := ""
 var _music_event_last_bar := -1
 var _music_outcome_tokens: Dictionary = {}
 var _music_outcome_token_order: Array[String] = []
-var _music_outcome_history: Array = []
-var _music_outcome_last_schedule: Dictionary = {}
 var _music_outcome_last_target_by_cue: Dictionary = {}
 var _music_outcome_reverb_envelope: Dictionary = {}
 var _music_outcome_reverb_last_start_by_class: Dictionary = {}
@@ -397,10 +395,10 @@ func debug_soak_snapshot() -> Dictionary:
 		"authored_manifest_cache_limit": AUTHORED_MANIFEST_CACHE_LIMIT,
 		"feature_stem_cache_size": _feature_stem_cache.size(),
 		"feature_stinger_pending_count": _feature_stinger_pending.size(),
-		"feature_stinger_history_count": _feature_stinger_history.size(),
+		"feature_stinger_history_count": _feature_stinger_history_count,
 		"music_outcome_token_count": _music_outcome_tokens.size(),
 		"music_outcome_token_limit": MUSIC_OUTCOME_TOKEN_LIMIT,
-		"music_outcome_history_count": _music_outcome_history.size(),
+		"music_outcome_history_count": mini(_music_outcome_token_order.size(), MUSIC_OUTCOME_HISTORY_LIMIT),
 		"stem_player_count": _stem_players.size(),
 		"feature_stem_player_count": _feature_stem_players.size(),
 		"feature_stinger_player_count": _feature_stinger_players.size(),
@@ -840,7 +838,7 @@ func stop() -> void:
 	_current_feature_cache_key = ""
 	_pending_feature_cache_key = ""
 	_feature_stinger_pending = []
-	_feature_stinger_history = []
+	_feature_stinger_history_count = 0
 	_last_music_state = {}
 	_music_event_envelope = {}
 	_last_big_win_event_token = ""
@@ -1079,10 +1077,6 @@ func _remember_music_outcome_schedule(token: String, schedule: Dictionary) -> vo
 	while _music_outcome_token_order.size() > MUSIC_OUTCOME_TOKEN_LIMIT:
 		var evicted := str(_music_outcome_token_order.pop_front())
 		_music_outcome_tokens.erase(evicted)
-	_music_outcome_last_schedule = schedule.duplicate(true)
-	_music_outcome_history.append(schedule.duplicate(true))
-	while _music_outcome_history.size() > MUSIC_OUTCOME_HISTORY_LIMIT:
-		_music_outcome_history.pop_front()
 	music_outcome_scheduled.emit(schedule.duplicate(true))
 
 
@@ -1092,8 +1086,6 @@ func _reset_music_outcome_director() -> void:
 	_music_event_last_bar = -1
 	_music_outcome_tokens.clear()
 	_music_outcome_token_order.clear()
-	_music_outcome_history.clear()
-	_music_outcome_last_schedule.clear()
 	_music_outcome_last_target_by_cue.clear()
 	_music_outcome_reverb_envelope.clear()
 	_music_outcome_reverb_last_start_by_class.clear()
@@ -5168,40 +5160,31 @@ func _poll_feature_stingers() -> void:
 		if transport_beat + 0.000001 < target_beat:
 			remaining.append(pending)
 			continue
-		var reverb_started := _activate_music_outcome_reverb(pending, target_beat)
-		_feature_stinger_history.append({
-			"cue_id": str(pending.get("cue_id", "")),
-			"event_token": str(pending.get("event_token", "")),
-			"outcome_class": str(pending.get("outcome_class", "")),
-			"played_transport_beat": snappedf(transport_beat, 0.000001),
-			"target_transport_beat": snappedf(target_beat, 0.000001),
-			"reverb_started": reverb_started,
-		})
-		while _feature_stinger_history.size() > MUSIC_OUTCOME_HISTORY_LIMIT:
-			_feature_stinger_history.pop_front()
+		_activate_music_outcome_reverb(pending, target_beat)
+		_feature_stinger_history_count = mini(_feature_stinger_history_count + 1, MUSIC_OUTCOME_HISTORY_LIMIT)
 		if audio_enabled and not _running_headless():
 			_play_feature_stinger_now(str(pending.get("cue_id", "")), float(pending.get("volume_db", -2.0)))
 	_feature_stinger_pending = remaining
 
 
-func _activate_music_outcome_reverb(pending: Dictionary, target_beat: float) -> bool:
+func _activate_music_outcome_reverb(pending: Dictionary, target_beat: float) -> void:
 	var pulse := JsonCoerceScript._copy_dict(pending.get("reverb_pulse", {}))
 	if pulse.is_empty():
-		return false
+		return
 	var outcome_class := str(pending.get("outcome_class", "neutral"))
 	var eligible_classes := _music_outcome_string_array(pulse.get("outcome_classes", []))
 	if not eligible_classes.is_empty() and not eligible_classes.has(outcome_class):
-		return false
+		return
 	var cooldown := maxf(0.0, float(pulse.get("cooldown_beats", 0.0)))
 	var last_start := float(_music_outcome_reverb_last_start_by_class.get(outcome_class, -999999.0))
 	if target_beat - last_start < cooldown - 0.000001:
-		return false
+		return
 	var attack := maxf(0.0, float(pulse.get("attack_beats", 0.0)))
 	var hold := maxf(0.0, float(pulse.get("hold_beats", 0.0)))
 	var release := maxf(0.0, float(pulse.get("release_beats", 0.0)))
 	var peak := clampf(float(pulse.get("peak_send", 0.0)), 0.0, MUSIC_OUTCOME_REVERB_MAX_SEND)
 	if attack + hold + release <= 0.0 or peak <= 0.0:
-		return false
+		return
 	var current_level := MusicOutcomeDirectorModelScript.reverb_level(_music_outcome_reverb_envelope, target_beat)
 	_music_outcome_reverb_envelope = {
 		"event_token": str(pending.get("event_token", "")),
@@ -5216,7 +5199,6 @@ func _activate_music_outcome_reverb(pending: Dictionary, target_beat: float) -> 
 		"eligible_roles": _music_outcome_string_array(pulse.get("eligible_roles", [])),
 	}
 	_music_outcome_reverb_last_start_by_class[outcome_class] = target_beat
-	return true
 
 
 func _music_outcome_string_array(value: Variant) -> Array[String]:
