@@ -40,7 +40,7 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 		"math_variant_id": math_id,
 		"cabinet_variant_id": cabinet_id,
 		"bonus_variant_id": bonus_id,
-		"machine_key": "%s:%s:%s:%s:%s" % [format_id, family_id, math_id, bonus_id, cabinet_id],
+		"machine_key": StateScript.make_machine_key(format_id, family_id, math_id, bonus_id, cabinet_id),
 		"reel_count": reel_count,
 		"row_count": row_count,
 		"reel_heights": StateScript.reel_heights(strips),

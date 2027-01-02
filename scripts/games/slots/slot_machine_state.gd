@@ -82,6 +82,10 @@ static func _bump_environment_runtime_revision(environment: Dictionary) -> void:
 	environment["environment_runtime_revision"] = int(environment.get("environment_runtime_revision", 0)) + 1
 
 
+static func make_machine_key(format_id: String, family_id: String, math_id: String, bonus_id: String, cabinet_id: String) -> String:
+	return "%s:%s:%s:%s:%s" % [format_id, family_id, math_id, bonus_id, cabinet_id]
+
+
 static func normalize(machine_value: Variant) -> Dictionary:
 	var machine: Dictionary = JsonCoerceScript._copy_dict(machine_value)
 	return normalize_owned(machine)
@@ -94,13 +98,11 @@ static func normalize_owned(machine: Dictionary, keep_definition_strips := false
 	machine["math_variant_id"] = str(machine.get("math_variant_id", "standard"))
 	machine["cabinet_variant_id"] = str(machine.get("cabinet_variant_id", "neon_magenta"))
 	machine["bonus_variant_id"] = str(machine.get("bonus_variant_id", "plain"))
-	machine["machine_key"] = str(machine.get("machine_key", "%s:%s:%s:%s:%s" % [
-		machine["format_id"],
-		machine["type_id"],
-		machine["math_variant_id"],
-		machine["bonus_variant_id"],
-		machine["cabinet_variant_id"],
-	]))
+	if machine.has("machine_key"):
+		machine["machine_key"] = str(machine["machine_key"])
+	else:
+		machine["machine_key"] = make_machine_key(machine.format_id, machine.type_id,
+				machine.math_variant_id, machine.bonus_variant_id, machine.cabinet_variant_id)
 	machine["reel_count"] = maxi(1, int(machine.get("reel_count", 3)))
 	machine["row_count"] = maxi(1, int(machine.get("row_count", 1)))
 	machine["pay_model"] = str(machine.get("pay_model", "single_line"))
