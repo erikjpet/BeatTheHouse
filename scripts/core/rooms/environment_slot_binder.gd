@@ -1322,7 +1322,10 @@ static func release_event_bindings(environment: Dictionary, resolved_ids: Dictio
 # Both digests sort records and JSON fields. Narrow the search by object
 # IDs, then compare every field against the detached records on a hit.
 static func binding_digest(bindings: Dictionary, mode := PureValueMemo.Mode.COPY) -> String:
-	return PureValueMemo.get_value(&"binding_digest", bindings, _layout_records_digest_uncached.bind(bindings), mode, bindings.keys())
+	# Continue can reorder the keys. Look up the same IDs the digest reads.
+	var ids := bindings.keys()
+	ids.sort()
+	return PureValueMemo.get_value(&"binding_digest", bindings, _layout_records_digest_uncached.bind(bindings, ids), mode, ids)
 
 
 static func layout_records_digest(records: Dictionary) -> String:
@@ -1330,10 +1333,11 @@ static func layout_records_digest(records: Dictionary) -> String:
 		PureValueMemo.Mode.COPY, records.keys())
 
 
-static func _layout_records_digest_uncached(records: Dictionary) -> String:
+static func _layout_records_digest_uncached(records: Dictionary, identities: Array = []) -> String:
 	var canonical: Array = []
-	var identities := records.keys()
-	identities.sort()
+	if identities.is_empty():
+		identities = records.keys()
+		identities.sort()
 	for identity_value in identities:
 		canonical.append(_dict_view(records.get(identity_value, {})))
 	return JSON.stringify(canonical).sha256_text()
