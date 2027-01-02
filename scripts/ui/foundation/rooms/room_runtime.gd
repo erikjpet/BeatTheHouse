@@ -501,10 +501,8 @@ func refresh_runtime_environment_views() -> void:
 	if not keep_room_view:
 		app._prepare_room_presentation_at_boundary()
 	app._refresh_world_header()
-	if app.status_label != null:
-		app.status_label.text = app.status_hud.hud_status_text()
-	if app.objective_label != null:
-		app.objective_label.text = app.status_hud.objective_hud_text()
+	if app.status_label != null or app.objective_label != null:
+		app.status_hud.refresh_header_labels()
 	if app.save_status_label != null:
 		app.save_status_label.text = app.autosaves.save_status_text()
 	app._style_hud_for_recent_consequence()

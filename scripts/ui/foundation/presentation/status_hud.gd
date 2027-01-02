@@ -246,10 +246,15 @@ func refresh_financial_hud_if_dirty() -> void:
 		})
 
 
-func render_header() -> Dictionary:
+func refresh_header_labels() -> Dictionary:
 	var model := run_status_hud_model()
 	update_label(app.status_label, model, "status_text")
 	update_label(app.objective_label, model, "objective_text")
+	return model
+
+
+func render_header() -> Dictionary:
+	var model := refresh_header_labels()
 	if app.structured_hud != null:
 		configure_structured_hud()
 		app.structured_hud.render(model)
@@ -388,12 +393,6 @@ func current_run_menu_snapshot() -> Dictionary:
 
 func hud_status_text() -> String:
 	return str(run_status_hud_model().get("status_text", ""))
-
-
-func objective_hud_text() -> String:
-	if app.run_state == null:
-		return ""
-	return str(run_status_hud_model().get("objective_text", ""))
 
 
 func run_status_hud_model() -> Dictionary:
