@@ -4,6 +4,8 @@ const WHEEL_SEGMENTS := 48
 const MAX_BOB_HEIGHT_RATIO := 0.012
 const LUG_COLOR := Color(0.66, 0.40, 0.78, 0.72)
 
+static var _rim_directions := _wheel_directions(0.0)
+
 var _white_polygon_colors := PackedColorArray([Color.WHITE])
 var _texture: Texture2D
 var _interior_texture: Texture2D
@@ -86,9 +88,10 @@ func set_frame(target_rect: Rect2, wheel_angle: float, body_bob: float, door_ope
 	var bob_limit := target_rect.size.y * MAX_BOB_HEIGHT_RATIO
 	var bob := clampf(body_bob, -bob_limit, bob_limit)
 	var body := Rect2(target_rect.position + Vector2(0.0, bob), target_rect.size)
+	var rotated := _rim_directions if angle == 0.0 else _wheel_directions(angle)
 	var wheel_draws: Array[Dictionary] = []
 	for wheel in _wheels:
-		wheel_draws.append(_wheel_plan(target_rect, wheel, angle))
+		wheel_draws.append(_wheel_plan(target_rect, wheel, angle, rotated))
 	var opening := clampf(door_open, 0.0, 1.0)
 	var door := Rect2(body.position + body.size * _door_uv.position, body.size * _door_uv.size * Vector2(opening, 1.0))
 	_draw_plan = {"body_rect": body, "body_source": _source, "body_bob": bob,
@@ -100,7 +103,16 @@ func set_frame(target_rect: Rect2, wheel_angle: float, body_bob: float, door_ope
 	queue_redraw()
 
 
-func _wheel_plan(target: Rect2, wheel: Dictionary, angle: float) -> Dictionary:
+static func _wheel_directions(angle: float) -> PackedVector2Array:
+	var directions := PackedVector2Array()
+	directions.resize(WHEEL_SEGMENTS)
+	for index in WHEEL_SEGMENTS:
+		var theta := TAU * float(index) / WHEEL_SEGMENTS
+		directions[index] = Vector2.from_angle(theta - angle)
+	return directions
+
+
+func _wheel_plan(target: Rect2, wheel: Dictionary, angle: float, rotated: PackedVector2Array) -> Dictionary:
 	var center_uv: Vector2 = wheel["center_uv"]
 	var radius_uv: Vector2 = wheel["radius_uv"]
 	var center := target.position + target.size * center_uv
@@ -108,13 +120,13 @@ func _wheel_plan(target: Rect2, wheel: Dictionary, angle: float) -> Dictionary:
 	var source_center := _source.position + _source.size * center_uv
 	var source_radius := _source.size * radius_uv
 	var native := Vector2(_texture.get_width(), _texture.get_height())
-	var points := PackedVector2Array()
+	var rim := Transform2D(Vector2(radius.x, 0.0), Vector2(0.0, radius.y), center)
+	var points := rim * _rim_directions
+	# Both wheels rotate by the same angle inside their fixed rims.
 	var uvs := PackedVector2Array()
-	for index in range(WHEEL_SEGMENTS):
-		var theta := TAU * float(index) / WHEEL_SEGMENTS
-		points.append(center + Vector2.from_angle(theta) * radius)
-		# Rotate wheel UVs inside the fixed rim.
-		uvs.append((source_center + Vector2.from_angle(theta - angle) * source_radius) / native)
+	uvs.resize(WHEEL_SEGMENTS)
+	for index in WHEEL_SEGMENTS:
+		uvs[index] = (source_center + rotated[index] * source_radius) / native
 	var lugs: Array[PackedVector2Array] = []
 	for index in range(3):
 		var theta := angle + TAU * float(index) / 3.0
