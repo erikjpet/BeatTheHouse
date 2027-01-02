@@ -3725,6 +3725,8 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 	var full_noise := _state_noise(SAMPLE_RATE) if web else noise
 	var streams := {}
 	var voice_cache := {}
+	# Web percussion uses its own sample rate.
+	var drum_cache := {} if web else voice_cache
 	var siren := PackedFloat32Array()
 	siren.resize(bar_frames)
 	for role in MUSIC_STATE_LAYER_ROLES:
@@ -3744,7 +3746,7 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 					return {}
 				if not drums.is_empty() and event.voice in ["hat", "snare", "clap"]:
 					if bar == 0:
-						_render_state_event(drums, event, 0, beat, SAMPLE_RATE, full_noise, {})
+						_render_state_event(drums, event, 0, beat, SAMPLE_RATE, full_noise, drum_cache)
 					continue
 				if event.voice == "siren":
 					if bar == 0:
@@ -3760,7 +3762,7 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 		if streams[role] == null:
 			return {}
 	streams[STATE_SIREN] = _state_bar_clips([siren], rate, token, web)
-	streams["fill"] = _state_fill_stream(beat, SAMPLE_RATE if web else rate, token, full_noise)
+	streams["fill"] = _state_fill_stream(beat, SAMPLE_RATE if web else rate, token, full_noise, drum_cache)
 	return streams
 
 
@@ -3797,11 +3799,11 @@ func _state_noise(rate: int) -> PackedFloat32Array:
 	return noise
 
 
-func _state_fill_stream(beat: float, rate: int, token: int, noise: PackedFloat32Array) -> AudioStreamWAV:
+func _state_fill_stream(beat: float, rate: int, token: int, noise: PackedFloat32Array, cache := {}) -> AudioStreamWAV:
 	var fill := PackedFloat32Array()
 	fill.resize(int((beat * 0.75 + 0.6) * rate))
 	for event in MusicStateLayersScript.fill_events():
-		_render_state_event(fill, event, -3, beat, rate, noise, {})
+		_render_state_event(fill, event, -3, beat, rate, noise, cache)
 	var stream := _state_stream(fill, rate, token)
 	if stream != null:
 		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
@@ -3833,7 +3835,7 @@ func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_of
 	if cache.has(key):
 		wave = cache[key]
 	else:
-		wave = _state_voice_samples(event, beat, rate, noise, start + phase_offset)
+		wave = _state_voice_samples(event, beat, rate, noise, start + phase_offset, cache)
 		if phase == 0:
 			cache[key] = wave
 	var gain := float(event.vel) * MusicStateLayersScript.VOICE_SCALE
@@ -3843,7 +3845,21 @@ func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_of
 		samples[start + i] += wave[i] * gain
 
 
-func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: PackedFloat32Array, start: int) -> PackedFloat32Array:
+# Each hit starts at a different noise sample but follows the same envelope.
+# Keep full precision until the final wave is written.
+func _state_drum_decay(cache: Dictionary, count: int, rate: int, attack: float, decay: float) -> PackedFloat64Array:
+	var key := [rate, count, attack, decay]
+	if cache.has(key):
+		return cache[key]
+	var envelope := PackedFloat64Array()
+	envelope.resize(count)
+	for i in range(count):
+		envelope[i] = _note_decay(float(i) / rate, attack, decay)
+	cache[key] = envelope
+	return envelope
+
+
+func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: PackedFloat32Array, start: int, cache: Dictionary) -> PackedFloat32Array:
 	var voice := str(event.voice)
 	var duration := float(event.d) * beat if event.midi else 0.0
 	var count := int((duration + 0.6) * rate)
@@ -3937,6 +3953,7 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 				var y := (sin(phase) * 0.72 + sin(TAU * 24.0 * t) * 0.12) * _note_decay(t, 0.014, 0.23) * 0.55
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"snare":
+			var envelope := _state_drum_decay(cache, count, rate, 0.01, 0.16)
 			# A two-pole 5 kHz low pass for snare noise.
 			var k := tan(PI * 5000.0 / rate)
 			var norm := 1.0 / (1.0 + sqrt(2.0) * k + k * k)
@@ -3951,13 +3968,13 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 				var filtered := x + z1
 				z1 = 2 * x - a1 * filtered + z2
 				z2 = x - a2 * filtered
-				var y := (filtered * 0.34 + sin(TAU * 155 * t) * 0.26) * _note_decay(t, 0.01, 0.16) * 0.3
+				var y := (filtered * 0.34 + sin(TAU * 155 * t) * 0.26) * envelope[i] * 0.3
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"hat":
+			var envelope := _state_drum_decay(cache, count, rate, 0.001, 0.035)
 			for i in range(count):
-				var t := float(i) / rate
 				var previous := noise[noise_start + i - 1] if i > 0 else 0.0
-				var y := (noise[noise_start + i] - previous) * _note_decay(t, 0.001, 0.035) * 0.022
+				var y := (noise[noise_start + i] - previous) * envelope[i] * 0.022
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"tom":
 			for i in range(count):
@@ -3966,13 +3983,14 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 				var y := sin(phase) * _note_decay(t, 0.006, 0.38) * 0.45
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"clap":
+			var envelope := _state_drum_decay(cache, count, rate, 0.001, 0.05)
 			var clap_gap := int(0.011 * rate)
 			for i in range(count):
 				var y := 0.0
 				for tap in range(3):
 					var j := i - tap * clap_gap
 					if j >= 0:
-						y += noise[noise_start + j] * _note_decay(float(j) / rate, 0.001, 0.05) * 0.12
+						y += noise[noise_start + j] * envelope[j] * 0.12
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"heart":
 			for i in range(count):
