@@ -23,6 +23,7 @@ var detail := VBoxContainer.new()
 var selection := ""
 var _detail_row: Dictionary = {}
 var _heading: ItemHeading
+var _price: ItemPrice
 var _effect_lines: Array[Label] = []
 var _next_effect := 0
 
@@ -49,6 +50,16 @@ class ItemHeading extends HBoxContainer:
 		add_child(titles)
 		titles.add_child(title)
 		titles.add_child(tags)
+
+
+class ItemPrice extends HBoxContainer:
+	var wear := Counter.label("", 14, Counter.Ticket.GREEN)
+	var quote := Counter.label("", 14, Counter.INK)
+
+	func _init() -> void:
+		quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		add_child(wear)
+		add_child(quote)
 
 
 func _init() -> void:
@@ -190,6 +201,7 @@ func _clear_rows() -> void:
 func _clear_detail() -> void:
 	_detail_row = {}
 	_heading = null
+	_price = null
 	_effect_lines.clear()
 	_clear(detail)
 
@@ -200,12 +212,14 @@ func _clear(box: Control, keep_tabs: Array[Button] = []) -> void:
 		# Recreate text if a settings change restyled the receipt.
 		if _heading != null and _heading.title.has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META):
 			_heading = null
+		if _price != null and _price.wear.has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META):
+			_price = null
 		if not _effect_lines.is_empty() and _effect_lines[0].has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META):
 			_effect_lines.clear()
 	for node in box.get_children():
 		# Keep the pressed control in the tree through the touch release.
 		node.hide()
-		if node == _heading or node is Label and node in _effect_lines: continue
+		if node == _heading or node == _price or node is Label and node in _effect_lines: continue
 		if node is Button and node in keep_tabs: continue
 		node.queue_free()
 
@@ -342,14 +356,19 @@ func _copy(line: String, font: int) -> void:
 	detail.add_child(label)
 
 
+func _show_detail(control: Control) -> void:
+	if control.get_parent() == null:
+		detail.add_child(control)
+	else:
+		detail.move_child(control, -1)
+		control.show()
+
+
 func _details(row: Dictionary, tabs: Array[Button] = []) -> void:
 	# A second row with the same legacy key needs its own heading.
 	if _heading == null or _heading.visible:
 		_heading = ItemHeading.new()
-		detail.add_child(_heading)
-	else:
-		detail.move_child(_heading, -1)
-		_heading.show()
+	_show_detail(_heading)
 	_heading.art.texture = texture_for.call(row.art)
 	_heading.art.visible = _heading.art.texture != null
 	_heading.title.text = row.name
@@ -372,15 +391,13 @@ func _details(row: Dictionary, tabs: Array[Button] = []) -> void:
 	if row.card:
 		detail.add_child(Counter.label("Fail or abandon a run with this card packed and you lose it.", 13, Counter.Ticket.WINE))
 	else:
-		var foot := HBoxContainer.new()
-		foot.add_child(Counter.label(row.wear, 14, Counter.Ticket.GREEN))
-		var quote := Counter.label(row.price, 14, Counter.INK)
-		quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		foot.add_child(quote)
-		detail.add_child(foot)
+		if _price == null or _price.visible:
+			_price = ItemPrice.new()
+		_price.wear.text = row.wear
+		_price.quote.text = row.price
+		_show_detail(_price)
 	for button in tabs:
-		detail.move_child(button, -1)
-		button.show()
+		_show_detail(button)
 	for i in range(tabs.size(), row.actions.size()):
 		var action: Dictionary = row.actions[i]
 		var button := Counter.tab(action.label, _send.bind(action), 1 if action.id == "display" else 0, 16, 46)
