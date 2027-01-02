@@ -142,6 +142,7 @@ const COLOR_ROLES := {
 }
 
 static var high_contrast_enabled := false
+static var _palette_tokens: Dictionary[Color, String] = {}
 
 
 static func set_high_contrast_enabled(enabled: bool) -> void:
@@ -257,11 +258,21 @@ static func state_box(state: String, variant: String = "default") -> StyleBoxFla
 
 
 static func _palette_token_for_color(value: Color) -> String:
-	for key in PALETTE.keys():
-		var palette_value: Variant = PALETTE.get(key, WHITE)
-		if typeof(palette_value) == TYPE_COLOR and _colors_match(value, palette_value):
-			return str(key)
-	return ""
+	# A whole menu repeats the same fills and borders, including colors
+	# outside the palette. Only the main thread keeps those lookups.
+	var cacheable := Thread.is_main_thread()
+	if cacheable and _palette_tokens.has(value):
+		return _palette_tokens[value]
+	var token := ""
+	for key: String in PALETTE:
+		if _colors_match(value, PALETTE[key]):
+			token = key
+			break
+	if cacheable:
+		if _palette_tokens.size() >= 128:
+			_palette_tokens.clear()
+		_palette_tokens[value] = token
+	return token
 
 
 static func _colors_match(a: Color, b: Color) -> bool:
