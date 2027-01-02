@@ -3812,16 +3812,17 @@ func _state_fill_stream(beat: float, rate: int, token: int, noise: PackedFloat32
 
 func _state_stream(samples: PackedFloat32Array, rate: int, token: int, lead_frames: int = 0) -> AudioStreamWAV:
 	var pcm := _empty_pcm(samples.size() + lead_frames)
-	for i in range(samples.size()):
-		if token > 0 and i % GENERATION_CANCEL_CHECK_FRAMES == 0 and _generation_was_cancelled(token):
+	for start in range(0, samples.size(), GENERATION_CANCEL_CHECK_FRAMES):
+		if token > 0 and _generation_was_cancelled(token):
 			return null
-		# This buffer already has room for one frame per source sample.
-		var value := samples[i]
-		var offset := (i + lead_frames) * PCM_BYTES_PER_FRAME
-		if absf(value) <= AudioDeliveryScript.LIMITER_THRESHOLD:
-			pcm.encode_s16(offset, int(value * AudioDeliveryScript.PCM_FULL_SCALE))
-		else:
-			AudioDeliveryScript.write_pcm_sample(pcm, offset, value, LIMITER_STRENGTH)
+		var end := mini(start + GENERATION_CANCEL_CHECK_FRAMES, samples.size())
+		for i in range(start, end):
+			var value := samples[i]
+			var offset := (i + lead_frames) * PCM_BYTES_PER_FRAME
+			if absf(value) <= AudioDeliveryScript.LIMITER_THRESHOLD:
+				pcm.encode_s16(offset, int(value * AudioDeliveryScript.PCM_FULL_SCALE))
+			else:
+				AudioDeliveryScript.write_pcm_sample(pcm, offset, value, LIMITER_STRENGTH)
 	return _ambient_stream_from_data_with_rate(pcm, samples.size() + lead_frames, rate)
 
 
