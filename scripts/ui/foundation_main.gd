@@ -2777,15 +2777,26 @@ func _refresh_table() -> void:
 	_refresh_over_room()
 
 
-func _refresh_over_room(slot_bet := 0) -> void:
+func _refresh_over_room(slot_bet := 0, moving_slot_handle := false) -> void:
 	if run_state == null or _room_catalog_publication.is_empty() \
 			or not _rourke_resolution.is_empty() or not _event_response_transaction.is_empty():
 		_refresh()
 		return
-	_invalidate_run_screen_layout()
 	inventory_ui.request_crystal_ball_refresh()
 	var room_revision := run_state.room_presentation_revision()
 	var boundary_unchanged := _refresh_run_boundary() and run_state.room_presentation_revision() == room_revision
+	# The press refreshed the whole room. During a pull keep sampling the
+	# live table and its clocks without rebuilding unchanged room controls.
+	if moving_slot_handle and boundary_unchanged and not run_layout_dirty and room_catalog.room_view_has_current_owner() \
+			and not run_state.is_tutorial_run() and not presented_bankroll_hold_active and not status_hud.financial_hud_dirty \
+			and not travel_destination_reuse_on_refresh and not room_catalog.travel_destination_preparation_is_current() \
+			and not room_catalog.environment_canvas_snapshot_is_stale():
+		room_catalog.render_foundation_snapshots({}, null, true)
+		talk_queue.refresh_talk_dock()
+		game_audio.update_music()
+		_finish_run_refresh_controls()
+		return
+	_invalidate_run_screen_layout()
 	if boundary_unchanged and slot_bet > 0 and room_catalog.room_view_has_current_owner():
 		# The full snapshot checked by patch_slot_bet includes the room signature.
 		_prepare_room_presentation_at_boundary()

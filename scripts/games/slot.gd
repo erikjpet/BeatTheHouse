@@ -329,7 +329,7 @@ func surface_pointer_command(surface_action: String, index: int, phase: String, 
 	if phase == "move" and bool(next.get("slot_handle_active", false)):
 		var origin: Vector2 = next.get("slot_handle_origin", board_position)
 		next["slot_handle_distance"] = maxf(0.0, board_position.y - origin.y)
-		return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true})
+		return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true, "slot_handle_moved": true})
 	if phase in ["cancel", "end"]:
 		var end_origin: Vector2 = next.get("slot_handle_origin", board_position)
 		var pull_distance := maxf(float(next.get("slot_handle_distance", 0.0)), board_position.y - end_origin.y)

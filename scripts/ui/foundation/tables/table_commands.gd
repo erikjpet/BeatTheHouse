@@ -377,6 +377,8 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 			app._refresh_over_room(int(command.set_stake))
 		else:
 			app._refresh()
+	elif command.get("slot_handle_moved", false) and app.current_screen == FoundationMain.SCREEN_GAME:
+		app._refresh_over_room(0, true)
 	else:
 		app._refresh_table()
 	return true
