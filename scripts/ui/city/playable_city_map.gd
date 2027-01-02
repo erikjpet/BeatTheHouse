@@ -1352,10 +1352,11 @@ func _rebuild_node_screen_position_cache() -> void:
 	# All fare card candidates test the same segments against a 3D slab.
 	route_screen_points = local
 	# The snapshot fixes each stop's door. Only the camera changes during a pan.
+	if _stop_pins.is_empty() or node_screen_position_cache.size() != _stop_pins.size():
+		node_screen_position_cache.clear()
 	if _stop_pins.is_empty():
 		for id in nodes_by_id_cache:
 			_stop_pins[id] = survey.pin(_archetype(id))
-	node_screen_position_cache.clear()
 	for id in _stop_pins:
 		var p: Vector3 = _stop_pins[id]
 		node_screen_position_cache[id] = _screen_position(p) if p != Vector3.ZERO else _normalized_position_from_variant(nodes_by_id_cache[id].get("position",{}))
