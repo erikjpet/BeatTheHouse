@@ -396,6 +396,7 @@ static func begin_storage_pack(encoded_state: Dictionary) -> Dictionary:
 class SnapshotWriter:
 	var source := PackedByteArray()
 	var characters := 0
+	# UTF-8 byte boundaries used to validate one room at a time.
 	var room_offsets := PackedInt32Array()
 
 	func append(text: String) -> void:
@@ -419,7 +420,7 @@ static func _serialize_snapshot(job: Dictionary, writer: SnapshotWriter, drain: 
 		job["cursor"] = 0
 		writer.append("{")
 		if not root and not drain and not sorted_keys.is_empty():
-			writer.room_offsets.append(writer.characters)
+			writer.room_offsets.append(writer.source.size())
 	var keys: Array = job["keys"]
 	var cursor: int = job["cursor"]
 	while cursor < keys.size():
@@ -436,7 +437,7 @@ static func _serialize_snapshot(job: Dictionary, writer: SnapshotWriter, drain: 
 			writer.append(JSON.stringify(encoded[key], "", true, true))
 		if not root and not drain:
 			# Include the following comma or closing brace.
-			writer.room_offsets.append(writer.characters + 1)
+			writer.room_offsets.append(writer.source.size() + 1)
 		cursor += 1
 		job["cursor"] = cursor
 		if not drain and Time.get_ticks_usec() - started >= WEB_SAVE_ENCODE_BUDGET_USEC:

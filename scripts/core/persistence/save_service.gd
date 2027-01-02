@@ -191,15 +191,17 @@ func _advance_web_save_step(drain: bool = false) -> void:
 		return
 	if phase == "validate_json":
 		var source: PackedByteArray = _web_save_job.get("source", PackedByteArray())
-		var text := source.get_string_from_utf8()
-		_web_save_job.erase("source")
 		var offsets: PackedInt32Array = _web_save_job["room_offsets"]
-		var split_rooms := not drain and not offsets.is_empty()
-		if split_rooms and (offsets[-1] > text.length() or text[offsets[-1] - 1] != "}"):
-			split_rooms = false
+		var split_rooms := not drain and not offsets.is_empty() \
+			and offsets[-1] <= source.size() and source[offsets[-1] - 1] == 125 # }
+		var text: String
 		if split_rooms:
-			_web_save_job["json_text"] = text
-			text = text.left(offsets[0]) + text.substr(offsets[-1] - 1)
+			# Keep the verified UTF-8 bytes between frames. Decode only the
+			# root around the empty registry, then each room as it is checked.
+			text = (source.slice(0, offsets[0]) + source.slice(offsets[-1] - 1)).get_string_from_utf8()
+		else:
+			text = source.get_string_from_utf8()
+			_web_save_job.erase("source")
 		if not RunSaveCodecScript._json_content_roots_valid(text):
 			_fail_web_content_validation()
 			return
@@ -208,7 +210,7 @@ func _advance_web_save_step(drain: bool = false) -> void:
 	if phase == "validate_rooms":
 		# Check all remaining members of the same hash-verified text at
 		# their original JSON depth, including the separating commas.
-		var text: String = _web_save_job["json_text"]
+		var source: PackedByteArray = _web_save_job["source"]
 		var offsets: PackedInt32Array = _web_save_job["room_offsets"]
 		var prefix := "{" + JSON.stringify(RunSaveCodecScript.REGISTRY_KEY) + ":{"
 		var batch_end := offsets[-1]
@@ -217,8 +219,8 @@ func _advance_web_save_step(drain: bool = false) -> void:
 			var end := offsets[-1] - 1
 			offsets.resize(offsets.size() - 1)
 			var start := offsets[-1]
-			var delimiter := "{" if offsets.size() == 1 else ","
-			if text[start - 1] != delimiter or JSON.new().parse(prefix + text.substr(start, end - start) + "}}") != OK:
+			var delimiter := 123 if offsets.size() == 1 else 44 # { or ,
+			if source[start - 1] != delimiter or JSON.new().parse(prefix + source.slice(start, end).get_string_from_utf8() + "}}") != OK:
 				_fail_web_content_validation()
 				return
 			if not drain and offsets.size() > 1:
@@ -228,7 +230,7 @@ func _advance_web_save_step(drain: bool = false) -> void:
 				var with_next := batch_end - offsets[-2]
 				if elapsed * with_next >= RunSaveCodecScript.WEB_SAVE_ENCODE_BUDGET_USEC * (batch_end - start):
 					return
-		_web_save_job.erase("json_text")
+		_web_save_job.erase("source")
 		_web_save_job["phase"] = "prepare_install"
 		return
 	if phase == "prepare_install":
