@@ -699,50 +699,26 @@ func _entry_for_classification(machine: Dictionary, family, definition: Dictiona
 	return {"id": classification, "classification": classification, "weight": 1, "payout": 0, "payout_multiplier": 0.0}
 
 
-func _gold_tease_profile(machine: Dictionary, classification: String, win_attribution: Dictionary) -> Dictionary:
-	if str(machine.get("type_id", "")) != "buffalo":
+func _gold_tease_profile(machine: Dictionary, win_attribution: Dictionary) -> Dictionary:
+	if str(machine.get("type_id", "")) != "buffalo" or str(win_attribution.get("symbol", "")) != "GOLD_TOKEN":
 		return {}
-	if str(win_attribution.get("symbol", "")) != "GOLD_TOKEN":
+	# Only the first two reels matter. Two coins can share a reel.
+	var reels: Array[int] = []
+	for cell in win_attribution.get("cells", []):
+		reels.append(int(cell.get("reel", 0)))
+	if reels.is_empty():
 		return {}
-	var cells: Array = _cells_sorted_by_reel(JsonCoerceScript._copy_array(win_attribution.get("cells", [])))
-	if cells.is_empty():
-		return {}
+	reels.sort()
 	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
-	var coin_count := mini(3, cells.size())
-	var first_cell: Dictionary = JsonCoerceScript._copy_dict(cells[0])
-	var first_reel := clampi(int(first_cell.get("reel", 0)), 0, reel_count - 1)
-	var second_reel := mini(reel_count - 1, first_reel + 1)
-	if cells.size() > 1:
-		var second_cell: Dictionary = JsonCoerceScript._copy_dict(cells[1])
-		second_reel = clampi(int(second_cell.get("reel", second_reel)), 0, reel_count - 1)
-	var start_tease := clampi(first_reel + 1, 0, reel_count - 1)
-	if coin_count >= 2:
-		start_tease = mini(start_tease, second_reel)
-	var tease_reels: Array = []
-	for reel_index in range(start_tease, reel_count):
-		tease_reels.append(reel_index)
+	var first_reel := clampi(reels[0], 0, reel_count - 1)
+	var second_reel := clampi(reels[1] if reels.size() > 1 else first_reel + 1, 0, reel_count - 1)
 	return {
 		"symbol": "GOLD_TOKEN",
-		"classification": classification,
-		"coin_count": coin_count,
+		"coin_count": mini(3, reels.size()),
 		"first_coin_reel": first_reel,
 		"second_coin_reel": second_reel,
-		"tease_reels": tease_reels,
+		"tease_reels": range(mini(first_reel + 1, second_reel), reel_count),
 	}
-
-
-func _cells_sorted_by_reel(cells: Array) -> Array:
-	var result: Array = JsonCoerceScript._copy_array(cells)
-	result.sort_custom(func(a: Variant, b: Variant) -> bool:
-		var cell_a: Dictionary = JsonCoerceScript._copy_dict(a)
-		var cell_b: Dictionary = JsonCoerceScript._copy_dict(b)
-		var reel_a := int(cell_a.get("reel", 0))
-		var reel_b := int(cell_b.get("reel", 0))
-		if reel_a == reel_b:
-			return int(cell_a.get("row", 0)) < int(cell_b.get("row", 0))
-		return reel_a < reel_b
-	)
-	return result
 
 
 func _animation_plan(machine: Dictionary, classification: String, active_bonus: Dictionary, win_attribution: Dictionary, nudge: Dictionary = {}, spring: Dictionary = {}) -> Dictionary:
@@ -767,16 +743,13 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 		# Only the two visible coins may influence the lead-in to the catch.
 		shown = {"symbol":"GOLD_TOKEN", "cells":[{"reel":tease_reel-2,"row":int(machine.row_count)/2},
 			{"reel":tease_reel-1,"row":int(machine.row_count)/2}]}
-	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, shown) if nudge.is_empty() else {}
-	var gold_tease_reels: Array = JsonCoerceScript._copy_array(gold_tease.get("tease_reels", []))
-	var gold_tease_lookup: Dictionary = {}
-	for reel_value in gold_tease_reels:
-		gold_tease_lookup[int(reel_value)] = true
+	var gold_tease: Dictionary = _gold_tease_profile(machine, shown) if nudge.is_empty() else {}
+	var gold_tease_reels: Array = gold_tease.get("tease_reels", [])
 	for reel_index in range(reel_count):
 		var stop_time := base + step * float(reel_index)
 		var tease := classification == "near_miss" and reel_index == tease_reel
 		if not gold_tease.is_empty():
-			tease = bool(gold_tease_lookup.get(reel_index, false))
+			tease = reel_index in gold_tease_reels
 		var peek := not spring.is_empty() and nudge.is_empty() and reel_index == tease_reel
 		if peek:
 			tease = true
