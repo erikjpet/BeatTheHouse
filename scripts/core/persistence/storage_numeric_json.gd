@@ -117,7 +117,8 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 			index = end
 			continue
 		var token := text.substr(index, end - index)
-		# A null entry means the native parser already has the exact bits.
+		# Cache the quoted marker per spelling. Null means the native
+		# parser already has the exact bits.
 		var corrected: Variant = null
 		if context.cache.has(token):
 			corrected = context.cache[token]
@@ -126,8 +127,8 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 			var exact := _number(token, approximate, context, has_exponent)
 			if _bits(exact) != _bits(approximate):
 				corrected = exact
-			if context.cache.size() < CACHE_LIMIT:
-				context.cache[token] = corrected
+			elif context.cache.size() < CACHE_LIMIT:
+				context.cache[token] = null
 			if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 				await frame_boundary
 				frame_started = Time.get_ticks_usec()
@@ -148,14 +149,20 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 				if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 					await frame_boundary
 					frame_started = Time.get_ticks_usec()
-			var marker := NUMBER_PREFIX + str(next_id) + "~"
-			while occupied.has(marker):
+			var quoted: String
+			if corrected is String:
+				quoted = corrected
+			else:
+				var marker := NUMBER_PREFIX + str(next_id) + "~"
+				while occupied.has(marker):
+					next_id += 1
+					marker = NUMBER_PREFIX + str(next_id) + "~"
 				next_id += 1
-				marker = NUMBER_PREFIX + str(next_id) + "~"
-			next_id += 1
-			replacements[marker] = corrected
+				replacements[marker] = corrected
+				quoted = JSON.stringify(marker)
+				if context.cache.size() < CACHE_LIMIT:
+					context.cache[token] = quoted
 			pieces.append(text.substr(copy_from, index - copy_from))
-			var quoted := JSON.stringify(marker)
 			pieces.append(quoted)
 			shift += quoted.length() - (end - index)
 			copy_from = end
