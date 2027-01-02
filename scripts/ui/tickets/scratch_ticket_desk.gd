@@ -450,11 +450,12 @@ func _ticket_line(ticket: Dictionary) -> void:
 
 func _line(copy: String) -> Label:
 	var label := Label.new()
-	label.text = copy
 	label.add_theme_font_size_override("font_size", 15)
 	label.add_theme_color_override("font_color", Color("#eae6dc"))
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rows.add_child(label)
+	# Set the text once the label has inherited the desk's theme.
+	label.text = copy
 	return label
 
 
