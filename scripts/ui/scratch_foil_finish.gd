@@ -153,9 +153,11 @@ static func _masked_glaze(canvas, points: PackedVector2Array, uvs: PackedVector2
 				if clipped.size() < 3: continue
 				var vertices := mapping * clipped
 				var colors := PackedColorArray()
+				var start := gradient.get_color(j)
+				var end := gradient.get_color(j+1)
 				for uv: Vector2 in clipped:
 					var t := clampf((uv.x + 0.4 * uv.y - lo) / (hi-lo),0,1)
-					var color := gradient.colors[j].lerp(gradient.colors[j+1],t)
+					var color := start.lerp(end,t)
 					color.a *= opacity
 					colors.append(color)
 				if ink != null:
