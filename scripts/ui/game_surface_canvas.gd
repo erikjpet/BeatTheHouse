@@ -2114,13 +2114,12 @@ func _surface_action_block_reason(action: String) -> String:
 	# Reject stale hits before the next redraw.
 	if surface_exit_pending and action == "surface_back":
 		return "Leaving..."
-	for block_value in JsonCoerceScript._dictionary_array(state.get("surface_action_blocks", [])):
-		var block: Dictionary = block_value
-		var blocked_action := str(block.get("action", ""))
-		if blocked_action != action:
-			var blocked_actions := JsonCoerceScript._raw_string_array(block.get("actions", []))
-			if not blocked_actions.has(action):
-				continue
+	var blocks: Variant = state.get("surface_action_blocks")
+	if blocks is not Array:
+		return ""
+	for block in blocks:
+		if block is not Dictionary or not _block_matches_action(block, action):
+			continue
 		var channel_id := str(block.get("while_animation", ""))
 		if not channel_id.is_empty() and not surface_animation_active(channel_id):
 			continue
@@ -2130,6 +2129,17 @@ func _surface_action_block_reason(action: String) -> String:
 		var reason := str(block.get("reason", ""))
 		return reason if not reason.is_empty() else "That control is waiting on the current reveal. Let the table finish."
 	return ""
+
+
+func _block_matches_action(block: Dictionary, action: String) -> bool:
+	if str(block.get("action", "")) == action:
+		return true
+	var actions: Variant = block.get("actions")
+	if actions is Array and not action.is_empty():
+		for entry in actions:
+			if str(entry) == action:
+				return true
+	return false
 
 
 func _surface_audio_spec() -> Dictionary:
