@@ -15,18 +15,6 @@ const BACKDROP_CAMERA_RATE := 0.35
 const EXTERIOR_CONTRACTS := ["res://data/art/travel_exteriors_urban.json",
 	"res://data/art/travel_exteriors_residential_music.json",
 	"res://data/art/travel_exteriors_landmark_outdoor.json"]
-const CAPTIONS := {
-	"walk": {"walk": "Walking to {destination}"},
-	"bus": {"approach": "Bus from {origin}", "stop": "The bus stops near {destination}",
-		"dropoff": "Stepping off at the curb", "departure": "The bus pulls away",
-		"walk": "Walking to {destination}"},
-	"taxi": {"approach": "Taxi ride to {destination}", "stop": "The taxi pulls up at the curb",
-		"dropoff": "Stepping out of the taxi", "departure": "The taxi pulls away",
-		"walk": "Approaching {destination}"},
-	"night_cab": {"approach": "Night cab to {destination}", "stop": "The night cab stops at the curb",
-		"dropoff": "Stepping out of the night cab", "departure": "The night cab pulls away",
-		"walk": "Approaching {destination}"},
-}
 
 # Only the five bundled JSON files are shared. The validators detach each
 # selected vehicle and exterior before it reaches a scene.
@@ -111,20 +99,6 @@ static func profile(receipt: Dictionary) -> Dictionary:
 		"backdrop_camera_rate": BACKDROP_CAMERA_RATE,
 		"avatar_height_uv": avatar_height, "actor_scene_scale": scene_scale,
 		"exterior": exterior, "vehicle": vehicle, "motion": motion}
-
-
-static func caption(scene: Dictionary, beat: String) -> String:
-	var destination := str(scene.get("destination_label", "Destination"))
-	if beat == "open_door":
-		return "Opening the door to " + destination
-	if beat == "close_door":
-		return "Inside " + destination
-	if beat == "enter":
-		return "Heading inside" if scene.get("entrance_kind") == "door" else "Arriving at " + destination
-	if beat == "arrival":
-		return "At " + destination
-	var mode_copy: Dictionary = CAPTIONS.get(str(scene.get("mode", "")), {})
-	return str(mode_copy.get(beat, "Traveling to {destination}")).replace("{origin}", str(scene.get("origin_label", "Origin"))).replace("{destination}", destination)
 
 
 static func _vehicle_contract(mode: String) -> Dictionary:
