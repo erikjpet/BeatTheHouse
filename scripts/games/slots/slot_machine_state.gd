@@ -109,7 +109,10 @@ static func normalize_owned(machine: Dictionary, keep_definition_strips := false
 		machine["reel_strips"] = _grid_array(machine.get("reel_strips", []))
 		machine["bonus_reel_strips"] = _grid_array(machine.get("bonus_reel_strips", machine.get("reel_strips", [])))
 	machine["reel_stops"] = JsonCoerceScript._int_array(machine.get("reel_stops", []))
-	machine["last_grid"] = _grid_array(machine.get("last_grid", blank_grid(int(machine["reel_count"]), int(machine["row_count"]))))
+	if machine.has("last_grid"):
+		machine["last_grid"] = _grid_array(machine["last_grid"])
+	else:
+		machine["last_grid"] = blank_grid(machine["reel_count"], machine["row_count"])
 	machine["last_previous_grid"] = _grid_array(machine.get("last_previous_grid", []))
 	machine["last_reels"] = JsonCoerceScript._copy_array(machine.get("last_reels", []))
 	machine["last_payout"] = maxi(0, int(machine.get("last_payout", 0)))
