@@ -22,12 +22,33 @@ var sides := []
 var detail := VBoxContainer.new()
 var selection := ""
 var _detail_row: Dictionary = {}
+var _heading: ItemHeading
 var _effect_lines: Array[Label] = []
 var _next_effect := 0
 
 
 class ItemButton extends Button:
 	var row: Dictionary
+
+
+class ItemHeading extends HBoxContainer:
+	var art := TextureRect.new()
+	var title := Counter.label("", 19, Counter.INK, true)
+	var tags := Counter.label("", 13, Counter.Ticket.GREEN)
+
+	func _init() -> void:
+		add_theme_constant_override("separation", 12)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.custom_minimum_size = Vector2(56, 56)
+		art.texture_filter = TEXTURE_FILTER_NEAREST
+		add_child(art)
+		var titles := VBoxContainer.new()
+		titles.alignment = BoxContainer.ALIGNMENT_CENTER
+		titles.size_flags_horizontal = SIZE_EXPAND_FILL
+		add_child(titles)
+		titles.add_child(title)
+		titles.add_child(tags)
 
 
 func _init() -> void:
@@ -168,6 +189,7 @@ func _clear_rows() -> void:
 
 func _clear_detail() -> void:
 	_detail_row = {}
+	_heading = null
 	_effect_lines.clear()
 	_clear(detail)
 
@@ -175,13 +197,15 @@ func _clear_detail() -> void:
 func _clear(box: Control) -> void:
 	if box == detail:
 		_next_effect = 0
-		# Recreate lines if a settings change restyled the receipt.
+		# Recreate text if a settings change restyled the receipt.
+		if _heading != null and _heading.title.has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META):
+			_heading = null
 		if not _effect_lines.is_empty() and _effect_lines[0].has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META):
 			_effect_lines.clear()
 	for node in box.get_children():
 		# Keep the pressed control in the tree through the touch release.
 		node.hide()
-		if node is Label and node in _effect_lines: continue
+		if node == _heading or node is Label and node in _effect_lines: continue
 		node.queue_free()
 
 
@@ -297,26 +321,20 @@ func _copy(line: String, font: int) -> void:
 
 
 func _details(row: Dictionary) -> void:
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
-	detail.add_child(heading)
-	var art := TextureRect.new()
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.custom_minimum_size = Vector2(56, 56)
-	art.texture_filter = TEXTURE_FILTER_NEAREST
-	art.texture = texture_for.call(row.art)
-	art.visible = art.texture != null
-	heading.add_child(art)
-	var titles := VBoxContainer.new()
-	titles.alignment = BoxContainer.ALIGNMENT_CENTER
-	titles.size_flags_horizontal = SIZE_EXPAND_FILL
-	heading.add_child(titles)
-	titles.add_child(Counter.label(row.name, 19, Counter.INK, true))
+	# A second row with the same legacy key needs its own heading.
+	if _heading == null or _heading.visible:
+		_heading = ItemHeading.new()
+		detail.add_child(_heading)
+	else:
+		detail.move_child(_heading, -1)
+		_heading.show()
+	_heading.art.texture = texture_for.call(row.art)
+	_heading.art.visible = _heading.art.texture != null
+	_heading.title.text = row.name
 	var rarity := "" if row.tier.is_empty() or row.card else "%s rarity" % row.tier
 	var place := "" if row.place in ["Carrying", "At Home"] else str(row.place)
-	var tags := "  ·  ".join([rarity, row.collection, place].filter(func(s): return s != ""))
-	if not tags.is_empty(): titles.add_child(Counter.label(tags, 13, Counter.Ticket.GREEN))
+	_heading.tags.text = "  ·  ".join([rarity, row.collection, place].filter(func(s): return s != ""))
+	_heading.tags.visible = not _heading.tags.text.is_empty()
 	var divider := Control.new()
 	divider.custom_minimum_size.y = 8
 	divider.draw.connect(_draw_divider.bind(divider))
