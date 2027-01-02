@@ -1023,7 +1023,14 @@ static func _fingerprint(value: Dictionary, frozen_surface: Variant = null) -> D
 	var digest_text := JSON.stringify(body if JsonCoerceScript.can_encode_directly(body, false) else _canonical(body)).sha256_text()
 	var entry := {"digest": digest_text}
 	if not key.is_empty():
-		var detached: Variant = bytes_to_var(key)
+		var detached: Variant
+		# A new turn changes the source digest even when every object stays
+		# put. Only the rows are mutable in a manifest digest input.
+		if value.has("rows") and _last_verified.get("rows") == value.rows and _has_plain_metadata(value.rows):
+			detached = value.duplicate(false)
+			detached["rows"] = _last_verified.rows
+		else:
+			detached = bytes_to_var(key)
 		if detached == value:
 			entry["input"] = detached
 			_remember(_fingerprints, key, entry)
