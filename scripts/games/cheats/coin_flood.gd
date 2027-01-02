@@ -92,6 +92,7 @@ static func draw(s, id: String, count: int, mouth: Vector2, tray: Rect2, age: in
 	var coins: Throws = _plan(id, count, mouth, tray, spread_msec)[over]
 	if coins.at.is_empty():
 		return
+	var ink: PaintLayers = s.ink
 	var falling := PackedInt32Array()
 	for i in coins.at.size():
 		var since := age - coins.at[i]
@@ -105,21 +106,22 @@ static func draw(s, id: String, count: int, mouth: Vector2, tray: Rect2, age: in
 			if after < BOUNCE_MSEC:
 				var u := float(after) / BOUNCE_MSEC
 				place += Vector2(coins.skip[i] * (u - 1.0), -9.0 * sin(PI * u) * (1.0 - u * 0.4))
-			_coin(s, place, 8.5, coins.tilt[i], coins.tone[i])
+			_coin(ink, place, 8.5, coins.tilt[i], coins.tone[i])
 			var glint := sin(clock / 210.0 + coins.glint_phase[i]) - 0.965
 			if glint > 0.0:
-				_glint(s, place - Vector2(2, 3), minf(1.0, glint * 40.0))
+				_glint(ink, place - Vector2(2, 3), minf(1.0, glint * 40.0))
 	for i in falling:
 		var t := float(age - coins.at[i]) / 1000.0
 		var share := t * 1000.0 / coins.fly[i]
 		var place := Vector2(lerpf(coins.from[i].x, coins.rest[i].x, share), coins.from[i].y - coins.rise[i] * t + 0.5 * GRAVITY * t * t)
-		_coin(s, place + shift, 9.0, absf(cos(coins.turn[i] + coins.spin[i] * t * TAU)), coins.tone[i])
+		_coin(ink, place + shift, 9.0, absf(cos(coins.turn[i] + coins.spin[i] * t * TAU)), coins.tone[i])
 
 
 # A handful thrown up from a meter that is not a tray.
 static func burst(s, from: Vector2, count: int, age: int, still: bool = false) -> void:
 	if still or age < 0 or age > 1900:
 		return
+	var ink: PaintLayers = s.ink
 	for i in count:
 		var turn := fposmod(i * 0.6180339, 1.0)
 		var t := (age - int(i * 520.0 / count)) / 1000.0
@@ -128,16 +130,16 @@ static func burst(s, from: Vector2, count: int, age: int, still: bool = false) -
 		var way := Vector2((turn - 0.62) * 560.0, -420.0 - 330.0 * fposmod(i * 0.371, 1.0))
 		var place := from + way * t + Vector2(0, 0.5 * GRAVITY * t * t)
 		if place.y < 640:
-			_coin(s, place, 9.0, absf(cos(t * 13.0 + i)), turn)
+			_coin(ink, place, 9.0, absf(cos(t * 13.0 + i)), turn)
 
 
-static func _coin(s, at: Vector2, r: float, tilt: float, tone: float) -> void:
+static func _coin(s: PaintLayers, at: Vector2, r: float, tilt: float, tone: float) -> void:
 	var size := r * CELL / 17.0
 	s.draw_texture_rect_region(_sheet(), Rect2(at - Vector2(size, size) * 0.5, Vector2(size, size)),
 		Rect2(CELL * clampi(roundi(tilt * (TILTS - 1)), 0, TILTS - 1), 0, CELL, CELL), Color(1.0, 1.0 - tone * 0.17, 1.0 - tone * 0.34))
 
 
-static func _glint(s, at: Vector2, power: float) -> void:
+static func _glint(s: PaintLayers, at: Vector2, power: float) -> void:
 	var arm := 6.0 * power
 	s.draw_line(at - Vector2(arm, 0), at + Vector2(arm, 0), Color("#fffbe8"), 1.3)
 	s.draw_line(at - Vector2(0, arm), at + Vector2(0, arm), Color("#fffbe8"), 1.3)
