@@ -124,8 +124,8 @@ static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still
 		_pull_tab_paper.hand_print(surface, bounds, item)
 		return bounds
 	var boxed := bool(item.get("box", false))
-	var dimensions := physical_size(item)
-	if not boxed and not on_table: dimensions = Regions.art_size(str(item.get("type_id", "")))
+	var type_id := str(item.get("type_id", ""))
+	var dimensions := physical_size(item) if boxed or on_table else Regions.art_size(type_id)
 	var fitted := Regions.art_frame(bounds, dimensions)
 	if on_table:
 		var extent := fitted.size.min(dimensions)
@@ -148,7 +148,6 @@ static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still
 		return fitted
 	var unit := fitted.size.x / 100.0
 	surface.draw_rect(Rect2(fitted.position + Vector2(1,2) * unit, fitted.size), Color(0.03,0.02,0.03,0.42))
-	var type_id := str(item.get("type_id", ""))
 	surface.draw_rect(fitted.grow(maxf(0.65,unit*0.55)), Color("#dfceab"))
 	Background.draw_print(surface, item, fitted, Color.WHITE, on_table)
 	Finish.ticket(surface,item,fitted,still)
