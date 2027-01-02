@@ -1139,18 +1139,27 @@ static func _apply_dictionary_patch(base: Variant, patch: Variant) -> Variant:
 
 # JSON has one numeric type and otherwise changes every persisted integer into a float.
 static func _encode_exact_integers(value: Variant) -> Variant:
-	if typeof(value) == TYPE_INT:
+	if value is int:
 		return {EXACT_INT_KEY: str(value)}
-	if typeof(value) == TYPE_DICTIONARY:
+	# Copy scalar fields together into untyped containers. Replace every
+	# integer and detach nested containers and packed buffers below.
+	if value is Dictionary:
+		var source: Dictionary = value
 		var result: Dictionary = {}
-		for key in value:
-			var child: Variant = value[key]
-			result[key] = child if child is String or child is bool or child is float or child == null else _encode_exact_integers(child)
+		result.assign(source)
+		for key in source:
+			var child: Variant = source[key]
+			if child is int or typeof(child) > TYPE_STRING:
+				result[key] = _encode_exact_integers(child)
 		return result
-	if typeof(value) == TYPE_ARRAY:
+	if value is Array:
+		var source: Array = value
 		var result: Array = []
-		for child in value as Array:
-			result.append(child if child is String or child is bool or child is float or child == null else _encode_exact_integers(child))
+		result.assign(source)
+		for index in source.size():
+			var child: Variant = source[index]
+			if child is int or typeof(child) > TYPE_STRING:
+				result[index] = _encode_exact_integers(child)
 		return result
 	if typeof(value) >= TYPE_PACKED_BYTE_ARRAY:
 		return value.duplicate()
