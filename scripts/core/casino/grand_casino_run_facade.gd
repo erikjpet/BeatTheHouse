@@ -613,9 +613,17 @@ func grand_casino_duel_active(environment: Dictionary = {}) -> bool:
 
 
 func grand_casino_duel_status() -> Dictionary:
-	var state := JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_duel_state", {}))
-	if state.is_empty() and bool(_run.narrative_flags.get("grand_casino_showdown_active", false)) and not JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_duel_terms", {})).is_empty():
-		state = _run._begin_grand_casino_duel(JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_duel_terms", {})))
+	return _duel_state_readonly().duplicate(true)
+
+
+# Keep lazy setup for callers that may be the first to open the duel.
+func _duel_state_readonly() -> Dictionary:
+	var value: Variant = _run.narrative_flags.get("grand_casino_duel_state", {})
+	var state: Dictionary = value if value is Dictionary else {}
+	if state.is_empty() and bool(_run.narrative_flags.get("grand_casino_showdown_active", false)):
+		var terms := grand_casino_duel_terms()
+		if not terms.is_empty():
+			return _run._begin_grand_casino_duel(terms)
 	return state
 
 
@@ -624,7 +632,7 @@ func grand_casino_duel_terms() -> Dictionary:
 
 
 func grand_casino_duel_session() -> Dictionary:
-	return JsonCoerceScript._copy_dict(grand_casino_duel_status().get("blackjack_session", {}))
+	return JsonCoerceScript._copy_dict(_duel_state_readonly().get("blackjack_session", {}))
 
 
 func grand_casino_duel_session_readonly() -> Dictionary:
@@ -644,12 +652,12 @@ func grand_casino_duel_action_time_msec() -> int:
 
 
 func grand_casino_duel_current_edge() -> Dictionary:
-	return _run.GrandCasinoDuelModelScript.current_edge(grand_casino_duel_status())
+	return _run.GrandCasinoDuelModelScript.current_edge(_duel_state_readonly())
 
 
 func grand_casino_duel_call_out(edge_id: String) -> Dictionary:
 	var terms := grand_casino_duel_terms()
-	var outcome = _run.GrandCasinoDuelModelScript.call_out(grand_casino_duel_status(), edge_id, terms)
+	var outcome = _run.GrandCasinoDuelModelScript.call_out(_duel_state_readonly(), edge_id, terms)
 	if not bool(outcome.get("ok", false)):
 		return outcome
 	var state := JsonCoerceScript._copy_dict(outcome.get("state", {}))

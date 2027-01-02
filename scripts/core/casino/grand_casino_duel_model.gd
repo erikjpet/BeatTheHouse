@@ -58,10 +58,10 @@ static func initialize(terms: Dictionary, rng: RngStream) -> Dictionary:
 
 static func current_edge(state: Dictionary) -> Dictionary:
 	var hand_index := maxi(0, int(state.get("hand_index", 0)))
-	var schedule := JsonCoerceScript._copy_array(state.get("edge_schedule", []))
-	if hand_index >= schedule.size() or typeof(schedule[hand_index]) != TYPE_DICTIONARY:
+	var schedule: Variant = state.get("edge_schedule")
+	if not schedule is Array or hand_index >= schedule.size():
 		return {}
-	return schedule[hand_index] as Dictionary
+	return JsonCoerceScript._copy_dict(schedule[hand_index])
 
 
 static func call_out(state: Dictionary, edge_id: String, terms: Dictionary) -> Dictionary:
