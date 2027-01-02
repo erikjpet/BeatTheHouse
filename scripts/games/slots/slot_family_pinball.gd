@@ -111,13 +111,15 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictionary = {}, definition: Dictionary = {}) -> int:
 	var safe_stake := maxi(1, stake)
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
-	var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
+	var symbols: Dictionary
 	var best := 0
 	for rows in _paylines.for_grid(grid.size(), MathScript.first_reel_height(grid)):
 		var line_symbols := _payline_symbols(grid, rows)
 		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
 			if not _can_start_pinball_line(line_symbols, start_index):
 				continue
+			if symbols.is_empty():
+				symbols = CatalogScript.symbols_by_id(_pinball_config(definition))
 			var segment: Array = line_symbols.slice(start_index, line_symbols.size())
 			best = maxi(best, _line_payout(segment, safe_stake, safe_stake_cost, symbols))
 	return best
@@ -292,7 +294,7 @@ func _sanitize_pinball_grid(grid: Array, definition: Dictionary, protected_cells
 
 
 func _break_pinball_win(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> bool:
-	var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
+	var symbols: Dictionary
 	var row_count := MathScript.first_reel_height(grid)
 	var lines := _paylines.for_grid(grid.size(), row_count)
 	for line_index in lines.size():
@@ -300,6 +302,8 @@ func _break_pinball_win(grid: Array, definition: Dictionary, protected_cells: Di
 		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
 			if not _can_start_pinball_line(line_symbols, start_index):
 				continue
+			if symbols.is_empty():
+				symbols = CatalogScript.symbols_by_id(_pinball_config(definition))
 			var first_non_wild := ""
 			for probe_index in range(start_index, line_symbols.size()):
 				var probe_symbol: String = line_symbols[probe_index]
