@@ -120,7 +120,7 @@ func _texture(path: String) -> Texture2D:
 
 func _art() -> void:
 	if not sound:
-		sound = Foley.new()
+		sound = Foley.new(false)
 		add_child(sound)
 		for key in ["wallet","debt"]: pictures[key] = _texture("res://assets/art/ui/icons/"+key+".png")
 		pictures.stamp = _texture("res://assets/art/victory/stamp.webp")

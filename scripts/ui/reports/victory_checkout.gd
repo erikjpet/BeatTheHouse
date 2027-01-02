@@ -101,7 +101,7 @@ func present(owner_id: int, ending: String, reward: Dictionary, offered: Array, 
 	if props.is_empty() or route != ending or prize_only != ending_only:
 		prepare_plates(ending, ending_only)
 	if sound == null:
-		sound = Foley.new()
+		sound = Foley.new(false)
 		add_child(sound)
 	var fresh := run_id != owner_id
 	run_id = owner_id

@@ -68,7 +68,7 @@ func present(result: Dictionary) -> void:
 	if not path.is_empty() and ResourceLoader.exists(path):
 		mark = load(path)
 	if sound == null:
-		sound = Foley.new()
+		sound = Foley.new(false)
 		add_child(sound)
 	accessibility_description = "%s. %s. %s. Press Enter to show the recap." % [outcome.get("title", ""), outcome.get("how", ""), outcome.get("where", "")]
 	show()

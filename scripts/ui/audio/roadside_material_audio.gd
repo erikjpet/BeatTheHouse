@@ -10,19 +10,17 @@ const TAB_FREE := preload("res://assets/audio/roadside_foley/tab_free.wav")
 const LID_STOP := preload("res://assets/audio/roadside_foley/lid_stop.wav")
 const FOIL_PRINT := preload("res://assets/audio/roadside_foley/foil_print.wav")
 
-# Closeout screens use the constants above directly. Load the other clips
-# with the player so opening Home doesn't pin them in memory.
-var TEAR := load("res://assets/audio/roadside_foley/tear.wav") as AudioStreamWAV
-var SCRATCH := load("res://assets/audio/roadside_foley/scratch.wav") as AudioStreamWAV
-var FLECK := load("res://assets/audio/roadside_foley/fleck.wav") as AudioStreamWAV
-var SLEEVE := load("res://assets/audio/roadside_foley/sleeve.wav") as AudioStreamWAV
-var ADHESIVE := load("res://assets/audio/roadside_foley/adhesive.wav") as AudioStreamWAV
-var FOIL_EDGE := load("res://assets/audio/roadside_foley/foil_edge.wav") as AudioStreamWAV
-var FOIL_PAIR_EDGE := load("res://assets/audio/roadside_foley/foil_pair_edge.wav") as AudioStreamWAV
-var FOIL_BAND := load("res://assets/audio/roadside_foley/foil_band.wav") as AudioStreamWAV
-var RETURN_AHEAD := load("res://assets/audio/roadside_foley/return_ahead.wav") as AudioStreamWAV
-var RETURN_EVEN := load("res://assets/audio/roadside_foley/return_even.wav") as AudioStreamWAV
-var RETURN_BEHIND := load("res://assets/audio/roadside_foley/return_behind.wav") as AudioStreamWAV
+var TEAR: AudioStreamWAV
+var SCRATCH: AudioStreamWAV
+var FLECK: AudioStreamWAV
+var SLEEVE: AudioStreamWAV
+var ADHESIVE: AudioStreamWAV
+var FOIL_EDGE: AudioStreamWAV
+var FOIL_PAIR_EDGE: AudioStreamWAV
+var FOIL_BAND: AudioStreamWAV
+var RETURN_AHEAD: AudioStreamWAV
+var RETURN_EVEN: AudioStreamWAV
+var RETURN_BEHIND: AudioStreamWAV
 
 var friction := AudioStreamPlayer.new()
 var sheen := AudioStreamPlayer.new()
@@ -46,6 +44,23 @@ var last_fleck := 0
 var tonal_tail_usec := 0
 
 
+# The shutters, checkout and recap only use the shared clips above.
+func _init(with_ticket_sounds := true) -> void:
+	if not with_ticket_sounds:
+		return
+	TEAR = load("res://assets/audio/roadside_foley/tear.wav") as AudioStreamWAV
+	SCRATCH = load("res://assets/audio/roadside_foley/scratch.wav") as AudioStreamWAV
+	FLECK = load("res://assets/audio/roadside_foley/fleck.wav") as AudioStreamWAV
+	SLEEVE = load("res://assets/audio/roadside_foley/sleeve.wav") as AudioStreamWAV
+	ADHESIVE = load("res://assets/audio/roadside_foley/adhesive.wav") as AudioStreamWAV
+	FOIL_EDGE = load("res://assets/audio/roadside_foley/foil_edge.wav") as AudioStreamWAV
+	FOIL_PAIR_EDGE = load("res://assets/audio/roadside_foley/foil_pair_edge.wav") as AudioStreamWAV
+	FOIL_BAND = load("res://assets/audio/roadside_foley/foil_band.wav") as AudioStreamWAV
+	RETURN_AHEAD = load("res://assets/audio/roadside_foley/return_ahead.wav") as AudioStreamWAV
+	RETURN_EVEN = load("res://assets/audio/roadside_foley/return_even.wav") as AudioStreamWAV
+	RETURN_BEHIND = load("res://assets/audio/roadside_foley/return_behind.wav") as AudioStreamWAV
+
+
 func _ready() -> void:
 	rng.randomize()
 	slip.one_shot = true
@@ -64,6 +79,7 @@ func _ready() -> void:
 		add_child(player)
 		contacts.append(player)
 	for source: AudioStreamWAV in [TEAR,SCRATCH,SLEEVE,ADHESIVE,HINGE,FOIL_EDGE,FOIL_PAIR_EDGE]:
+		if source == null: continue
 		source.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		source.loop_end = roundi(source.get_length()*source.mix_rate)
 
