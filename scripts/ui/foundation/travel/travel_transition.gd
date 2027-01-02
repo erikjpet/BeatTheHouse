@@ -373,10 +373,7 @@ func _prepare_destination_web_audio() -> void:
 
 
 func build_travel_transition_overlay() -> void:
-	app.travel_transition_overlay = Control.new()
-	app.travel_transition_overlay.visible = false
-	app.travel_transition_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.travel_transition_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	app.travel_transition_overlay = app.scene_overlays.new_hidden_overlay()
 	app.add_child(app.travel_transition_overlay)
 
 	var dim := ColorRect.new()

@@ -637,10 +637,7 @@ func build_run_inventory_overlay() -> void:
 
 
 func build_run_journal_overlay() -> void:
-	app.run_journal_overlay = Control.new()
-	app.run_journal_overlay.visible = false
-	app.run_journal_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.run_journal_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	app.run_journal_overlay = app.scene_overlays.new_hidden_overlay()
 	app.add_child(app.run_journal_overlay)
 
 	var shade := Panel.new()

@@ -15,11 +15,16 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func new_hidden_overlay(mouse_filter := Control.MOUSE_FILTER_STOP) -> Control:
+	var overlay := Control.new()
+	overlay.visible = false
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = mouse_filter
+	return overlay
+
+
 func build_event_choice_popup_overlay() -> void:
-	app.event_choice_popup_overlay = Control.new()
-	app.event_choice_popup_overlay.visible = false
-	app.event_choice_popup_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.event_choice_popup_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	app.event_choice_popup_overlay = new_hidden_overlay()
 	app.event_choice_popup_overlay.gui_input.connect(app.popup_choices.on_event_choice_popup_overlay_gui_input)
 	app.add_child(app.event_choice_popup_overlay)
 
@@ -117,20 +122,14 @@ func build_coach_overlay() -> void:
 
 
 func build_conclusion_animation_overlay() -> void:
-	app.conclusion_animation_overlay = Control.new()
-	app.conclusion_animation_overlay.visible = false
-	app.conclusion_animation_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.conclusion_animation_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	app.conclusion_animation_overlay = new_hidden_overlay(Control.MOUSE_FILTER_IGNORE)
 	app.add_child(app.conclusion_animation_overlay)
 
 
 func build_world_map_overlay() -> void:
 	ensure_world_map_overlay_controller()
-	app.world_map_overlay = Control.new()
+	app.world_map_overlay = new_hidden_overlay()
 	app.world_map_overlay.name = "WorldMapOverlay"
-	app.world_map_overlay.visible = false
-	app.world_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.world_map_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	app.world_map_overlay.visibility_changed.connect(app.travel_transition.sync_room_paint_cover)
 	app.add_child(app.world_map_overlay)
 
@@ -423,10 +422,7 @@ func sync_world_map_overlay_controller_to_host() -> void:
 
 
 func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
-	app.run_menu_overlay = Control.new()
-	app.run_menu_overlay.visible = false
-	app.run_menu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.run_menu_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	app.run_menu_overlay = new_hidden_overlay()
 	app.add_child(app.run_menu_overlay)
 
 	var shade := Panel.new()
