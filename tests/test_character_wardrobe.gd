@@ -12,7 +12,8 @@ func _initialize() -> void:
 	for character in library.characters:
 		var member := CharacterRoster._member_snapshot(character)
 		var style := room._character_actor_style(member, {}, false, {})
-		var talking := portrait._visible_style(0.0, member)
+		portrait.set_speaker({"members": [member]})
+		var talking := portrait._visible_style(0.0, 0)
 		var identity := str(character.id)
 		if style.identity != identity or talking.identity != identity \
 				or Wardrobe.resolve(style) != Wardrobe.resolve(talking):

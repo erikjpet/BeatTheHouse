@@ -36,7 +36,12 @@ class PortraitModel:
 	const Wardrobe := preload("res://scripts/ui/character_wardrobe.gd")
 	const ANIMATION_REDRAW_INTERVAL := 1.0 / 60.0
 
-	var speaker: Dictionary = {}
+	var _styles: Array[Dictionary] = []
+	var speaker: Dictionary = {}:
+		set(value):
+			speaker = value
+			# UI recovery also restores the speaker directly.
+			_styles.clear()
 	var speaker_key := ""
 	var animation_clock := 0.0
 	var animation_redraw_elapsed := 0.0
@@ -167,31 +172,25 @@ class PortraitModel:
 		ink.draw_set_transform(Vector2.ZERO)
 
 	func _draw_visible_speaker() -> void:
-		var members: Array = speaker.get("members", []) if typeof(speaker.get("members", [])) == TYPE_ARRAY else []
-		var member: Dictionary = members[0] if not members.is_empty() and typeof(members[0]) == TYPE_DICTIONARY else {}
-		var style := _visible_style(animation_clock, member)
+		var style := _visible_style(animation_clock, 0)
 		var character_scale := clampf(minf(size.x / 98.0, size.y / 150.0) * 0.92, 0.92, 2.6)
-		character_scale *= _member_scale(member)
+		character_scale *= float(style.scale)
 		var speech_bob := sin(animation_clock * 3.1) * 1.15 * character_scale
 		PortraitTableGameVisualsScript._draw_table_character(ink, style, Vector2(size.x * 0.5, size.y + 18.0 + speech_bob), character_scale, animation_clock)
 
 	func _draw_speaker_group(portrait_count: int) -> void:
 		var faceless := str(speaker.get("presentation", "")) == "faceless_silhouette"
-		var members: Array = speaker.get("members", []) if typeof(speaker.get("members", [])) == TYPE_ARRAY else []
 		var base_scale := clampf(minf(size.x / 98.0, size.y / 150.0) * 0.68, 0.82, 1.9)
 		var back_scale := base_scale * 0.82
-		if portrait_count >= 2:
-			var left_member: Dictionary = members[1] if members.size() > 1 and typeof(members[1]) == TYPE_DICTIONARY else {}
-			_draw_group_member(Vector2(size.x * 0.31, size.y + 8.0), back_scale * _member_scale(left_member), animation_clock + 0.7, faceless, left_member)
+		_draw_group_member(Vector2(size.x * 0.31, size.y + 8.0), back_scale, animation_clock + 0.7, faceless, 1)
 		if portrait_count >= 3:
-			var right_member: Dictionary = members[2] if members.size() > 2 and typeof(members[2]) == TYPE_DICTIONARY else {}
-			_draw_group_member(Vector2(size.x * 0.69, size.y + 8.0), back_scale * _member_scale(right_member), animation_clock + 1.4, faceless, right_member)
-		var lead_member: Dictionary = members[0] if not members.is_empty() and typeof(members[0]) == TYPE_DICTIONARY else {}
-		_draw_group_member(Vector2(size.x * 0.5, size.y + 20.0), base_scale * _member_scale(lead_member), animation_clock, faceless, lead_member)
+			_draw_group_member(Vector2(size.x * 0.69, size.y + 8.0), back_scale, animation_clock + 1.4, faceless, 2)
+		_draw_group_member(Vector2(size.x * 0.5, size.y + 20.0), base_scale, animation_clock, faceless, 0)
 
-	func _draw_group_member(anchor: Vector2, character_scale: float, phase: float, faceless: bool, member: Dictionary = {}) -> void:
+	func _draw_group_member(anchor: Vector2, character_scale: float, phase: float, faceless: bool, index: int) -> void:
+		var style := _faceless_style(phase) if faceless else _visible_style(phase, index)
+		character_scale *= _member_scale(_member(index)) if faceless else float(style.scale)
 		var idle_bob := 0.0 if reduce_motion else sin(phase * 2.1) * 1.2 * character_scale
-		var style := _faceless_style(phase) if faceless else _visible_style(phase, member)
 		PortraitTableGameVisualsScript._draw_table_character(
 			ink,
 			style,
@@ -222,8 +221,21 @@ class PortraitModel:
 			"faceless": true,
 		}
 
-	func _visible_style(phase: float, member: Dictionary = {}) -> Dictionary:
+	func _member(index: int) -> Dictionary:
+		var members: Variant = speaker.get("members")
+		return members[index] if members is Array and index < members.size() and members[index] is Dictionary else {}
+
+	func _visible_style(phase: float, index: int) -> Dictionary:
+		while _styles.size() <= index:
+			_styles.append(_member_style(_member(_styles.size())))
+		var style := _styles[index]
 		var cycle := fposmod(phase, 4.2) / 4.2
+		style.pose = "watching" if fposmod(phase, 2.8) > 1.9 else "speaking"
+		style.eye_offset = sin(phase * 0.72) * 0.55
+		style.blink = cycle > 0.92 and cycle < 0.975
+		return style
+
+	func _member_style(member: Dictionary) -> Dictionary:
 		var model: Dictionary = member.get("model", {}) if typeof(member.get("model", {})) == TYPE_DICTIONARY else {}
 		return {
 			"name": "",
@@ -233,9 +245,7 @@ class PortraitModel:
 			"jacket": _model_color(model, "jacket_color", _speaker_color("jacket_color", VisualStyle.BLUE)),
 			"accent": _model_color(model, "accent_color", VisualStyle.CYAN_2),
 			"role": str(member.get("role", speaker.get("role", "staff"))),
-			"pose": "watching" if fposmod(phase, 2.8) > 1.9 else "speaking",
-			"eye_offset": sin(phase * 0.72) * 0.55,
-			"blink": cycle > 0.92 and cycle < 0.975,
+			"scale": _member_scale(member),
 			"holding_card": false,
 			"silhouette": str(model.get("silhouette", speaker.get("silhouette", "coat"))),
 			"pattern": str(model.get("pattern", "")),
