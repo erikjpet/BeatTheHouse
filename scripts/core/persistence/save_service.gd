@@ -634,16 +634,20 @@ func _read_run_state_from_path(path: String, frame_boundary: Signal, for_home: b
 	var text := FileAccess.get_file_as_string(path)
 	var load_text := RunSaveCodecScript.preserve_blackjack_ledger_integer_tokens(text)
 	var json := await StorageNumericJsonScript.parse_in_steps(load_text, frame_boundary)
-	if int(json.error) != OK:
-		return {"exists": true, "loadable": false, "run_state": null}
-	var parsed: Variant = json.data
-	if typeof(parsed) != TYPE_DICTIONARY:
+	if int(json.error) != OK or typeof(json.data) != TYPE_DICTIONARY:
 		return {"exists": true, "loadable": false, "run_state": null}
 	var validation_proof: Dictionary = {}
-	var run_data := await _run_data_from_payload(parsed as Dictionary, validation_proof, frame_boundary)
+	var run_data := await _run_data_from_payload(json.data, validation_proof, frame_boundary)
 	if run_data.is_empty():
 		return {"exists": true, "loadable": false, "run_state": null}
+	# Drop the file text and packed payload before rebuilding visited rooms.
 	var run_state := RunState.new()
+	var result := {"exists": true, "loadable": true, "run_state": run_state}
+	if load_text == text and bool(validation_proof.get("loadable", false)):
+		result["validated_sha256"] = text.sha256_text()
+	text = ""
+	load_text = ""
+	json = {}
 	if for_home:
 		# Run every migration and terminal check. Only skip preparing the
 		# visited rooms for a future autosave of this temporary instance.
@@ -654,9 +658,6 @@ func _read_run_state_from_path(path: String, frame_boundary: Signal, for_home: b
 	else:
 		await frame_boundary
 		await run_state.restore_save_in_steps(run_data, frame_boundary)
-	var result := {"exists": true, "loadable": true, "run_state": run_state}
-	if load_text == text and bool(validation_proof.get("loadable", false)):
-		result["validated_sha256"] = text.sha256_text()
 	return result
 
 
