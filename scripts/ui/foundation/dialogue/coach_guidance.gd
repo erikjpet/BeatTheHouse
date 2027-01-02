@@ -884,6 +884,7 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 			objects[TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID] = tutorial_meta_container_rect
 	var surface_actions: Dictionary = {}
 	if app.game_surface_canvas != null:
+		var indirect_actions := {}
 		for region_value in app.game_surface_canvas.hit_regions:
 			if typeof(region_value) != TYPE_DICTIONARY:
 				continue
@@ -893,7 +894,15 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 				continue
 			var action_index := int(region.get("index", -1))
 			var indexed_action_id := "%s:%d" % [action_id, action_index] if action_index >= 0 else ""
-			var rendered_rect: Rect2 = app.game_surface_canvas.global_rect_for_surface_action(action_id, action_index)
+			if surface_actions.has(action_id) and (indexed_action_id.is_empty() or surface_actions.has(indexed_action_id)):
+				continue
+			# The first hit wins for both an action and its indexed variants.
+			# Keep binding lookup for empty hits, including later duplicates.
+			var board_rect: Variant = region.get("rect")
+			if board_rect is not Rect2 or not board_rect.has_area() or action_id != region.get("action"):
+				indirect_actions[action_id] = true
+			var rendered_rect: Rect2 = app.game_surface_canvas.global_rect_for_surface_action(action_id, action_index) \
+				if indirect_actions.has(action_id) else app.game_surface_canvas.global_rect_for_design_rect(board_rect)
 			if not indexed_action_id.is_empty() and not surface_actions.has(indexed_action_id) and rendered_rect.has_area():
 				surface_actions[indexed_action_id] = rendered_rect
 			if not surface_actions.has(action_id) and rendered_rect.has_area():
