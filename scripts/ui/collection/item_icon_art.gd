@@ -27,6 +27,15 @@ static func asset_path_for_icon(icon_key: String) -> String:
 	return resolved
 
 
+static func resource_exists(asset_path: String) -> bool:
+	# Inventory rows have already checked their icon paths before loading art.
+	if asset_path.begins_with(ITEM_DIR):
+		var stem := asset_path.get_file().get_basename()
+		if _asset_path_cache.get(stem) == asset_path or _alternate_paths.get(stem) == asset_path:
+			return true
+	return ResourceLoader.exists(asset_path)
+
+
 static func texture(provider: Callable, asset_path: String) -> Texture2D:
 	if asset_path.is_empty():
 		return null

@@ -243,7 +243,7 @@ func texture_for_image_asset_path(asset_path: String) -> Texture2D:
 		return null
 	if app.run_item_icon_texture_cache.has(path):
 		return app.run_item_icon_texture_cache[path] as Texture2D
-	if not ResourceLoader.exists(path):
+	if not FoundationMain.ItemIconArt.resource_exists(path):
 		return _load_uncached_run_item_texture(path)
 	var texture := ResourceLoader.load(path, "Texture2D", ResourceLoader.CACHE_MODE_REUSE) as Texture2D
 	_remember_run_item_texture(path, texture)
