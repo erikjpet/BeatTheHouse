@@ -17,7 +17,8 @@ static var _shared_pcm_owner_bytes := 0
 static var _shared_pcm_budget_bytes := 64 * 1024 * 1024
 static var _bridge_pcm_budget_bytes := 64 * 1024 * 1024
 
-const BTH_ADPCM_BYTES_META: StringName = &"_bth_adpcm_bytes"
+# Music streams keep their original sample data for their entire lifetime.
+const MUSIC_WAV_BYTES_META: StringName = &"_bth_music_wav_bytes"
 const PCM_BASE64_META: StringName = &"_bth_web_pcm_base64"
 const WEB_AUDIO_BRIDGE_ENABLED := true
 const WEB_MUSIC_MIX_MIN_INTERVAL_MSEC := 140
@@ -1372,7 +1373,7 @@ static func _stream_payload(stream: AudioStream, stream_id: String, volume_db: f
 	var is_web_adpcm := wav.format == AudioStreamWAV.FORMAT_IMA_ADPCM
 	if not is_pcm16 and not is_web_adpcm:
 		return {}
-	var byte_count := int(wav.get_meta(BTH_ADPCM_BYTES_META, 0))
+	var byte_count := int(wav.get_meta(MUSIC_WAV_BYTES_META, 0))
 	var data: PackedByteArray
 	if byte_count == 0:
 		data = wav.data
@@ -1538,14 +1539,14 @@ static func _sync_registered_pcm_from_result(result: Dictionary) -> void:
 
 
 static func wav_byte_count(wav: AudioStreamWAV) -> int:
-	if wav.has_meta(BTH_ADPCM_BYTES_META):
-		return int(wav.get_meta(BTH_ADPCM_BYTES_META))
+	if wav.has_meta(MUSIC_WAV_BYTES_META):
+		return int(wav.get_meta(MUSIC_WAV_BYTES_META))
 	return wav.data.size()
 
 
 static func wav_has_signal(wav: AudioStreamWAV) -> bool:
 	# Packed tracks always start with the verified, nonzero BTHA header.
-	if wav.has_meta(BTH_ADPCM_BYTES_META):
+	if wav.format == AudioStreamWAV.FORMAT_IMA_ADPCM and wav.has_meta(MUSIC_WAV_BYTES_META):
 		return true
 	var data := wav.data
 	var size := data.size()

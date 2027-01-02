@@ -4723,6 +4723,7 @@ func _ambient_stream_from_data_with_rate(data: PackedByteArray, frames: int, sam
 	stream.mix_rate = maxi(1, sample_rate)
 	stream.stereo = false
 	stream.data = data
+	stream.set_meta(WebAudioBridgeScript.MUSIC_WAV_BYTES_META, data.size())
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_begin = 0
 	stream.loop_end = frames
@@ -4896,14 +4897,7 @@ func _load_feature_stem_pack(path: String) -> Dictionary:
 		if pcm.size() != role_bytes:
 			file.close()
 			return {}
-		var stream := AudioStreamWAV.new()
-		stream.format = AudioStreamWAV.FORMAT_16_BITS
-		stream.mix_rate = sample_rate
-		stream.data = pcm
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_begin = 0
-		stream.loop_end = frames
-		stems[str(MUSIC_STEM_ROLES[role_index])] = stream
+		stems[str(MUSIC_STEM_ROLES[role_index])] = _ambient_stream_from_data_with_rate(pcm, frames, sample_rate)
 	file.close()
 	return stems
 
@@ -5735,7 +5729,7 @@ func _load_authored_audio_stream(path: String, loop_frames: int, loop_enabled: b
 		if bytes.is_empty():
 			return null
 		var master := _decode_authored_wav_stream(bytes, loop_frames, true) as AudioStreamWAV
-		if master == null or master.format != AudioStreamWAV.FORMAT_16_BITS or master.mix_rate != CRT_TITLE_SAMPLE_RATE or not master.stereo or master.data.size() != CRT_TITLE_LOOP_FRAMES * 4:
+		if master == null or master.format != AudioStreamWAV.FORMAT_16_BITS or master.mix_rate != CRT_TITLE_SAMPLE_RATE or not master.stereo or WebAudioBridgeScript.wav_byte_count(master) != CRT_TITLE_LOOP_FRAMES * 4:
 			return null
 		return master
 	var lowered := path.to_lower()
@@ -5785,7 +5779,7 @@ func _load_web_adpcm_stream(path: String, loop_frames: int, loop_enabled: bool =
 	stream.data = bytes
 	# These packaged streams are immutable. Reading WAV.data just to
 	# count bytes copies the entire track during travel and arrival.
-	stream.set_meta(WebAudioBridgeScript.BTH_ADPCM_BYTES_META, bytes.size())
+	stream.set_meta(WebAudioBridgeScript.MUSIC_WAV_BYTES_META, bytes.size())
 	_configure_wav_loop(stream, source_frames if loop_enabled else 0, loop_enabled)
 	return stream
 
@@ -5860,6 +5854,7 @@ func _decode_authored_wav_stream(bytes: PackedByteArray, loop_frames: int, loop_
 	stream.mix_rate = sample_rate
 	stream.stereo = channels > 1
 	stream.data = data
+	stream.set_meta(WebAudioBridgeScript.MUSIC_WAV_BYTES_META, data.size())
 	_configure_wav_loop(stream, loop_frames, loop_enabled)
 	return stream
 
