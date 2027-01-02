@@ -167,10 +167,14 @@ static func parse_in_steps(text: String, frame_boundary: Signal, split_key := ""
 			shift += quoted.length() - (end - index)
 			copy_from = end
 		index = end
+	# Drop scan data before building the JSON tree across frames.
+	context.clear()
+	occupied.clear()
 	var source := text
 	if not replacements.is_empty():
 		pieces.append(text.substr(copy_from))
 		source = "".join(pieces)
+		pieces.clear()
 	if staged and Time.get_ticks_usec() - frame_started >= PARSE_FRAME_BUDGET_USEC:
 		await frame_boundary
 		frame_started = Time.get_ticks_usec()
