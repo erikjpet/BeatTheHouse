@@ -27,7 +27,7 @@ func initial_state(board_id: String, mode: String) -> Dictionary:
 
 
 func apply(active: Dictionary, sim, mode: String, events: Array) -> Dictionary:
-	var state: Dictionary = _dict(active.get("sequencer_state", initial_state(str(active.get("board_id", "")), mode)))
+	var state := _dict(active.sequencer_state) if active.has("sequencer_state") else initial_state(str(active.get("board_id", "")), mode)
 	var sequence_events: Array = []
 	for event_value in events:
 		var event: Dictionary = _dict(event_value)
