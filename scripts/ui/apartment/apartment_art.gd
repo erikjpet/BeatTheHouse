@@ -577,21 +577,26 @@ func _draw_bedroom_curtains() -> void:
 				strip[1] = strip[2]
 
 
-func _draw_skyline(area: Rect2, world_left: float, scale_x: float) -> void:
-	var origin := world_left - pan_x * 0.12
-	var day := _daylight()
+# Both windows pan past the buildings. The sky and stars only follow the hour.
+func _draw_sky(area: Rect2, day: float) -> void:
 	var dawn := maxf(0.0,1.0-absf(game_hour-6.0)/2.5)+maxf(0.0,1.0-absf(game_hour-18.0)/2.5)
 	var top := Color("17284e").lerp(Color("74a9c9"),day)
 	var bottom := Color("a45d72").lerp(Color("e5d4b2"),day).lerp(Color("e99b76"),dawn*0.7)
 	for i in range(48):
 		var t := float(i)/48.0
 		ink.draw_rect(Rect2(area.position.x,area.position.y+area.size.y*t,area.size.x,area.size.y/48.0+0.5),top.lerp(bottom,t))
-	# Single celestial body at a fixed panoramic coordinate; clip scanlines to glass.
-	var moon := Vector2(area.position.x+(1100.0-origin)/scale_x,area.position.y+area.size.y*(0.23+0.3*cos(game_hour*TAU/24.0)))
-	if world_left < 400.0: moon.x = area.position.x+area.size.x*fposmod(game_hour+6.0,12.0)/12.0
 	for i in range(35):
 		var star := area.position+Vector2(fposmod(i*37.0,area.size.x),fposmod(i*19.0,area.size.y*0.65))
 		ink.draw_rect(Rect2(star,Vector2(1,1)),Color(0.9,0.9,1.0,(1.0-day)*0.65))
+
+
+func _draw_skyline(area: Rect2, world_left: float, scale_x: float) -> void:
+	var origin := world_left - pan_x * 0.12
+	var day := _daylight()
+	ink.still("sky", game_hour, _draw_sky.bind(area, day))
+	# Single celestial body at a fixed panoramic coordinate; clip scanlines to glass.
+	var moon := Vector2(area.position.x+(1100.0-origin)/scale_x,area.position.y+area.size.y*(0.23+0.3*cos(game_hour*TAU/24.0)))
+	if world_left < 400.0: moon.x = area.position.x+area.size.x*fposmod(game_hour+6.0,12.0)/12.0
 	for dy in range(-22,23):
 		var half := sqrt(maxf(0.0,484.0-float(dy*dy)))
 		var strip := Rect2(moon.x-half,moon.y+dy,half*2,1).intersection(area)
