@@ -652,14 +652,11 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 			render_rect = Rect2(dragged_center - dragged_size * 0.5, dragged_size)
 	var art_frame := _ticket_art_frame(ticket, render_rect)
 	var layer_count := clampi(int(render_context.get("scratch_layer_count", state.get("scratch_debug_layer_count", 3))), 1, 3)
-	surface.surface_still("print", func() -> void:
-		BackgroundRendererScript.draw(surface, ticket, art_frame)
-		mat_renderer.ItemArt.Finish.ticket(surface,ticket,art_frame,state.get("scratch_reduce_motion",false))
-		if layer_count >= 2:
-			IconRendererScript.draw(surface, ticket, art_frame), [art_frame, layer_count, ticket.get("id"),
-			ticket.get("type_id"), TicketTrade.Edition.of(ticket), ticket.get("foil"), ticket.get("serial"),
-			ticket.get("face"), ticket.get("spots"), ticket.get("result_ready"), ticket.get("payout"),
-			state.get("scratch_reduce_motion", false)])
+	var reduce_motion := bool(state.get("scratch_reduce_motion", false))
+	surface.surface_still("print", _draw_ticket_print.bind(surface, ticket, art_frame, reduce_motion, layer_count),
+		[art_frame, layer_count, ticket.get("id"), ticket.get("type_id"), TicketTrade.Edition.of(ticket),
+			ticket.get("foil"), ticket.get("serial"), ticket.get("face"), ticket.get("spots"),
+			ticket.get("result_ready"), ticket.get("payout"), reduce_motion])
 	if layer_count >= 3:
 		_foil_renderer.draw(surface, ticket, art_frame, state)
 	if state.get("scratch_single_focus",false) and render_rect == active_ticket_rect:
@@ -669,6 +666,13 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 		surface.surface_add_exact_invisible_hit(art_frame, FILE_TICKET_ACTION, 0)
 	else:
 		surface.surface_add_drag_hit(art_frame.grow(2), SCRUB_ACTION, 0)
+
+
+func _draw_ticket_print(surface, ticket: Dictionary, frame: Rect2, reduce_motion: bool, layer_count := 2) -> void:
+	BackgroundRendererScript.draw(surface, ticket, frame)
+	mat_renderer.ItemArt.Finish.ticket(surface, ticket, frame, reduce_motion)
+	if layer_count >= 2:
+		IconRendererScript.draw(surface, ticket, frame)
 
 
 func _draw_queue_stack(surface, state: Dictionary) -> void:
@@ -753,9 +757,12 @@ func _draw_mat_filing(surface, state: Dictionary) -> void:
 	var sleeve := _ticket_art_frame(ticket,mat_renderer.pocket_slot(target,clampi(filed.size()-1,0,2)))
 	var frame := Rect2(full.position.lerp(sleeve.position,progress),full.size.lerp(sleeve.size,progress))
 	frame.position.y -= 38.0*sin(progress*PI)
-	BackgroundRendererScript.draw(surface,ticket,frame)
-	mat_renderer.ItemArt.Finish.ticket(surface,ticket,frame,state.get("scratch_reduce_motion",false))
-	IconRendererScript.draw(surface,ticket,frame)
+	var reduce_motion := bool(state.get("scratch_reduce_motion", false))
+	if progress == 0.0:
+		# The print holds still through the celebration. Foil light stays live.
+		surface.surface_still("result_print", _draw_ticket_print.bind(surface, ticket, frame, reduce_motion), frame)
+	else:
+		_draw_ticket_print(surface, ticket, frame, reduce_motion)
 	if winning and progress < 0.15:
 		mat_renderer.light_wins(surface,frame,state.get("scratch_winning_marks",[]),burst,1.0-progress/0.15)
 	if progress > 0.84:
