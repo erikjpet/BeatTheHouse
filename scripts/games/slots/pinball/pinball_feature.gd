@@ -149,14 +149,51 @@ func open(machine: Dictionary, mode: String, stake: int, rng: RngStream, params:
 	return active
 
 
+func _adjustment_result(machine: Dictionary, active: Dictionary, message: String) -> Dictionary:
+	# Aim and power changes keep the previous display until the next shot.
+	machine["active_bonus"] = active.duplicate(true)
+	return SlotMachineState.bonus_step_result(false, 0, message, machine.active_bonus)
+
+
 func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	# This step owns the nested input and history logs it appends to.
-	var active: Dictionary = _dict(machine.get("active_bonus", {}))
+	var active := _dict_static(machine.get("active_bonus")).duplicate(false)
 	if active.is_empty() or not bool(active.get("active", false)):
-		return SlotMachineState.bonus_step_result(false, 0, "No pinball feature is loaded.", active)
+		return SlotMachineState.bonus_step_result(false, 0, "No pinball feature is loaded.", active.duplicate(true))
+	var sim = _session_for(active)
+	if action_id.begins_with("slot_bonus_aim_"):
+		_apply_direct_aim(active, action_id)
+		return _adjustment_result(machine, active, "Aim set.")
+	if action_id.begins_with("slot_bonus_start_"):
+		_apply_direct_start(active, action_id)
+		return _adjustment_result(machine, active, "Launch point set.")
+	if action_id.begins_with("slot_bonus_power_") and action_id != "slot_bonus_power_down" and action_id != "slot_bonus_power_up":
+		_apply_direct_power(active, action_id)
+		_refresh_launch_state(active, false, ui_state)
+		return _adjustment_result(machine, active, "Launch power set.")
+	if action_id == "slot_bonus_power_down":
+		active["launch_power"] = clampi(int(active.get("launch_power", 70)) - 6, 20, 100)
+		_refresh_launch_state(active, false, ui_state)
+		return _adjustment_result(machine, active, "Soft shot.")
+	if action_id == "slot_bonus_power_up":
+		active["launch_power"] = clampi(int(active.get("launch_power", 70)) + 6, 20, 100)
+		_refresh_launch_state(active, false, ui_state)
+		return _adjustment_result(machine, active, "Hard shot.")
+	var live_before: bool = sim.active_ball_count() > 0
+	if not live_before and action_id == "slot_bonus_left":
+		_adjust_aim(active, -AIM_STEP)
+		return _adjustment_result(machine, active, "Aim left.")
+	if not live_before and action_id == "slot_bonus_right":
+		_adjust_aim(active, AIM_STEP)
+		return _adjustment_result(machine, active, "Aim right.")
+
+	# _refresh_active replaces these snapshots. Keep their key order
+	# while detaching the logs this step appends to.
+	for key in ["pinball_view", "pinball_summary", "display_event_log", "display_trajectory"]:
+		if active.has(key):
+			active[key] = null
+	active = active.duplicate(true)
 	var mode := str(active.get("mode", "em_bumper_drop"))
 	var session_id := str(active.get("runtime_session_id", ""))
-	var sim = _session_for(active)
 	var message := "Pinball ready."
 	var complete := false
 	var before_total := int(sim.total_awarded)
@@ -164,49 +201,15 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	var before_hooks := _array(active.get("pinball_item_hooks", [])).size()
 	var local_events: Array = []
 	var local_trajectory: Array = []
-	if action_id.begins_with("slot_bonus_aim_"):
-		_apply_direct_aim(active, action_id)
-		machine["active_bonus"] = active
-		return SlotMachineState.bonus_step_result(false, 0, "Aim set.", active)
-	if action_id.begins_with("slot_bonus_start_"):
-		_apply_direct_start(active, action_id)
-		machine["active_bonus"] = active
-		return SlotMachineState.bonus_step_result(false, 0, "Launch point set.", active)
-	if action_id.begins_with("slot_bonus_power_") and action_id != "slot_bonus_power_down" and action_id != "slot_bonus_power_up":
-		_apply_direct_power(active, action_id)
-		_refresh_launch_state(active, false, ui_state)
-		machine["active_bonus"] = active
-		return SlotMachineState.bonus_step_result(false, 0, "Launch power set.", active)
-	if action_id == "slot_bonus_power_down":
-		active["launch_power"] = clampi(int(active.get("launch_power", 70)) - 6, 20, 100)
-		_refresh_launch_state(active, false, ui_state)
-		machine["active_bonus"] = active
-		return SlotMachineState.bonus_step_result(false, 0, "Soft shot.", active)
-	if action_id == "slot_bonus_power_up":
-		active["launch_power"] = clampi(int(active.get("launch_power", 70)) + 6, 20, 100)
-		_refresh_launch_state(active, false, ui_state)
-		machine["active_bonus"] = active
-		return SlotMachineState.bonus_step_result(false, 0, "Hard shot.", active)
-	var live_before: bool = sim.active_ball_count() > 0
 	var launched_now := false
 	if action_id == "slot_bonus_left":
-		if live_before:
-			sim.set_controls(0.0, 0.0, true, sim.flipper_right_pressed)
-			_log_input(active, action_id)
-			message = "Left flipper."
-		else:
-			_adjust_aim(active, -AIM_STEP)
-			machine["active_bonus"] = active
-			return SlotMachineState.bonus_step_result(false, 0, "Aim left.", active)
+		sim.set_controls(0.0, 0.0, true, sim.flipper_right_pressed)
+		_log_input(active, action_id)
+		message = "Left flipper."
 	elif action_id == "slot_bonus_right":
-		if live_before:
-			sim.set_controls(0.0, 0.0, sim.flipper_left_pressed, true)
-			_log_input(active, action_id)
-			message = "Right flipper."
-		else:
-			_adjust_aim(active, AIM_STEP)
-			machine["active_bonus"] = active
-			return SlotMachineState.bonus_step_result(false, 0, "Aim right.", active)
+		sim.set_controls(0.0, 0.0, sim.flipper_left_pressed, true)
+		_log_input(active, action_id)
+		message = "Right flipper."
 	elif action_id == "slot_bonus_both" and live_before:
 		sim.set_controls(0.0, 0.0, true, true)
 		_log_input(active, action_id)
