@@ -44,7 +44,9 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 		for id: String in pool:
 			var ticket: Dictionary=pool[id]
 			var def:=Collection.Series.definition(ticket.type_id)
-			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
+			if def.is_empty(): continue
+			var condition := Trade.condition(ticket)
+			if not player_owned and condition != "Untouched": continue
 			if not by_title.has(ticket.type_id):
 				by_title[ticket.type_id] = {
 					"quote": Trade.Market.current_quote(run, def),
@@ -54,17 +56,17 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 			var title: Dictionary = by_title[ticket.type_id]
 			var value := Trade.Market.print_price(run, ticket, title.quote, minute)
 			var side:="Vince" if player_owned else "Ask"
-			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side,value),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
+			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side,value,condition),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
 			row.merge({"edition":Trade.Edition.of(ticket),"serial":ticket.get("serial",0),
 				"misprint":ticket.get("misprint",false),"collection":ticket.get("collection","Roadside Lottery"),
-				"condition":Trade.condition(ticket),"face":def.price})
+				"condition":condition,"face":def.price})
 			var odds: Dictionary = title.odds
 			var last: Dictionary=run.narrative_flags.get("scratch_last_sales",{}).get(ticket.type_id,{})
 			var prize_factor := Trade.Market.FOIL_PRIZE_MULTIPLIER if row.foil else 1
 			row.info="%s · %.0f%% blank · $%.2f avg. prize" % [title.outlook,odds.blank_percent,odds.mean * prize_factor]
 			if row.foil: row.info += " · Foil pays double on winning scratches."
 			if not last.is_empty(): row.info += " · Last sale $%d" % last.price
-			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
+			if condition != "Untouched": row.detail=condition
 			elif not player_owned or ticket.has("peeked"): row.peek = Trade.peek_offer(run,ticket,row.price)
 			table_items[id]=row
 			if player_owned:
@@ -72,7 +74,7 @@ func _vendor_rows(run: RunState, layout: Dictionary, vince_buying: bool) -> Dict
 					row.unpaid_prize = int(ticket.get("payout", 0))
 				row.purchase_cash = ticket.get("purchase_cash", -1)
 				if not vince_buying: row.price = 0
-				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer,value)
+				for buyer in ["Gambler","Collector"]:row[buyer]=Trade.offer(run,ticket,def,buyer,value,condition)
 				wallet.append(row)
 	for id: String in layout.glass:
 		glass.append(table_items.get(id,{}) if tickets.has(id) else {})
