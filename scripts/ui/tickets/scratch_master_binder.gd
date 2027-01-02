@@ -13,6 +13,7 @@ var detail: HFlowContainer
 var finishes: HBoxContainer
 var finish_buttons: Array[Button] = []
 var tabs: HFlowContainer
+var _series_tab: Button
 var moving_book := false
 var compact_foil := false
 var pockets := {}
@@ -49,8 +50,8 @@ func _render() -> void:
 	tabs = HFlowContainer.new()
 	add_child(tabs)
 	for set_id: String in Paper.Series.SETS:
-		var progress := Paper.progress(shelf, set_id)
-		var tab := Style.button(tabs, "%s  %d/%d" % [Paper.Series.name_of(set_id), progress.x, progress.y], _choose_set.bind(set_id), "tab", set_id == series)
+		var tab := Style.button(tabs, _series_caption(shelf, set_id), _choose_set.bind(set_id), "tab", set_id == series)
+		if set_id == series: _series_tab = tab
 		tab.disabled = not desk.filed_hand_copy.is_empty()
 	finishes = HBoxContainer.new()
 	add_child(finishes)
@@ -187,6 +188,11 @@ func _pocket(strip: Control, shelf: Dictionary, title: String, ink: String, fini
 	pockets[key] = {"button":pick, "mount":mount, "normal":outline, "title":title, "ink":ink, "foil":finish}
 
 
+static func _series_caption(shelf: Dictionary, set_id: String) -> String:
+	var progress := Paper.progress(shelf, set_id)
+	return "%s  %d/%d" % [Paper.Series.name_of(set_id), progress.x, progress.y]
+
+
 func _count(shelf: Dictionary, ink: String, finish: bool) -> void:
 	var page := Paper.page_key(series, ink, finish)
 	var titles := Paper.Series.titles(series)
@@ -307,6 +313,7 @@ func _change(key: String, id: String, removing: bool, expected_replacement := ""
 	strip.move_child(pockets[key].button, index)
 	_select(key)
 	_count(after, slot.ink, slot.foil)
+	_series_tab.text = _series_caption(after, series)
 	_show_change(key,copy,removing,page if not claimed and after.claimed_pages.has(page) else "")
 
 

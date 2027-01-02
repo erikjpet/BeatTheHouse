@@ -145,8 +145,11 @@ func _run() -> void:
 	check(binder.pockets.size() == 24 and binder.pockets.has(regular_key) and binder.pockets.has(foil_key), "Expected every regular variant on the same set spread")
 	binder.pockets[foil_key].button.pressed.emit()
 	await process_frame
+	var before_removal: String = binder._series_tab.text
 	binder._change(foil_key, title, true)
 	check(Paper.loose_count(service.ticket_shelf()) == 1, "Home binder could not remove the print")
+	check(Paper.progress(service.ticket_shelf(), binder.series).x == 3 and binder._series_tab.text != before_removal,
+		"Removing a filed print should update the current set count without reopening the binder")
 	# A player can switch drawers or refile while the previous print is still moving.
 	app.user_settings.reduce_motion = true
 	binder._change(foil_key, title, false)
