@@ -19,6 +19,7 @@ static var _bridge_pcm_budget_bytes := 64 * 1024 * 1024
 
 # Music streams keep their original sample data for their entire lifetime.
 const MUSIC_WAV_BYTES_META: StringName = &"_bth_music_wav_bytes"
+const MUSIC_SIGNAL_META: StringName = &"_bth_music_signal"
 const PCM_BASE64_META: StringName = &"_bth_web_pcm_base64"
 const WEB_AUDIO_BRIDGE_ENABLED := true
 const WEB_MUSIC_MIX_MIN_INTERVAL_MSEC := 140
@@ -1434,11 +1435,15 @@ static func prepare_pcm_stream_for_bridge(stream: AudioStream) -> bool:
 	var wav := stream as AudioStreamWAV
 	if not [AudioStreamWAV.FORMAT_16_BITS, AudioStreamWAV.FORMAT_IMA_ADPCM].has(wav.format):
 		return false
+	if not str(wav.get_meta(PCM_BASE64_META, "")).is_empty():
+		return wav_byte_count(wav) > 0
 	var data := wav.data
 	if data.is_empty():
 		return false
-	if not str(wav.get_meta(PCM_BASE64_META, "")).is_empty():
-		return true
+	# Use the bytes we already need for encoding. Checking the same
+	# immutable track again during playback would copy the entire WAV.
+	if wav.format == AudioStreamWAV.FORMAT_16_BITS and wav.has_meta(MUSIC_WAV_BYTES_META):
+		wav.set_meta(MUSIC_SIGNAL_META, _has_signal(data))
 	wav.set_meta(PCM_BASE64_META, Marshalls.raw_to_base64(data))
 	return true
 
@@ -1548,7 +1553,12 @@ static func wav_has_signal(wav: AudioStreamWAV) -> bool:
 	# Packed tracks always start with the verified, nonzero BTHA header.
 	if wav.format == AudioStreamWAV.FORMAT_IMA_ADPCM and wav.has_meta(MUSIC_WAV_BYTES_META):
 		return true
-	var data := wav.data
+	if wav.has_meta(MUSIC_SIGNAL_META):
+		return bool(wav.get_meta(MUSIC_SIGNAL_META))
+	return _has_signal(wav.data)
+
+
+static func _has_signal(data: PackedByteArray) -> bool:
 	var size := data.size()
 	if size <= 0:
 		return false
