@@ -207,7 +207,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 
 	var spec: Dictionary = GameModule.surface_spec({
 		"surface_renderer": "card_machine",
-		"surface_ui_preference_keys": ["easy_mode"],
+		"surface_ui_preference_keys": ["easy_mode", "jam"],
 		"room_focus_size": VideoPokerRendererScript.DESIGN_SIZE,
 		"surface_back_rect": {"x": 796, "y": 29, "w": 86, "h": 34},
 		"easy_mode": ui.easy_mode,

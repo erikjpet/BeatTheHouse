@@ -525,6 +525,9 @@ func _cheat_video_poker() -> void:
 				if canvas.state.phase == "settled":
 					break
 				await _tick()
+			if hand == 0 and canvas.state.jam.get("deals") != STUCK.SHARP_DEALS:
+				_fail(GAME, "the player must be able to release the welded key between hands")
+				return
 		if canvas.state.glitch.available:
 			paid = true
 			break
