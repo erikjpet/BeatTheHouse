@@ -359,16 +359,25 @@ static func shallow_turn_candidate(run: RunState) -> RunState:
 
 
 static func publish_environment_turn_candidate(run: RunState, candidate: RunState) -> void:
-	var publish_snapshot := environment_turn_publish_snapshot(candidate)
+	var publish_snapshot := environment_turn_publish_snapshot(candidate, run)
 	apply_environment_turn_snapshot(run, publish_snapshot, true)
 
 
-static func environment_turn_publish_snapshot(run: RunState) -> Dictionary:
+static func environment_turn_publish_snapshot(run: RunState, live: RunState = null) -> Dictionary:
 	var snapshot: Dictionary = {}
 	for field_name in RunState.TURN_TRANSACTION_SCALAR_FIELDS:
 		snapshot[field_name] = run.get(field_name)
 	for field_name in RunState.TURN_TRANSACTION_COLLECTION_FIELDS:
 		snapshot[field_name] = run.get(field_name)
+	# In-place publication already updates the active room. If both runs
+	# store that same room by reference, avoid comparing it a second time.
+	if live != null and not run.grand_casino_room_states.is_empty():
+		var room_id := str(run.current_environment.get("archetype_id", ""))
+		if is_same(run.grand_casino_room_states.get(room_id), run.current_environment) \
+				and is_same(live.grand_casino_room_states.get(room_id), live.current_environment):
+			var rooms := run.grand_casino_room_states.duplicate(false)
+			rooms[room_id] = live.current_environment
+			snapshot["grand_casino_room_states"] = rooms
 	snapshot["town_state_object"] = {
 		"present": run.town_state != null,
 		"source": run.town_state,

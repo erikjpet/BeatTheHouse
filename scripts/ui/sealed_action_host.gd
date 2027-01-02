@@ -327,7 +327,7 @@ func _sealed_action_host_publish(candidate: RunState, action_id: String = "", st
 		# Issuing a regular wager leaves the city and room scenario alone.
 		# Borrow them only for this synchronous ledger update. Settlement
 		# still publishes the full private candidate.
-		var staged := RunState.TurnTransaction.environment_turn_publish_snapshot(candidate)
+		var staged := RunState.TurnTransaction.environment_turn_publish_snapshot(candidate, run)
 		staged["world_map"] = run.world_map
 		var room := candidate.current_environment.duplicate(false)
 		for key in ["layer_states", "scenario_semantic_inventory", "scenario_sequence_state",
