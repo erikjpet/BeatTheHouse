@@ -366,20 +366,17 @@ func refresh_venue_in_steps(frame_boundary: Signal) -> bool:
 	return true
 
 
-func _crew_room_needs_recovery(records: Array) -> bool:
+func _crew_room_needs_recovery() -> bool:
 	if app.run_state == null or app.current_screen != FoundationMain.SCREEN_ENVIRONMENT or str(app.run_state.current_environment.get("archetype_id", "")) != "small_underground_casino" or str(app.run_state.current_environment.get("current_layer_id", "")) != "back_room":
 		return false
-	for record in records:
+	for record in interactable_object_views():
 		if typeof(record) == TYPE_DICTIONARY and str(record.get("object_id", "")) == "environment_layer:casino" and str(record.get("presentation_mode", "room")) == "room" and bool(record.get("enabled", false)) and not bool(record.get("room_geometry_rejected", false)):
 			return false
 	return true
 
 
 func refresh_crew_room_recovery_control() -> void:
-	var needed := false
-	if app.run_state != null and app.current_screen == FoundationMain.SCREEN_ENVIRONMENT and str(app.run_state.current_environment.get("archetype_id", "")) == "small_underground_casino" and str(app.run_state.current_environment.get("current_layer_id", "")) == "back_room":
-		needed = _crew_room_needs_recovery(app._interactable_object_view_list())
-	if not needed:
+	if not _crew_room_needs_recovery():
 		if is_instance_valid(crew_room_recovery_button): crew_room_recovery_button.hide()
 		return
 	if not is_instance_valid(crew_room_recovery_button):
@@ -395,7 +392,7 @@ func refresh_crew_room_recovery_control() -> void:
 
 
 func recover_crew_room_exit() -> bool:
-	if app.generator == null or not _crew_room_needs_recovery(app._interactable_object_view_list()) or app.scene_overlays.guard_player_input_route(true, "travel"):
+	if app.generator == null or not _crew_room_needs_recovery() or app.scene_overlays.guard_player_input_route(true, "travel"):
 		return false
 	var result := app.generator.recover_punchline_back_room_exit(app.run_state)
 	app._show_message(str(result.get("message", "The room could not be recovered; your run was kept intact.")))
