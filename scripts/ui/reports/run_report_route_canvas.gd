@@ -61,10 +61,17 @@ func _place_captions() -> void:
 		for offset: Vector2 in offsets:
 			var r := Rect2(at+offset,dims)
 			if not Rect2(Vector2(2,2),size-Vector2(4,4)).encloses(r): continue
-			if used.any(func(other: Rect2): return other.intersects(r)): continue
+			if _overlaps_stop_or_caption(used, r): continue
 			captions.append({"id":id,"rect":r,"label":label})
 			used.append(r.grow(2))
 			break
+
+
+static func _overlaps_stop_or_caption(used: Array[Rect2], candidate: Rect2) -> bool:
+	for other in used:
+		if other.intersects(candidate):
+			return true
+	return false
 
 
 func _stop_at(at: Vector2) -> String:
