@@ -139,14 +139,17 @@ static func settle(service: MetaCollectionService, run: RunState) -> bool:
 			if not grant.is_empty():
 				shelf.container_returns[str(id)] = true
 				changed = true
+	var spent := {}
 	for id: String in run.narrative_flags.get(LOANS, []):
 		if shelf.container_leases.get(id, "") != token:
 			continue
 		if not cargo.has(id):
-			service._remove_bag(int(id))
+			spent[int(id)] = true
 		shelf.container_returns[token + "/" + id] = true
 		shelf.container_leases.erase(id)
 		changed = true
+	if not spent.is_empty():
+		service._remove_bags(spent)
 	return changed
 
 

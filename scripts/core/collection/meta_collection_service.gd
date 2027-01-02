@@ -581,7 +581,7 @@ func retire_missing_loan(kind: String, id: String, resumable_token: String) -> S
 		shelf.copies.erase(id)
 	else:
 		shelf.container_returns[token + "/" + id] = true
-		_remove_bag(int(id))
+		_remove_bags({int(id): true})
 	leases.erase(id)
 	return "Missing copy retired. Your discovery stays in the album."
 
@@ -1894,7 +1894,7 @@ func confirm_sale(token: String) -> Dictionary:
 		_store.chosen_container = int(_store.owned_containers[0].instance_id)
 		removed = true
 	elif kind == SALE_KIND_BAG:
-		removed = _remove_bag(instance_id)
+		removed = _remove_bags({instance_id: true})
 	else:
 		removed = remove_instance(instance_id)
 		var loadout := _filtered_packed_ids(_store)
@@ -2783,11 +2783,11 @@ func _owned_instance_view(instance_id: int) -> Dictionary:
 	return value if value is Dictionary else {}
 
 
-func _remove_bag(instance_id: int) -> bool:
-	var removed := _remove_inventory_entries("unopened_bags", {instance_id: true}, 0)
-	ticket_shelf().hand_wrappers.erase(str(instance_id))
-	_unopened_bag_index.erase(instance_id)
-	_unopened_bag_index_source_count = _store.unopened_bags.size()
+func _remove_bags(ids: Dictionary) -> bool:
+	var removed := _remove_inventory_entries("unopened_bags", ids, 0)
+	for id in ids:
+		_store.ticket_shelf.hand_wrappers.erase(str(id))
+	_unopened_bag_index_source_count = _index_instances(_store.unopened_bags, _unopened_bag_index)
 	return removed
 
 
