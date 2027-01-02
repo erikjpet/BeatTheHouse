@@ -2271,7 +2271,9 @@ func _apply_feature_mix_vector(vector: Dictionary, _force: bool) -> void:
 		if player == null:
 			continue
 		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB))
-	if WebAudioBridgeScript.available() and _web_audio_stem_set_bridge_allowed(_current_feature_stem_set, "feature", AMBIENT_STAGE_FULL):
+	# Only a successful handoff installs this set. Its samples and
+	# byte limit stay fixed while the mix changes.
+	if WebAudioBridgeScript.available() and not _current_feature_stem_set.is_empty():
 		WebAudioBridgeScript.set_music_mix("feature", role_volumes)
 
 
