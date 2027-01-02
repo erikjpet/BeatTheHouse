@@ -136,8 +136,8 @@ static func attach_to_environment(environment: Dictionary, state_value: Variant,
 
 
 static func state_targets_environment(state_value: Variant, environment: Dictionary) -> bool:
-	var state := normalize_state(state_value)
-	return not state.is_empty() and _state_targets_layer(state, environment)
+	var state := _dict_view(state_value)
+	return not str(state.get("id", "")).strip_edges().is_empty() and _state_targets_layer(state, environment)
 
 
 static func deactivate_environment_sequence_projection(environment: Dictionary) -> void:
