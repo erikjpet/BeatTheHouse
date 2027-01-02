@@ -1156,37 +1156,58 @@ func _record_polyline(points: PackedVector2Array, color: Color, width: float, sm
 	var line_colors := PackedColorArray()
 	var edge_colors := PackedColorArray()
 	var clear := Color(color, 0.0)
+	var caps := smooth and not loop
+	# Two vertices per point, plus a pair at each open end. The feather
+	# finishes with one extra vertex on each side of the end cap.
+	var vertex_count := 2 * count + (4 if caps else 0)
+	line.resize(vertex_count)
+	line_colors.resize(vertex_count)
+	line_colors.fill(color)
+	if smooth:
+		var edge_count := vertex_count + (1 if caps else 0)
+		left_edge.resize(edge_count)
+		right_edge.resize(edge_count)
+		edge_colors.resize(edge_count)
+		edge_colors.fill(clear)
+	var at := 2 if caps else 0
 	for index in count:
 		var across := _stroke_joins[index]
 		var half := across * width * 0.5
-		var fade := across * feather
 		var left := points[index] + half
 		var right := points[index] - half
-		if smooth and not loop and index == 0:
-			var cap := -_start_tangent * feather
-			line.append_array([left + cap, right + cap])
-			left_edge.append_array([left + cap, left + cap + fade])
-			right_edge.append_array([right + cap, right + cap - fade])
-			line_colors.append_array([clear, clear])
-			edge_colors.append_array([clear, clear])
-		line.append(left)
-		line.append(right)
-		line_colors.append(color)
-		line_colors.append(color)
+		line[at] = left
+		line[at + 1] = right
 		if smooth:
-			left_edge.append(left)
-			left_edge.append(left + fade)
-			right_edge.append(right)
-			right_edge.append(right - fade)
-			edge_colors.append(color)
-			edge_colors.append(clear)
-		if smooth and not loop and index == count - 1:
-			var cap := _end_tangent * feather
-			line.append_array([left + cap, right + cap])
-			line_colors.append_array([clear, clear])
-			left_edge.append_array([left, left + cap + fade, left + cap])
-			right_edge.append_array([right, right + cap - fade, right + cap])
-			edge_colors.append_array([color, clear, clear])
+			var fade := across * feather
+			left_edge[at] = left
+			left_edge[at + 1] = left + fade
+			right_edge[at] = right
+			right_edge[at + 1] = right - fade
+			edge_colors[at] = color
+			if caps and index == 0:
+				var cap := -_start_tangent * feather
+				line[0] = left + cap
+				line[1] = right + cap
+				line_colors[0] = clear
+				line_colors[1] = clear
+				left_edge[0] = left + cap
+				left_edge[1] = left + cap + fade
+				right_edge[0] = right + cap
+				right_edge[1] = right + cap - fade
+			if caps and index == count - 1:
+				var cap := _end_tangent * feather
+				line[-2] = left + cap
+				line[-1] = right + cap
+				line_colors[-2] = clear
+				line_colors[-1] = clear
+				left_edge[-3] = left
+				left_edge[-2] = left + cap + fade
+				left_edge[-1] = left + cap
+				right_edge[-3] = right
+				right_edge[-2] = right + cap - fade
+				right_edge[-1] = right + cap
+				edge_colors[-3] = color
+		at += 2
 	_record_strip(line, line_colors)
 	if smooth:
 		_record_strip(left_edge, edge_colors)
