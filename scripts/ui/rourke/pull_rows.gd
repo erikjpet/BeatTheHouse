@@ -21,11 +21,13 @@ var _marks: Array = []
 var _rng := RngStream.new()
 var _still := false
 var _elapsed := 0.0
+var _ticket: Node2D
 
 
 func _init() -> void:
 	size = FIELD.size
 	clip_contents = true
+	_ticket = _add_backdrop_layer(_draw_ticket)
 
 
 func configure_seed(value: int) -> void:
@@ -45,6 +47,7 @@ func start(reduced: bool) -> void:
 	prizes.assign(_rng.pick_many(offers[difficulty], 4))
 	_marks = _rng.shuffled(["CHERRY", "LEMON", "BELL", "7"])
 	correct = prizes.find(prizes.max())
+	_ticket.queue_redraw()
 	queue_redraw()
 	changed.emit()
 
@@ -96,6 +99,7 @@ func play(index: int) -> void:
 	if _still:
 		advance(FINISH)
 	else:
+		_ticket.queue_redraw()
 		queue_redraw()
 
 
@@ -103,6 +107,8 @@ func advance(delta: float) -> void:
 	if paused or done or (_still and selecting):
 		return
 	_elapsed += delta
+	if not selecting and (selected >= 0 or _elapsed >= SHOW[difficulty]):
+		_ticket.queue_redraw()
 	queue_redraw()
 	if selected >= 0:
 		if _elapsed >= FINISH:
@@ -125,20 +131,42 @@ func _opening(index: int) -> float:
 	return clampf(1.0 - (_elapsed - SHOW[difficulty]) / SEAL, 0.0, 1.0)
 
 
+func _visible_through_seal(i: int) -> bool:
+	return (_guided() and i == correct) or assist == "xray_glasses" or _still
+
+
+# Only the arrows move while the player chooses a sealed row.
 func _draw() -> void:
+	if not selecting:
+		return
+	var shift := 3.0 * sin(_elapsed * 9.0)
+	for i in prizes.size():
+		if not _visible_through_seal(i):
+			_arrows(self, 0.0, center(i).y, shift)
+
+
+func _arrows(surface: CanvasItem, start: float, y: float, shift: float) -> void:
+	for x in [205, 223, 241, 471, 489, 507]:
+		if x - 4 < start:
+			continue
+		var p := Vector2(x + shift, y)
+		surface.draw_polyline([p + Vector2(0, -9), p + Vector2(9, 0), p + Vector2(0, 9)], PRINT, 4)
+
+
+func _draw_ticket() -> void:
 	if prizes.is_empty():
 		return
-	Trim.wash(self, FIELD, Color("#196251"), Color("#07262e"))
-	Trim.rim(self, FIELD.grow(-5), Trim.BRASS)
+	Trim.wash(_ticket, FIELD, Color("#196251"), Color("#07262e"))
+	Trim.rim(_ticket, FIELD.grow(-5), Trim.BRASS)
 	var stock := Rect2(42, 8, 636, 224)
-	draw_rect(Rect2(stock.position + Vector2(3, 5), stock.size), Trim.SHADOW)
-	Trim.wash(self, stock, Paper.PAPER, Color("#e4bd89"))
-	draw_rect(stock.grow(-5), PRINT, false, 2)
+	_ticket.draw_rect(Rect2(stock.position + Vector2(3, 5), stock.size), Trim.SHADOW)
+	Trim.wash(_ticket, stock, Paper.PAPER, Color("#e4bd89"))
+	_ticket.draw_rect(stock.grow(-5), PRINT, false, 2)
 	for x: int in [42, 678]:
 		for i in 15:
-			draw_circle(Vector2(x, 15 + i * 15), 3, Paper.FELT)
+			_ticket.draw_circle(Vector2(x, 15 + i * 15), 3, Paper.FELT)
 		for i in 3:
-			draw_circle(Vector2(x, 68 + 52 * i), 9, Paper.FELT)
+			_ticket.draw_circle(Vector2(x, 68 + 52 * i), 9, Paper.FELT)
 	for i in 4:
 		_row(i)
 
@@ -147,37 +175,36 @@ func _row(i: int) -> void:
 	var y := center(i).y
 	var slot := Rect2(126, y - 21, 468, 42)
 	var open := _opening(i)
-	var tip := _guided() and i == correct
-	var seen := open >= 1 or tip or assist == "xray_glasses" or _still
+	var seen := open >= 1 or _visible_through_seal(i)
 	var best := i == correct and seen and (_guided() or difficulty == 0 or selected >= 0)
 	var picked := i == selected
 	var stamp := Trim.MINT if best else Trim.ROSE if picked else Paper.PAPER
 	var seal := Vector2(86, y)
-	draw_circle(seal, 21, Paper.INK)
-	draw_circle(seal, 19, Paper.FELT if best else PRINT)
-	draw_circle(seal, 16, stamp, false, 1)
+	_ticket.draw_circle(seal, 21, Paper.INK)
+	_ticket.draw_circle(seal, 19, Paper.FELT if best else PRINT)
+	_ticket.draw_circle(seal, 16, stamp, false, 1)
 	_text(seal, str(i + 1), 24, stamp)
-	draw_rect(slot.grow(2), Paper.INK)
-	Trim.wash(self, slot, Paper.FELT if best else Paper.INK, Trim.INK)
+	_ticket.draw_rect(slot.grow(2), Paper.INK)
+	Trim.wash(_ticket, slot, Paper.FELT if best else Paper.INK, Trim.INK)
 	if open > 0.0 or seen:
 		for j in 3:
-			Paper.symbol(self, _marks[i], Vector2(188 + j * 95, y), 15)
-		draw_line(Vector2(434, y - 15), Vector2(434, y + 15), Trim.BRASS, 2)
+			Paper.symbol(_ticket, _marks[i], Vector2(188 + j * 95, y), 15)
+		_ticket.draw_line(Vector2(434, y - 15), Vector2(434, y + 15), Trim.BRASS, 2)
 		_text(Vector2(514, y), "$%d" % prizes[i], 29, FOIL if best else Paper.PAPER)
 	if open < 1.0:
 		_strip(slot, i, open, seen)
 	var badge := Vector2(634, y)
 	if best:
-		draw_rect(slot.grow(1), FOIL, false, 3)
-		draw_circle(badge, 20, Paper.FELT)
-		Paper.symbol(self, "CROWN", badge, 14)
+		_ticket.draw_rect(slot.grow(1), FOIL, false, 3)
+		_ticket.draw_circle(badge, 20, Paper.FELT)
+		Paper.symbol(_ticket, "CROWN", badge, 14)
 	elif picked and open >= 1:
 		for side in [-1, 1]:
 			var arm := Vector2(12 * side, 12)
-			draw_line(badge - arm, badge + arm, PRINT, 6)
+			_ticket.draw_line(badge - arm, badge + arm, PRINT, 6)
 	else:
-		Trim.diamond(self, badge, Vector2(12, 17), PRINT)
-		Trim.diamond(self, badge, Vector2(7, 11), Paper.PAPER)
+		Trim.diamond(_ticket, badge, Vector2(12, 17), PRINT)
+		Trim.diamond(_ticket, badge, Vector2(7, 11), Paper.PAPER)
 
 
 func _strip(slot: Rect2, i: int, open: float, transparent: bool) -> void:
@@ -188,28 +215,24 @@ func _strip(slot: Rect2, i: int, open: float, transparent: bool) -> void:
 	var cover := Rect2(start, slot.position.y, width, slot.size.y)
 	var y := slot.get_center().y
 	if transparent:
-		draw_rect(cover, Color(Trim.MINT, 0.12))
-		draw_rect(cover, Trim.MINT, false, 2)
+		_ticket.draw_rect(cover, Color(Trim.MINT, 0.12))
+		_ticket.draw_rect(cover, Trim.MINT, false, 2)
 	else:
-		Trim.wash(self, cover, Color("#fff8da"), Color("#f3baa2"))
+		Trim.wash(_ticket, cover, Color("#fff8da"), Color("#f3baa2"))
 		if start < 305:
 			_text(Vector2(360, y), "PULL", 24, PRINT)
-		var shift := 3.0 * sin(_elapsed * 9.0) if selecting else 0.0
-		for x in [205, 223, 241, 471, 489, 507]:
-			if x - 4 < start:
-				continue
-			var p := Vector2(x + shift, y)
-			draw_polyline([p + Vector2(0, -9), p + Vector2(9, 0), p + Vector2(0, 9)], PRINT, 4)
+		if not selecting:
+			_arrows(_ticket, start, y, 0.0)
 		if open <= 0.0:
-			draw_arc(Vector2(start, y), 7, -PI * 0.5, PI * 0.5, 12, Paper.INK, 12)
+			_ticket.draw_arc(Vector2(start, y), 7, -PI * 0.5, PI * 0.5, 12, Paper.INK, 12)
 			for x in [151, 157, 163]:
-				draw_line(Vector2(x, y - 10), Vector2(x, y + 10), PRINT, 2)
+				_ticket.draw_line(Vector2(x, y - 10), Vector2(x, y + 10), PRINT, 2)
 	for side in [-1, 1]:
 		var edge: float = y + side * 18
-		draw_dashed_line(Vector2(start, edge), Vector2(slot.end.x, edge), Trim.MINT if transparent else PRINT, 1.5, 6)
+		_ticket.draw_dashed_line(Vector2(start, edge), Vector2(slot.end.x, edge), Trim.MINT if transparent else PRINT, 1.5, 6)
 	if open > 0.0:
-		Paper._fold(self, cover, open, Paper.PAPER, PRINT, i)
+		Paper._fold(_ticket, cover, open, Paper.PAPER, PRINT, i)
 
 
 func _text(at: Vector2, label: String, point: int, tint: Color) -> void:
-	draw_string(Display, at + Vector2(-67, point * 0.35), label, HORIZONTAL_ALIGNMENT_CENTER, 134, point, tint)
+	_ticket.draw_string(Display, at + Vector2(-67, point * 0.35), label, HORIZONTAL_ALIGNMENT_CENTER, 134, point, tint)
