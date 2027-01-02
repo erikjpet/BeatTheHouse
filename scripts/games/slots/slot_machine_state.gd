@@ -290,12 +290,15 @@ static func _normalize_bet_ladder(value: Variant) -> Dictionary:
 
 static func _normalize_bonus_state(value: Variant) -> Dictionary:
 	var source: Dictionary = value if value is Dictionary else {}
-	# Keep any unknown bet entries from old saves detached from their source.
-	var per_bet: Dictionary = JsonCoerceScript._copy_dict(source.get("per_bet", {}))
-	for option_value in BET_OPTIONS:
-		var option: Dictionary = option_value
-		var bet_id := str(option.get("id", ""))
-		per_bet[bet_id] = _normalize_per_bet_bucket(per_bet.get(bet_id, {}))
+	# Each current bet gets a fresh bucket of scalar counters.
+	var stored: Variant = source.get("per_bet")
+	var per_bet: Dictionary = stored.duplicate(false) if stored is Dictionary else {}
+	for option: Dictionary in BET_OPTIONS:
+		var bet_id: String = option.id
+		per_bet[bet_id] = _normalize_per_bet_bucket(per_bet.get(bet_id))
+	# Only extra bets from older saves can still reference the source.
+	if per_bet.size() > BET_OPTIONS.size():
+		per_bet = per_bet.duplicate(true)
 	return {
 		"per_bet": per_bet,
 		"gold_buffalo_total_collected": maxi(0, int(source.get("gold_buffalo_total_collected", 0))),
