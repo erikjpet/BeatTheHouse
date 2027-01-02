@@ -459,9 +459,10 @@ func _render_slots(grouped: bool, previous_slots: Array) -> void:
 
 
 func _append_page_slots(container: Dictionary, container_index: int, paged: bool) -> int:
-	var slots := _normalized_slots(container)
-	var page_size := _page_size(slots.size())
-	var page_count := maxi(1, int(ceil(float(slots.size()) / float(page_size))))
+	var slots: Array = container.slots
+	var slot_count := _slot_count(container)
+	var page_size := _page_size(slot_count)
+	var page_count := maxi(1, int(ceil(float(slot_count) / float(page_size))))
 	if paged:
 		if not _selected_key.is_empty():
 			for i in slots.size():
@@ -470,8 +471,14 @@ func _append_page_slots(container: Dictionary, container_index: int, paged: bool
 					break
 		_active_page_index = clampi(_active_page_index, 0, page_count - 1)
 	var first := _active_page_index * page_size if paged else 0
-	for i in range(first, mini(slots.size(), first + page_size)):
-		var slot: Dictionary = slots[i]
+	# Only visible slots need their own presentation indices.
+	for i in range(first, mini(slot_count, first + page_size)):
+		var slot: Dictionary
+		if i < slots.size():
+			slot = slots[i].duplicate()
+			slot["slot_index"] = i
+		else:
+			slot = {"slot_index": i, "occupied": false, "selection_key": "", "item": {}}
 		slot["container_index"] = container_index
 		slot["container_key"] = str(container.get("key", ""))
 		slot["presentation_slot_index"] = i
@@ -490,18 +497,8 @@ func _visible_container_indices() -> Array:
 	return result
 
 
-func _normalized_slots(container: Dictionary) -> Array:
-	# Only the slot itself gets presentation indices. Its item stays read-only.
-	var slots: Array = []
-	for slot: Dictionary in container.slots:
-		slots.append(slot.duplicate())
-	var capacity := maxi(0, int(container.get("capacity", 0)))
-	var target_count := capacity if capacity > 0 else slots.size()
-	while slots.size() < target_count:
-		slots.append({"slot_index": slots.size(), "occupied": false, "selection_key": "", "item": {}})
-	for index in range(slots.size()):
-		slots[index]["slot_index"] = index
-	return slots
+func _slot_count(container: Dictionary) -> int:
+	return maxi(container.slots.size(), int(container.get("capacity", 0)))
 
 
 func _ensure_container_art_pool(count: int) -> void:
@@ -761,7 +758,7 @@ func _layout_slots() -> void:
 		if not geometry_by_container.has(container_index):
 			var container: Dictionary = _containers[container_index] if container_index < _containers.size() else _active_container()
 			var container_type := str(container.get("container_type", "loose_carry"))
-			var full_slot_count := maxi(container.slots.size(), int(container.get("capacity", 0)))
+			var full_slot_count := _slot_count(container)
 			var page_reflow := _small_screen_mode and full_slot_count > SMALL_SCREEN_PAGE_SIZE
 			var presentation := CatalogScript.presentation(container_type, _catalog)
 			geometry_by_container[container_index] = {
@@ -1115,7 +1112,7 @@ func _selection_reconciliation_hint() -> Dictionary:
 	var slots: Array = container.slots
 	var slot: Dictionary = location.get("slot", {})
 	var slot_index := int(slot.get("slot_index", slots.find(slot)))
-	var rects := CatalogScript.slot_rects(str(container.get("container_type", "loose_carry")), maxi(slots.size(), int(container.get("capacity", 0))), _catalog)
+	var rects := CatalogScript.slot_rects(str(container.get("container_type", "loose_carry")), _slot_count(container), _catalog)
 	var center := Vector2(float(slot_index), 0.0)
 	if slot_index >= 0 and slot_index < rects.size():
 		var rect: Rect2 = rects[slot_index]
@@ -1128,7 +1125,7 @@ func _nearest_occupied_key(container_index: int, hint: Dictionary) -> String:
 		return ""
 	var container: Dictionary = _containers[container_index]
 	var slots: Array = container.slots
-	var rects := CatalogScript.slot_rects(str(container.get("container_type", "loose_carry")), maxi(slots.size(), int(container.get("capacity", 0))), _catalog)
+	var rects := CatalogScript.slot_rects(str(container.get("container_type", "loose_carry")), _slot_count(container), _catalog)
 	var wanted_center: Vector2 = hint.get("center", Vector2.ZERO) if typeof(hint.get("center", Vector2.ZERO)) == TYPE_VECTOR2 else Vector2.ZERO
 	var best_key := ""
 	var best_score := INF
@@ -1162,7 +1159,7 @@ func _first_preferred_key(container_index: int, page_index := -1) -> String:
 	var start := 0
 	var end := slots.size()
 	if page_index >= 0:
-		var page_size := _page_size(maxi(slots.size(), int(container.get("capacity", 0))))
+		var page_size := _page_size(_slot_count(container))
 		start = page_index * page_size
 		end = mini(slots.size(), start + page_size)
 	var first_inspectable := ""
@@ -1185,7 +1182,7 @@ func _page_size(slot_count: int) -> int:
 
 
 func _page_count(container: Dictionary) -> int:
-	var slot_count := maxi(container.slots.size(), int(container.get("capacity", 0)))
+	var slot_count := _slot_count(container)
 	return maxi(1, int(ceil(float(slot_count) / float(_page_size(slot_count)))))
 
 
