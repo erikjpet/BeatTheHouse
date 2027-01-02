@@ -3894,7 +3894,9 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 				var t := float(i) / rate
 				var ph := phase_step * i
 				var y := (sin(ph) * 0.7 + sin(ph * 4) * 0.12 * exp(-t * 3)) * (0.85 + 0.15 * sin(TAU * 5.8 * t))
-				y *= _note_decay(t, 0.004, 1.1) * 0.075
+				# Sample time starts at zero and each attack and decay is positive.
+				var envelope := t / 0.004 if t < 0.004 else exp(-(t - 0.004) / 1.1)
+				y *= envelope * 0.075
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"bass", "dark_bass", "held_bass":
 			var held := voice == "held_bass"
@@ -3908,7 +3910,7 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					y = sin(ph) * 0.78 + sin(ph * 2) * 0.1 + sin(ph * 0.5) * 0.14
 				else:
 					y = sin(ph * 0.5) * 0.38 + sin(ph) * 0.58 + sin(ph * 2) * 0.05
-				y *= minf(1.0, t / 0.02) if held else _note_decay(t, 0.02, 0.54)
+				y *= minf(1.0, t / 0.02) if held or t < 0.02 else exp(-(t - 0.02) / 0.54)
 				y *= 0.22 * exp(-maxf(0.0, t - duration) / release)
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"lead", "slide":
@@ -3922,7 +3924,8 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					phase += phase_step * pow(2.0, cents / 1200.0)
 					ph = phase
 				var y := (sin(ph) * 0.82 + sin(ph * 3) * 0.08 + sin(ph * 5) * 0.03) * 0.12
-				y *= _note_decay(t, 0.018, decay) * exp(-maxf(0.0, t - duration) / 0.06)
+				var envelope := t / 0.018 if t < 0.018 else exp(-(t - 0.018) / decay)
+				y *= envelope * exp(-maxf(0.0, t - duration) / 0.06)
 				wave[i] = y * minf(1.0, (count - i) / fade_frames)
 		"siren":
 			for i in range(count):
