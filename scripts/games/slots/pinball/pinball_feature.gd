@@ -332,7 +332,8 @@ static func surface_refresh(active: Dictionary, surface_time_msec: int) -> Dicti
 		result["pinball_live_speed_multiplier"] = LIVE_SPEED_MULTIPLIER
 		result["pinball_view"] = _cached_live_view(runtime, result, sim)
 		result["event_log"] = _tail_array_shallow(result.get("event_log", []), 24)
-		var live_positions: Array = sim.active_position_log() if ticks_to_run > 0 else []
+		# The view already sampled this tick. Both trails read those positions.
+		var live_positions: Array = result.pinball_view.balls if ticks_to_run > 0 else []
 		result["trajectory"] = _sampled_array_shallow(_array_static(result.get("trajectory", [])) + live_positions, 32)
 		result["display_event_log"] = _tail_array_shallow(result.pinball_view.events, 8)
 		result["display_trajectory"] = _sampled_array_shallow(_array_static(result.get("display_trajectory", [])) + live_positions, 12)
