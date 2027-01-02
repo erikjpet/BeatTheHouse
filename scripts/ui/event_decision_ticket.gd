@@ -20,6 +20,8 @@ var band := Rect2()
 var divider_y := 0.0
 var narrow := false
 var shine := 1.0
+var _grain_size := Vector2.ZERO
+var _grain := PackedVector2Array()
 
 
 func _init() -> void:
@@ -147,9 +149,14 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_colored_polygon(face, PAPER)
 	# Faint stock fibres and engraved corners leave the type clear.
-	for i in range(1, 102):
-		var grain := Vector2(9 + fmod(67.1 * i, w - 25), 8 + fmod(43.8 * i, h - 16))
-		draw_line(grain, grain + Vector2(2 + i % 6, 0.3), Color(RULE, 0.13), 0.75, true)
+	if _grain_size != size:
+		_grain_size = size
+		_grain.clear()
+		for i in range(1, 102):
+			var grain := Vector2(9 + fmod(67.1 * i, w - 25), 8 + fmod(43.8 * i, h - 16))
+			_grain.append(grain)
+			_grain.append(grain + Vector2(2 + i % 6, 0.3))
+	draw_multiline(_grain, Color(RULE, 0.13), 0.75, true)
 	draw_rect(Rect2(5, 5, w - 10, h - 10), RULE, false, 1)
 	for corner: Vector2 in [Vector2(1,1), Vector2(1,-1), Vector2(-1,1), Vector2(-1,-1)]:
 		var at := size * 0.5 - (size * 0.5 - Vector2(5,5)) * corner
