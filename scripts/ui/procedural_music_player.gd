@@ -256,7 +256,7 @@ var _current_feature_music_id: String = ""
 var _feature_mix_target: Dictionary = {}
 var _feature_mix_live: Dictionary = {}
 var _feature_mix_pending: Dictionary = {}
-var _feature_stinger_pending: Array = []
+var _feature_stinger_pending: Array[Dictionary] = []
 var _feature_stinger_history: Array = []
 var _music_fx_runtime_bus_index := -1
 var _music_fx_runtime_indices: Dictionary = {}
@@ -907,14 +907,8 @@ func stop_feature_music() -> void:
 	_current_feature_stem_set = {}
 	_current_feature_cache_key = ""
 	_pending_feature_cache_key = ""
-	var retained_outcomes: Array = []
-	for pending_value in _feature_stinger_pending:
-		if typeof(pending_value) != TYPE_DICTIONARY:
-			continue
-		var pending: Dictionary = pending_value
-		if str(pending.get("time_domain", "")) == "transport_beats" and str(pending.get("outcome_class", "")) != "feature_start":
-			retained_outcomes.append(pending)
-	_feature_stinger_pending = retained_outcomes
+	_feature_stinger_pending = _feature_stinger_pending.filter(func(pending: Dictionary) -> bool:
+		return pending.outcome_class != "feature_start")
 	_stop_feature_stem_players()
 	_stop_feature_stinger_players()
 	_enforce_pcm_cache_budget()
@@ -1005,18 +999,13 @@ func schedule_music_outcome_event(event_value: Dictionary) -> Dictionary:
 		schedule["reason"] = "big_win_cooldown"
 		_remember_music_outcome_schedule(token, schedule)
 		return schedule.duplicate(true)
-	var outcome_pending_count := 0
-	for pending_value in _feature_stinger_pending:
-		if typeof(pending_value) == TYPE_DICTIONARY and str((pending_value as Dictionary).get("time_domain", "")) == "transport_beats":
-			outcome_pending_count += 1
-	if outcome_pending_count >= MUSIC_STINGER_PENDING_LIMIT:
+	if _feature_stinger_pending.size() >= MUSIC_STINGER_PENDING_LIMIT:
 		schedule["accepted"] = false
 		schedule["reason"] = "pending_voice_limit"
 		_remember_music_outcome_schedule(token, schedule)
 		return schedule.duplicate(true)
 	_music_outcome_last_target_by_cue[cue_id] = target_beat
 	_feature_stinger_pending.append({
-		"time_domain": "transport_beats",
 		"cue_id": cue_id,
 		"event_token": token,
 		"outcome_class": str(event.get("outcome_class", "neutral")),
@@ -5239,48 +5228,10 @@ func _feature_stinger_stream_for_cue(cue_id: String) -> AudioStream:
 func _poll_feature_stingers() -> void:
 	if _feature_stinger_pending.is_empty():
 		return
-	_apply_feature_stingers_for_position(_director_playback_position(), true)
-	_apply_outcome_stingers_for_transport(_adaptive_tempo_transport_beats, true)
-
-
-func _apply_feature_stingers_for_position(playback_position: float, play_audio: bool) -> void:
-	if _feature_stinger_pending.is_empty():
-		return
-	var remaining: Array = []
-	for pending_value in _feature_stinger_pending:
-		if typeof(pending_value) != TYPE_DICTIONARY:
-			continue
-		var pending: Dictionary = pending_value
-		if str(pending.get("time_domain", "position")) == "transport_beats":
-			remaining.append(pending)
-			continue
-		if playback_position + 0.0001 < float(pending.get("target_position", 0.0)):
-			remaining.append(pending)
-			continue
-		_feature_stinger_history.append({
-			"cue_id": str(pending.get("cue_id", "")),
-			"played_position": snappedf(playback_position, 0.0001),
-			"target_position": snappedf(float(pending.get("target_position", 0.0)), 0.0001),
-		})
-		if _feature_stinger_history.size() > 16:
-			_feature_stinger_history.pop_front()
-		if play_audio and audio_enabled and not _running_headless():
-			_play_feature_stinger_now(str(pending.get("cue_id", "")), float(pending.get("volume_db", -2.0)))
-	_feature_stinger_pending = remaining
-
-
-func _apply_outcome_stingers_for_transport(transport_beat: float, play_audio: bool) -> void:
-	if _feature_stinger_pending.is_empty():
-		return
-	var remaining: Array = []
-	for pending_value in _feature_stinger_pending:
-		if typeof(pending_value) != TYPE_DICTIONARY:
-			continue
-		var pending: Dictionary = pending_value
-		if str(pending.get("time_domain", "position")) != "transport_beats":
-			remaining.append(pending)
-			continue
-		var target_beat := float(pending.get("target_transport_beat", 0.0))
+	var transport_beat := _adaptive_tempo_transport_beats
+	var remaining: Array[Dictionary] = []
+	for pending in _feature_stinger_pending:
+		var target_beat: float = pending.target_transport_beat
 		if transport_beat + 0.000001 < target_beat:
 			remaining.append(pending)
 			continue
@@ -5295,7 +5246,7 @@ func _apply_outcome_stingers_for_transport(transport_beat: float, play_audio: bo
 		})
 		while _feature_stinger_history.size() > MUSIC_OUTCOME_HISTORY_LIMIT:
 			_feature_stinger_history.pop_front()
-		if play_audio and audio_enabled and not _running_headless():
+		if audio_enabled and not _running_headless():
 			_play_feature_stinger_now(str(pending.get("cue_id", "")), float(pending.get("volume_db", -2.0)))
 	_feature_stinger_pending = remaining
 
