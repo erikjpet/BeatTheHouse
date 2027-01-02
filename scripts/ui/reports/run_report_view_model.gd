@@ -831,19 +831,16 @@ static func build_timeline(heat_entries: Array, world_map: Dictionary, final_act
 		end_clock = start_clock + max_action * RunState.ACTION_CLOCK_MINUTES
 	end_clock = maxi(start_clock, end_clock)
 	var duration_minutes := maxi(1, end_clock - start_clock)
-	var normalized_samples: Array = []
+	# Normalization already built fresh rows for this replay.
 	var transitions: Array = []
-	for sample_value in samples:
-		var sample: Dictionary = sample_value
-		var row := sample.duplicate(false)
+	for sample: Dictionary in samples:
 		var sample_clock := int(sample.get("game_clock_minutes", -1))
 		if sample_clock >= start_clock:
-			row["progress"] = _clock_progress(sample_clock, start_clock, duration_minutes)
+			sample["progress"] = _clock_progress(sample_clock, start_clock, duration_minutes)
 		else:
-			row["progress"] = clampf(float(int(sample.get("action_index", 0))) / float(max_action), 0.0, 1.0)
-		normalized_samples.append(row)
+			sample["progress"] = clampf(float(int(sample.get("action_index", 0))) / float(max_action), 0.0, 1.0)
 		if bool(sample.get("transition", false)):
-			transitions.append(row)
+			transitions.append(sample)
 	var nodes_by_id := {}
 	for node_value in JsonCoerceScript._dictionary_array(world_map.get("nodes", []), false):
 		nodes_by_id[str(node_value.get("id", ""))] = node_value
@@ -882,7 +879,7 @@ static func build_timeline(heat_entries: Array, world_map: Dictionary, final_act
 			"end_progress": float(segment.get("end_progress", 0.0)),
 			"color_index": int(segment.get("leg_index", 0)) % 6,
 		})
-	return {"max_action_index": max_action, "start_game_clock_minutes": start_clock, "end_game_clock_minutes": end_clock, "duration_minutes": end_clock - start_clock, "heat_samples": normalized_samples, "environment_bands": bands, "travel_keyframes": keyframes, "replay_segments": segments, "visited_node_ids": path, "precomputed": true}
+	return {"max_action_index": max_action, "start_game_clock_minutes": start_clock, "end_game_clock_minutes": end_clock, "duration_minutes": end_clock - start_clock, "heat_samples": samples, "environment_bands": bands, "travel_keyframes": keyframes, "replay_segments": segments, "visited_node_ids": path, "precomputed": true}
 
 
 static func _inferred_visit_timeline(
