@@ -17,8 +17,10 @@ static func glyph_ids() -> Array:
 	return ids
 
 
+# Borrow the registry entry for immediate rendering or text lookup only.
 static func glyph_definition(glyph_id: String) -> Dictionary:
-	return _glyph_definition_ref(glyph_id).duplicate(true)
+	var value: Variant = _glyphs().get(glyph_id, {})
+	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
 static func class_badge(kind: String, class_id: String) -> Dictionary:
@@ -62,7 +64,7 @@ static func legend_entries() -> Array:
 	var result: Array = []
 	for glyph_id_value in glyph_ids():
 		var glyph_id := str(glyph_id_value)
-		var glyph := _glyph_definition_ref(glyph_id)
+		var glyph := glyph_definition(glyph_id)
 		if glyph.is_empty():
 			continue
 		result.append({
@@ -215,7 +217,7 @@ static func for_lender(lender: Dictionary) -> Array:
 
 static func palette_token_for_badge(badge: Dictionary) -> String:
 	var glyph_id := str(badge.get("glyph_id", "")).strip_edges()
-	var glyph := _glyph_definition_ref(glyph_id)
+	var glyph := glyph_definition(glyph_id)
 	var polarity := str(badge.get("polarity", "")).strip_edges().to_lower()
 	match polarity:
 		"good":
@@ -395,7 +397,7 @@ static func _filtered_badges(badges: Array, object_overlay: bool = false) -> Arr
 
 static func _badge(glyph_id: String, value_text: String, polarity: String, tooltip: String = "") -> Dictionary:
 	var clean_id := glyph_id.strip_edges()
-	if clean_id.is_empty() or _glyph_definition_ref(clean_id).is_empty():
+	if clean_id.is_empty() or glyph_definition(clean_id).is_empty():
 		return {}
 	return {
 		"glyph_id": clean_id,
@@ -408,7 +410,7 @@ static func _badge(glyph_id: String, value_text: String, polarity: String, toolt
 static func _badge_polarity(glyph_id: String, value: int) -> String:
 	if value == 0:
 		return "neutral"
-	var glyph := _glyph_definition_ref(glyph_id)
+	var glyph := glyph_definition(glyph_id)
 	var rule := str(glyph.get("polarity", "neutral"))
 	if rule == "positive_good":
 		return "good" if value > 0 else "bad"
@@ -420,7 +422,7 @@ static func _badge_polarity(glyph_id: String, value: int) -> String:
 
 
 static func _glyph_label(glyph_id: String) -> String:
-	var glyph := _glyph_definition_ref(glyph_id)
+	var glyph := glyph_definition(glyph_id)
 	return str(glyph.get("label", glyph_id))
 
 
@@ -502,11 +504,6 @@ static func _glyphs() -> Dictionary:
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
 	return value as Dictionary
-
-
-static func _glyph_definition_ref(glyph_id: String) -> Dictionary:
-	var value: Variant = _glyphs().get(glyph_id, {})
-	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
 static func _class_badges() -> Dictionary:
