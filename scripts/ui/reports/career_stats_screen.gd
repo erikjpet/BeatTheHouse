@@ -23,6 +23,7 @@ var notes_stack: VBoxContainer
 var close_button: Button
 var empty_panel: PanelContainer
 var _built := false
+var _rows_current := false
 
 
 func _ready() -> void:
@@ -35,8 +36,15 @@ func set_profile(profile_inventory: ProfileInventory) -> void:
 
 func set_model(next_model: Dictionary) -> void:
 	_ensure_built()
+	if _rows_current and model == next_model:
+		return
 	model = next_model.duplicate(true)
 	_render()
+	_rows_current = true
+
+
+func invalidate_rows() -> void:
+	_rows_current = false
 
 
 func set_small_screen_mode(enabled: bool) -> void:

@@ -283,6 +283,8 @@ func apply_accessibility() -> void:
 			or not is_equal_approx(control_scale, 1.0)
 	if transform_active or app.accessibility_tree_transform_active:
 		app.ui_style.apply_accessibility_to_node(app, font_scale, control_scale)
+		if app.career_stats_screen != null:
+			app.career_stats_screen.invalidate_rows()
 	app.accessibility_tree_transform_active = transform_active
 	app._apply_mobile_start_layout()
 	layout_settings_overlay()
