@@ -31,6 +31,14 @@ func setup(owner_desk, collection: MetaCollectionService) -> void:
 	resized.connect(_layout_book)
 
 
+func _index_available(shelf: Dictionary) -> void:
+	available.clear()
+	for id: String in Paper.shelf_ids(shelf):
+		var key := Paper.Trade.variant_key(shelf.copies[id])
+		if not available.has(key): available[key] = []
+		available[key].append(id)
+
+
 func _render() -> void:
 	for child in get_children():
 		remove_child(child)
@@ -40,12 +48,8 @@ func _render() -> void:
 	detail.custom_minimum_size.y = 34
 	pockets.clear()
 	row_labels.clear()
-	available.clear()
 	var shelf := service.ticket_shelf()
-	for id: String in Paper.shelf_ids(shelf):
-		var key := Paper.Trade.variant_key(shelf.copies[id])
-		if not available.has(key): available[key] = []
-		available[key].append(id)
+	_index_available(shelf)
 	Style.label(self, "Pick a pocket and File a matching copy. It stays yours in the binder. Unpack or unframe tickets first.", 14, Style.CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tabs = HFlowContainer.new()
 	add_child(tabs)
@@ -256,11 +260,20 @@ func _select(key: String) -> void:
 func _toggle_chase(slot: Dictionary) -> void:
 	if desk.location() != "Ticket Shelf" or not desk.filed_hand_copy.is_empty():
 		return
+	var previous := service.chase_print()
 	if not service.toggle_chase_print(series, slot.title, slot.ink, slot.foil):
 		desk.notice.text = "Could not save the chase target. Try again."
 		return
-	desk.notice.text = "Chase target cleared." if service.chase_print().is_empty() else "The Chaser is available in the Crystal Ball."
-	_render()
+	var target := service.chase_print()
+	desk.notice.text = "Chase target cleared." if target.is_empty() else "The Chaser is available in the Crystal Ball."
+	# Saving replaces the shelf. Keep its copy order for the filing menu,
+	# but only the old and new targets can change their pocket labels.
+	var shelf := service.ticket_shelf()
+	_index_available(shelf)
+	for key: String in [previous.get("slot", ""), target.get("slot", "")]:
+		if pockets.has(key):
+			_replace_pocket(key, shelf)
+	_select(selected)
 
 
 func _confirm_discard(key: String, placed: String, replacement: String) -> void:
@@ -304,17 +317,22 @@ func _change(key: String, id: String, removing: bool, expected_replacement := ""
 	else:
 		available[key].erase(id)
 		if available[key].is_empty(): available.erase(key)
+	_replace_pocket(key, after)
+	_select(key)
+	_count(after, slot.ink, slot.foil)
+	_series_tab.text = _series_caption(after, series)
+	_show_change(key,copy,removing,page if not claimed and after.claimed_pages.has(page) else "")
+
+
+func _replace_pocket(key: String, shelf: Dictionary) -> void:
+	var slot: Dictionary = pockets[key]
 	var pick: Button = slot.button
 	var strip := pick.get_parent() as Control
 	var index := pick.get_index()
 	strip.remove_child(pick)
 	pick.queue_free()
-	_pocket(strip, after, slot.title, slot.ink, slot.foil)
+	_pocket(strip, shelf, slot.title, slot.ink, slot.foil)
 	strip.move_child(pockets[key].button, index)
-	_select(key)
-	_count(after, slot.ink, slot.foil)
-	_series_tab.text = _series_caption(after, series)
-	_show_change(key,copy,removing,page if not claimed and after.claimed_pages.has(page) else "")
 
 
 func prepare_filed_copy(key: String) -> void:
