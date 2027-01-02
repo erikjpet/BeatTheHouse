@@ -500,7 +500,7 @@ func refresh_runtime_environment_views() -> void:
 	var keep_room_view := app._is_game_focus_mode() and app.room_catalog.room_view_is_current()
 	if not keep_room_view:
 		app._prepare_room_presentation_at_boundary()
-	app._refresh_world_header()
+	app._refresh_victory_report()
 	if app.status_label != null or app.objective_label != null:
 		app.status_hud.refresh_header_labels()
 	if app.save_status_label != null:

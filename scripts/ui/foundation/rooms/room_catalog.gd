@@ -515,7 +515,7 @@ func focus_interactable_object_with_data(object_id: String, object_data: Diction
 	app.current_context_mode = str(object_data.get("object_type", FoundationMain.CONTEXT_MODE_ROOM))
 	app.camera_focus_rect = FoundationMain.JsonCoerceScript.rect_from_dict(object_data.get("focus_rect", {}))
 	app.camera_focus_point = app.EnvironmentInteractionViewModelScript.vector2_from_dict(object_data.get("focus_point", {}), Vector2(0.5, 0.5))
-	_refresh_focus(object_id, object_data, refresh_stale_canvas, true)
+	_refresh_focus(object_id, refresh_stale_canvas, true)
 	acknowledge_interactable_object_focus(object_id)
 	return true
 
@@ -535,17 +535,16 @@ func clear_interaction_focus(animate_camera_return: bool = false, refresh_presen
 	app.camera_focus_point = Vector2(0.5, 0.5)
 	app.current_context_mode = FoundationMain.CONTEXT_MODE_ROOM
 	if refresh_presentation:
-		_refresh_focus("", {}, true, not animate_camera_return)
+		_refresh_focus("", true, not animate_camera_return)
 		app.coach_guidance.sync_talk_dock_coach_avoid_rect()
 
 
-func _refresh_focus(object_id: String, object_data: Dictionary, refresh_stale_canvas: bool, snap_to_target: bool) -> void:
+func _refresh_focus(object_id: String, refresh_stale_canvas: bool, snap_to_target: bool) -> void:
 	if app.environment_canvas != null:
 		if refresh_stale_canvas and environment_canvas_snapshot_is_stale():
 			render_environment_canvas_snapshot()
 		app.environment_canvas.set_selected_object(object_id, snap_to_target)
-		if app.run_state != null:
-			app._refresh_world_header(object_data)
+		app._refresh_victory_report()
 
 
 func render_environment_canvas_snapshot() -> void:

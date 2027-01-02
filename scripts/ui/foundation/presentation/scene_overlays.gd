@@ -655,7 +655,7 @@ func show_blocking_message(message: String) -> bool:
 		return false
 	app._show_message(message)
 	if app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
-		app._refresh_world_header()
+		app._refresh_victory_report()
 		app.room_catalog.render_foundation_snapshots()
 	if app.input_policy.world_map_overlay_is_visible():
 		app.city_travel.refresh_world_map_overlay()

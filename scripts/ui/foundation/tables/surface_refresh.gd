@@ -126,7 +126,6 @@ func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, ac
 	var debug_enabled := not debug_timing.is_empty()
 	var debug_stage_started_usec := Time.get_ticks_usec() if debug_enabled else 0
 	app._invalidate_run_screen_layout()
-	var world_header_context_key := _embedded_world_header_context_key()
 	if not action_boundary_preflight_complete:
 		app.run_ending.evaluate_run_terminal_state()
 	if debug_enabled:
@@ -135,8 +134,6 @@ func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, ac
 	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null:
 		app._refresh()
 		return
-	if world_header_context_key != _embedded_world_header_context_key():
-		app._refresh_world_header()
 	if not action_boundary_preflight_complete:
 		refresh_embedded_action_hud()
 	if debug_enabled:
@@ -236,14 +233,6 @@ func apply_hud_stage(refresh: HudRefresh) -> void:
 	if refresh.stage < HudRefresh.Stage.TALK:
 		refresh.stage += 1
 		app.queue_embedded_refresh.call_deferred(refresh.generation, refresh)
-
-
-func _embedded_world_header_context_key() -> String:
-	return "%s|%s|%s" % [
-		app.current_screen,
-		app.current_game.get_id() if app.current_game != null else "",
-		app.run_state.run_status if app.run_state != null else "",
-	]
 
 
 func schedule_deferred_embedded_action_refresh() -> void:

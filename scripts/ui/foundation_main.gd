@@ -641,8 +641,6 @@ var crystal_ball_reveal: Control
 var heat_gain_feedback_overlay
 var environment_header
 var visual_panel_container: PanelContainer
-var title_label: Label
-var summary_label: Label
 var environment_result_panel: PanelContainer
 var environment_result_body_label: Label
 var run_report_screen
@@ -2876,7 +2874,6 @@ func _refresh_after_game_selection() -> void:
 		_refresh()
 		return
 	_invalidate_run_screen_layout()
-	_refresh_world_header()
 	status_hud.apply_hud_mode_visibility()
 	room_catalog.render_foundation_snapshots({}, null, room_catalog.room_view_is_current())
 	talk_queue.refresh_talk_dock()
@@ -2912,7 +2909,7 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 	if show_run:
 		start_screen.hide()
 		run_screen.show()
-	_refresh_world_header()
+	_refresh_victory_report()
 	var hud_model := status_hud.render_header()
 	if environment_header != null:
 		var scenario_presentation := ScenarioEngine.active_presentation(run_state.current_environment)
@@ -2937,57 +2934,13 @@ func _render_prepared_environment_overlays() -> void:
 	game_audio.update_music()
 
 
-func _refresh_world_header(selected_world_object_override: Dictionary = {}) -> void:
-	if run_state == null or title_label == null or summary_label == null:
-		return
-	var environment := run_state.current_environment
-	var game_focus_mode := _is_game_focus_mode()
-	if _is_victory_screen():
-		var outcome := _run_report_outcome_snapshot()
-		title_label.text = str(outcome.get("title", "Victory"))
-		summary_label.text = str(outcome.get("how", "The run is complete."))
-		summary_label.max_lines_visible = 2
-		return
-	if _is_failure_screen():
-		title_label.text = "Run Failed"
-		var pressure := _run_pressure_view()
-		summary_label.text = _pressure_status_text(pressure)
-		summary_label.max_lines_visible = 2
-		return
-	if game_focus_mode:
-		title_label.text = current_game.get_display_name()
-		var game_description := _current_game_description()
-		summary_label.text = game_description if not game_description.is_empty() else str(environment.get("display_name", "Game"))
-	else:
-		var selected_world_object := selected_world_object_override
-		if selected_world_object.is_empty() or str(selected_world_object.get("object_id", "")) != selected_object_id:
-			selected_world_object = {} if selected_object_id.is_empty() else _interactable_object(selected_object_id)
-		if selected_world_object.is_empty():
-			title_label.text = str(environment.get("display_name", environment.get("id", "Environment")))
-			var room_description := str(environment.get("visual_context", {}).get("description", ""))
-			summary_label.text = "%s Click objects to inspect; double-click glowing props to act." % room_description if not room_description.is_empty() else "Click objects to inspect; double-click glowing props to act."
-		else:
-			title_label.text = "%s / %s" % [str(environment.get("display_name", environment.get("id", "Environment"))), str(selected_world_object.get("label", "Object"))]
-			summary_label.text = _world_object_summary_text(selected_world_object)
-	summary_label.max_lines_visible = 1 if game_focus_mode else 2
+func _refresh_victory_report() -> void:
+	if _is_victory_screen() and environment_header != null:
+		run_ending.render_run_report()
 
 
 func _render_result_panel() -> void:
 	report_view.refresh_consequence_labels()
-
-
-func _world_object_summary_text(object_data: Dictionary) -> String:
-	var parts: Array[String] = []
-	for key in ["short_description", "cost_summary", "risk_summary", "action_summary", "disabled_reason"]:
-		var text := str(object_data.get(key, "")).strip_edges()
-		if text.is_empty():
-			continue
-		if key == "risk_summary" and not text.begins_with("Risk:"):
-			text = "Risk: %s" % text
-		parts.append(text)
-	if parts.is_empty():
-		return "Click another object to inspect, or double-click this one to act."
-	return " ".join(parts).left(180)
 
 
 func _set_current_screen(screen_id: String) -> void:

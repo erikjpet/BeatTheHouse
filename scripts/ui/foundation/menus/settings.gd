@@ -250,7 +250,7 @@ func on_settings_applied() -> void:
 		app.game_audio.update_music()
 	if app.run_state != null:
 		app.room_catalog.render_foundation_snapshots()
-		app._refresh_world_header()
+		app._refresh_victory_report()
 		app.inventory_ui.refresh_active_item_slot()
 		if app._run_inventory_popup_is_visible():
 			app.inventory_ui.render_run_inventory_popup_contents()

@@ -217,7 +217,7 @@ func _confirm_numbers_slip(source_id: String, digit_options: Array[OptionButton]
 	publish_numbers_result(result, "buy_slip", "numbers_book")
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Numbers slip saved.")
-		app._refresh_world_header()
+		app._refresh_victory_report()
 	_render_numbers_surface(source_id, str(result.get("message", "The clerk returns the pencil.")))
 
 
@@ -231,7 +231,7 @@ func buy_silas_tip(today_number: bool, from_dialogue: bool = false) -> void:
 		publish_numbers_result(result, action_id, "silas")
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Silas exchange saved.")
-		app._refresh_world_header()
+		app._refresh_victory_report()
 	var message := str(result.get("message", "Silas folds the paper away."))
 	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
 		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
@@ -298,5 +298,5 @@ func _submit_numbers_allocation(form: VBoxContainer, allocation_inputs: Dictiona
 	var result := app.run_state.numbers_fix_allocate(allocations)
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Numbers allocation saved.")
-		app._refresh_world_header()
+		app._refresh_victory_report()
 	_render_numbers_surface("desk", str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))

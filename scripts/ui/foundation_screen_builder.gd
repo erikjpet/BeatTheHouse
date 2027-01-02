@@ -593,13 +593,6 @@ static func build_run_screen(host: Variant) -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", VisualStyle.SPACE_4)
 	title_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.title_label = host._label("", VisualStyle.TYPE_SUBHEAD + VisualStyle.BORDER_HAIRLINE)
-	host.title_label.visible = false
-	host.title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	host.title_label.clip_text = true
-	host.title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title_row.add_child(host.title_label)
 	host.environment_result_panel = PanelContainer.new()
 	host.environment_result_panel.custom_minimum_size = Vector2(host.RESULT_FEEDBACK_WIDTH, host.RESULT_FEEDBACK_HEIGHT)
 	host.environment_result_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -622,12 +615,6 @@ static func build_run_screen(host: Variant) -> void:
 	host.objective_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host._set_control_font_color(host.objective_label, VisualStyle.YELLOW)
 	hud_stack.add_child(host.objective_label)
-	host.summary_label = host._label("", VisualStyle.TYPE_SMALL)
-	host.summary_label.visible = false
-	host.summary_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	host.summary_label.max_lines_visible = 1
-	host.summary_label.clip_text = true
-	host.summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	host.visual_panel_container = host._panel_container(VisualStyle.DARK_2, VisualStyle.CYAN_2)
 	host.visual_panel_container.clip_contents = true
@@ -653,7 +640,6 @@ static func build_run_screen(host: Variant) -> void:
 		"hud_row": hud_row, "room_stack": visual_stack,
 		"active": false, "scroll": portrait_hud_scroll, "hud_margin": hud_margin,
 		"margin_h_flags": hud_margin.size_flags_horizontal, "margin_v_flags": hud_margin.size_flags_vertical}
-	visual_stack.add_child(host.summary_label)
 	_build_run_ending(host, visual_stack)
 	host.environment_canvas = PixelSceneCanvasScript.new()
 	host.environment_canvas.clip_contents = true

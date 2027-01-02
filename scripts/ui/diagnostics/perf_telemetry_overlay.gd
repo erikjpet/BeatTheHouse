@@ -2475,7 +2475,6 @@ func _measure_lb3_refresh_phases(mode: String) -> void:
 	for method in [
 		"_evaluate_run_terminal_state",
 		"_run_status_hud_model",
-		"_refresh_world_header",
 		"_style_hud_for_recent_consequence",
 		"_apply_hud_mode_visibility",
 		"_refresh_active_item_slot",

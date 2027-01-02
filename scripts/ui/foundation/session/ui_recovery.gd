@@ -106,9 +106,7 @@ func restore(snapshot: Dictionary) -> void:
 	if app.world_map_confirm_button != null:
 		app.world_map_confirm_button.text = str(world_map_popup_presentation.get("confirm_text", ""))
 		app.world_map_confirm_button.disabled = bool(world_map_popup_presentation.get("confirm_disabled", true))
-	if app.environment_header != null:
-		var restored_focus_object := app._interactable_object(app.selected_object_id) if not app.selected_object_id.is_empty() else {}
-		app._refresh_world_header(restored_focus_object)
+	app._refresh_victory_report()
 	var talk_dock_snapshot: Dictionary = snapshot["talk_dock"]
 	if talk_dock_snapshot.is_empty():
 		app.coach_guidance.sync_talk_dock_coach_avoid_rect()
