@@ -565,7 +565,6 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 	for node_value in (nodes as Array if nodes is Array else []):
 		if index >= node_button_pool.size():
 			break
-		var node: Dictionary
 		var node_id: String
 		var button: Button
 		if bound:
@@ -574,8 +573,7 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 		else:
 			if typeof(node_value) != TYPE_DICTIONARY:
 				continue
-			node = node_value
-			node_id = str(node.get("id", ""))
+			node_id = str(node_value.get("id", ""))
 			if node_id.is_empty():
 				continue
 			button = _pool_button(index)
@@ -593,14 +591,14 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nod
 			button.position = (center if center != null else Vector2.ZERO) - button.size * 0.5
 			in_view = center != null and WorldMapCanvas.point_in_view(center, view_size)
 		else:
-			button.position = _fallback_node_position(node) - button.size * 0.5
+			button.position = _fallback_node_position(node_value) - button.size * 0.5
 			in_view = not check_view or bool(nodes_layer.node_is_in_view(node_id))
 		if bind_nodes or button.visible != in_view or button.disabled == in_view:
 			focus_changed = true
 			button.visible = in_view
 			button.disabled = not in_view
 		if refresh_labels:
-			var label := _node_label(node, node_id)
+			var label := _node_label(node_value, node_id)
 			button.tooltip_text = label if not snapshot.has("city_seed") else ""
 			if bind_nodes:
 				button.text = ""
