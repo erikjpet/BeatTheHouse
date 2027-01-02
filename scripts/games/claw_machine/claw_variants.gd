@@ -179,13 +179,16 @@ static func pose(m: Dictionary, p: Dictionary, now: int) -> Vector2:
 static func posed_stock(m: Dictionary, now: int) -> Array:
 	if m.get("variant","") != ORBIT: return m.stock
 	var stock: Array = m.stock.duplicate(true)
+	var rotation := angle(m, now)
+	var old_bed := not m.has("orbit_layout")
+	var held := int(m.held)
 	for i in stock.size():
 		var p: Dictionary = stock[i]
 		if not p.has("orbit"): continue
-		var t := now
-		if i == int(m.held) and m.phase in ["lift","carry"]:
-			t = mini(t,int(m.contact_time))
-		var point := pose(m,p,t)
+		var phase := rotation
+		if i == held and m.phase in ["lift","carry"]:
+			phase = angle(m, mini(now, int(m.contact_time)))
+		var point := orbit_point(float(p.orbit) + phase, p.radius, old_bed)
 		p.x = point.x
 		p.y = point.y
 	return stock
