@@ -2843,7 +2843,7 @@ static func _music_fx_state_from_environment(environment: Dictionary, heat_level
 		if not result.has("visual_context"):
 			result["visual_context"] = _copy_dict_static(environment.get("visual_context", {}))
 		if not result.has("boss_floor"):
-			result["boss_floor"] = str(environment.get("kind", "")) == "boss" or str(_copy_dict_static(environment.get("visual_context", {})).get("scene_type", "")) == "boss"
+			result["boss_floor"] = str(environment.get("kind", "")) == "boss" or str(result["environment"]["visual_context"].get("scene_type", "")) == "boss"
 	return result
 
 
@@ -2862,12 +2862,17 @@ static func environment_payload(environment: Dictionary) -> Dictionary:
 	}
 
 
+# Only for local reads. Retained mix fields need their own copies.
+static func _readonly_dict(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
+
+
 static func _normalize_music_fx_input(music_state: Dictionary) -> Dictionary:
-	var environment := _copy_dict_static(music_state.get("environment", {}))
-	var visual := _copy_dict_static(music_state.get("visual_context", environment.get("visual_context", {})))
-	var watch := _copy_dict_static(music_state.get("pit_boss_watch", music_state.get("watch", {})))
-	var staff := _copy_dict_static(music_state.get("staff_attention", {}))
-	var objective := _copy_dict_static(music_state.get("demo_objective", music_state.get("objective", {})))
+	var environment := _readonly_dict(music_state.get("environment"))
+	var visual := _readonly_dict(music_state.get("visual_context", environment.get("visual_context")))
+	var watch := _readonly_dict(music_state.get("pit_boss_watch", music_state.get("watch")))
+	var staff := _readonly_dict(music_state.get("staff_attention"))
+	var objective := _readonly_dict(music_state.get("demo_objective", music_state.get("objective")))
 	var heat := clampf(float(music_state.get("heat", music_state.get("heat_level", music_state.get("suspicion_level", 0)))), 0.0, 100.0)
 	var drunk_level := clampi(int(music_state.get("drunk_level", music_state.get("alcohol_level", 0))), 0, 100)
 	var alcohol_tier := clampi(int(music_state.get("alcohol_tier", alcohol_tier_for_level(drunk_level))), 0, 3)
@@ -2971,7 +2976,8 @@ static func _normalize_music_mix_input(music_state: Dictionary, fx_input: Dictio
 	# Bar boundaries and travel previews can request a mix on their own.
 	if fx_input.is_empty():
 		fx_input = _normalize_music_fx_input(music_state)
-	var debt_items := _copy_array_static(music_state.get("debt", music_state.get("debt_items", [])))
+	var debts: Variant = music_state.get("debt", music_state.get("debt_items"))
+	var debt_items: Array = debts if debts is Array else []
 	var overdue_count := int(music_state.get("overdue_debt_count", 0))
 	var active_debt_count := int(music_state.get("debt_count", debt_items.size()))
 	for debt_value in debt_items:
