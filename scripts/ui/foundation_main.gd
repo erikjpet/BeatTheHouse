@@ -1379,6 +1379,10 @@ func enter_game(game_id: String, state_key: String = "", from_room_input: bool =
 
 
 func _should_stage_cabinet_open() -> bool:
+	# The dummy renderer cannot safely allocate textures on several
+	# workers. Keep cabinet art on the main thread during headless runs.
+	if _pending_cabinet_open.has("art_paths") and DisplayServer.get_name() == "headless":
+		return true
 	return OS.has_feature("web") and OS.has_feature("nothreads")
 
 
