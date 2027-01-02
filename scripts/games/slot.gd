@@ -183,7 +183,7 @@ func embedded_action_view_patch(run_state: RunState, environment: Dictionary, ui
 	# Build the full surface after sealed replay commits.
 	patch["surface_action_realtime_refresh_required"] = true
 	patch["surface_action_catalog_key"] = RuntimeScript.canonical_fingerprint({
-		"state_key": _machine_state_key(environment),
+		"state_key": _cabinet_state_key(environment),
 		"challenge_cheats_disabled": run_state.challenge_cheat_actions_disabled() if run_state != null else false,
 		"security_risk_bonus": run_state.security_risk_bonus("cheat") if run_state != null else 0,
 		"security_pressure": run_state.security_pressure_label() if run_state != null else "",

@@ -171,12 +171,8 @@ func generate_environment_fixture_states(run_state: RunState, environment: Dicti
 	return result
 
 
-func _machine_state_key(environment: Dictionary) -> String:
-	return _cabinet_state_key(environment)
-
-
 func _read_machine(environment: Dictionary) -> Dictionary:
-	return definition_cache.owned_runtime_machine(StateScript.peek_machine(environment, _machine_state_key(environment)))
+	return definition_cache.owned_runtime_machine(_peek_machine(environment))
 
 
 func _bonus_recovery_required(machine: Dictionary) -> bool:
@@ -189,7 +185,7 @@ func _bonus_recovery_required(machine: Dictionary) -> bool:
 
 
 func _peek_machine(environment: Dictionary) -> Dictionary:
-	return StateScript.peek_machine(environment, _machine_state_key(environment))
+	return StateScript.peek_machine(environment, _cabinet_state_key(environment))
 
 
 # Stake and wager queries can read a current machine without binding
@@ -202,7 +198,7 @@ func _peek_current_machine(environment: Dictionary) -> Dictionary:
 func _write_machine(environment: Dictionary, machine: Dictionary, consume_saved_checkpoint: bool = true) -> void:
 	if consume_saved_checkpoint:
 		machine.erase("slot_animation_resume_elapsed_msec")
-	StateScript.write_runtime_machine(environment, _machine_state_key(environment), machine)
+	StateScript.write_runtime_machine(environment, _cabinet_state_key(environment), machine)
 
 
 func environment_runtime_enabled() -> bool:

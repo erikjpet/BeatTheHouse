@@ -82,7 +82,7 @@ func active_item_command(item_id: String, run_state: RunState, environment: Dict
 func host_action_rollback_snapshot(action_id: String, run_state: RunState, environment: Dictionary) -> Dictionary:
 	if ResolverScript.normalize_action(action_id) != "spin" or run_state == null:
 		return {}
-	var state_key := _machine_state_key(environment)
+	var state_key := _cabinet_state_key(environment)
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var machine_value: Variant = states.get(state_key, null)
 	return {
@@ -293,7 +293,7 @@ func _machine_game_authority_evidence(candidate: RunState, action_id: String, st
 	return {
 		"version": 1,
 		"game_id": get_id(),
-		"state_key": _machine_state_key(environment),
+		"state_key": _cabinet_state_key(environment),
 		"action_id": action_id,
 		"stake": maxi(0, stake),
 		"account_checkpoint": candidate.action_authority_checkpoint_fingerprint(),
