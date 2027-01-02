@@ -118,6 +118,17 @@ func _texture(path: String) -> Texture2D:
 	return load(path) if not path.is_empty() and ResourceLoader.exists(path) else null
 
 
+static func request_venue_art(environment: Dictionary) -> Array[String]:
+	var requested: Array[String] = []
+	var venue := TravelArt.exterior_contract(str(environment.get("archetype_id", environment.get("id", ""))))
+	for key in ["texture", "backdrop_texture"]:
+		var path := str(venue.get(key, ""))
+		if not path.is_empty() and not ResourceLoader.has_cached(path) and ResourceLoader.exists(path) \
+				and ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
+			requested.append(path)
+	return requested
+
+
 func _art() -> void:
 	if not sound:
 		sound = Foley.new(false)

@@ -423,7 +423,18 @@ func _complete_run(terminal_result: Dictionary, screen: String) -> void:
 	app._set_current_screen(screen)
 	if screen == FoundationMain.SCREEN_VICTORY:
 		_record_challenge_completion_if_needed()
+	# If the recap opens immediately, decode its photo during the save.
+	# Keep both layers alive until the report reads them from the cache.
+	var requested: Array[String] = []
+	if not OS.has_feature("web") and not OS.has_feature("nothreads") and not _rourke_owns_surface() \
+			and not victory_checkout_active() and not loss_closeout_pending():
+		var report := app.script_prewarm_terminal_results.get(FoundationMain.RUN_UI_SCRIPT_PATHS.RunReportScreenScript, app.RunReportScreenScript) as Script
+		if report != null:
+			requested = report.request_venue_art(app.run_state.current_environment)
 	var terminal_checkpoint_saved := app.autosaves.save_terminal_resume_checkpoint()
+	var photos: Array[Resource] = []
+	for path in requested:
+		photos.append(ResourceLoader.load_threaded_get(path))
 	present_terminal_run_screen()
 	var message := _terminal_message(terminal_result, screen)
 	if not tutorial_exit_saved:
