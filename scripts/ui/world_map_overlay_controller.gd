@@ -229,23 +229,25 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var right := Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5)
 	if not venue_callout:
 		preferred = right
-	var candidates: Array[Vector2] = [
-		preferred,
-		right,
-		Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5),
-		Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y),
-		Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y),
-	]
+	var candidates := PackedVector2Array()
+	candidates.resize(17 if venue_callout else 5)
+	candidates[0] = preferred
+	candidates[1] = right
+	candidates[2] = Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5)
+	candidates[3] = Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y)
+	candidates[4] = Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y)
 	if venue_callout:
 		# A route can cross every pin-adjacent slot. Include the clear space
 		# along the map edges before allowing the popup to cover a street.
 		var middle := (holder_size.y - popup_size.y) * 0.5
 		var bottom := bounds.end.y - popup_size.y
+		var column := 5
 		for x: float in [bounds.position.x, icon_keepout.position.x - popup_size.x - 12.0,
 				icon_keepout.end.x + 12.0, bounds.end.x - popup_size.x]:
-			candidates.append(Vector2(x, bounds.position.y))
-			candidates.append(Vector2(x, middle))
-			candidates.append(Vector2(x, bottom))
+			candidates[column] = Vector2(x, bounds.position.y)
+			candidates[column + 1] = Vector2(x, middle)
+			candidates[column + 2] = Vector2(x, bottom)
+			column += 3
 	var best_rect := Rect2(preferred.clamp(bounds.position, limit), popup_size)
 	var best_score := INF
 	var has_reserved := reserved_rect.has_area()
