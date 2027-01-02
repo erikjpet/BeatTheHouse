@@ -25,6 +25,13 @@ var _dragging := false
 var _drag_box := SPARE
 var _hover := -1
 var _clock := 0.0
+var _cabinet := Node2D.new()
+
+
+func _init() -> void:
+	_cabinet.show_behind_parent = true
+	_cabinet.draw.connect(_draw_cabinet)
+	add_child(_cabinet)
 
 
 func configure_seed(value: int) -> void:
@@ -64,6 +71,7 @@ func start(reduced: bool) -> void:
 	hand.clear()
 	for i in 3:
 		hand.append({"rank": ranks[i], "suit": suits[i]})
+	_cabinet.queue_redraw()
 	queue_redraw()
 
 
@@ -169,24 +177,30 @@ func advance(delta: float) -> void:
 		finished.emit(selected == odd)
 
 
-func _draw() -> void:
+func _draw_cabinet() -> void:
 	if hand.is_empty():
 		return
 	var frame := Rect2(0, 0, 720, 240)
-	Cabinet.panel(self, frame, Color("#95abba"), Cabinet.DARK)
-	draw_rect(frame.grow(-4), Cabinet.DARK)
-	Cabinet.panel(self, frame.grow(-10), Color("#142750"), Color("#050b19"))
-	draw_rect(frame.grow(-10), Color(BLUE, 0.5), false, 1)
+	Cabinet.panel(_cabinet, frame, Color("#95abba"), Cabinet.DARK)
+	_cabinet.draw_rect(frame.grow(-4), Cabinet.DARK)
+	Cabinet.panel(_cabinet, frame.grow(-10), Color("#142750"), Color("#050b19"))
+	_cabinet.draw_rect(frame.grow(-10), Color(BLUE, 0.5), false, 1)
 	for side in 2:
 		var lamp := BLUE if side == 0 else PINK
 		for i in 11:
 			var p := Vector2(23 + side * 674, 30 + i * 18)
-			draw_circle(p, 7, Color(lamp, 0.18))
-			draw_circle(p, 4, lamp)
-			draw_circle(p - Vector2.ONE, 2, Cabinet.WHITE)
+			_cabinet.draw_circle(p, 7, Color(lamp, 0.18))
+			_cabinet.draw_circle(p, 4, lamp)
+			_cabinet.draw_circle(p - Vector2.ONE, 2, Cabinet.WHITE)
 	var gold := Cabinet.GOLD
-	draw_rect(SPARE.grow(8), Cabinet.DARK)
-	draw_rect(SPARE.grow(8), gold, false, 1)
+	_cabinet.draw_rect(SPARE.grow(8), Cabinet.DARK)
+	_cabinet.draw_rect(SPARE.grow(8), gold, false, 1)
+
+
+func _draw() -> void:
+	if hand.is_empty():
+		return
+	var gold := Cabinet.GOLD
 	surface_label_centered_plain("OUT" if done else "SPARE", Rect2(38, 18, 150, 30), 19, gold)
 	_draw_goal()
 	for i in 3:
