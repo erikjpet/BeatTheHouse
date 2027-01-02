@@ -272,21 +272,22 @@ static func _request(run: RunState, period: int) -> Dictionary:
 	var candidates := []
 	for ticket: Dictionary in pool:
 		if condition(ticket) == "Untouched" and not ticket.get("stand_stock",false):
-			candidates.append(ticket)
-	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return copy_key(run, a) < copy_key(run, b))
+			candidates.append({"key":copy_key(run, ticket), "ticket":ticket})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.key < b.key)
 	var rng := run.create_rng("ticket-want/%d" % period)
 	var market_version := int(run.narrative_flags.get("scratch_market_version", 1))
 	if market_version >= 4 and rng.randi_range(0, 5) == 0:
 		var sets := Series.SETS.keys()
 		return {"foil_series": sets[rng.randi_range(0, sets.size() - 1)]}
 	if not candidates.is_empty() and (market_version < 3 or rng.randi_range(0, 2) == 0):
-		var t: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
+		var t: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)].ticket
 		return {"type_id": t["type_id"], "edition": Edition.of(t), "digit": int(t.get("serial", 0)) % 10}
 	var titles := TITLES.duplicate()
 	if market_version >= 3:
 		for candidate: Dictionary in candidates:
-			if not titles.has(candidate.type_id):
-				titles.append(candidate.type_id)
+			var title: String = candidate.ticket.type_id
+			if not titles.has(title):
+				titles.append(title)
 	return {"type_id": titles[rng.randi_range(0, titles.size() - 1)], "edition": Edition.from_roll(rng.randi_range(0, 99)), "digit": rng.randi_range(0, 9)}
 
 
