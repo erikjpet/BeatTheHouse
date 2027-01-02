@@ -14,6 +14,7 @@ var _interior_source_uv := Rect2(Vector2.ZERO, Vector2.ONE)
 var _source := Rect2()
 var _door_uv := Rect2()
 var _wheels: Array[Dictionary] = []
+var _wheel_target := Rect2()
 var _door_animation: Dictionary = {}
 var _configured := false
 var _draw_plan: Dictionary = {}
@@ -88,10 +89,15 @@ func set_frame(target_rect: Rect2, wheel_angle: float, body_bob: float, door_ope
 	var bob_limit := target_rect.size.y * MAX_BOB_HEIGHT_RATIO
 	var bob := clampf(body_bob, -bob_limit, bob_limit)
 	var body := Rect2(target_rect.position + Vector2(0.0, bob), target_rect.size)
-	var rotated := _rim_directions if angle == 0.0 else _wheel_directions(angle)
 	var wheel_draws: Array[Dictionary] = []
-	for wheel in _wheels:
-		wheel_draws.append(_wheel_plan(target_rect, wheel, angle, rotated))
+	# The doors move while the wheels stand still at the curb.
+	if not _draw_plan.is_empty() and target_rect == _wheel_target and angle == _draw_plan.wheel_angle:
+		wheel_draws = _draw_plan.wheels
+	else:
+		_wheel_target = target_rect
+		var rotated := _rim_directions if angle == 0.0 else _wheel_directions(angle)
+		for wheel in _wheels:
+			wheel_draws.append(_wheel_plan(target_rect, wheel, angle, rotated))
 	var opening := clampf(door_open, 0.0, 1.0)
 	var door := Rect2(body.position + body.size * _door_uv.position, body.size * _door_uv.size * Vector2(opening, 1.0))
 	_draw_plan = {"body_rect": body, "body_source": _source, "body_bob": bob,
