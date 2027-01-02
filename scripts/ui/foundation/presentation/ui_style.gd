@@ -73,18 +73,18 @@ func compact_run_hud_enabled() -> bool:
 
 
 func apply_accessibility_to_node(node: Node, font_scale: float = accessibility_font_scale(),
-		control_scale: float = accessibility_control_scale()) -> void:
+		control_scale: float = accessibility_control_scale(), base_styles: Dictionary = {}) -> void:
 	var control := node as Control
 	if control != null:
 		var text_control := FoundationWidgets.uses_text(control)
 		if text_control:
 			control.begin_bulk_theme_override()
 		FoundationWidgets.apply_accessibility(control, font_scale, control_scale, is_small_screen(), VisualStyle.high_contrast_enabled)
-		_apply_accessibility_styleboxes(control)
+		_apply_accessibility_styleboxes(control, base_styles)
 		if text_control:
 			control.end_bulk_theme_override()
 	for child in node.get_children():
-		apply_accessibility_to_node(child, font_scale, control_scale)
+		apply_accessibility_to_node(child, font_scale, control_scale, base_styles)
 
 
 func apply_accessibility_minimum_size(control: Control, control_scale: float) -> void:
@@ -92,7 +92,7 @@ func apply_accessibility_minimum_size(control: Control, control_scale: float) ->
 		FoundationWidgets.apply_control_scale(control, control_scale, is_small_screen())
 
 
-func _apply_accessibility_styleboxes(control: Control) -> void:
+func _apply_accessibility_styleboxes(control: Control, base_styles: Dictionary) -> void:
 	for style_name: String in ["panel", "normal", "hover", "pressed", "disabled", "focus", "read_only"]:
 		if not control.has_theme_stylebox_override(style_name):
 			continue
@@ -102,7 +102,11 @@ func _apply_accessibility_styleboxes(control: Control) -> void:
 			var flat_style := style_box as StyleBoxFlat
 			if flat_style == null:
 				continue
-			control.set_meta(key, flat_style.duplicate(true))
+			# Share the original only within this walk. Each control still gets
+			# its own editable override below.
+			if not base_styles.has(flat_style):
+				base_styles[flat_style] = flat_style.duplicate(true)
+			control.set_meta(key, base_styles[flat_style])
 		var stored: Variant = control.get_meta(key)
 		var base_style := stored as StyleBoxFlat
 		if base_style == null:
