@@ -1131,6 +1131,7 @@ func start_linda_cage_services(object_data: Dictionary) -> bool:
 		return false
 	return start_dialogue("linda_cage_services", {
 		"source": "casino_cage_counter",
+		"object_type": FoundationMain.CONTEXT_MODE_DIALOGUE,
 		"source_object_id": str(object_data.get("object_id", "casino_fixture:cage_counter")),
 	}, true)  # Inspection counts as deliberate room input.
 
