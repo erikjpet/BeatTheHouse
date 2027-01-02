@@ -94,11 +94,9 @@ static func _wrapper_mask(art: Texture2D) -> Texture2D:
 		var mask := art.get_image()
 		if mask.is_compressed(): mask.decompress()
 		mask.convert(Image.FORMAT_RGBA8)
-		# RGBA8 has alpha in the high byte on Windows and Web.
-		var pixels := mask.get_data().to_int32_array()
-		for i in pixels.size():
-			pixels[i] |= 0x00ffffff
-		mask.set_data(mask.get_width(), mask.get_height(), mask.has_mipmaps(), Image.FORMAT_RGBA8, pixels.to_byte_array())
+		# Black at zero brightness becomes white at inverted contrast.
+		# Godot applies this to RGB across all mip levels, leaving alpha alone.
+		mask.adjust_bcs(0.0, -1.0, 1.0)
 		wrapper_masks[art] = ImageTexture.create_from_image(mask)
 	return wrapper_masks[art]
 
