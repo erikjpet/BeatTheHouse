@@ -663,7 +663,9 @@ func _build_tv_beam() -> void:
 		var ray := axis.rotated(lerpf(0.37,-0.90,u))
 		origins.append(origin)
 		rays.append(ray)
-		lengths.append(_tv_ray_length(origin,ray,reach,blockers))
+		lengths.append(reach)
+	for obstacle in blockers:
+		_clip_tv_rays(origins, rays, reach, lengths, obstacle)
 	for i in range(count):
 		var limit := minf(lengths[i],lengths[i+1])
 		if limit < 0.2: continue
@@ -709,17 +711,19 @@ func _tv_beam_color(u: float, t: float) -> Color:
 	var edge := smoothstep(0.0,lerpf(0.06,0.30,t),minf(u,1.0-u))
 	return Color(Color.WHITE,0.34*edge*(1.0-smoothstep(0.0,1.0,t)))
 
-func _tv_ray_length(origin: Vector2,ray: Vector2,reach: float,blockers: Array[Rect2]) -> float:
-	var distance := reach
-	for obstacle in blockers:
+func _clip_tv_rays(origins: Array[Vector2], rays: Array[Vector2], reach: float, lengths: Array[float], obstacle: Rect2) -> void:
+	var corners := PackedVector2Array([obstacle.position, Vector2(obstacle.end.x, obstacle.position.y),
+		obstacle.end, Vector2(obstacle.position.x, obstacle.end.y)])
+	for i in origins.size():
+		var origin := origins[i]
 		if obstacle.has_point(origin): continue
-		var corners := PackedVector2Array([obstacle.position,Vector2(obstacle.end.x,obstacle.position.y),obstacle.end,Vector2(obstacle.position.x,obstacle.end.y)])
-		for i in range(4):
-			var hit: Variant = Geometry2D.segment_intersects_segment(origin,origin+ray*reach,corners[i],corners[(i+1)%4])
+		var end := origin + rays[i] * reach
+		for edge in 4:
+			var hit: Variant = Geometry2D.segment_intersects_segment(origin, end, corners[edge], corners[(edge + 1) % 4])
 			if hit != null:
 				var point: Vector2 = hit
-				distance = minf(distance,origin.distance_to(point))
-	return distance
+				lengths[i] = minf(lengths[i], origin.distance_to(point))
+
 
 func _draw_living_drawers() -> void:
 	# Narrow chest under the living room shelves.
