@@ -214,7 +214,7 @@ func open_settings_menu() -> void:
 func close_settings_menu() -> void:
 	if app.settings_overlay != null and app.settings_overlay.visible and app.modal_focus_scope != null:
 		app.modal_focus_scope.call("pop_scope", app.settings_overlay)
-	if app.settings_menu != null:
+	if app.settings_menu != null and app.settings_menu.visible:
 		app.settings_menu.discard_draft()
 		app.settings_menu.visible = false
 	if app.settings_overlay != null:

@@ -1,7 +1,6 @@
 class_name SettingsMenu
 extends VBoxContainer
 
-signal back_requested
 signal cancel_requested
 signal settings_applied
 signal reset_tips_requested
@@ -202,7 +201,7 @@ func _build(counter: Counter) -> void:
 	add_child(action_row)
 
 	back_button = _button("Back")
-	back_button.pressed.connect(_request_cancel)
+	back_button.pressed.connect(cancel_requested.emit)
 	action_row.add_child(back_button)
 
 	defaults_button = _button("Restore Defaults")
@@ -256,7 +255,7 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
-		_request_cancel()
+		cancel_requested.emit()
 		get_viewport().set_input_as_handled()
 		return
 	if _trap_focus_navigation(event):
@@ -311,12 +310,6 @@ func _restore_previous_focus() -> void:
 	if is_instance_valid(previous_focus_owner) and previous_focus_owner.is_visible_in_tree():
 		previous_focus_owner.grab_focus()
 	previous_focus_owner = null
-
-
-func _request_cancel() -> void:
-	discard_draft()
-	cancel_requested.emit()
-	back_requested.emit()
 
 
 func discard_draft() -> void:
