@@ -2506,7 +2506,7 @@ func _build_ui() -> void:
 	start_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	screen_stack_root.add_child(start_screen)
-	main_menu.build_start_screen()
+	FoundationScreenBuilderScript.build_start_screen(self)
 
 	if not OS.has_feature("web"):
 		script_loader.request_run_ui_script_prewarm()
@@ -2557,28 +2557,12 @@ func _configure_main_menu_bottle_game() -> void:
 	main_menu_background.configure_bottle_game(meta_collection_service)
 
 
-func toggle_content_group_config() -> void:
-	run_configuration.toggle_content_group_config()
-
-
-func open_content_group_config() -> void:
-	run_configuration.open_content_group_config()
-
-
 func close_content_group_config() -> void:
 	if content_group_panel != null:
 		content_group_panel.visible = false
 	if challenge_panel != null and challenge_panel.visible:
 		return
 	run_configuration.set_run_config_base_controls_visible(true)
-
-
-func toggle_challenge_selection() -> void:
-	run_configuration.toggle_challenge_selection()
-
-
-func open_challenge_selection() -> void:
-	run_configuration.open_challenge_selection()
 
 
 func close_challenge_selection() -> void:
@@ -2594,10 +2578,6 @@ func toggle_run_configuration() -> void:
 		run_configuration.close_run_configuration()
 	else:
 		run_configuration.open_run_configuration()
-
-
-func open_run_configuration() -> void:
-	run_configuration.open_run_configuration()
 
 
 func close_run_configuration() -> void:

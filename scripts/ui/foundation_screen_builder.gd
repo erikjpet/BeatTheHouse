@@ -108,11 +108,11 @@ static func build_start_screen(host: Variant) -> void:
 	var config_actions := HBoxContainer.new()
 	config_actions.add_theme_constant_override("separation", 10)
 	host.run_config_content_stack.add_child(config_actions)
-	host.content_group_config_button = host._button("RUN CONTENT", host._portrait_menu_callback(Callable(host, "toggle_content_group_config")))
+	host.content_group_config_button = host._button("RUN CONTENT", host._portrait_menu_callback(host.run_configuration.toggle_content_group_config))
 	host.content_group_config_button.tooltip_text = "Choose which content groups can appear"
 	host.content_group_config_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	config_actions.add_child(host.content_group_config_button)
-	host.challenge_select_button = host._button("CHALLENGES", host._portrait_menu_callback(Callable(host, "toggle_challenge_selection")))
+	host.challenge_select_button = host._button("CHALLENGES", host._portrait_menu_callback(host.run_configuration.toggle_challenge_selection))
 	host.challenge_select_button.tooltip_text = "Choose an authored challenge"
 	host.challenge_select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	config_actions.add_child(host.challenge_select_button)

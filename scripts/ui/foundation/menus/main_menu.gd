@@ -10,10 +10,6 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func build_start_screen() -> void:
-	FoundationMain.FoundationScreenBuilderScript.build_start_screen(app)
-
-
 func open_career_stats_screen() -> void:
 	if app.career_stats_screen == null:
 		if app.start_menu_stack == null:
