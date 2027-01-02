@@ -5,18 +5,30 @@ const Text := preload("res://scripts/core/items/item_text.gd")
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
-# A fresh ordinary collectible has a generated ID, condition name and
-# rolled effect. Packing changes none of those. Keep each row independent.
-static var _descriptions: Dictionary = {}
+# Ordinary row text and art depend only on the packaged definition, the
+# instance's four rolls and whether it is packed. Add live quotes, leases,
+# display slots and actions to a detached row on each visit.
+static var _collection_rows: Dictionary = {}
 
 
-static func _collection_description(item: Dictionary) -> Dictionary:
-	var key := [item.id, item.display_name, item.effect]
-	if not _descriptions.has(key):
-		if _descriptions.size() >= 64:
-			_descriptions.clear()
-		_descriptions[key] = Text.describe(item, {}, false)
-	return _descriptions[key].duplicate(true)
+static func _owned_row(resolver: CollectionItemResolver, item: Dictionary, packed: bool) -> Dictionary:
+	var id := int(item.instance_id)
+	var key := "meta:item:%d" % id
+	var stamp := []
+	if item.get("item_class") == CollectionItemResolver.ITEM_CLASS_COLLECTION and Thread.is_main_thread():
+		stamp = [id, item.itemdef_id, item.potency, item.condition, item.resonance, item.usage, packed]
+		if _collection_rows.has(stamp):
+			return _collection_rows[stamp].duplicate(true)
+	var resolved := resolver.resolve_run_item(item)
+	var row := _row(resolved, resolver.item_definition(item.itemdef_id), key, id, packed)
+	if resolver.is_players_card_instance(item):
+		row.tier = str(resolved.get("meta_collection", {}).get("players_card_tier", "")).capitalize()
+		row.card = true
+	if not stamp.is_empty():
+		if _collection_rows.size() >= 64:
+			_collection_rows.clear()
+		_collection_rows[stamp] = row.duplicate(true)
+	return row
 
 
 static func build(app: FoundationMain, selected: String, display: int, notice: String) -> Dictionary:
@@ -33,15 +45,10 @@ static func build(app: FoundationMain, selected: String, display: int, notice: S
 		var id := int(item.instance_id)
 		var packed := active.has(id)
 		if not between and packed: continue
-		var definition := resolver.item_definition(item.itemdef_id)
-		var resolved := resolver.resolve_run_item(item)
+		var row := _owned_row(resolver, item, packed)
 		var quote := service.sale_quote("item", id)
-		var ordinary: bool = resolved.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_COLLECTION
-		var row := _row(resolved, definition, "meta:item:%d" % id, id, packed, ordinary)
-		if resolver.is_players_card_instance(item):
+		if row.card:
 			var stamp: Dictionary = item.get("instance_data", {})
-			row.tier = str(resolved.get("meta_collection", {}).get("players_card_tier", "")).capitalize()
-			row.card = true
 			if between and selected.is_empty() and saved.get("tour") == "card" and stamp.get("starter_card", false):
 				selected = row.key
 		var slot := str(shown.find_key(id))
@@ -103,8 +110,8 @@ static func _action(row: Dictionary, action: String, label: String, payload: Dic
 	row.actions.append({"id": action, "label": label, "payload": payload})
 
 
-static func _row(item: Dictionary, base: Dictionary, key: String, id: int, carried: bool, ordinary := false) -> Dictionary:
-	var text := _collection_description(item) if ordinary and Thread.is_main_thread() else Text.describe(item, {}, false)
+static func _row(item: Dictionary, base: Dictionary, key: String, id: int, carried: bool) -> Dictionary:
+	var text := Text.describe(item, {}, false)
 	var collection := str(base.get("collection_id", ""))
 	var icon := str(item.get("icon_key", base.get("icon_key", "")))
 	var art := str(base.get("asset_path", ItemIconArt.asset_path_for_icon(icon)))
