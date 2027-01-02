@@ -431,6 +431,7 @@ func _draw_courier_header() -> void:
 
 
 func _draw_route_path_geometry() -> void:
+	var destination_rect := _map_projection_rect()
 	for geometry_value in _array_view(snapshot.get("route_path_geometry", [])):
 		if typeof(geometry_value) != TYPE_DICTIONARY:
 			continue
@@ -441,8 +442,8 @@ func _draw_route_path_geometry() -> void:
 		var color := Color("#5df2a2", 0.86) if bool(geometry.get("enabled", false)) else Color("#ffd36a", 0.54)
 		var width := 3.2 if bool(geometry.get("enabled", false)) else 2.3
 		for index in range(points.size() - 1):
-			var a := _geometry_point_position(points[index])
-			var b := _geometry_point_position(points[index + 1])
+			var a := _geometry_point_position(points[index], destination_rect)
+			var b := _geometry_point_position(points[index + 1], destination_rect)
 			var clipped := _clipped_segment_to_view(a, b)
 			if clipped.is_empty():
 				continue
@@ -818,10 +819,13 @@ func _rebuild_layout_cache() -> void:
 
 func _rebuild_node_screen_position_cache() -> void:
 	node_screen_position_cache = {}
+	if nodes_by_id_cache.is_empty():
+		return
+	var destination_rect := _map_projection_rect()
 	for node_id_value in nodes_by_id_cache.keys():
 		var node_id := str(node_id_value)
 		var node: Dictionary = nodes_by_id_cache.get(node_id, {})
-		node_screen_position_cache[node_id] = _normalized_position_from_variant(node.get("position", {}))
+		node_screen_position_cache[node_id] = _normalized_position_from_variant(node.get("position", {}), destination_rect)
 
 
 func _node_position(nodes: Dictionary, node_id: String) -> Vector2:
@@ -833,15 +837,16 @@ func _node_position(nodes: Dictionary, node_id: String) -> Vector2:
 	return _normalized_position_from_variant(node.get("position", {}))
 
 
-func _normalized_position_from_variant(value: Variant) -> Vector2:
-	if typeof(value) != TYPE_DICTIONARY:
-		return _normalized_position({})
-	return _normalized_position(value as Dictionary)
+func _map_projection_rect() -> Rect2:
+	return _background_destination_rect(Rect2(Vector2.ZERO, _current_or_default_layout_size()), map_view_bounds_cache)
 
 
-func _normalized_position(position: Dictionary) -> Vector2:
+func _normalized_position_from_variant(value: Variant, destination_rect: Rect2 = _map_projection_rect()) -> Vector2:
+	return _normalized_position(value if value is Dictionary else {}, destination_rect)
+
+
+func _normalized_position(position: Dictionary, destination_rect: Rect2) -> Vector2:
 	var bounds := map_view_bounds_cache
-	var destination_rect := _background_destination_rect(Rect2(Vector2.ZERO, _current_or_default_layout_size()), bounds)
 	var x := clampf(float(position.get("x", 0.5)), 0.0, 1.0)
 	var y := clampf(float(position.get("y", 0.5)), 0.0, 1.0)
 	var local_x := (x - bounds.position.x) / maxf(0.001, bounds.size.x)
@@ -1216,18 +1221,15 @@ func _clipped_segment_to_view(a: Vector2, b: Vector2, margin: float = 0.0) -> Ar
 	return [a + delta * t0, a + delta * t1]
 
 
-func _geometry_point_position(value: Variant) -> Vector2:
-	if typeof(value) != TYPE_DICTIONARY:
+func _geometry_point_position(value: Variant, destination_rect: Rect2) -> Vector2:
+	if value is not Dictionary:
 		return Vector2(-1.0, -1.0)
-	var point: Dictionary = value
-	return _normalized_position({
-		"x": clampf(float(point.get("x", 0.5)), 0.0, 1.0),
-		"y": clampf(float(point.get("y", 0.5)), 0.0, 1.0),
-	})
+	return _normalized_position(value, destination_rect)
 
 
 func _visible_route_segment_snapshots() -> Array:
 	_ensure_layout_cache()
+	var destination_rect := _map_projection_rect()
 	var result: Array = []
 	for geometry_value in _array_view(snapshot.get("route_path_geometry", [])):
 		if typeof(geometry_value) != TYPE_DICTIONARY:
@@ -1235,8 +1237,8 @@ func _visible_route_segment_snapshots() -> Array:
 		var geometry: Dictionary = geometry_value
 		var points := _array_view(geometry.get("points", []))
 		for index in range(points.size() - 1):
-			var a := _geometry_point_position(points[index])
-			var b := _geometry_point_position(points[index + 1])
+			var a := _geometry_point_position(points[index], destination_rect)
+			var b := _geometry_point_position(points[index + 1], destination_rect)
 			var clipped := _clipped_segment_to_view(a, b)
 			if clipped.is_empty():
 				continue
