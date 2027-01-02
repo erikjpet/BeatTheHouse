@@ -203,19 +203,9 @@ func enqueue_triggered_events_for_context(source: String, context: Dictionary, e
 				app.run_state.event_cadence_note_event_enqueued(event_id, not app.run_state.event_cadence_event_bypasses_budget(event_id, trigger_type, source, event_definition), exit_visit)
 				enqueued = true
 				break
-	if enqueued:
-		candidates.clear()
-	if not candidates.is_empty():
-		var rolled: Array = []
-		for candidate_value in candidates:
-			var candidate: Dictionary = candidate_value
-			var trigger: Dictionary = candidate.get("trigger", {})
-			var chance := clampi(int(trigger.get("chance_percent", 100)), 0, 100)
-			var roll := cadence_rng.randi_range(1, 100)
-			if roll <= chance:
-				rolled.append(candidate)
-		if not rolled.is_empty():
-			var picked := _weighted_triggered_event_pick(rolled, cadence_rng)
+	if not enqueued and not candidates.is_empty():
+		var picked := _weighted_triggered_event_pick(candidates, cadence_rng)
+		if not picked.is_empty():
 			var picked_id := str(picked.get("id", ""))
 			var picked_event: Dictionary = picked.get("event", {}) if typeof(picked.get("event", {})) == TYPE_DICTIONARY else {}
 			if app.run_state.enqueue_triggered_event(picked_id, source, context, triggered_entry_overrides(picked_event), environment):
@@ -507,26 +497,19 @@ func normalized_talk_speaker(speaker: Dictionary) -> Dictionary:
 
 
 func _weighted_triggered_event_pick(candidates: Array, rng: RngStream) -> Dictionary:
-	if candidates.is_empty():
-		return {}
+	# Roll each chance in order, then draw once from the successful events.
+	# Failed rolls add no weight. The first matching upper bound wins ties.
+	var upper_bounds: Array[int] = []
 	var total_weight := 0
-	for candidate_value in candidates:
-		if typeof(candidate_value) != TYPE_DICTIONARY:
-			continue
-		var candidate: Dictionary = candidate_value
-		total_weight += maxi(1, app.run_state.event_cadence_weight_for_event(str(candidate.get("id", ""))))
-	if total_weight <= 0:
-		return (candidates[0] as Dictionary).duplicate(true)
-	var roll := rng.randi_range(1, total_weight)
-	var cursor := 0
-	for candidate_value in candidates:
-		if typeof(candidate_value) != TYPE_DICTIONARY:
-			continue
-		var candidate: Dictionary = candidate_value
-		cursor += maxi(1, app.run_state.event_cadence_weight_for_event(str(candidate.get("id", ""))))
-		if roll <= cursor:
-			return candidate
-	return (candidates[candidates.size() - 1] as Dictionary).duplicate(true)
+	for candidate: Dictionary in candidates:
+		var trigger: Dictionary = candidate.trigger
+		var chance := clampi(int(trigger.get("chance_percent", 100)), 0, 100)
+		if rng.randi_range(1, 100) <= chance:
+			total_weight += maxi(1, app.run_state.event_cadence_weight_for_event(candidate.id))
+		upper_bounds.append(total_weight)
+	if total_weight == 0:
+		return {}
+	return candidates[upper_bounds.bsearch(rng.randi_range(1, total_weight))]
 
 
 func event_environment_for_context(context: Dictionary, copy_snapshot: bool = true) -> Dictionary:
