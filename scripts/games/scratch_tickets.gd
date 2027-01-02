@@ -800,7 +800,7 @@ func cabinet_art_paths(run: RunState, environment: Dictionary) -> PackedStringAr
 	var machine: Dictionary = environment.get("game_states", {}).get(get_id(), {})
 	var prints: Array = (machine.get("stock", []) as Array).duplicate()
 	var portable := run.portable_ticket_state(get_id(), environment)
-	prints.append(portable.get("active_ticket", machine.get("active_ticket", {})))
+	# The cabinet shows the stock and tray. The active print belongs to the mat.
 	prints.append_array(portable.get("tray_stack", machine.get("tray_stack", [])))
 	var paths := PackedStringArray()
 	var packaging: Resource = machine_renderer.StockArt.STOCK
