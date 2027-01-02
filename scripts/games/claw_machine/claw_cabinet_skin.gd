@@ -25,10 +25,15 @@ static func ellipse(t: Transform2D, center: Vector2, radius: Vector2, start: flo
 	return points
 
 
+static var _unit_oval := PackedVector2Array()
+
+
 static func oval(c, t: Transform2D, center: Vector2, radius: Vector2, color: Color) -> void:
-	var points := ellipse(t,center,radius)
-	points.resize(points.size()-1)
-	c.draw_colored_polygon(points,color)
+	if _unit_oval.is_empty():
+		_unit_oval = ellipse(Transform2D.IDENTITY, Vector2.ZERO, Vector2.ONE)
+		_unit_oval.resize(_unit_oval.size() - 1)
+	var local := Transform2D(0.0, radius, 0.0, center)
+	c.draw_colored_polygon(t * (local * _unit_oval), color)
 
 
 static func star(c, t: Transform2D, at: Vector2, size: float, color: Color) -> void:
