@@ -812,12 +812,13 @@ func render_run_journal_contents() -> void:
 	if entries.is_empty():
 		app.run_journal_list.add_child(Counter.label("No journal entries yet.", 15, Counter.GOLD, true))
 		return
+	var paper := Counter.plate(Counter.FELT, Counter.EDGE)
 	for entry_value in entries:
 		if typeof(entry_value) == TYPE_DICTIONARY:
-			_add_run_journal_card(entry_value as Dictionary)
+			_add_run_journal_card(entry_value as Dictionary, paper)
 
 
-func _add_run_journal_card(entry: Dictionary) -> void:
+func _add_run_journal_card(entry: Dictionary, paper: StyleBoxFlat) -> void:
 	if app.run_journal_list == null:
 		return
 	var category := str(entry.get("category", "story"))
@@ -826,7 +827,8 @@ func _add_run_journal_card(entry: Dictionary) -> void:
 	var entry_title := str(entry.get("title", "Story"))
 	var entry_body := str(entry.get("body", ""))
 	var detail_lines := FoundationMain.JsonCoerceScript._copy_array(entry.get("detail_lines", []))
-	var card := Counter.panel()
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", paper)
 	card.name = "RunJournalEntry%d" % entry_index
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.focus_mode = Control.FOCUS_ALL
@@ -839,8 +841,8 @@ func _add_run_journal_card(entry: Dictionary) -> void:
 		accessible_parts.append("; ".join(detail_lines))
 	card.accessibility_name = ". ".join(accessible_parts)
 	card.tooltip_text = card.accessibility_name
-	card.focus_entered.connect(on_run_journal_card_focus_changed.bind(card, border, true))
-	card.focus_exited.connect(on_run_journal_card_focus_changed.bind(card, border, false))
+	card.focus_entered.connect(on_run_journal_card_focused.bind(card, border))
+	card.focus_exited.connect(card.add_theme_stylebox_override.bind("panel", paper))
 	card.gui_input.connect(Callable(app, "_on_run_journal_card_gui_input").bind(card))
 	app.run_journal_list.add_child(card)
 	var stack := VBoxContainer.new()
@@ -860,11 +862,9 @@ func _add_run_journal_card(entry: Dictionary) -> void:
 	stack.add_child(details)
 
 
-func on_run_journal_card_focus_changed(card: PanelContainer, border: Color, focused: bool) -> void:
-	if not is_instance_valid(card):
-		return
-	card.add_theme_stylebox_override("panel", Counter.plate(Counter.Ticket.GREEN if focused else Counter.FELT, border.lerp(Counter.CREAM, 0.6) if focused else Counter.EDGE))
-	if focused and app.run_journal_scroll != null:
+func on_run_journal_card_focused(card: PanelContainer, border: Color) -> void:
+	card.add_theme_stylebox_override("panel", Counter.plate(Counter.Ticket.GREEN, border.lerp(Counter.CREAM, 0.6)))
+	if app.run_journal_scroll != null:
 		app.run_journal_scroll.ensure_control_visible(card)
 
 
