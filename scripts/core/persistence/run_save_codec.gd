@@ -31,6 +31,8 @@ const WEB_SAVE_ENCODE_BUDGET_USEC := 5000
 const WEB_Z85_PART_BYTES := 4096
 const WEB_SAVE_SIGNED_ZERO_SCAN_BATCH := 2048
 const NATIVE_EQUALITY_MAX_RECURSION := 100
+# Keep the current city's definitions hot without retaining every past run.
+const MAX_CACHED_SCENARIOS := 16
 const PACK_ERROR_EMPTY := "empty_input"
 const PACK_ERROR_TOO_LARGE := "storage_limit_exceeded"
 const PACK_ERROR_COMPRESSION := "compression_failed"
@@ -994,6 +996,10 @@ static func _encode_seeded_scenario_definition(definition: Variant) -> Variant:
 # Index the immutable catalog on first use, never the run or its patches.
 static func _catalog_numbers_match(scenario_id: String, definition: Dictionary, catalog: Dictionary) -> bool:
 	_scenario_definition_cache_mutex.lock()
+	# A concurrent load can evict a definition between lookup and comparison.
+	if not is_same(_scenario_definition_cache.get(scenario_id), catalog):
+		_scenario_definition_cache_mutex.unlock()
+		return _storage_numeric_refinement(definition, catalog)
 	if not _scenario_number_fields.has(scenario_id):
 		_scenario_number_fields[scenario_id] = _number_fields(catalog, 0)
 	var fields: Dictionary = _scenario_number_fields[scenario_id]
@@ -1047,11 +1053,20 @@ static func _catalog_scenario_definition(scenario_id: String) -> Dictionary:
 	if scenario_id.is_empty():
 		return {}
 	_scenario_definition_cache_mutex.lock()
-	if not _scenario_definition_cache.has(scenario_id):
-		_scenario_definition_cache[scenario_id] = ScenarioSequenceCatalogScript.save_definition(scenario_id)
-	var value: Variant = _scenario_definition_cache.get(scenario_id, {})
+	var definition: Dictionary
+	if _scenario_definition_cache.has(scenario_id):
+		definition = _scenario_definition_cache[scenario_id]
+		_scenario_definition_cache.erase(scenario_id)
+	else:
+		if _scenario_definition_cache.size() >= MAX_CACHED_SCENARIOS:
+			var oldest: String = _scenario_definition_cache.keys()[0]
+			_scenario_definition_cache.erase(oldest)
+			_scenario_number_fields.erase(oldest)
+		definition = ScenarioSequenceCatalogScript.save_definition(scenario_id)
+	# Dictionary insertion order keeps the least recently used entry first.
+	_scenario_definition_cache[scenario_id] = definition
 	_scenario_definition_cache_mutex.unlock()
-	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
+	return definition
 
 
 static func _dictionary_patch(source: Variant, base: Variant) -> Variant:
