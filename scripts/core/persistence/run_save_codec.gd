@@ -39,21 +39,19 @@ const Z85_ALPHABET := "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTU
 # Arguments are JSON string literals; no save text is executable source.
 const WEB_Z85_ENCODE := """(function(base64, alphabet) {
     const source = atob(base64), groups = Math.ceil(source.length / 4);
-    const result = new Array(groups);
+    const result = new Uint8Array(groups * 5);
     for (let group = 0; group < groups; group++) {
         let value = 0;
         for (let offset = 0; offset < 4; offset++) {
             const index = group * 4 + offset;
             value = value * 256 + (index < source.length ? source.charCodeAt(index) : 0);
         }
-        const digits = new Array(5);
         for (let digit = 4; digit >= 0; digit--) {
-            digits[digit] = alphabet[value % 85];
+            result[group * 5 + digit] = alphabet.charCodeAt(value % 85);
             value = Math.floor(value / 85);
         }
-        result[group] = digits.join('');
     }
-    return result.join('');
+    return new TextDecoder().decode(result);
 })"""
 const WEB_Z85_DECODE := """(function(source, expectedSize, alphabet) {
     if (!source.length || source.length % 5 || expectedSize <= 0 || expectedSize > source.length / 5 * 4) return null;
