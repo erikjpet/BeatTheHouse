@@ -50,14 +50,30 @@ static func reconcile(environment: Dictionary, active_entries: Array, surface_ma
 		var prior_source: Variant = existing_value.get("source_digest")
 		if prior_source is String and prior_source != source_digest and existing_value.get("revision") is int:
 			return _reconcile(environment, active_entries, surface_map, existing_value, source_digest, false, false)
-		var key := _memo_key(existing_value)
-		var verified: Variant = _verified_manifests.get(key) if not key.is_empty() else null
-		if verified != null and verified.normalized and verified.input == existing_value:
+		if _already_normalized(existing_value):
 			return _reconcile(environment, active_entries, surface_map, existing_value.duplicate(true), source_digest, false, true)
 	var rejected_rows: Array = []
 	var existing := normalize_persisted(existing_value, rejected_rows)
 	var valid := rejected_rows.is_empty() and _validate(existing, true).is_empty()
 	return _reconcile(environment, active_entries, surface_map, existing, source_digest, fresh_projection, valid)
+
+
+static func _already_normalized(manifest: Dictionary) -> bool:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return false
+	if manifest.size() == 8 and _last_verified == manifest and _has_plain_metadata(manifest.rows):
+		# Equality ignores key order and container types. Check the shape
+		# normalize_persisted writes before copying the current rows as-is.
+		var rows: Array = manifest.rows
+		if not rows.is_typed() and not rows.is_empty():
+			var fields := _normalize_row(rows[0]).keys()
+			for row: Dictionary in rows:
+				if row.is_typed() or row.action_ids.is_typed() or row.keys() != fields:
+					return false
+			return true
+	var key := _memo_key(manifest)
+	var verified: Variant = _verified_manifests.get(key) if not key.is_empty() else null
+	return verified != null and verified.normalized and verified.input == manifest
 
 
 static func _inventory_rows(
@@ -225,8 +241,7 @@ static func _validate(manifest_value: Variant, from_normalizer: bool) -> Array:
 		return ["Environment object manifest must be a dictionary."]
 	var manifest := manifest_value as Dictionary
 	# Validation only reads the envelope. Compare ordinary rows with the
-	# last detached proof before encoding them again. Normalization still
-	# requires the ordered byte key before it can reuse saved rows.
+	# last detached proof before encoding them again.
 	if not from_normalizer and OS.get_thread_caller_id() == OS.get_main_thread_id() \
 			and manifest.size() == 8 and _last_verified == manifest and _has_plain_metadata(manifest.rows):
 		return errors
