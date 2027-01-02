@@ -252,18 +252,6 @@ static func next_action_lines(current_game_active: bool, travel_choices: Array) 
 	return lines
 
 
-static func story_entry_label(entry: Dictionary, _library: ContentLibrary, label_from_id: Callable, player_facing_text: Callable, game_display_name: Callable) -> String:
-	var message := str(player_facing_text.call(str(entry.get("message", ""))) if not player_facing_text.is_null() else entry.get("message", ""))
-	if not message.is_empty(): return message
-	match str(entry.get("type", "story")):
-		"game_action": return "%s %+d" % [str(game_display_name.call(str(entry.get("game_id", ""))) if not game_display_name.is_null() else "Game"), int(entry.get("bankroll_delta", 0))]
-		"item_purchase": return "Bought %s" % str(entry.get("item_name", entry.get("item_id", "item")))
-		"item_sale": return "Sold %s" % str(entry.get("item_name", entry.get("item_id", "item")))
-		"travel": return "Traveled to %s" % str(entry.get("to_environment_name", entry.get("to_archetype_id", "destination")))
-		"event": return "Event: %s" % str(entry.get("event_id", entry.get("id", "event")))
-	return _call_label(label_from_id, str(entry.get("type", "story")))
-
-
 static func outcome_object_id(result: Dictionary) -> String:
 	if result.is_empty(): return ""
 	match str(result.get("type", "")):
@@ -304,24 +292,6 @@ static func pressure_status_text(pressure: Dictionary) -> String:
 	return title if summary.is_empty() or summary == title else "%s: %s" % [title, summary]
 
 
-static func game_result_from_story_log(entries: Array, game_display_name: Callable, label_from_id: Callable) -> Dictionary:
-	for index in range(entries.size() - 1, -1, -1):
-		if typeof(entries[index]) != TYPE_DICTIONARY: continue
-		var entry: Dictionary = entries[index]
-		if str(entry.get("type", "")) != "game_action": continue
-		var game_id := str(entry.get("game_id", ""))
-		var game_name := str(game_display_name.call(game_id))
-		var action_label := _call_label(label_from_id, str(entry.get("action_id", "action")))
-		var bankroll_delta := int(entry.get("bankroll_delta", 0))
-		var suspicion_delta := int(entry.get("suspicion_delta", 0))
-		var message := "Last saved play: %s, %s. Bankroll %+d, heat %+d." % [game_name, action_label, bankroll_delta, suspicion_delta]
-		var result := GameModule.build_action_result({"ok": true, "type": "game_action_summary", "source_id": game_id, "game_id": game_id, "action_id": str(entry.get("action_id", "")), "action_kind": "summary", "bankroll_delta": bankroll_delta, "suspicion_delta": suspicion_delta, "deltas": {"bankroll_delta": bankroll_delta, "suspicion_delta": suspicion_delta, "messages": [message]}, "won": bool(entry.get("won", false)), "environment_id": str(entry.get("environment_id", "")), "message": message})
-		result["display_name"] = "%s Saved Result" % game_name
-		result["summary_source"] = "saved_story_log"
-		return result
-	return {}
-
-
 static func debt_summary(items: Array) -> String:
 	if items.is_empty(): return "none"
 	return str(items[0]) if items.size() == 1 else "%d active debts" % items.size()
@@ -344,10 +314,6 @@ static func travel_summary(choices: Array) -> String:
 		if typeof(value) == TYPE_DICTIONARY: labels.append(str((value as Dictionary).get("label", (value as Dictionary).get("id", ""))))
 	if labels.is_empty(): return "%d available" % choices.size()
 	return ", ".join(labels) if labels.size() <= 2 else "%s +%d" % [", ".join(labels.slice(0, 2)), labels.size() - 2]
-
-
-static func _call_label(callback: Callable, value: String) -> String:
-	return str(callback.call(value)) if not callback.is_null() else value.replace("_", " ").capitalize()
 
 
 static func _call_list_label(callback: Callable, values: Array) -> String:

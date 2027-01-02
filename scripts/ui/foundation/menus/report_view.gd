@@ -664,14 +664,28 @@ func game_result_from_story_log(entries: Array) -> Dictionary:
 			continue
 		if _story_is_unwagered_game_observation(entry):
 			continue
+		var game_id := str(entry.get("game_id", ""))
+		var game_name := app._game_display_name(game_id)
+		var result: Dictionary
 		if entry.has("currency") or not GameModule.applied_currency_settlement(entry).is_empty() or _story_is_unmeasured_game_penalty(entry) or _recorded_game_uses_chips(entry) or _round_net_feedback_delta(entry) != null:
-			var result := _result_from_story_log([entry])
+			result = _result_from_story_log([entry])
 			result["type"] = "game_action_summary"
 			result["action_kind"] = "summary"
-			result["display_name"] = "%s Saved Result" % app._game_display_name(str(entry.get("game_id", "")))
-			result["summary_source"] = "saved_story_log"
-			return result
-		return app.TerminalConsequenceViewModelScript.game_result_from_story_log([entry], Callable(app, "_game_display_name"), Callable(app, "_label_from_id"))
+		else:
+			# Older cash entries have only the action and its recorded deltas.
+			var action_label := app._label_from_id(str(entry.get("action_id", "action")))
+			var cash := int(entry.get("bankroll_delta", 0))
+			var heat := int(entry.get("suspicion_delta", 0))
+			result = GameModule.build_action_result({
+				"type": "game_action_summary", "source_id": game_id, "game_id": game_id,
+				"action_id": str(entry.get("action_id", "")), "action_kind": "summary",
+				"bankroll_delta": cash, "suspicion_delta": heat, "won": bool(entry.get("won", false)),
+				"environment_id": str(entry.get("environment_id", "")),
+				"message": "Last saved play: %s, %s. Bankroll %+d, heat %+d." % [game_name, action_label, cash, heat],
+			})
+		result["display_name"] = "%s Saved Result" % game_name
+		result["summary_source"] = "saved_story_log"
+		return result
 	return {}
 
 
