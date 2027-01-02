@@ -1310,7 +1310,7 @@ func _tier_sale_price(kind: String, tier: String) -> int:
 
 
 func ordinary_collection_price_breakdown(instance: Dictionary, listing_mode: String = LISTING_MODE_PAWN) -> Dictionary:
-	var definition := _collection_resolver().item_definition(int(instance.get("itemdef_id", -1)))
+	var definition := _collection_resolver()._item_definition_view(int(instance.get("itemdef_id", -1)))
 	return _collection_price(instance, definition, listing_mode)
 
 
@@ -2767,9 +2767,13 @@ func _starter_card_instance_id(owned_instances: Array) -> int:
 
 
 func _owned_instance(instance_id: int) -> Dictionary:
+	return _owned_instance_view(instance_id).duplicate(true)
+
+
+func _owned_instance_view(instance_id: int) -> Dictionary:
 	_ensure_store_ready()
 	var value: Variant = _owned_instance_index.get(instance_id, {})
-	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
+	return value if value is Dictionary else {}
 
 
 func _remove_bag(instance_id: int) -> bool:
@@ -2824,11 +2828,13 @@ func repair(id: int) -> Dictionary:
 func _item_sale_quote(instance_id: int) -> Dictionary:
 	if item_leases.has(instance_id):
 		return {"ok": false, "message": AWAY_MESSAGE}
-	var instance := _owned_instance(instance_id)
+	# Read the current rolls and catalog in place. Only the new breakdown
+	# and its scalar values leave this call, including for repair quotes.
+	var instance := _owned_instance_view(instance_id)
 	if instance.is_empty():
 		return {"ok": false, "message": "That item is not owned."}
-	var resolver: Variant = _collection_resolver()
-	var definition: Dictionary = resolver.item_definition(int(instance.get("itemdef_id", -1)))
+	var resolver := _collection_resolver()
+	var definition := resolver._item_definition_view(int(instance.get("itemdef_id", -1)))
 	if definition.is_empty():
 		return {"ok": false, "message": "That item cannot be sold."}
 	if resolver.is_chip_stack_instance(instance):
