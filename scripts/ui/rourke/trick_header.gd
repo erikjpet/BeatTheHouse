@@ -2,6 +2,7 @@ extends Control
 ## One command above the board. Five diamonds keep the place in the deal.
 const Trim := preload("res://scripts/games/salon_trim.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
+const CHIP_BOUNCE := 0.3
 const ROUNDS := GrandCasinoShowdownModel.ROUNDS
 const PLAYER := Color("#65f0cb")
 const HOUSE := Color("#ff8a95")
@@ -21,6 +22,7 @@ var _boost_size := 17
 var _detail_size := 18
 var _clock := 0.0
 var _still := false
+var _scoreboard := Node2D.new()
 
 
 func _init() -> void:
@@ -34,6 +36,10 @@ func _init() -> void:
 	command.add_theme_constant_override("shadow_offset_y", 3)
 	command.add_theme_color_override("font_outline_color", Trim.INK)
 	command.add_theme_constant_override("outline_size", 2)
+	_scoreboard.show_behind_parent = true
+	_scoreboard.draw.connect(_draw_scoreboard)
+	add_child(_scoreboard)
+	resized.connect(_scoreboard.queue_redraw)
 	add_child(command)
 	resized.connect(_animate)
 
@@ -62,6 +68,7 @@ func show_command(text: String, font_size: int, index: int, total_player: int, t
 		command.accessibility_name = "%s  %s. Streak %d. Best %d." % [text, LEVELS[_level], player, rourke]
 	command.size = Vector2(450, 62)
 	command.pivot_offset = command.size * 0.5
+	_scoreboard.queue_redraw()
 	_animate()
 
 
@@ -72,6 +79,9 @@ func _fit(text: String, font_size: int, width: int) -> int:
 
 func _process(delta: float) -> void:
 	if is_visible_in_tree() and not _still:
+		# Include the frame that lands the winning chips back on the stack.
+		if points != 0 and _clock < CHIP_BOUNCE:
+			_scoreboard.queue_redraw()
 		_clock += delta
 		_animate()
 
@@ -84,14 +94,16 @@ func _animate() -> void:
 	queue_redraw()
 
 
-func _draw() -> void:
+func _draw_scoreboard() -> void:
 	var frame := Rect2(Vector2.ZERO, size)
-	var center := size.x * 0.5
-	Trim.wash(self, frame, Color("#342037"), Color("#12111f"))
-	Trim.rim(self, frame.grow(-3), Trim.BRASS)
+	Trim.wash(_scoreboard, frame, Color("#342037"), Color("#12111f"))
+	Trim.rim(_scoreboard, frame.grow(-3), Trim.BRASS)
 	_stack(15, "STREAK" if endless else "YOU", player, PLAYER, points > 0)
 	_stack(size.x - 152, "BEST" if endless else "ROURKE", rourke, Trim.GOLD if endless else HOUSE, points < 0 and not endless)
-	_badges(center)
+
+
+func _draw() -> void:
+	_badges(size.x * 0.5)
 	_fuse()
 
 
@@ -158,20 +170,20 @@ func _fuse() -> void:
 
 func _stack(x: float, heading: String, bonus: int, tint: Color, won: bool) -> void:
 	var box := Rect2(x, 10, 137, 86)
-	Trim.wash(self, box, Trim.INK.lerp(tint, 0.23 if won else 0.13), Trim.INK)
-	Trim.rim(self, box, tint if won else Trim.BRASS)
-	draw_string(Display, box.position + Vector2(0, 25), heading, HORIZONTAL_ALIGNMENT_CENTER, 137, _detail_size, Trim.IVORY)
+	Trim.wash(_scoreboard, box, Trim.INK.lerp(tint, 0.23 if won else 0.13), Trim.INK)
+	Trim.rim(_scoreboard, box, tint if won else Trim.BRASS)
+	_scoreboard.draw_string(Display, box.position + Vector2(0, 25), heading, HORIZONTAL_ALIGNMENT_CENTER, 137, _detail_size, Trim.IVORY)
 	var p := box.position + Vector2(34, 59)
 	if won and not _still:
-		p.y -= 5.0 * sin(PI * minf(_clock / 0.3, 1.0))
+		p.y -= 5.0 * sin(PI * minf(_clock / CHIP_BOUNCE, 1.0))
 	for layer in mini(3, 1 + floori(bonus / 4.0)):
 		var at := p - Vector2(0, 4 * layer)
-		draw_circle(at + Vector2(0, 3), 16, tint.darkened(0.7))
-		draw_circle(at, 16, tint.darkened(0.28))
+		_scoreboard.draw_circle(at + Vector2(0, 3), 16, tint.darkened(0.7))
+		_scoreboard.draw_circle(at, 16, tint.darkened(0.28))
 		for i in 8:
 			var v := Vector2.from_angle(i * PI / 4.0)
-			draw_line(at + 12 * v, at + 16 * v, Trim.IVORY, 4)
-		draw_circle(at, 11, Trim.INK)
-		Trim.diamond(self, at, Vector2(6, 8), tint)
+			_scoreboard.draw_line(at + 12 * v, at + 16 * v, Trim.IVORY, 4)
+		_scoreboard.draw_circle(at, 11, Trim.INK)
+		Trim.diamond(_scoreboard, at, Vector2(6, 8), tint)
 	var text := str(bonus) if endless else "+%d" % bonus
-	draw_string(Display, box.position + Vector2(54, 70), text, HORIZONTAL_ALIGNMENT_CENTER, 74, _fit(text, 32, 74), tint)
+	_scoreboard.draw_string(Display, box.position + Vector2(54, 70), text, HORIZONTAL_ALIGNMENT_CENTER, 74, _fit(text, 32, 74), tint)
