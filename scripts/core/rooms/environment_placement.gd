@@ -83,7 +83,6 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		object_id, clean_type, clean_prop, str(object_data.get("role", "")),
 		str(object_data.get("pose", "")), str(object_data.get("appearance", "")),
 	]
-	person_semantics = person_semantics.to_lower()
 	var role := str(object_data.get("role", "")).strip_edges().to_lower()
 	var person_roles := ["bartender", "casino_host", "clerk", "dealer", "guard", "host", "lender", "merchant", "musician", "patron", "person", "pit_boss", "shopkeeper", "staff", "teller", "vendor"]
 	var named_person := not str(object_data.get("actor_id", object_data.get("character_id", object_data.get("npc_id", object_data.get("speaker_id", ""))))).strip_edges().is_empty()
@@ -94,24 +93,19 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		or object_id.to_lower() == "numbers:silas"
 	if person_object:
 		if role in ["bartender", "clerk", "dealer", "merchant", "shopkeeper", "teller", "vendor"] \
-				or clean_prop in ["clerk_counter", "host_station"] \
-				or _has_token(person_semantics, COUNTER_PERSON_TOKENS):
+				or clean_prop in ["clerk_counter", "host_station"]:
 			return "behind_counter_person"
-		if _has_token(person_semantics, SEATED_TOKENS):
-			return "seated_person"
-		if _has_token(person_semantics, GROUP_TOKENS):
-			return "group"
-		return "standing_person"
+		return _person_class(person_semantics)
 	var text := "%s %s %s %s %s %s" % [
 		object_id, clean_type, clean_prop, str(object_data.get("label", "")),
 		str(object_data.get("role", "")),
 		str(object_data.get("icon_key", object_data.get("appearance", ""))),
 	]
-	text = text.to_lower()
+	text = _token_text(text)
 	# Escape controls retain doorway authority after payload edits.
 	if object_id.to_lower().ends_with("_safe_exit"):
 		return "doorway"
-	if role == "exit" and _has_token(text, ["marked_lane", "clear exit", "public aisle"]):
+	if role == "exit" and _has_token(text, ["marked lane", "clear exit", "public aisle"]):
 		return "ground_marker"
 	if role in ["exit", "doorway"]:
 		return "doorway"
@@ -139,7 +133,7 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 		return "ground_marker"
 	if clean_prop in WALL_EVENT_PROPS or clean_prop in WALL_PRESENTATION_PROPS or _has_token(text, WALL_TOKENS):
 		return "wall_mounted"
-	if clean_type == "event" and _has_token(text, ["discount_sticker"]):
+	if clean_type == "event" and _has_token(text, ["discount sticker"]):
 		return "wall_mounted"
 	if clean_prop in SURFACE_EVENT_PROPS or _has_token(text, SURFACE_TOKENS):
 		return "surface_item"
@@ -152,13 +146,9 @@ static func classify(object_data: Dictionary, object_type: String = "", object_i
 	if clean_prop in PERSON_EVENT_PROPS or clean_type == "event" and _has_token(text, COUNTER_PERSON_TOKENS + PERSON_TOKENS):
 		if clean_prop in ["clerk_talk", "staff"]:
 			return "standing_person"
-		if _has_token(person_semantics, COUNTER_PERSON_TOKENS) or clean_prop in ["clerk_counter", "host_station"]:
+		if clean_prop in ["clerk_counter", "host_station"]:
 			return "behind_counter_person"
-		if _has_token(person_semantics, SEATED_TOKENS):
-			return "seated_person"
-		if _has_token(person_semantics, GROUP_TOKENS):
-			return "group"
-		return "standing_person"
+		return _person_class(person_semantics)
 	if clean_type in ["game", "game_hook"]:
 		return "floor_fixture" if _has_token(text, ["coin pusher", "pull tab", "pull tabs", "scratch ticket", "scratch tickets", "slot", "video poker"]) else "surface_item"
 	if clean_type == "service" and _has_token(text, ["deck walk", "relax", "ride", "sand pile", "shuttle", "walk"]):
@@ -741,15 +731,30 @@ static func _intersects_named_rects(rect: Rect2, entries: Array) -> bool:
 	return false
 
 
-static func _has_token(text: String, tokens: Array) -> bool:
+static func _person_class(description: String) -> String:
+	var words := _token_text(description)
+	if _has_token(words, COUNTER_PERSON_TOKENS):
+		return "behind_counter_person"
+	if _has_token(words, SEATED_TOKENS):
+		return "seated_person"
+	if _has_token(words, GROUP_TOKENS):
+		return "group"
+	return "standing_person"
+
+
+static func _token_text(text: String) -> String:
 	var normalized := " %s " % text.to_lower()
 	for separator in ["_", ":", "-", "/", ".", ",", ";", "(", ")", "[", "]"]:
 		normalized = normalized.replace(separator, " ")
 	while normalized.contains("  "):
 		normalized = normalized.replace("  ", " ")
-	for token_value in tokens:
-		var token := str(token_value).to_lower().replace("_", " ").strip_edges()
-		if not token.is_empty() and normalized.contains(" %s " % token):
+	return normalized
+
+
+static func _has_token(normalized: String, tokens: Array) -> bool:
+	# Rules use lowercase words separated by spaces. Match whole phrases.
+	for token: String in tokens:
+		if normalized.contains(" " + token + " "):
 			return true
 	return false
 
