@@ -815,7 +815,7 @@ func _grand_casino_staffing_projection(environment: Dictionary, copy_current: bo
 
 func _grand_casino_staffing_for_day(day_index: int, config_override: Dictionary = {}) -> Dictionary:
 	var target_day := maxi(1, day_index)
-	var config := config_override.duplicate(true) if not config_override.is_empty() else _grand_casino_staff_config()
+	var config := config_override if not config_override.is_empty() else _grand_casino_staff_config()
 	var chance := clampi(int(config.get("rotation_chance_percent", _run.GRAND_CASINO_STAFF_ROTATION_CHANCE_PERCENT)), 0, 100)
 	var assignments := _grand_casino_staffing_for_previous_day(target_day, config, chance)
 	var prior_assignments := _grand_casino_staff_assignments(grand_casino_staffing)
@@ -910,7 +910,8 @@ func _grand_casino_staff_config(environment: Dictionary = {}) -> Dictionary:
 func _grand_casino_staff_roster(config: Dictionary, role_id: String) -> Array:
 	var rosters: Dictionary = config.get("rosters", {}) if typeof(config.get("rosters", {})) == TYPE_DICTIONARY else {}
 	var roster: Variant = rosters.get(role_id, _run.GRAND_CASINO_STAFF_DEFAULT_ROSTERS.get(role_id, []))
-	return (roster as Array).duplicate(true) if typeof(roster) == TYPE_ARRAY else []
+	# The picker detaches the selected member before adding the role and day.
+	return roster if roster is Array else []
 
 
 func _grand_casino_has_prior_visit() -> bool:
