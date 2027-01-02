@@ -806,9 +806,9 @@ func render_run_journal_contents() -> void:
 	if app.run_journal_list == null:
 		return
 	app._clear(app.run_journal_list)
-	var entries := _run_journal_entry_view_list()
+	var entries: Array = app.RunJournalViewModelScript.entry_view_list(app.run_state, _run_journal_callbacks())
 	if run_journal_summary_label != null:
-		run_journal_summary_label.text = _run_journal_summary_text(entries)
+		run_journal_summary_label.text = app.RunJournalViewModelScript.summary_text(entries)
 	if entries.is_empty():
 		app.run_journal_list.add_child(Counter.label("No journal entries yet.", 15, Counter.GOLD, true))
 		return
@@ -821,7 +821,7 @@ func _add_run_journal_card(entry: Dictionary) -> void:
 	if app.run_journal_list == null:
 		return
 	var category := str(entry.get("category", "story"))
-	var border := _run_journal_category_color(category)
+	var border: Color = app.RunJournalViewModelScript.category_color(category)
 	var entry_index := int(entry.get("index", 0))
 	var entry_title := str(entry.get("title", "Story"))
 	var entry_body := str(entry.get("body", ""))
@@ -885,18 +885,6 @@ func hide_run_journal_popup() -> void:
 		app.run_journal_scroll.scroll_vertical = 0
 	if app.run_journal_panel != null:
 		app.scene_overlays.layout_run_journal_panel()
-
-
-func _run_journal_entry_view_list() -> Array:
-	return app.RunJournalViewModelScript.entry_view_list(app.run_state, _run_journal_callbacks())
-
-
-func _run_journal_summary_text(entries: Array) -> String:
-	return app.RunJournalViewModelScript.summary_text(entries)
-
-
-func _run_journal_category_color(category: String) -> Color:
-	return app.RunJournalViewModelScript.category_color(category)
 
 
 func _run_journal_callbacks() -> Dictionary:
