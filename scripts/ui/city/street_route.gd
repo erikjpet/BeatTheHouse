@@ -151,21 +151,19 @@ func prepare_previews(routes: Array, selected: Array, all_edges: Dictionary = {}
 	var key := [routes, selected]
 	if _preview_meshes.has(key):
 		return _preview_meshes[key]
-	var edges := all_edges.duplicate() if not all_edges.is_empty() else _edges(routes)
-	for leg: Vector4 in _edges([selected]):
-		edges.erase(leg)
-	var route_mesh := _build_preview_mesh(edges)
+	var edges := all_edges if not all_edges.is_empty() else _edges(routes)
+	var route_mesh := _build_preview_mesh(edges, _edges([selected]))
 	if _preview_meshes.size() >= ROUTE_CACHE_LIMIT:
 		_preview_meshes.clear()
 	_preview_meshes[key] = route_mesh
 	return route_mesh
 
 
-func _build_preview_mesh(edges: Dictionary) -> Mesh:
-	if edges.is_empty():
-		return null
+func _build_preview_mesh(edges: Dictionary, selected_edges: Dictionary) -> Mesh:
 	var adjacent := {}
 	for key: Vector4 in edges:
+		if selected_edges.has(key):
+			continue
 		var a := Vector2(key.x,key.y)
 		var b := Vector2(key.z,key.w)
 		if not adjacent.has(a):
@@ -174,6 +172,8 @@ func _build_preview_mesh(edges: Dictionary) -> Mesh:
 			adjacent[b] = []
 		adjacent[a].append(b)
 		adjacent[b].append(a)
+	if adjacent.is_empty():
+		return null
 	var chains: Array[PackedVector3Array] = []
 	for endpoint: Vector2 in adjacent:
 		if adjacent[endpoint].size() != 2:
