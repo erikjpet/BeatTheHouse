@@ -365,18 +365,33 @@ static func _draw_table_character(canvas, style: Dictionary, foot: Vector2, scal
 	# Tables forward every shape to their painter. Room portraits already
 	# pass the painter, while some controls draw straight to the canvas.
 	var surface = canvas.ink if "ink" in canvas and canvas.ink is PaintLayers else canvas
-	var accent := _style_accent(style)
-	var skin: Color = style.get("skin", Color("#c49371")) if typeof(style.get("skin", Color("#c49371"))) == TYPE_COLOR else Color("#c49371")
-	var hair: Color = style.get("hair", Color("#171022")) if typeof(style.get("hair", Color("#171022"))) == TYPE_COLOR else Color("#171022")
-	var jacket: Color = style.get("jacket", Color("#1d2030")) if typeof(style.get("jacket", Color("#1d2030"))) == TYPE_COLOR else Color("#1d2030")
 	var pose := str(style.get("pose", "idle"))
-	var faceless := bool(style.get("faceless", false))
 	var sway_amount := float(style.get("sway_amount", 2.0))
 	var sway_tempo := float(style.get("sway_tempo", 1.8))
 	var idle_phase := float(style.get("idle_phase", 0.0))
 	var sway := sin(clock * sway_tempo + idle_phase) * sway_amount * scale_value
 	var lean := 4.0 * scale_value if pose == "snitch" else -4.0 * scale_value if pose == "covered" or pose == "lookaway" else 0.0
 	var pos := foot + Vector2(sway + lean, float(style.get("body_bob", 0.0)) * scale_value)
+	# A seated guest can sway as one piece until a blink, tell or change of
+	# clothes. The game reuses the style dictionary for the next seat.
+	if surface is PaintLayers and style.get("role") == "patron" and not style.has("gesture_amount") \
+			and not style.has("gesture_target") and not style.has("walk_stride") \
+			and not style.get("holding_card", false) and str(style.get("name", "")).is_empty():
+		var seated := style.duplicate(true)
+		seated.erase("body_bob")
+		surface.still_at(&"seated_guest", pos, [scale_value, seated],
+			_draw_table_pose.bind(surface, surface, seated, Vector2.ZERO, scale_value, pose, cut))
+		return
+	_draw_table_pose(canvas, surface, style, pos, scale_value, pose, cut)
+
+
+static func _draw_table_pose(canvas, surface, style: Dictionary, pos: Vector2, scale_value: float,
+		pose: String, cut: Wardrobe.Cut) -> void:
+	var faceless := bool(style.get("faceless", false))
+	var accent := _style_accent(style)
+	var skin: Color = style.get("skin", Color("#c49371")) if typeof(style.get("skin", Color("#c49371"))) == TYPE_COLOR else Color("#c49371")
+	var hair: Color = style.get("hair", Color("#171022")) if typeof(style.get("hair", Color("#171022"))) == TYPE_COLOR else Color("#171022")
+	var jacket: Color = style.get("jacket", Color("#1d2030")) if typeof(style.get("jacket", Color("#1d2030"))) == TYPE_COLOR else Color("#1d2030")
 	var head_shift := Vector2(float(style.get("head_x", 0.0)), float(style.get("head_y", 0.0))) * scale_value
 	var head := Rect2(pos + Vector2(-12, -78) * scale_value + head_shift, Vector2(24, 24) * scale_value)
 	if bool(style.get("show_shadow", true)):
