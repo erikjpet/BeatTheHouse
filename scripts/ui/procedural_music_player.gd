@@ -271,7 +271,8 @@ var _music_outcome_last_target_by_cue: Dictionary = {}
 var _music_outcome_reverb_envelope: Dictionary = {}
 var _music_outcome_reverb_last_start_by_class: Dictionary = {}
 var _float_pcm_player_states: Dictionary = {}
-var _float_pcm_phase_launches: Dictionary = {}
+var _float_pcm_launch_frame := -1
+var _float_pcm_phase_launches: Dictionary[String, int] = {}
 var _authored_phrase_track_id := ""
 var _authored_phrase_visit_id := ""
 var _authored_phrase_slot := -1
@@ -2766,34 +2767,12 @@ func _play_audio_player(player: AudioStreamPlayer, source_position_seconds: floa
 	if playback == null:
 		player.stop()
 		return
-	var process_frame := Engine.get_process_frames()
-	var launch_key := "%s:%d" % [phase_group, process_frame] if not phase_group.is_empty() else ""
-	var authority_frame := -1
-	if not launch_key.is_empty() and _float_pcm_phase_launches.has(launch_key):
-		authority_frame = int((_float_pcm_phase_launches.get(launch_key, {}) as Dictionary).get("source_frame", -1))
-	var launch := float_pcm_launch_frame_snapshot(source_position_seconds, stream.mix_rate, stream.loop_begin_frame, stream.loop_end_frame, stream.loop_enabled, authority_frame)
-	var cursor := int(launch.get("source_frame", 0))
-	if not launch_key.is_empty():
-		var group_launch := _float_pcm_phase_launches.get(launch_key, {
-			"phase_group": phase_group,
-			"process_frame": process_frame,
-			"source_frame": cursor,
-			"max_phase_error_frames": 0,
-			"players": 0,
-		}) as Dictionary
-		group_launch["players"] = int(group_launch.get("players", 0)) + 1
-		group_launch["max_phase_error_frames"] = maxi(int(group_launch.get("max_phase_error_frames", 0)), int(launch.get("phase_error_frames", 0)))
-		_float_pcm_phase_launches[launch_key] = group_launch
-		while _float_pcm_phase_launches.size() > 32:
-			_float_pcm_phase_launches.erase(_float_pcm_phase_launches.keys()[0])
+	var cursor := _float_pcm_start_frame(stream, source_position_seconds, phase_group)
 	var state := {
 		"player": player,
 		"playback": playback,
 		"stream": stream,
 		"cursor": cursor,
-		"source_start_frame": cursor,
-		"phase_group": phase_group,
-		"launch_process_frame": process_frame,
 		"finished": false,
 		"drain_deadline_msec": 0,
 	}
@@ -2801,24 +2780,23 @@ func _play_audio_player(player: AudioStreamPlayer, source_position_seconds: floa
 	_feed_float_pcm_player(player.get_instance_id(), true)
 
 
-static func float_pcm_launch_frame_snapshot(source_position_seconds: float, mix_rate: int, loop_begin: int, loop_end: int, loop_enabled: bool, authoritative_frame: int = -1) -> Dictionary:
-	var requested := maxi(0, int(round(maxf(0.0, source_position_seconds) * float(maxi(1, mix_rate)))))
-	var source_frame := requested
-	if loop_enabled:
-		var loop_length := maxi(1, loop_end - loop_begin)
-		source_frame = loop_begin + posmod(requested - loop_begin, loop_length)
-	else:
-		source_frame = mini(requested, maxi(loop_begin, loop_end))
-	var requested_wrapped := source_frame
-	if authoritative_frame >= 0:
-		source_frame = authoritative_frame
-	return {
-		"requested_frame": requested_wrapped,
-		"source_frame": source_frame,
-		"authoritative": authoritative_frame >= 0,
-		"phase_error_frames": absi(source_frame - (authoritative_frame if authoritative_frame >= 0 else requested_wrapped)),
-		"phase_model": "director_position_authoritative_group_launch",
-	}
+# All parts of a group launched on the same frame start at the
+# first part's sample, even if the audio clock advanced between calls.
+func _float_pcm_start_frame(stream: MusicFloatPcmStream, source_position_seconds: float, phase_group: String) -> int:
+	var frame := Engine.get_process_frames()
+	if _float_pcm_launch_frame != frame:
+		_float_pcm_launch_frame = frame
+		_float_pcm_phase_launches.clear()
+	if _float_pcm_phase_launches.has(phase_group):
+		return _float_pcm_phase_launches[phase_group]
+	var requested := maxi(0, roundi(maxf(0.0, source_position_seconds) * float(maxi(1, int(stream.mix_rate)))))
+	var cursor := mini(requested, stream.loop_end_frame)
+	if stream.loop_enabled:
+		var length := maxi(1, stream.loop_end_frame - stream.loop_begin_frame)
+		cursor = stream.loop_begin_frame + posmod(requested - stream.loop_begin_frame, length)
+	if not phase_group.is_empty():
+		_float_pcm_phase_launches[phase_group] = cursor
+	return cursor
 
 
 func _feed_float_pcm_players() -> void:
