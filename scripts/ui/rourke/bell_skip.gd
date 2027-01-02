@@ -13,6 +13,7 @@ var lit := false
 
 
 func deal() -> void:
+	cabinet(Color("#a52347"), Color("#501631"))
 	times.clear()
 	times.append(rng.randi_range(88, 115) * 0.01)
 	for i in 1 + difficulty:
@@ -53,7 +54,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	cabinet(Color("#a52347"), Color("#501631"))
 	for i in 3:
 		var center := Vector2(165 + i * 195, 110)
 		var box := Rect2(center - Vector2(88, 96), Vector2(176, 192))

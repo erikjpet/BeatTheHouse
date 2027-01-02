@@ -14,6 +14,7 @@ var caught := false
 
 
 func deal() -> void:
+	cabinet(Color("#164962"), Color("#191e33"))
 	side = int(rng.pick([-1, 1]))
 	hits = 0
 	misses = 0
@@ -77,7 +78,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	cabinet(Color("#164962"), Color("#191e33"))
 	for y in [91, 132]:
 		for j in 6:
 			var p := Vector2(lane(j) + (46 if y == 91 else -30), y)

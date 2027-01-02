@@ -13,6 +13,7 @@ var wrong := -1
 
 
 func deal() -> void:
+	cabinet(Color("#762a4e"), Color("#2e183a"))
 	strips.clear()
 	best = rng.randi_range(0, 3)
 	length = 3 + difficulty
@@ -93,7 +94,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	cabinet(Color("#762a4e"), Color("#2e183a"))
 	for row in 4:
 		var y := 37 + 55 * row
 		var strip := Rect2(57, y - 25, 600, 50)

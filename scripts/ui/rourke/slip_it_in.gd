@@ -10,6 +10,7 @@ const PALM := Vector2(94, 128)
 
 
 func deal() -> void:
+	cabinet(Color("#173a69"), Color("#101632"))
 	var ranks := rng.pick_many(range(2, 15), 5)
 	var suit := rng.randi_range(0, 3)
 	odd = rng.randi_range(0, 4)
@@ -79,7 +80,6 @@ func press(i: int) -> void:
 
 
 func paint_board() -> void:
-	cabinet(Color("#173a69"), Color("#101632"))
 	draw_rect(Rect2(162, 35, 532, 171), INK)
 	for i in 5:
 		var p := center(i)

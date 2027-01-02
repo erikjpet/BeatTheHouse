@@ -12,6 +12,7 @@ var grip := 0.0
 
 
 func deal() -> void:
+	cabinet()
 	positions.clear()
 	for i in 3 + difficulty:
 		positions.append(116.0 + 488.0 * i / (2 + difficulty))
@@ -85,7 +86,6 @@ func _bear(p: Vector2) -> void:
 
 
 func paint_board() -> void:
-	cabinet()
 	Art.wash(self, Rect2(24, 8, 672, 16), GOLD, Art.BRASS)
 	for j in 12:
 		texture_at(PRIZES[j].texture, Vector2(57 + j * 55, 218), 50, Color("#8a7aa1"))

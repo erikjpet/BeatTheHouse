@@ -27,6 +27,7 @@ var touching := false
 var command := ""
 var tip := ""
 var moves: Array[String] = []
+var _cabinet: Node2D
 
 
 @abstract func deal() -> void
@@ -110,7 +111,10 @@ func advance(delta: float) -> void:
 	if done:
 		aftermath += delta
 	else:
+		var phase := int(clock * 6)
 		clock += delta
+		if _cabinet != null and not still and int(clock * 6) != phase:
+			_cabinet.queue_redraw()
 		update_round(delta)
 	queue_redraw()
 
@@ -198,14 +202,25 @@ func felt(top := Color("#19654e"), bottom := Color("#062630")) -> void:
 
 
 func cabinet(top := Color("#5a325f"), bottom := Color("#17162d")) -> void:
-	Art.wash(self, FIELD, top, bottom)
+	if _cabinet == null:
+		# Each trick uses the same cabinet colors for every deal.
+		_cabinet = Node2D.new()
+		_cabinet.show_behind_parent = true
+		_cabinet.draw.connect(_draw_cabinet.bind(top, bottom))
+		add_child(_cabinet)
+	_cabinet.queue_redraw()
+
+
+func _draw_cabinet(top: Color, bottom: Color) -> void:
+	var phase := 0 if still else int(clock * 6)
+	Art.wash(_cabinet, FIELD, top, bottom)
 	for x in [0, 697]:
-		draw_rect(Rect2(x, 0, 23, 240), INK)
-		Art.rim(self, Rect2(x + 2, 0, 19, 240), Art.BRASS)
+		_cabinet.draw_rect(Rect2(x, 0, 23, 240), INK)
+		Art.rim(_cabinet, Rect2(x + 2, 0, 19, 240), Art.BRASS)
 		for j in 10:
 			var p := Vector2(x + 11, j * 24 + 12)
-			draw_circle(p, 7, Art.COPPER)
-			draw_circle(p, 4, PAPER if (j + (0 if still else int(clock * 6))) % 4 == 0 else GOLD)
+			_cabinet.draw_circle(p, 7, Art.COPPER)
+			_cabinet.draw_circle(p, 4, PAPER if (j + phase) % 4 == 0 else GOLD)
 
 
 func texture_at(tex: Texture2D, p: Vector2, side: float, shade := Color.WHITE) -> void:

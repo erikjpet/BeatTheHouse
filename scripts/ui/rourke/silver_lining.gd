@@ -16,6 +16,7 @@ var need := 0
 
 
 func deal() -> void:
+	cabinet(Color("#a62d56"), Color("#3e1833"))
 	var count := 2 + difficulty
 	var width := 640.0 / count
 	panels.clear()
@@ -103,7 +104,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	cabinet(Color("#a62d56"), Color("#3e1833"))
 	for i in panels.size():
 		var box := panels[i]
 		draw_rect(box.grow(6), INK)

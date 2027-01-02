@@ -14,6 +14,7 @@ var sliding := false
 
 
 func deal() -> void:
+	cabinet(Color("#1c4766"), Color("#1b1832"))
 	turns.clear()
 	caught = 0
 	base = 360
@@ -85,7 +86,6 @@ func update_round(delta: float) -> void:
 
 
 func paint_board() -> void:
-	cabinet(Color("#1c4766"), Color("#1b1832"))
 	var y := 184 - 6 * caught
 	Art.wash(self, Rect2(25, y + 3, 670, 30), GOLD, Art.COPPER)
 	var d := turns[mini(caught, turns.size() - 1)]
