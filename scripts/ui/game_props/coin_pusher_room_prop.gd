@@ -70,8 +70,10 @@ static func _draw_topper(canvas, safe: Rect2, identity: String, style: String, t
 	if style == "peak" or identity == "jackpot_ridge":
 		canvas.draw_line(Vector2(safe.position.x + safe.size.x * 0.18, safe.position.y + safe.size.y * 0.18), Vector2(center_x, safe.position.y), trim, 5.0)
 		canvas.draw_line(Vector2(center_x, safe.position.y), Vector2(safe.end.x - safe.size.x * 0.18, safe.position.y + safe.size.y * 0.18), trim, 5.0)
-		for index in range(5):
-			canvas.live(func(): canvas.draw_circle(safe.position + Vector2(safe.size.x * (0.30 + float(index) * 0.10), safe.size.y * (0.12 - absf(2.0 - float(index)) * 0.025)), 1.4 + pulse.call(), light))
+		canvas.live(func():
+			var radius: float = 1.4 + pulse.call()
+			for index in range(5):
+				canvas.draw_circle(safe.position + Vector2(safe.size.x * (0.30 + float(index) * 0.10), safe.size.y * (0.12 - absf(2.0 - float(index)) * 0.025)), radius, light))
 	elif style == "dial" or identity == "vault_drop":
 		canvas.draw_circle(Vector2(center_x, safe.position.y + safe.size.y * 0.09), safe.size.y * 0.095, trim)
 		canvas.draw_circle(Vector2(center_x, safe.position.y + safe.size.y * 0.09), safe.size.y * 0.060, Color("#17343b"))
@@ -79,8 +81,10 @@ static func _draw_topper(canvas, safe: Rect2, identity: String, style: String, t
 	else:
 		canvas.draw_rect(Rect2(safe.position + Vector2(safe.size.x * 0.18, safe.size.y * 0.05), Vector2(safe.size.x * 0.64, safe.size.y * 0.12)), Color("#54151f"))
 		canvas.draw_rect(Rect2(safe.position + Vector2(safe.size.x * 0.34, safe.size.y * 0.01), Vector2(safe.size.x * 0.32, safe.size.y * 0.06)), trim)
-		for index in range(5):
-			canvas.live(func(): canvas.draw_circle(safe.position + Vector2(safe.size.x * (0.26 + float(index) * 0.12), safe.size.y * 0.06), 1.3 + pulse.call(), light))
+		canvas.live(func():
+			var radius: float = 1.3 + pulse.call()
+			for index in range(5):
+				canvas.draw_circle(safe.position + Vector2(safe.size.x * (0.26 + float(index) * 0.12), safe.size.y * 0.06), radius, light))
 
 
 static func _draw_backglass(canvas, rect: Rect2, identity: String, style: String, trim: Color, light: Color, feature_count: int, pulse: Callable) -> void:

@@ -249,17 +249,25 @@ func _draw_slot_cabinet_prop(rect: Rect2, object_data: Dictionary, accent: Color
 		var lever_x := body.position.x + body.size.x * 0.93
 		ink.draw_line(Vector2(lever_x, body.position.y + body.size.y * 0.28), Vector2(lever_x, body.position.y + body.size.y * 0.55), slot_trim, 2)
 		ink.draw_circle(Vector2(lever_x, body.position.y + body.size.y * 0.25), maxf(2.0, safe.size.x * 0.035), VisualStyle.YELLOW)
-	var light_count := int(static_layer.get("light_count", 3))
-	for i in range(light_count):
-		var t := 0.0 if light_count <= 1 else float(i) / float(light_count - 1)
-		var pos := topper.position + Vector2(topper.size.x * t, -1.0)
-		var bulb := slot_light if i % 2 == 0 else slot_accent
-		ink.live(func(): ink.draw_circle(pos, 1.6 + pulse.call() * 1.2, Color(bulb.r, bulb.g, bulb.b, 0.28 + pulse.call() * 0.30)))
+	var lamps := _marquee_lamps(topper, int(static_layer.get("light_count", 3)))
+	ink.live(func():
+		var glow: float = pulse.call()
+		for i in lamps.size():
+			var bulb := slot_light if i % 2 == 0 else slot_accent
+			ink.draw_circle(lamps[i], 1.6 + glow * 1.2, Color(bulb, 0.28 + glow * 0.30)))
 	if selected:
 		ink.draw_rect(safe.grow(2.0), Color(VisualStyle.WHITE.r, VisualStyle.WHITE.g, VisualStyle.WHITE.b, 0.70), false, 2)
 	if disabled:
 		ink.draw_rect(safe, Color(0.0, 0.0, 0.0, 0.48))
 		ink.draw_line(safe.position + Vector2(safe.size.x * 0.12, safe.size.y * 0.20), safe.position + Vector2(safe.size.x * 0.88, safe.size.y * 0.78), VisualStyle.SOFT, 3)
+
+
+func _marquee_lamps(marquee: Rect2, count: int) -> PackedVector2Array:
+	var lamps := PackedVector2Array()
+	for i in count:
+		var t := 0.0 if count <= 1 else float(i) / float(count - 1)
+		lamps.append(marquee.position + Vector2(marquee.size.x * t, -1.0))
+	return lamps
 
 
 func slot_static_layer(rect: Rect2, object_data: Dictionary, fallback_accent: Color) -> Dictionary:
@@ -856,15 +864,14 @@ func _draw_video_poker_machine_prop(rect: Rect2, object_data: Dictionary, _accen
 	var bill_slot := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.66, cabinet.size.y * 0.84), Vector2(cabinet.size.x * 0.18, maxf(3.0, cabinet.size.y * 0.035)))
 	ink.draw_rect(bill_slot, VisualStyle.SHADOW)
 	ink.draw_rect(Rect2(bill_slot.position + Vector2(2, 1), bill_slot.size - Vector2(4, 2)), VisualStyle.AMBER)
-	var light_count := maxi(4, int(safe.size.x / 15.0))
-	for i in range(light_count):
-		var t := 0.0 if light_count <= 1 else float(i) / float(light_count - 1)
-		var pos := marquee.position + Vector2(marquee.size.x * t, -1.0)
-		ink.live(func():
-			var glow := 0.55 + 0.44 * sin(canvas.flicker * 5 + i)
+	var lamps := _marquee_lamps(marquee, maxi(4, int(safe.size.x / 15.0)))
+	ink.live(func():
+		var phase_time := canvas.flicker * 5
+		for i in lamps.size():
+			var glow := 0.55 + 0.44 * sin(phase_time + i)
 			var lamp := accent if i%2 == 0 else contrast
-			ink.draw_circle(pos, 3.0, Color(lamp, glow*0.34))
-			ink.draw_circle(pos, 1.4, lamp.darkened(0.65*(1.0-glow))))
+			ink.draw_circle(lamps[i], 3.0, Color(lamp, glow*0.34))
+			ink.draw_circle(lamps[i], 1.4, lamp.darkened(0.65*(1.0-glow))))
 	if selected:
 		ink.draw_rect(safe.grow(2.0), Color(VisualStyle.WHITE.r, VisualStyle.WHITE.g, VisualStyle.WHITE.b, 0.70), false, 2)
 	if disabled:

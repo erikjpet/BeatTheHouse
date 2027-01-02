@@ -31,9 +31,11 @@ static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, se
 	canvas.live(func(): canvas.draw_rect(cabinet, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.34 + pulse.call() * 0.24), false, 2.0))
 	var marquee := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.07, -safe.size.y * 0.07), Vector2(cabinet.size.x * 0.86, safe.size.y * 0.16))
 	canvas.draw_rect(marquee, C_RED)
-	canvas.live(func(): canvas.draw_rect(marquee, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.56 + pulse.call() * 0.28), false, 2.0))
-	for index in range(6):
-		canvas.live(func(): canvas.draw_circle(marquee.position + Vector2(marquee.size.x * (0.08 + float(index) * 0.17), 1.0), 1.2 + pulse.call() * 0.8, C_GOLD))
+	canvas.live(func():
+		var glow: float = pulse.call()
+		canvas.draw_rect(marquee, Color(C_GOLD, 0.56 + glow * 0.28), false, 2.0)
+		for index in range(6):
+			canvas.draw_circle(marquee.position + Vector2(marquee.size.x * (0.08 + float(index) * 0.17), 1.0), 1.2 + glow * 0.8, C_GOLD))
 	if not bool(object_data.get("hide_prop_text", false)):
 		canvas.draw_string(canvas.get_theme_default_font(), marquee.position + Vector2(2.0, marquee.size.y * 0.70), "LUCKY ROAD", HORIZONTAL_ALIGNMENT_CENTER, marquee.size.x - 4.0, 7, Color("#fff4da"))
 	var camera := marquee.position + Vector2(marquee.size.x * 0.86, marquee.size.y * 0.70)
