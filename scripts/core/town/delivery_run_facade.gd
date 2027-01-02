@@ -171,6 +171,13 @@ func _delivery_begin(spec: Dictionary, mode: String) -> Dictionary:
 func delivery_physical_interactions() -> Array:
 	if not delivery_has_active_run():
 		return []
+	# A carried package has no pickup or retrieval object. Handoffs and
+	# HUD actions are queried separately. Keep legacy records on the full path.
+	if active_run.get("mode") in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP]:
+		var depth: Variant = active_run.get("depth_state")
+		var cargo: Variant = depth.get("cargo") if depth is Dictionary else null
+		if cargo is Dictionary and cargo.get("status") == DeliveryRunModelScript.CARGO_CARRIED:
+			return []
 	var view := delivery_snapshot()
 	var physical: Dictionary = view.get("physical", {})
 	var node_id: String = _run.current_world_node_id()
