@@ -2,6 +2,8 @@ extends RefCounted
 
 const WebAudioBridgeScript := preload("res://scripts/ui/audio/web_audio_bridge.gd")
 const PCM_BYTES_PER_FRAME := 2
+const PCM_FULL_SCALE := 32767.0
+const LIMITER_THRESHOLD := 0.72
 const WEB_DELIVERY_ROOT := "res://assets/audio/sfx_web"
 const NATIVE_DELIVERY_ROOT := "res://assets/audio/sfx_native"
 
@@ -21,9 +23,9 @@ static func write_pcm_sample(data: PackedByteArray, byte_index: int, value: floa
 	if byte_index < 0 or end > data.size():
 		return
 	var amount := absf(value)
-	if amount > 0.72:
-		value /= 1.0 + (amount - 0.72) * limiter_strength
-	var sample := int(clampf(value, -1.0, 1.0) * 32767.0)
+	if amount > LIMITER_THRESHOLD:
+		value /= 1.0 + (amount - LIMITER_THRESHOLD) * limiter_strength
+	var sample := int(clampf(value, -1.0, 1.0) * PCM_FULL_SCALE)
 	# The stem renderer holds a signed sample for four frames.
 	if frames == 4:
 		var pair := (sample & 0xffff) * 0x10001
