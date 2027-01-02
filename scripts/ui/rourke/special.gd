@@ -231,10 +231,10 @@ func _draw_cabinet(top: Color, bottom: Color) -> void:
 			_backdrop.draw_circle(p, 4, PAPER if (j + phase) % 4 == 0 else GOLD)
 
 
-func texture_at(tex: Texture2D, p: Vector2, side: float, shade := Color.WHITE) -> void:
+func texture_at(tex: Texture2D, p: Vector2, side: float, shade := Color.WHITE, surface: CanvasItem = self) -> void:
 	var extent := tex.get_size()
 	extent *= side / maxf(extent.x, extent.y)
-	draw_texture_rect(tex, Rect2(p - extent * 0.5, extent), false, shade)
+	surface.draw_texture_rect(tex, Rect2(p - extent * 0.5, extent), false, shade)
 
 
 func die(p: Vector2, number: int, radius: float, tint := PAPER, angle := 0.0) -> void:

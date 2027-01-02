@@ -13,6 +13,7 @@ var active := false
 var previous := Vector2.ZERO
 var work := 0.0
 var need := 0
+var _print: Node2D
 
 
 func deal() -> void:
@@ -29,6 +30,9 @@ func deal() -> void:
 	winner = rng.randi_range(0, count - 1)
 	need = [20, 28, 36][difficulty] - (6 if helped else 0)
 	revealed.clear()
+	if _print == null:
+		_print = _add_backdrop_layer(_draw_panels)
+	_print.queue_redraw()
 	active = false
 	work = 0
 	cue("Scratch the star!", "Rub the foil over the star or hold its number.", options)
@@ -103,21 +107,34 @@ func update_round(delta: float) -> void:
 		_scratch(before)
 
 
+# The printed symbols and the decoys' foil stay fixed for the whole deal.
+func _draw_panels() -> void:
+	for i in panels.size():
+		var box := panels[i]
+		_print.draw_rect(box.grow(6), INK)
+		texture_at(STAR if i == winner else DECOYS[i % 3], box.get_center(), 121, Color.WHITE, _print)
+		if i != winner:
+			_draw_foil(_print, i)
+
+
+func _draw_foil(surface: CanvasItem, i: int) -> void:
+	var box := panels[i]
+	var cell := box.size / 10.0
+	for j in 100:
+		if i == winner and revealed.has(j):
+			continue
+		var v := Vector2(j % 10, floori(j / 10.0))
+		var color := Color("#c1cbd7") if int(v.x + v.y) % 6 < 3 else Color("#9daec4")
+		color.a = 0.44 if helped and i == winner else 0.67
+		surface.draw_rect(Rect2(box.position + cell * v, cell + Vector2(0.6, 0.6)), color)
+
+
 func paint_board() -> void:
 	for i in panels.size():
 		var box := panels[i]
-		draw_rect(box.grow(6), INK)
+		if i == winner and not done:
+			_draw_foil(self, i)
 		draw_rect(box.grow(5), MINT if hot(i) or (done and i == winner) else GOLD, false, 3)
-		texture_at(STAR if i == winner else DECOYS[i % 3], box.get_center(), 121)
-		if not done or i != winner:
-			var cell := box.size / 10.0
-			for j in 100:
-				if i == winner and revealed.has(j):
-					continue
-				var v := Vector2(j % 10, floori(j / 10.0))
-				var color := Color("#c1cbd7") if int(v.x + v.y) % 6 < 3 else Color("#9daec4")
-				color.a = 0.44 if helped and i == winner else 0.67
-				draw_rect(Rect2(box.position + cell * v, cell + Vector2(0.6, 0.6)), color)
 		badge(i + 1, Vector2(box.get_center().x, 216), GOLD, 40)
 	if active and not done:
 		Foil._coin(self, previous, 24)
