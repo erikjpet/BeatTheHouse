@@ -19,19 +19,20 @@ static func record_game_result(run: RunState, result: Dictionary) -> void:
 		run.suspicion_level()
 	)
 	var action_kind := str(result.get("action_kind", ""))
-	var watch_status := run.pit_boss_watch_status(run.current_environment)
-	var watched_or_bonused := (
-		(bool(watch_status.get("active", false)) and bool(watch_status.get("watched", false)))
-		or run._grand_casino_result_pit_boss_heat_bonus(result) > 0
-	)
-	if (action_kind == "cheat" or action_kind == "risky" or action_kind == "advantage") and watched_or_bonused:
-		run.narrative_flags["grand_casino_attention_watched_risky"] = true
-	if action_kind == "cheat":
-		run.narrative_flags["grand_casino_open_cheat_actions"] = maxi(0, int(run.narrative_flags.get("grand_casino_open_cheat_actions", 0))) + 1
-		run.narrative_flags["grand_casino_cheat_evidence"] = true
+	if action_kind in ["cheat", "risky", "advantage"]:
+		var watch_status := run.pit_boss_watch_status(run.current_environment)
+		var watched_or_bonused := (
+			(bool(watch_status.get("active", false)) and bool(watch_status.get("watched", false)))
+			or run._grand_casino_result_pit_boss_heat_bonus(result) > 0
+		)
 		if watched_or_bonused:
-			run.narrative_flags["grand_casino_watched_cheat_evidence"] = true
-			run.narrative_flags["grand_casino_attention_watched_cheat"] = true
+			run.narrative_flags["grand_casino_attention_watched_risky"] = true
+		if action_kind == "cheat":
+			run.narrative_flags["grand_casino_open_cheat_actions"] = maxi(0, int(run.narrative_flags.get("grand_casino_open_cheat_actions", 0))) + 1
+			run.narrative_flags["grand_casino_cheat_evidence"] = true
+			if watched_or_bonused:
+				run.narrative_flags["grand_casino_watched_cheat_evidence"] = true
+				run.narrative_flags["grand_casino_attention_watched_cheat"] = true
 	if not run._grand_casino_result_has_wager(result):
 		return
 	var games_played := maxi(0, int(run.narrative_flags.get("grand_casino_games_played", 0))) + 1
