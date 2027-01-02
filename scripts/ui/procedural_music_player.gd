@@ -2700,16 +2700,14 @@ static func _merge_authored_send_preferences(matrix: Dictionary, stem_set: Dicti
 func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players: Dictionary, feature: bool) -> void:
 	if _running_headless():
 		return
-	var stems := JsonCoerceScript._copy_dict(stem_set.get("stems", {}))
+	var stems: Dictionary = stem_set.get("stems", {})
 	var phase_group := "feature_sends" if feature else "venue_sends"
 	var roles := MUSIC_STEM_PLAYBACK_ROLES if feature else MUSIC_STEM_PLAYBACK_ROLES + _state_layer_players.keys()
-	for effect_value in MUSIC_SEND_EFFECT_ORDER:
-		var effect_key := str(effect_value)
-		var role_sends := JsonCoerceScript._copy_dict(matrix.get(effect_key, {}))
-		for role_value in roles:
-			var slot := str(role_value)
+	for effect_key: String in MUSIC_SEND_EFFECT_ORDER:
+		var role_sends: Dictionary = matrix.get(effect_key, {})
+		for slot: String in roles:
 			var role: String = _state_layer_roles.get(slot, slot)
-			var key := "%s:%s" % [effect_key, slot]
+			var key := effect_key + ":" + slot
 			var gain := clampf(float(role_sends.get(role, 0.0)), 0.0, 1.0)
 			var stream: AudioStream = stems.get(role, null)
 			var layer: AudioStreamPlayer = _state_layer_players.get(slot)
