@@ -141,6 +141,8 @@ func begin(host: CanvasItem, bounds: Rect2, order: int = -4096) -> void:
 
 func finish() -> void:
 	_close()
+	_stroke_path.clear()
+	_stroke_joins.clear()
 
 
 ## Lets go of all kept art. Its paint calls often hold the painter, so nothing
@@ -1097,9 +1099,20 @@ static func _append_strip_indices(indices: PackedInt32Array, first: int, count: 
 		offset += 3
 
 
-func _record_polyline(points: PackedVector2Array, color: Color, width: float, smooth: bool) -> void:
+# Consecutive strokes of a table rail share its joins, even at different widths.
+var _stroke_path := PackedVector2Array()
+var _stroke_joins := PackedVector2Array()
+var _start_tangent := Vector2.ZERO
+var _end_tangent := Vector2.ZERO
+
+
+func _prepare_stroke(points: PackedVector2Array, loop: bool) -> void:
+	if _stroke_path == points:
+		return
+	# The caller can reuse and move the points between strokes.
+	_stroke_path = points.duplicate()
 	var count := points.size()
-	var loop := points[0].is_equal_approx(points[count - 1])
+	_stroke_joins.resize(count)
 	var first := Vector2.ZERO
 	for index in range(1, count):
 		first = (points[index] - points[index - 1]).normalized()
@@ -1110,14 +1123,6 @@ func _record_polyline(points: PackedVector2Array, color: Color, width: float, sm
 		last = (points[index] - points[index - 1]).normalized()
 		if not last.is_zero_approx():
 			break
-	var feather := FEATHER * minf(1.0, width)
-	# The line itself, then the fade on either side of it.
-	var line := PackedVector2Array()
-	var left_edge := PackedVector2Array()
-	var right_edge := PackedVector2Array()
-	var line_colors := PackedColorArray()
-	var edge_colors := PackedColorArray()
-	var clear := Color(color, 0.0)
 	var before := Vector2.ZERO
 	for index in count:
 		var along := before
@@ -1131,13 +1136,34 @@ func _record_polyline(points: PackedVector2Array, color: Color, width: float, sm
 			before = last
 		elif index == count - 1 and loop:
 			before = first
-		var across := first.orthogonal() if open_start else last.orthogonal() if open_end else _joint(along, before)
+		if open_start:
+			_start_tangent = along
+		if open_end:
+			_end_tangent = before
+		_stroke_joins[index] = first.orthogonal() if open_start else last.orthogonal() if open_end else _joint(along, before)
+		before = along
+
+
+func _record_polyline(points: PackedVector2Array, color: Color, width: float, smooth: bool) -> void:
+	var count := points.size()
+	var loop := points[0].is_equal_approx(points[count - 1])
+	_prepare_stroke(points, loop)
+	var feather := FEATHER * minf(1.0, width)
+	# The line itself, then the fade on either side of it.
+	var line := PackedVector2Array()
+	var left_edge := PackedVector2Array()
+	var right_edge := PackedVector2Array()
+	var line_colors := PackedColorArray()
+	var edge_colors := PackedColorArray()
+	var clear := Color(color, 0.0)
+	for index in count:
+		var across := _stroke_joins[index]
 		var half := across * width * 0.5
 		var fade := across * feather
 		var left := points[index] + half
 		var right := points[index] - half
-		if smooth and open_start:
-			var cap := -along * feather
+		if smooth and not loop and index == 0:
+			var cap := -_start_tangent * feather
 			line.append_array([left + cap, right + cap])
 			left_edge.append_array([left + cap, left + cap + fade])
 			right_edge.append_array([right + cap, right + cap - fade])
@@ -1154,14 +1180,13 @@ func _record_polyline(points: PackedVector2Array, color: Color, width: float, sm
 			right_edge.append(right - fade)
 			edge_colors.append(color)
 			edge_colors.append(clear)
-		if smooth and open_end:
-			var cap := before * feather
+		if smooth and not loop and index == count - 1:
+			var cap := _end_tangent * feather
 			line.append_array([left + cap, right + cap])
 			line_colors.append_array([clear, clear])
 			left_edge.append_array([left, left + cap + fade, left + cap])
 			right_edge.append_array([right, right + cap - fade, right + cap])
 			edge_colors.append_array([color, clear, clear])
-		before = along
 	_record_strip(line, line_colors)
 	if smooth:
 		_record_strip(left_edge, edge_colors)
