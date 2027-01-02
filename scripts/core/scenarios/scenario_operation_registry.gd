@@ -1,6 +1,7 @@
 class_name ScenarioOperationRegistry
 extends RefCounted
 
+const PureValueMemo := preload("res://scripts/core/pure_value_memo.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 # Definitions cannot provide executable paths or callables.
@@ -395,14 +396,23 @@ static func _apply_bounded_operations(state_value: Dictionary, family: String, o
 
 
 static func resolve_interactions(base_records: Array, overlay_records: Array) -> Dictionary:
-	var records: Dictionary = {}
-	var tainted: Dictionary = {}
-	var errors: Array = []
 	# Check both complete graphs before copying any record. This covers
 	# each subtree ingested below, including nested action payloads.
 	var input_errors := validate_bounded_variant("base interaction records", base_records)
 	input_errors.append_array(validate_bounded_variant("overlay interaction records", overlay_records))
 	if not input_errors.is_empty(): return {"ok": false, "records": [], "errors": input_errors}
+	# Projections and commands can resolve the same overlays several times
+	# per turn. Base-only checks at room creation usually run just once.
+	if overlay_records.is_empty():
+		return _resolve_bounded_interactions(base_records, overlay_records)
+	return PureValueMemo.get_value(&"scenario_interactions", [base_records, overlay_records],
+		_resolve_bounded_interactions.bind(base_records, overlay_records))
+
+
+static func _resolve_bounded_interactions(base_records: Array, overlay_records: Array) -> Dictionary:
+	var records: Dictionary = {}
+	var tainted: Dictionary = {}
+	var errors: Array = []
 	for source_value in base_records:
 		_ingest_interaction_record(records, tainted, errors, source_value, false)
 	var has_overrides := false
