@@ -236,7 +236,11 @@ func _draw_slot_cabinet_prop(rect: Rect2, object_data: Dictionary, accent: Color
 	ink.draw_rect(screen, Color("#03040a"))
 	ink.draw_rect(Rect2(screen.position + Vector2(2, 2), screen.size - Vector2(4, 4)), Color("#06080f"))
 	ink.live(func(): ink.draw_rect(screen, Color(slot_light.r, slot_light.g, slot_light.b, 0.16 + pulse.call() * 0.08), false, 1))
-	_draw_slot_prop_reels(screen, reel_count, row_count, profile, glass, phase, preview_layer)
+	# Keep reel scrolling from invalidating the cabinet between preview updates.
+	if preview_phase == "spinning":
+		ink.live(_draw_slot_prop_reels.bind(screen, reel_count, row_count, profile, glass, phase, preview_layer))
+	else:
+		_draw_slot_prop_reels(screen, reel_count, row_count, profile, glass, phase, preview_layer)
 	if video_feature:
 		_draw_slot_prop_feature_panel(feature_panel, profile, pulse, phase, preview)
 	else:
@@ -615,7 +619,7 @@ func _draw_slot_prop_reels(screen: Rect2, reel_count: int, row_count: int, profi
 				var highlight := row < 31 and (wins & (1 << row)) != 0
 				_draw_slot_prop_symbol(cell, symbol_id, family, i + row * 7, phase, highlight)
 			if spin_active:
-				ink.live(func(): ink.draw_rect(reel, Color(light_color.r, light_color.g, light_color.b, 0.10 + absf(sin(canvas.flicker * 10.0 + float(i))) * 0.12)))
+				ink.draw_rect(reel, Color(light_color.r, light_color.g, light_color.b, 0.10 + absf(sin(canvas.flicker * 10.0 + float(i))) * 0.12))
 
 
 func _slot_prop_symbol_color(family: String, index: int, phase: float) -> Color:
