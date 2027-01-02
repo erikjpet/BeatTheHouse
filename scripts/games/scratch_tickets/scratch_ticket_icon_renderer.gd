@@ -48,11 +48,10 @@ static func draw(surface, ticket: Dictionary, art_frame: Rect2) -> void:
 		var spot_index := int(region.get("spot_index", -1))
 		if spot_index < 0 or spot_index >= spots.size() or typeof(spots[spot_index]) != TYPE_DICTIONARY:
 			continue
-		var spot: Dictionary = (spots[spot_index] as Dictionary).duplicate(false)
-		spot["content_split"] = region.get("content_split", [])
+		var spot: Dictionary = spots[spot_index]
 		var rect := RegionModelScript.rect_for(region, art_frame)
-		if sheet == null or not _paint_print_reveal(surface, layout, sheet, spot, rect):
-			_paint_result_icon(surface, layout, spot, rect, ink, accent, trim)
+		if sheet == null or not _paint_print_reveal(surface, layout, sheet, spot, rect, region):
+			_paint_result_icon(surface, layout, spot, rect, region, ink, accent, trim)
 	if bool(ticket.get("result_ready", false)):
 		_paint_validation_result(surface, ticket, art_frame, ink, accent, trim)
 
@@ -99,7 +98,7 @@ static func _draw_die(surface, sheet: Texture2D, column: int, columns: int, fiel
 	surface.draw_texture_rect_region(sheet, dest, Rect2(Vector2(column * cell.x, 0), cell))
 
 
-static func _paint_print_reveal(surface, layout: String, sheet: Texture2D, spot: Dictionary, rect: Rect2) -> bool:
+static func _paint_print_reveal(surface, layout: String, sheet: Texture2D, spot: Dictionary, rect: Rect2, region: Dictionary) -> bool:
 	match layout:
 		"two_fer":
 			var index := MATCH_DIES.find(str(spot.get("symbol", "")))
@@ -113,7 +112,7 @@ static func _paint_print_reveal(surface, layout: String, sheet: Texture2D, spot:
 		"lucky_7s":
 			var digits := str(int(spot.get("number", 0)))
 			var player := str(spot.get("role", "")) == "your_number"
-			var window := _content_rect(rect, spot, "number") if player else rect
+			var window := _content_rect(rect, region, "number") if player else rect
 			var size := Vector2(window.size.x * 0.78, window.size.y * 0.82)
 			var left := window.get_center() - size * 0.5
 			var width := size.x / digits.length()
@@ -121,19 +120,19 @@ static func _paint_print_reveal(surface, layout: String, sheet: Texture2D, spot:
 				var die := 10 if digits == "7" else int(digits[i])
 				_draw_die(surface, sheet, die, 11, Rect2(left + Vector2(width * i, 0), Vector2(width, size.y)))
 			if player:
-				var prize := _content_rect(rect, spot, "prize")
+				var prize := _content_rect(rect, region, "prize")
 				surface.surface_label_centered_plain("$%d" % int(spot.get("prize", 0)), prize, clampi(roundi(prize.size.y), 5, 12), Color("#fff3c9"))
 		_:
 			return false
 	return true
 
 
-static func _paint_result_icon(surface, layout: String, spot: Dictionary, rect: Rect2, ink: Color, accent: Color, trim: Color) -> void:
+static func _paint_result_icon(surface, layout: String, spot: Dictionary, rect: Rect2, region: Dictionary, ink: Color, accent: Color, trim: Color) -> void:
 	match layout:
 		"two_fer":
 			_paint_two_fer_symbol(surface, str(spot.get("symbol", "")), rect)
 		"lucky_7s":
-			_paint_lucky_number(surface, spot, rect, ink, accent)
+			_paint_lucky_number(surface, spot, rect, region)
 		"tic_tac_gold":
 			_paint_tic_mark(surface, spot, rect, ink)
 		"crossword_corner":
@@ -153,18 +152,18 @@ static func _paint_two_fer_symbol(surface, symbol: String, rect: Rect2) -> void:
 	_paint_symbol_texture(surface, texture_id, rect)
 
 
-static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, _ink: Color, _accent: Color) -> void:
+static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, region: Dictionary) -> void:
 	var number := int(spot.get("number", 0))
 	var seven := number == 7
 	var role := str(spot.get("role", ""))
 	var color := Color("#311c14")
 	_paint_symbol_texture(surface, "lucky_seven" if seven else "number_coin", rect)
-	var number_rect := _content_rect(rect, spot, "number")
+	var number_rect := _content_rect(rect, region, "number")
 	if not seven:
 		if role != "your_number": number_rect = rect
 		surface.surface_label_centered_plain(str(number), number_rect, clampi(int(rect.size.y * 0.41), 10, 21), color)
 	if role == "your_number" and int(spot.get("prize",0)) > 0:
-		var amount := _content_rect(rect,spot,"prize")
+		var amount := _content_rect(rect, region, "prize")
 		surface.draw_rect(amount,Color("#073e33"))
 		surface.surface_label_centered_plain("$%d" % int(spot.prize),amount,10,Color("#fff3ba"))
 
@@ -263,8 +262,8 @@ static func _paint_symbol_texture(surface, texture_id: String, rect: Rect2) -> v
 	surface.draw_texture_rect(texture, Rect2(rect.get_center() - fitted * 0.5, fitted), false)
 
 
-static func _content_rect(rect: Rect2, spot: Dictionary, portion: String) -> Rect2:
-	var split: Array = spot.get("content_split", []) if typeof(spot.get("content_split", [])) == TYPE_ARRAY else []
+static func _content_rect(rect: Rect2, region: Dictionary, portion: String) -> Rect2:
+	var split: Array = region.get("content_split", []) if typeof(region.get("content_split", [])) == TYPE_ARRAY else []
 	if split.size() < 4:
 		return rect
 	var top_height := clampf(float(split[3]), 0.05, 0.95)
