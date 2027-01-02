@@ -12,6 +12,7 @@ const WRAP_EDGES := [0.0,512.0/1728.0,0.5,1376.0/1728.0,1.0]
 const UNIT := Rect2(0,0,1,1)
 
 static var _insert_strips: Array[Dictionary] = []
+static var _wells: Array[Array] = []
 
 
 static func project(x: float, y: float, z: float) -> Vector2:
@@ -103,32 +104,36 @@ static func _tray(c, frame: Rect2, item: Dictionary, remaining: int, pack: Textu
 	_face(c,frame,_plane(SHELL,RIM),Color(0.8,0.8,0.8,ink.a),Profile.STOCK.base_wrap,_corners(UNIT))
 	var paperboard := Profile.STOCK.insert
 	var printed := item.merged({"inner_pack":true},true)
+	if _insert_strips.is_empty():
+		_prepare_insert()
+	var unit_uv := _corners(UNIT)
 	for i in 4:
-		var well := _slot(i)
-		var mouth := _plane(well,RIM-0.004)
-		var floor_quad := _plane(well.grow(-0.012),0.059)
-		_face(c,frame,mouth,Color(0.46,0.46,0.46,ink.a),paperboard,_corners(UNIT))
-		_face(c,frame,floor_quad,Color(0.73,0.73,0.73,ink.a),paperboard,_corners(UNIT))
-		for edge in 4:
-			var side := _side(mouth,floor_quad,edge)
-			if (side[1]-side[0]).cross(side[3]-side[0])>=0: continue
-			var value := 0.68 if edge==0 else 0.81
-			_face(c,frame,side,Color(value,value,value,ink.a),paperboard,_corners(UNIT))
+		for panel: Dictionary in _wells[i]:
+			var shade: float = panel.shade
+			_face(c,frame,panel.face,Color(shade,shade,shade,ink.a),paperboard,unit_uv)
 		if i>=4-remaining:
 			var face := pack_footprint(i)
 			_face(c,frame,face,ink,pack,PackedVector2Array([Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]))
 			var stamp := Profile.STOCK.stamp_corners("pack",printed)
 			for k in 4: stamp[k]=_blend(face,Vector2(stamp[k].y,1.0-stamp[k].x))
 			Profile.STOCK.stamp(c,"pack",printed,frame,ink.a,stamp)
-	if _insert_strips.is_empty():
-		_prepare_insert()
 	for strip in _insert_strips:
 		_face(c,frame,strip.face,Color(0.94,0.94,0.94,ink.a),paperboard,strip.uv)
 
 
-# The tray stays rigid as the lid lifts and packs leave. Project the paper
-# between the four wells once, when a box first opens.
+# The tray stays rigid as the lid lifts and packs leave. Project the four
+# wells and the paper between them once, when a box first opens.
 static func _prepare_insert() -> void:
+	for i in 4:
+		var well := _slot(i)
+		var mouth := _plane(well,RIM-0.004)
+		var floor_quad := _plane(well.grow(-0.012),0.059)
+		var panels := [{"face":mouth,"shade":0.46}, {"face":floor_quad,"shade":0.73}]
+		for edge in 4:
+			var side := _side(mouth,floor_quad,edge)
+			if (side[1]-side[0]).cross(side[3]-side[0])>=0: continue
+			panels.append({"face":side,"shade":0.68 if edge==0 else 0.81})
+		_wells.append(panels)
 	var insert := SHELL.grow(-0.014)
 	var first := _slot(0)
 	var last := _slot(3)
