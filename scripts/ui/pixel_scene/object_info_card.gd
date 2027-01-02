@@ -274,7 +274,8 @@ func _rect_nearly_equal(a: Rect2, b: Rect2, epsilon: float) -> bool:
 func warm_layout_cache(object_data: Dictionary) -> void:
 	# This only warms text caches. Selection measures the actual card independently.
 	var selected := canvas.selected_object_id == str(object_data.get("id", ""))
-	var key := hash([object_data, selected, canvas.get_theme_default_font(), canvas.small_screen_mode])
+	var font := canvas.get_theme_default_font()
+	var key := hash([object_data, selected, font, canvas.small_screen_mode])
 	if _warmed_cards.has(key):
 		return
 	var title := str(object_data.get("label", "")).strip_edges()
@@ -284,7 +285,12 @@ func warm_layout_cache(object_data: Dictionary) -> void:
 	var object_rect := canvas._natural_model_rect_for_object(object_data)
 	if object_rect.size.x <= 0.0 or object_rect.size.y <= 0.0:
 		return
-	measure(title, lines, str(object_data.get("type", "item")), _card_bounds(), object_data)
+	var object_type := str(object_data.get("type", "item"))
+	if selected:
+		measure(title, lines, object_type, _card_bounds(), object_data)
+	else:
+		# Unselected cards have no action controls. Only text widths are cached.
+		_text_width(title, lines, object_type, font)
 	if _warmed_cards.size() >= INFO_TEXT_CACHE_LIMIT:
 		_warmed_cards.clear()
 	_warmed_cards[key] = true
@@ -1049,10 +1055,7 @@ func _append_unique_info_rect(candidates: Array, rect: Rect2) -> void:
 	candidates.append(rect)
 
 
-func measure(title: String, lines: Array, object_type: String, visible_rect: Rect2, object_data: Dictionary = {}, include_details: bool = true) -> Vector2:
-	var max_width := minf(_object_info_width(object_type), visible_rect.size.x)
-	var min_width := minf(MIN_WIDTH, max_width)
-	var font := canvas.get_theme_default_font()
+func _text_width(title: String, lines: Array, object_type: String, font: Font) -> float:
 	var type_text := _player_facing_object_type(object_type)
 	var title_text := title.strip_edges()
 	if title_text.is_empty():
@@ -1060,6 +1063,14 @@ func measure(title: String, lines: Array, object_type: String, visible_rect: Rec
 	var content_width := _object_info_header_width(title_text, type_text, font)
 	for line in lines:
 		content_width = maxf(content_width, canvas._draw_text_width(str(line), font, 9) + PADDING_X * 2.0)
+	return content_width
+
+
+func measure(title: String, lines: Array, object_type: String, visible_rect: Rect2, object_data: Dictionary = {}, include_details: bool = true) -> Vector2:
+	var max_width := minf(_object_info_width(object_type), visible_rect.size.x)
+	var min_width := minf(MIN_WIDTH, max_width)
+	var font := canvas.get_theme_default_font()
+	var content_width := _text_width(title, lines, object_type, font)
 	if include_details:
 		content_width = maxf(content_width, _object_info_action_content_width(object_data, font))
 	if lines.is_empty():
