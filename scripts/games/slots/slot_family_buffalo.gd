@@ -383,12 +383,16 @@ func _forced_ways_payout(grid: Array, stake: int, stake_cost: int, definition: D
 func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictionary = {}, definition: Dictionary = {}) -> int:
 	var safe_stake := maxi(1, stake)
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
-	var symbols: Dictionary = _buffalo_symbol_lookup(_buffalo_config(definition))
+	var symbols: Dictionary
 	var best := 0
 	for rows in _paylines_for(grid.size(), _grid_row_count(grid)):
 		var match := _match_payline(grid, rows)
-		var candidate := str(match.get("symbol", ""))
-		if candidate.is_empty() or not symbols.has(candidate):
+		if match.is_empty():
+			continue
+		if symbols.is_empty():
+			symbols = _buffalo_symbol_lookup(_buffalo_config(definition))
+		var candidate: String = match.symbol
+		if not symbols.has(candidate):
 			continue
 		if candidate == "10" and safe_stake_cost > 1:
 			best = maxi(best, safe_stake + 1)
@@ -1471,15 +1475,19 @@ func _sanitize_buffalo_grid(grid: Array, definition: Dictionary, protected_cells
 
 
 func _break_buffalo_win(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> bool:
-	var symbols: Dictionary = _buffalo_symbol_lookup(_buffalo_config(definition))
+	var symbols: Dictionary
 	var reel_count := maxi(1, grid.size())
 	var row_count := _grid_row_count(grid)
 	var lines := _paylines_for(reel_count, row_count)
 	for line_index in lines.size():
 		var rows := lines[line_index]
 		var match := _match_payline(grid, rows)
-		var candidate := str(match.get("symbol", ""))
-		if candidate.is_empty() or not symbols.has(candidate):
+		if match.is_empty():
+			continue
+		if symbols.is_empty():
+			symbols = _buffalo_symbol_lookup(_buffalo_config(definition))
+		var candidate: String = match.symbol
+		if not symbols.has(candidate):
 			continue
 		var cells := MathScript.payline_cells(reel_count, row_count, line_index)
 		if MathScript.blank_unprotected_cell(grid, cells, protected_cells):
