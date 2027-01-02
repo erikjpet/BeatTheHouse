@@ -33,6 +33,7 @@ var confirm_button_press_active := false
 var navigation_touches := {}
 var navigation_pinched := false
 var navigation_pin_id := ""
+var _popup_positions := PackedVector2Array()
 
 
 func clear_selection(keep_canvas_content := false) -> void:
@@ -208,12 +209,19 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	# All candidates share the same origin marker and YOU tag for this camera pose.
 	var check_route := nodes_layer.has_method("route_overlaps_card")
 	var origin_rect: Rect2 = nodes_layer.route_origin_rect() if check_route else Rect2()
+	# Every camera update overwrites the positions it tries, in preference order.
+	if _popup_positions.is_empty():
+		_popup_positions.resize(17)
 	if venue_callout:
 		preferred = center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0)
 		var above := preferred.clamp(bounds.position, limit)
 		var shift := popup_size.x * 0.5 - 16.0
-		for offset: Vector2 in [Vector2.ZERO, Vector2(-shift,0), Vector2(shift,0), Vector2(0,bounds.position.y-above.y)]:
-			var option := Rect2((above + offset).clamp(bounds.position, limit), popup_size)
+		_popup_positions[0] = Vector2.ZERO
+		_popup_positions[1] = Vector2(-shift, 0)
+		_popup_positions[2] = Vector2(shift, 0)
+		_popup_positions[3] = Vector2(0, bounds.position.y - above.y)
+		for i in 4:
+			var option := Rect2((above + _popup_positions[i]).clamp(bounds.position, limit), popup_size)
 			if option.end.y > center.y - 22.0 or option.intersects(reserved_rect) or nodes_layer.route_overlaps_card(option, origin_rect):
 				continue
 			detail_popup.position = option.position.round()
@@ -229,13 +237,12 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	var right := Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5)
 	if not venue_callout:
 		preferred = right
-	var candidates := PackedVector2Array()
-	candidates.resize(17 if venue_callout else 5)
-	candidates[0] = preferred
-	candidates[1] = right
-	candidates[2] = Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5)
-	candidates[3] = Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y)
-	candidates[4] = Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y)
+	var count := 17 if venue_callout else 5
+	_popup_positions[0] = preferred
+	_popup_positions[1] = right
+	_popup_positions[2] = Vector2(icon_keepout.position.x - popup_size.x, icon_center.y - popup_size.y * 0.5)
+	_popup_positions[3] = Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y)
+	_popup_positions[4] = Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y)
 	if venue_callout:
 		# A route can cross every pin-adjacent slot. Include the clear space
 		# along the map edges before allowing the popup to cover a street.
@@ -244,15 +251,15 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		var column := 5
 		for x: float in [bounds.position.x, icon_keepout.position.x - popup_size.x - 12.0,
 				icon_keepout.end.x + 12.0, bounds.end.x - popup_size.x]:
-			candidates[column] = Vector2(x, bounds.position.y)
-			candidates[column + 1] = Vector2(x, middle)
-			candidates[column + 2] = Vector2(x, bottom)
+			_popup_positions[column] = Vector2(x, bounds.position.y)
+			_popup_positions[column + 1] = Vector2(x, middle)
+			_popup_positions[column + 2] = Vector2(x, bottom)
 			column += 3
 	var best_rect := Rect2(preferred.clamp(bounds.position, limit), popup_size)
 	var best_score := INF
 	var has_reserved := reserved_rect.has_area()
-	for candidate_index in range(candidates.size()):
-		var candidate := candidates[candidate_index]
+	for candidate_index in range(count):
+		var candidate := _popup_positions[candidate_index]
 		var clamped := Rect2(candidate.clamp(bounds.position, limit), popup_size)
 		var movement_cost := clamped.position.distance_squared_to(preferred) * 0.01
 		# All penalties are nonnegative. Distant candidates may already lose.
