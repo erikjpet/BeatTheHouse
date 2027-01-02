@@ -284,8 +284,13 @@ func _turn(ball: int, rolling: Vector2, spin: float, elapsed: float) -> void:
 
 
 func _check_pockets_and_cushions(ball: int) -> void:
+	var point := balls[ball]
+	# All six pockets lie on the top and bottom rails.
+	if point.y > POCKET_RADIUS and point.y < TABLE_SIZE.y - POCKET_RADIUS \
+			and point.x > BALL_RADIUS and point.x < TABLE_SIZE.x - BALL_RADIUS:
+		return
 	for pocket: Vector2 in POCKETS:
-		if balls[ball].distance_squared_to(pocket) <= POCKET_RADIUS * POCKET_RADIUS:
+		if point.distance_squared_to(pocket) <= POCKET_RADIUS * POCKET_RADIUS:
 			pocketed[ball] = 1
 			sink_time[ball] = SINK_TIME
 			pocket_targets[ball] = pocket
@@ -298,7 +303,6 @@ func _check_pockets_and_cushions(ball: int) -> void:
 			else:
 				sunk += 1
 			return
-	var point := balls[ball]
 	var velocity := velocities[ball]
 	var min_edge := Vector2.ONE * BALL_RADIUS
 	var max_edge := TABLE_SIZE - min_edge
