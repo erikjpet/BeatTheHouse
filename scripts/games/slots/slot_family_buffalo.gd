@@ -1536,19 +1536,18 @@ func _buffalo_true_win_plan(reel_count: int, format_id: String, rng: RngStream, 
 func _buffalo_true_win_profile_plan(reel_count: int, format_id: String, rng: RngStream, definition: Dictionary) -> Dictionary:
 	var config: Dictionary = _buffalo_config(definition)
 	var symbols: Dictionary = _buffalo_symbol_lookup(config)
-	var profiles_by_format: Dictionary = JsonCoerceScript._copy_dict(config.get("true_win_profiles", {}))
-	var raw_profiles: Array = JsonCoerceScript._dictionary_array(profiles_by_format.get(format_id, []))
-	if raw_profiles.is_empty() and reel_count <= 3:
-		raw_profiles = JsonCoerceScript._dictionary_array(profiles_by_format.get("classic_3_reel", []))
-	elif raw_profiles.is_empty():
-		raw_profiles = JsonCoerceScript._dictionary_array(profiles_by_format.get("line_5x3", []))
+	var profiles_by_format := _dict_view(config.get("true_win_profiles"))
+	var raw_profiles := JsonCoerceScript._dictionary_array(profiles_by_format.get(format_id), false)
+	if raw_profiles.is_empty():
+		var fallback := "classic_3_reel" if reel_count <= 3 else "line_5x3"
+		raw_profiles = JsonCoerceScript._dictionary_array(profiles_by_format.get(fallback), false)
 	var candidates: Array = []
 	for profile_value in raw_profiles:
 		var profile: Dictionary = profile_value
 		var symbol := str(profile.get("symbol", ""))
 		if symbol.is_empty() or not symbols.has(symbol):
 			continue
-		candidates.append(profile.duplicate(true))
+		candidates.append(profile)
 	if candidates.is_empty():
 		return {}
 	var picked: Dictionary = MathScript.weighted_pick(candidates, rng)
