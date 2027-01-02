@@ -3802,17 +3802,9 @@ func open_meta_bag(instance_id: int) -> void:
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_BAGS, selected_key)
 
 
-func buy_meta_home_upgrade() -> void:
-	meta_items.buy_meta_home_upgrade()
-
-
 func open_meta_trade_up() -> void:
 	meta_trade_selected_instance_ids.clear()
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_TRADE)
-
-
-func open_meta_sal_shelf(slot_index: int) -> void:
-	meta_items.open_meta_sal_shelf(slot_index)
 
 
 func open_meta_sell_counter() -> void:
@@ -3894,10 +3886,6 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		return
 	var member_id := str(members[0])
 	run_state.crew_add_trust(member_id, 999, "practice_table_access")
-
-
-func _collection_reveal_text(result: Dictionary) -> String:
-	return meta_session().collection_reveal_text(result)
 
 
 func _release_version_text() -> String:

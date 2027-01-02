@@ -157,7 +157,7 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 		"sal_trade_table", "sal_ticket_machine":
 			if app._is_meta_session(): app._add_card_button(card, "Browse", app.ticket_desk.open_sal_shop.bind(source_id), false, true)
 		FoundationMain.CONTEXT_MODE_META_SAL_SHELF:
-			app._add_card_button(card, "Inspect", Callable(app, "open_meta_sal_shelf").bind(int(source_id)), false, true)
+			app._add_card_button(card, "Inspect", app.meta_items.open_meta_sal_shelf.bind(int(source_id)), false, true)
 		FoundationMain.CONTEXT_MODE_META_SAL_TALK:
 			app._add_card_button(card, "Talk", app.conversations.talk_to_sal, false, true)
 			app._add_card_button(card, "Sell or repair", Callable(app, "open_meta_sell_counter"), false, true)

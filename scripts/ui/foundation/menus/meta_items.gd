@@ -663,7 +663,7 @@ func open_selected_meta_bag(instance_id: int) -> void:
 		return
 	app.selected_meta_item_key = "meta:item:%d" % int(revealed_item.get("instance_id", 0))
 	app.meta_trade_selected_instance_ids.clear()
-	app.meta_last_panel_message = str(result.message) if result.get("bag", {}).has("product") else app._collection_reveal_text(result)
+	app.meta_last_panel_message = str(result.message) if result.get("bag", {}).has("product") else app.meta_session().collection_reveal_text(result)
 	open_meta_item_interaction(app.MetaItemInteractionViewModelScript.MODE_CONTAINER, app.selected_meta_item_key)
 	_open_bag_reel(result)
 	app._show_message(app.meta_last_panel_message)
