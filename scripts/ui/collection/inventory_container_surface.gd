@@ -39,10 +39,7 @@ var _next_button: Button
 var _stage: Control
 var _container_art_layer: Control
 var _container_foreground_layer: Control
-var _background: TextureRect
-var _fallback_panel: Panel
 var _slot_layer: Control
-var _foreground: TextureRect
 var _empty_label: Label
 var _container_backgrounds: Array = []
 var _container_foregrounds: Array = []
@@ -310,35 +307,10 @@ func _build() -> void:
 	_container_art_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(_container_art_layer)
 
-	_fallback_panel = Panel.new()
-	_fallback_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_fallback_panel.add_theme_stylebox_override("panel", VisualStyle.pixel_box(VisualStyle.DARK_2, VisualStyle.AMBER, 2))
-	_fallback_panel.visible = false
-	_stage.add_child(_fallback_panel)
-
-	_background = TextureRect.new()
-	_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_background.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_background.modulate = Color.WHITE
-	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_background.visible = false
-	_stage.add_child(_background)
-
 	_slot_layer = Control.new()
 	_slot_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_slot_layer.mouse_filter = Control.MOUSE_FILTER_PASS
 	_stage.add_child(_slot_layer)
-
-	_foreground = TextureRect.new()
-	_foreground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_foreground.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_foreground.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_foreground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_foreground.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_foreground.visible = false
-	_stage.add_child(_foreground)
 
 	_container_foreground_layer = Control.new()
 	_container_foreground_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
