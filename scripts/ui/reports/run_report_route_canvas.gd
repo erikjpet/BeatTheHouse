@@ -9,6 +9,7 @@ const STOP_BOUNDS := Rect2(-18, -18, 36, 43)
 var cursor: Dictionary = {}
 var visits := {}
 var captions: Array[Dictionary] = []
+var _caption_revision := 0
 
 
 func _ready() -> void:
@@ -40,7 +41,7 @@ func _background_destination_rect(rect: Rect2, _bounds: Rect2) -> Rect2:
 
 
 func _place_captions() -> void:
-	ink.invalidate()
+	_caption_revision += 1
 	captions.clear()
 	if size.x<8 or size.y<8: return
 	var font := ThemeDB.fallback_font
@@ -127,7 +128,7 @@ func _gui_input(event: InputEvent) -> void:
 func _paint_map() -> void:
 	_ensure_layout_cache()
 	var face := Rect2(Vector2.ZERO, size)
-	var stamp := [_route_revision, size, map_view_bounds_cache, ThemeDB.fallback_font,
+	var stamp := [_route_revision, _caption_revision, size, map_view_bounds_cache, _label_font(), _label_revision,
 		cursor.get("leg_index", 0), cursor.get("phase"), cursor.get("from_id", "")]
 	ink.still(&"itinerary", stamp, _paint_itinerary)
 	var from := str(cursor.get("from_id",""))
@@ -180,7 +181,10 @@ func _paint_itinerary() -> void:
 		if cursor.get("phase")=="dwell" and str(id)==str(cursor.get("from_id","")):
 			number = int(cursor.get("leg_index",0))+1
 			_draw_cursor_ring(at, 20)
-		_draw_stop(at, nodes_by_id_cache[id], number)
+		# The stop moves with the map. Only a different visit, map or font
+		# changes the numbered marker. Keep the dwell ring behind it.
+		ink.still_at(id, at, [_route_revision, number, _label_revision],
+			_draw_stop.bind(Vector2.ZERO, nodes_by_id_cache[id], number))
 
 
 func _draw_cursor_ring(at: Vector2, radius: float) -> void:
