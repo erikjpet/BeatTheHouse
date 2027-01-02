@@ -16,7 +16,7 @@ static var _art: ImageTexture
 
 # One throw per coin: when it leaves the chute, how it flies and where it rests.
 # Coins roll off a steep heap, and once the tray is full the rest go over the lip.
-static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_msec: int) -> Array:
+static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_msec: int) -> Dictionary:
 	var key := "%s:%d:%s:%s:%d" % [id, count, mouth, tray, spread_msec]
 	if _plans.has(key):
 		return _plans[key]
@@ -27,7 +27,8 @@ static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_ms
 	var wide := tray.size.x / COLUMNS
 	var heap := PackedFloat32Array()
 	heap.resize(COLUMNS)
-	var coins := []
+	# Each side of the lip is painted separately, in original throw order.
+	var coins := {false: [], true: []}
 	for i in count:
 		# The hopper starts slowly, runs hard, then coughs out the last few.
 		var u := float(i) / maxi(1, count - 1)
@@ -49,8 +50,8 @@ static func _plan(id: String, count: int, mouth: Vector2, tray: Rect2, spread_ms
 		var hop := rng.randf_range(14, 46)
 		var rise := sqrt(2.0 * GRAVITY * hop)
 		var fall := sqrt(2.0 * maxf(4.0, rest.y - mouth.y + hop) / GRAVITY)
-		coins.append({
-			"at": at, "fly": roundi((rise / GRAVITY + fall) * 1000.0), "rise": rise, "rest": rest, "over": over,
+		coins[over].append({
+			"at": at, "fly": roundi((rise / GRAVITY + fall) * 1000.0), "rise": rise, "rest": rest, "glint_phase": i * 1.7,
 			"from": mouth + Vector2(rng.randf_range(-16, 16), 0), "spin": rng.randf_range(2.5, 5.5), "turn": rng.randf() * TAU,
 			"tilt": rng.randf_range(0.30, 0.62), "tone": rng.randf(), "skip": rng.randf_range(-9, 9),
 		})
@@ -66,17 +67,16 @@ static func landed(age: int, spread_msec: int) -> float:
 # Draws the coins inside the tray, or the ones that jump the lip. The caller
 # paints the front of the tray between the two.
 static func draw(s, id: String, count: int, mouth: Vector2, tray: Rect2, age: int, spread_msec: int, over: bool, shift: Vector2 = Vector2.ZERO, clock: int = 0) -> void:
-	var falling := []
-	var coins := _plan(id, count, mouth, tray, spread_msec)
-	for i in coins.size():
-		var coin: Dictionary = coins[i]
+	var coins: Array = _plan(id, count, mouth, tray, spread_msec)[over]
+	if coins.is_empty():
+		return
+	var falling: Array[Dictionary] = []
+	for coin: Dictionary in coins:
 		var since := age - int(coin.at)
 		if since < 0:
 			break
-		if bool(coin.over) != over:
-			continue
 		if since < int(coin.fly):
-			falling.append(i)
+			falling.append(coin)
 		elif not over:
 			var after := since - int(coin.fly)
 			var place: Vector2 = coin.rest + shift
@@ -84,11 +84,10 @@ static func draw(s, id: String, count: int, mouth: Vector2, tray: Rect2, age: in
 				var u := float(after) / BOUNCE_MSEC
 				place += Vector2(coin.skip * (u - 1.0), -9.0 * sin(PI * u) * (1.0 - u * 0.4))
 			_coin(s, place, 8.5, coin.tilt, coin.tone)
-			var glint := sin(clock / 210.0 + i * 1.7) - 0.965
+			var glint := sin(clock / 210.0 + coin.glint_phase) - 0.965
 			if glint > 0.0:
 				_glint(s, place - Vector2(2, 3), minf(1.0, glint * 40.0))
-	for i: int in falling:
-		var coin: Dictionary = coins[i]
+	for coin in falling:
 		var t := float(age - int(coin.at)) / 1000.0
 		var share := t * 1000.0 / int(coin.fly)
 		var place := Vector2(lerpf(coin.from.x, coin.rest.x, share), coin.from.y - coin.rise * t + 0.5 * GRAVITY * t * t)
