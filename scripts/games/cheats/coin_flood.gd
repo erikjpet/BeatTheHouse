@@ -132,12 +132,18 @@ static func _sheet() -> ImageTexture:
 		var tilt := lerpf(0.13, 1.0, float(frame) / (TILTS - 1))
 		var thick := roundi(7.0 * (1.0 - tilt)) + 2
 		for y in CELL:
+			var up := y + 0.5 - CELL * 0.5 + thick * 0.5
+			var dy := up / (17.0 * tilt)
+			var side := (up - clampf(up, 0.0, float(thick))) / (17.0 * tilt)
+			# The rim extends at least as far as the face on each row.
+			if absf(side) > 1.0:
+				continue
 			for x in CELL:
 				var dx := (x + 0.5 - CELL * 0.5) / 17.0
-				var up := (y + 0.5 - CELL * 0.5 + thick * 0.5)
-				var dy := up / (17.0 * tilt)
+				if dx * dx + side * side > 1.0:
+					continue
 				var e := dx * dx + dy * dy
-				var paint := Color.TRANSPARENT
+				var paint: Color
 				if e <= 1.0:
 					paint = Color("#ffcf5c")
 					if e > 0.86:
@@ -151,11 +157,7 @@ static func _sheet() -> ImageTexture:
 					elif dx + dy < -0.5:
 						paint = Color("#fff3c4")
 				else:
-					var low := clampf(up, 0.0, float(thick))
-					var side := (up - low) / (17.0 * tilt)
-					if dx * dx + side * side <= 1.0:
-						paint = edge if x % 4 > 0 else dark
-				if paint.a > 0.0:
-					image.set_pixel(frame * CELL + x, y, paint)
+					paint = edge if x % 4 > 0 else dark
+				image.set_pixel(frame * CELL + x, y, paint)
 	_art = ImageTexture.create_from_image(image)
 	return _art
