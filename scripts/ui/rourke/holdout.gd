@@ -25,13 +25,11 @@ var _dragging := false
 var _drag_box := SPARE
 var _hover := -1
 var _clock := 0.0
-var _cabinet := Node2D.new()
+var _cabinet: Node2D
 
 
 func _init() -> void:
-	_cabinet.show_behind_parent = true
-	_cabinet.draw.connect(_draw_cabinet)
-	add_child(_cabinet)
+	_cabinet = _add_backdrop_layer(_draw_cabinet)
 
 
 func configure_seed(value: int) -> void:

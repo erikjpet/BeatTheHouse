@@ -29,6 +29,14 @@ var _accept_down := false
 @abstract func advance(delta: float) -> void
 
 
+func _add_backdrop_layer(paint: Callable) -> Node2D:
+	var layer := Node2D.new()
+	layer.show_behind_parent = true
+	layer.draw.connect(paint)
+	add_child(layer)
+	return layer
+
+
 # Only spend time when a move is possible. A shuffle or a die in flight
 # must never use up the player's next move.
 func arm(seconds: float) -> void:

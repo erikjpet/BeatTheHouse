@@ -13,7 +13,7 @@ var won := false
 var hits := 0
 var required := 1
 var _art := Symbols.new()
-var _cabinet := Node2D.new()
+var _cabinet: Node2D
 var _rng := RngStream.new()
 var _seed := 1
 var _side := -1
@@ -26,9 +26,7 @@ var _still := false
 func _init() -> void:
 	size = Vector2(720, 240)
 	texture_filter = TEXTURE_FILTER_NEAREST
-	_cabinet.show_behind_parent = true
-	_cabinet.draw.connect(_draw_cabinet)
-	add_child(_cabinet)
+	_cabinet = _add_backdrop_layer(_draw_cabinet)
 	resized.connect(_cabinet.queue_redraw)
 
 

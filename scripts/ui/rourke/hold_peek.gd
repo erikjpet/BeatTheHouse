@@ -29,9 +29,9 @@ var _eye_pos := Vector2(539, 157)
 var _delay := 0.9
 var _window := 1.0
 var _feint := false
-var _wall := Node2D.new()
-var _office := Node2D.new()
-var _table := Node2D.new()
+var _wall: Node2D
+var _office: Node2D
+var _table: Node2D
 
 
 func _init() -> void:
@@ -39,12 +39,9 @@ func _init() -> void:
 	clip_contents = true
 	# Keep the moving monitors, lamp and dealer between the fixed wall
 	# and the table. The card and beam stay in front.
-	_wall.draw.connect(_draw_wall)
-	_office.draw.connect(_draw_office)
-	_table.draw.connect(_draw_table)
-	for layer in [_wall, _office, _table]:
-		layer.show_behind_parent = true
-		add_child(layer)
+	_wall = _add_backdrop_layer(_draw_wall)
+	_office = _add_backdrop_layer(_draw_office)
+	_table = _add_backdrop_layer(_draw_table)
 
 
 func _refresh_peek() -> void:

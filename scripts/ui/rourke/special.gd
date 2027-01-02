@@ -197,10 +197,7 @@ func badge(value: Variant, p: Vector2, ink := GOLD, width := 104.0, points := 19
 # change during a deal. Only cabinets follow the lamp clock.
 func _backdrop_for(paint: Callable) -> void:
 	if _backdrop == null:
-		_backdrop = Node2D.new()
-		_backdrop.show_behind_parent = true
-		_backdrop.draw.connect(paint)
-		add_child(_backdrop)
+		_backdrop = _add_backdrop_layer(paint)
 	_backdrop.queue_redraw()
 
 
