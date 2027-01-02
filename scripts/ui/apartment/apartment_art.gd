@@ -587,7 +587,7 @@ func _draw_bedroom_curtains() -> void:
 
 
 # Both windows pan past the buildings. The sky and stars only follow the hour.
-func _draw_sky(area: Rect2, day: float) -> void:
+func _draw_sky(area: Rect2, day: float, bedroom: bool) -> void:
 	var dawn := maxf(0.0,1.0-absf(game_hour-6.0)/2.5)+maxf(0.0,1.0-absf(game_hour-18.0)/2.5)
 	var top := Color("17284e").lerp(Color("74a9c9"),day)
 	var bottom := Color("a45d72").lerp(Color("e5d4b2"),day).lerp(Color("e99b76"),dawn*0.7)
@@ -597,19 +597,28 @@ func _draw_sky(area: Rect2, day: float) -> void:
 	for i in range(35):
 		var star := area.position+Vector2(fposmod(i*37.0,area.size.x),fposmod(i*19.0,area.size.y*0.65))
 		ink.draw_rect(Rect2(star,Vector2(1,1)),Color(0.9,0.9,1.0,(1.0-day)*0.65))
+	# The bedroom moon follows the hour, independent of the pan.
+	if bedroom:
+		_draw_moon(area, area.position.x+area.size.x*fposmod(game_hour+6.0,12.0)/12.0)
+
+
+func _draw_moon(area: Rect2, x: float) -> void:
+	var moon := Vector2(x,area.position.y+area.size.y*(0.23+0.3*cos(game_hour*TAU/24.0)))
+	if moon.x + 22.0 <= area.position.x or moon.x - 22.0 >= area.end.x:
+		return
+	for dy in range(-22,23):
+		var half := sqrt(maxf(0.0,484.0-float(dy*dy)))
+		var strip := Rect2(moon.x-half,moon.y+dy,half*2,1).intersection(area)
+		if strip.has_area(): ink.draw_rect(strip,Color("ffd3a0"))
 
 
 func _draw_skyline(area: Rect2, world_left: float, scale_x: float) -> void:
 	var origin := world_left - pan_x * 0.12
 	var day := _daylight()
-	ink.still("sky", game_hour, _draw_sky.bind(area, day))
-	# Single celestial body at a fixed panoramic coordinate; clip scanlines to glass.
-	var moon := Vector2(area.position.x+(1100.0-origin)/scale_x,area.position.y+area.size.y*(0.23+0.3*cos(game_hour*TAU/24.0)))
-	if world_left < 400.0: moon.x = area.position.x+area.size.x*fposmod(game_hour+6.0,12.0)/12.0
-	for dy in range(-22,23):
-		var half := sqrt(maxf(0.0,484.0-float(dy*dy)))
-		var strip := Rect2(moon.x-half,moon.y+dy,half*2,1).intersection(area)
-		if strip.has_area(): ink.draw_rect(strip,Color("ffd3a0"))
+	var bedroom := world_left < 400.0
+	ink.still("sky", game_hour, _draw_sky.bind(area, day, bedroom))
+	if not bedroom:
+		_draw_moon(area, area.position.x+(1100.0-origin)/scale_x)
 	var horizon := area.position.y+area.size.y*0.82
 	ink.draw_rect(Rect2(area.position.x,horizon,area.size.x,area.end.y-horizon),Color("234b60"))
 	for i in range(floori(origin/42.0)-1,ceili((origin+area.size.x*scale_x)/42.0)+1):
