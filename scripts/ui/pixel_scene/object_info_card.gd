@@ -500,16 +500,21 @@ func _wrap_info_lines(text: String, max_chars: int, max_lines: int) -> Array[Str
 	var compact := _compact_info_text(text)
 	while compact.find("  ") != -1:
 		compact = compact.replace("  ", " ")
+	# When the text was already compact, no word span can contain a
+	# shortened phrase. A whole-line replacement, trim or cut can change
+	# that, so resume fitting each prefix after the first such edit.
+	var unchanged := compact == text
 	var current := ""
 	for word in compact.split(" ", false):
-		var candidate := word if current.is_empty() else "%s %s" % [current, word]
-		if candidate.length() <= max_chars or current.is_empty():
-			current = _fit_info_line(candidate, max_chars)
-			continue
-		lines.append(current)
-		if lines.size() == max_lines:
-			return lines
-		current = _fit_info_line(word, max_chars)
+		if not current.is_empty() and current.length() + 1 + word.length() > max_chars:
+			lines.append(current)
+			if lines.size() == max_lines:
+				return lines
+			current = ""
+		current = word if current.is_empty() else current + " " + word
+		if not unchanged or current.length() > max_chars or current.strip_edges() != current or INFO_TEXT_REPLACEMENTS.has(current):
+			current = _fit_info_line(current, max_chars)
+			unchanged = false
 	if not current.is_empty():
 		lines.append(current)
 	return lines
