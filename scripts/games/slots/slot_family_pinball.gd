@@ -43,25 +43,24 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 	var result: Array = MathScript.clone_grid(grid)
 	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
 	var row_count := maxi(1, int(machine.get("row_count", 1)))
-	var center_row := clampi(row_count / 2, 0, row_count - 1)
 	var classification := str(entry.get("classification", "zero_loss"))
 	var placement: Dictionary = {}
 	MathScript.fill_nonpaying_grid(result, rng, MathScript.grid_seed(result, 17, 31, 9973), _pinball_fill_symbol)
 	match classification:
 		"near_miss":
 			var line_info := _random_payline(reel_count, row_count, mini(3, reel_count), rng)
-			var cells: Array = JsonCoerceScript._copy_array(line_info.get("cells", []))
+			var cells: Array = line_info.cells
 			for index in range(cells.size()):
 				var cell: Dictionary = cells[index]
 				MathScript.set_cell(result, int(cell.get("reel", 0)), int(cell.get("row", 0)), "PINBALL" if index < 2 else _safe_pinball_fill_symbol(int(cell.get("reel", 0)), int(cell.get("row", 0)), "PINBALL"))
-			placement = {"kind": "tease", "symbol": "PINBALL", "cells": cells.slice(0, mini(2, cells.size())), "line_index": int(line_info.get("line_index", center_row))}
+			placement = {"kind": "tease", "symbol": "PINBALL", "cells": cells.slice(0, mini(2, cells.size())), "line_index": line_info.line_index}
 		"replay", "ldw":
 			var line_info := _random_payline(reel_count, row_count, mini(3, reel_count), rng)
-			var cells: Array = JsonCoerceScript._copy_array(line_info.get("cells", []))
+			var cells: Array = line_info.cells
 			for cell in cells:
 				MathScript.set_cell(result, int(cell.get("reel", 0)), int(cell.get("row", 0)), "CHERRY")
-			_stop_pinball_extension(result, int(line_info.get("line_index", center_row)), cells, "CHERRY")
-			placement = {"kind": "line", "symbol": "CHERRY", "cells": cells, "line_index": int(line_info.get("line_index", center_row))}
+			_stop_pinball_extension(result, line_info, "CHERRY")
+			placement = {"kind": "line", "symbol": "CHERRY", "cells": cells, "line_index": line_info.line_index}
 		"true_win":
 			var format_id := str(machine.get("format_id", "classic_3_reel"))
 			var win_plan: Dictionary = _pinball_true_win_plan(reel_count, format_id, rng, definition)
@@ -70,13 +69,13 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 			var wild_cell_index := int(win_plan.get("wild_cell_index", -1))
 			var wild_symbol := str(win_plan.get("wild_symbol", "DOUBLE"))
 			var line_info := _random_payline(reel_count, row_count, win_count, rng)
-			var cells: Array = JsonCoerceScript._copy_array(line_info.get("cells", []))
+			var cells: Array = line_info.cells
 			for index in range(cells.size()):
 				var cell: Dictionary = cells[index]
 				var placed_symbol := wild_symbol if index == wild_cell_index else symbol
 				MathScript.set_cell(result, int(cell.get("reel", 0)), int(cell.get("row", 0)), placed_symbol)
-			_stop_pinball_extension(result, int(line_info.get("line_index", center_row)), cells, symbol)
-			placement = {"kind": "line", "symbol": symbol, "cells": cells, "line_index": int(line_info.get("line_index", center_row))}
+			_stop_pinball_extension(result, line_info, symbol)
+			placement = {"kind": "line", "symbol": symbol, "cells": cells, "line_index": line_info.line_index}
 		"bonus":
 			var cells: Array = MathScript.random_cells(reel_count, row_count, mini(3, reel_count * row_count), rng)
 			for cell in cells:
@@ -85,7 +84,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 	if not placement.is_empty():
 		entry["forced_placement"] = placement
 	if classification != "bonus":
-		_sanitize_pinball_grid(result, definition, MathScript.protected_cell_lookup(JsonCoerceScript._copy_array(placement.get("cells", []))))
+		_sanitize_pinball_grid(result, definition, MathScript.protected_cell_lookup(placement.get("cells", [])))
 	return result
 
 
@@ -338,25 +337,17 @@ func _random_payline(reel_count: int, row_count: int, count: int, rng: RngStream
 	}
 
 
-func _stop_pinball_extension(grid: Array, line_index: int, cells: Array, symbol: String) -> void:
-	if cells.is_empty() or grid.is_empty():
+func _stop_pinball_extension(grid: Array, line_info: Dictionary, symbol: String) -> void:
+	# _random_payline builds one contiguous span of reels.
+	var start: int = line_info.start_reel
+	var end: int = start + line_info.cells.size()
+	if grid.is_empty() or (start == 0 and end >= grid.size()):
 		return
-	var row_count := MathScript.first_reel_height(grid)
-	var min_reel := grid.size()
-	var max_reel := -1
-	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		var reel_index := int(cell.get("reel", -1))
-		min_reel = mini(min_reel, reel_index)
-		max_reel = maxi(max_reel, reel_index)
-	for stop_reel in [min_reel - 1, max_reel + 1]:
+	var rows := MathScript.payline_rows(grid.size(), MathScript.first_reel_height(grid), line_info.line_index)
+	for stop_reel in [mini(start, grid.size()) - 1, end]:
 		if stop_reel < 0 or stop_reel >= grid.size():
 			continue
-		var stop_cells: Array = MathScript.payline_cells_from(grid.size(), row_count, line_index, stop_reel, 1)
-		if stop_cells.is_empty():
-			continue
-		var stop_cell: Dictionary = JsonCoerceScript._copy_dict(stop_cells[0])
-		var stop_row := int(stop_cell.get("row", 0))
+		var stop_row := int(rows[stop_reel])
 		var column: Array = grid[stop_reel] if typeof(grid[stop_reel]) == TYPE_ARRAY else []
 		if stop_row >= 0 and stop_row < column.size():
 			var current_symbol := str(column[stop_row])
