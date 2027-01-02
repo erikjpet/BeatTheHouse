@@ -2262,7 +2262,8 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 		if local_casino_room_move:
 			result = await travel_generator.prepare_staged_player_grand_casino_room(candidate, target_id, frame_boundary)
 		else:
-			result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary)
+			# Publication takes the room from the candidate itself.
+			result = await travel_generator.prepare_staged_player_world_travel(candidate, target_id, frame_boundary, false)
 	if bool(result.get("ok", false)):
 		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
 	await frame_boundary
@@ -2305,7 +2306,7 @@ func _prepare_native_travel_with_modules(travel_generator: RunGenerator, candida
 	if not clock_failure.is_empty():
 		return clock_failure
 	var result := travel_generator.enter_grand_casino_room_result_with_caller_rollback(candidate, target_id) if local_move \
-		else travel_generator.prepare_player_world_travel(candidate, target_id)
+		else travel_generator.prepare_player_world_travel(candidate, target_id, false)
 	if not bool(result.get("ok", false)):
 		return result
 	var scripts := {}

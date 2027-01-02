@@ -274,9 +274,9 @@ func _trusted_scenario_install_data(run_state: RunState, environment_data: Dicti
 	return {"ok": true, "environment": install_data, "scenario_definition": definition, "errors": []}
 
 
-func prepare_player_world_travel(run_state: RunState, target_id: String) -> Dictionary:
+func prepare_player_world_travel(run_state: RunState, target_id: String, include_room := true) -> Dictionary:
 	var source_id := run_state.current_world_node_id()
-	var result := travel_environment_result_with_caller_rollback(run_state, target_id, true)
+	var result: Dictionary = _travel_environment_result_steps.call(run_state, target_id, true, true, Signal(), include_room)
 	if bool(result.get("ok", false)):
 		run_state.prime_world_room_storage_projections([source_id, target_id])
 	return result
@@ -286,9 +286,9 @@ func travel_environment_result_with_caller_rollback(run_state: RunState, target_
 	return _travel_environment_result_steps.call(run_state, target_archetype_id, target_prevalidated, true)
 
 
-func prepare_staged_player_world_travel(run_state: RunState, target_id: String, frame_boundary: Signal) -> Dictionary:
+func prepare_staged_player_world_travel(run_state: RunState, target_id: String, frame_boundary: Signal, include_room := true) -> Dictionary:
 	var source_id := run_state.current_world_node_id()
-	var result := await _travel_environment_result_steps(run_state, target_id, true, true, frame_boundary)
+	var result := await _travel_environment_result_steps(run_state, target_id, true, true, frame_boundary, include_room)
 	if bool(result.get("ok", false)):
 		for node_id: String in [source_id, target_id]:
 			await frame_boundary
@@ -300,7 +300,7 @@ func travel_environment_result(run_state: RunState, target_archetype_id: String,
 	return _travel_environment_result_steps.call(run_state, target_archetype_id, target_prevalidated, false)
 
 
-func _travel_environment_result_steps(run_state: RunState, target_archetype_id: String, target_prevalidated: bool, caller_owns_rollback: bool, frame_boundary: Signal = Signal()) -> Dictionary:
+func _travel_environment_result_steps(run_state: RunState, target_archetype_id: String, target_prevalidated: bool, caller_owns_rollback: bool, frame_boundary: Signal = Signal(), include_room := true) -> Dictionary:
 	if run_state == null:
 		return {"ok": false, "errors": ["Travel requires an active run."], "environment": {}}
 	var source_id := run_state.current_world_node_id()
@@ -333,7 +333,7 @@ func _travel_environment_result_steps(run_state: RunState, target_archetype_id: 
 	return {
 		"ok": true,
 		"errors": [],
-		"environment": run_state.current_environment.duplicate(true),
+		"environment": run_state.current_environment.duplicate(true) if include_room else {},
 		"source_id": source_id,
 		"target_id": arrived_id,
 		"scenario_finalized": true,
