@@ -370,14 +370,29 @@ func coach_lifecycle_snapshot() -> Dictionary:
 	}
 
 
+func _restore_overlay_order(control: Control, snapshot: Dictionary) -> bool:
+	var saved: Variant = snapshot.get("ref")
+	if not saved is Control or saved != control:
+		return false
+	var parent := control.get_parent()
+	var saved_parent: Variant = snapshot.get("parent_ref")
+	if saved_parent is Node and saved_parent == parent:
+		var index := int(snapshot.get("parent_index", control.get_index()))
+		parent.move_child(control, clampi(index, 0, maxi(0, parent.get_child_count() - 1)))
+	return true
+
+
+func _restore_focus_owner(snapshot: Dictionary) -> bool:
+	var owner: Variant = snapshot.get("focus_ref")
+	if not owner is Control or not is_instance_valid(owner) or not owner.is_inside_tree() or owner.is_queued_for_deletion():
+		return false
+	owner.grab_focus()
+	return true
+
+
 func restore_coach_lifecycle_snapshot(snapshot: Dictionary) -> void:
-	var restored_coach: Variant = snapshot.get("ref", null)
-	if not (restored_coach is Control) or app.coach_overlay != restored_coach:
+	if not _restore_overlay_order(app.coach_overlay, snapshot):
 		return
-	var restored_parent: Variant = snapshot.get("parent_ref", null)
-	if restored_parent is Node and app.coach_overlay.get_parent() == restored_parent:
-		var restored_index := clampi(int(snapshot.get("parent_index", app.coach_overlay.get_index())), 0, maxi(0, (restored_parent as Node).get_child_count() - 1))
-		(restored_parent as Node).move_child(app.coach_overlay, restored_index)
 	app.coach_overlay.seen = FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("seen", {}))
 	app.coach_overlay.queued_lessons = FoundationMain.JsonCoerceScript._copy_array(snapshot.get("queued_lessons", []))
 	app.coach_overlay.queued_ids = FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("queued_ids", {}))
@@ -414,10 +429,7 @@ func restore_coach_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		app.coach_overlay.ok_button.text = str(snapshot.get("ok_text", ""))
 		app.coach_overlay.ok_button.disabled = bool(snapshot.get("ok_disabled", false))
 	_restore_controls(_coach_controls(), snapshot.get("controls", []))
-	var restored_focus: Variant = snapshot.get("focus_ref", null)
-	if restored_focus is Control and is_instance_valid(restored_focus) and (restored_focus as Control).is_inside_tree() and not (restored_focus as Control).is_queued_for_deletion():
-		(restored_focus as Control).grab_focus()
-	elif bool(snapshot.get("focus_was_ok", false)) and app.coach_overlay.ok_button != null:
+	if not _restore_focus_owner(snapshot) and bool(snapshot.get("focus_was_ok", false)) and app.coach_overlay.ok_button != null:
 		app.coach_overlay.ok_button.grab_focus()
 	app.coach_overlay.restore_attention_tween_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("attention", {})))
 
@@ -546,13 +558,8 @@ func _talk_dock_lifecycle_snapshot() -> Dictionary:
 
 
 func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
-	var restored_dock: Variant = snapshot.get("ref", null)
-	if not (restored_dock is Control) or app.talk_dock != restored_dock:
+	if not _restore_overlay_order(app.talk_dock, snapshot):
 		return
-	var restored_parent: Variant = snapshot.get("parent_ref", null)
-	if restored_parent is Node and app.talk_dock.get_parent() == restored_parent:
-		var restored_index := clampi(int(snapshot.get("parent_index", app.talk_dock.get_index())), 0, maxi(0, (restored_parent as Node).get_child_count() - 1))
-		(restored_parent as Node).move_child(app.talk_dock, restored_index)
 	app.talk_dock.restore_attention_tween_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_array(snapshot.get("attention_tweens", [])))
 	app.talk_dock.entry = FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("entry", {}))
 	app.talk_dock.option = FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("option", {}))
@@ -625,10 +632,7 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		app.talk_dock.portrait_model.set_process(bool(snapshot.get("portrait_processing", false)))
 	layout.apply()
 	app.talk_dock.set_process(bool(snapshot.get("processing", false)))
-	var restored_focus: Variant = snapshot.get("focus_ref", null)
-	if restored_focus is Control and is_instance_valid(restored_focus) and (restored_focus as Control).is_inside_tree() and not (restored_focus as Control).is_queued_for_deletion():
-		(restored_focus as Control).grab_focus()
-	else:
+	if not _restore_focus_owner(snapshot):
 		var choice_focus_path: Array = snapshot["choice_focus_path"]
 		if choice_focus_path.size() == 2 and app.talk_dock.choice_list != null:
 			var response_index := int(choice_focus_path[0])
