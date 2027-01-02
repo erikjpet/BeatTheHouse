@@ -3296,10 +3296,6 @@ func current_coach_snapshot() -> Dictionary:
 	return coach_overlay.current_snapshot() if coach_overlay != null else {"visible": false}
 
 
-func current_start_menu_snapshot() -> Dictionary:
-	return view_snapshots.current_start_menu_snapshot()
-
-
 func current_accessibility_snapshot() -> Dictionary:
 	return ui_style.current_accessibility_snapshot()
 
@@ -3310,10 +3306,6 @@ func current_event_choice_popup_snapshot() -> Dictionary:
 
 func current_talk_dock_snapshot() -> Dictionary:
 	return view_snapshots.current_talk_dock_snapshot()
-
-
-func current_item_found_popup_snapshot() -> Dictionary:
-	return view_snapshots.current_item_found_popup_snapshot()
 
 
 func current_conclusion_animation_snapshot() -> Dictionary:
@@ -3906,10 +3898,6 @@ func _refresh_run_menu() -> void:
 
 func _configure_coach_for_run() -> void:
 	coach_guidance.configure_coach_for_run()
-
-
-func current_run_menu_snapshot() -> Dictionary:
-	return status_hud.current_run_menu_snapshot()
 
 
 func _run_status_hud_model() -> Dictionary:
