@@ -10,6 +10,9 @@ var cursor: Dictionary = {}
 var visits := {}
 var captions: Array[Dictionary] = []
 var _caption_revision := 0
+var _caption_options := {}
+var _caption_font_revision := -1
+var _caption_view_width := -1.0
 
 
 func _ready() -> void:
@@ -24,6 +27,7 @@ func _ready() -> void:
 func set_run_report_replay(frames: Array, reduced: bool, segments: Array = []) -> void:
 	super(frames,reduced,segments)
 	visits.clear()
+	_caption_options.clear()
 	for i in frames.size():
 		var id := str(frames[i].get("node_id",""))
 		if id.is_empty(): continue
@@ -44,7 +48,12 @@ func _place_captions() -> void:
 	_caption_revision += 1
 	captions.clear()
 	if size.x<8 or size.y<8: return
-	var font := ThemeDB.fallback_font
+	var font := _label_font()
+	# Only the anchor and its neighbours move during a pan or zoom.
+	if _caption_font_revision != _label_revision or _caption_view_width != size.x:
+		_caption_view_width = size.x
+		_caption_font_revision = _label_revision
+		_caption_options.clear()
 	var used: Array[Rect2] = []
 	for id in visits:
 		if node_screen_position_cache.has(id):
@@ -54,15 +63,18 @@ func _place_captions() -> void:
 		if not node_screen_position_cache.has(id): continue
 		var at: Vector2 = node_screen_position_cache[id]
 		if not Rect2(Vector2.ZERO,size).has_point(at): continue
-		var first: int = visits[id][0]
-		var label := str(replay_keyframes[first].get("label",id))
-		var dims := Vector2(minf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12,size.x*0.40),23)
-		var offsets := [Vector2(20,-dims.y/2),Vector2(-20-dims.x,-dims.y/2),Vector2(-dims.x/2,-20-dims.y),Vector2(-dims.x/2,27)]
-		for offset: Vector2 in offsets:
-			var r := Rect2(at+offset,dims)
+		if not _caption_options.has(id):
+			var first: int = visits[id][0]
+			var label := str(replay_keyframes[first].get("label",id))
+			var dims := Vector2(minf(font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12,size.x*0.40),23)
+			var offsets := [Vector2(20,-dims.y/2),Vector2(-20-dims.x,-dims.y/2),Vector2(-dims.x/2,-20-dims.y),Vector2(-dims.x/2,27)]
+			_caption_options[id] = {"label": label, "dims": dims, "offsets": offsets}
+		var options: Dictionary = _caption_options[id]
+		for offset: Vector2 in options.offsets:
+			var r := Rect2(at+offset,options.dims)
 			if not Rect2(Vector2(2,2),size-Vector2(4,4)).encloses(r): continue
 			if _overlaps_stop_or_caption(used, r): continue
-			captions.append({"id":id,"rect":r,"label":label})
+			captions.append({"id":id,"rect":r,"label":options.label})
 			used.append(r.grow(2))
 			break
 
