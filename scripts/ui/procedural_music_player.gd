@@ -212,7 +212,6 @@ var _thread_cache_key: String = ""
 var _queued_generation := {}
 var _music_fx_target: Dictionary = {}
 var _music_fx_live: Dictionary = {}
-var _music_fx_input_snapshot: Dictionary = {}
 var _stem_players: Dictionary = {}
 var _state_layer_players: Dictionary = {}
 var _state_layer_roles: Dictionary = {}
@@ -916,13 +915,13 @@ func update_music_state(music_state: Dictionary) -> void:
 	_set_adaptive_tempo_target(float(music_state.get("heat", music_state.get("suspicion_level", 0.0))))
 	_consume_music_events(_last_music_state)
 	var effective_state := _music_state_with_event_envelope_at_beat(_last_music_state, _adaptive_tempo_transport_beats)
-	_music_fx_input_snapshot = _normalize_music_fx_input(effective_state)
-	_music_fx_target = _music_fx_vector_from_input(_music_fx_input_snapshot)
+	var fx_input := _normalize_music_fx_input(effective_state)
+	_music_fx_target = _music_fx_vector_from_input(fx_input)
 	if audio_calm:
 		_music_fx_target = _calm_music_fx_vector(_music_fx_target)
 	if _music_fx_live.is_empty():
 		_music_fx_live = _music_fx_target.duplicate(true)
-	_update_music_mix_state(effective_state)
+	_update_music_mix_state(effective_state, false, fx_input)
 
 
 func schedule_music_outcome_event(event_value: Dictionary) -> Dictionary:
@@ -1728,7 +1727,6 @@ func _running_headless() -> bool:
 
 
 func _reset_music_fx() -> void:
-	_music_fx_input_snapshot = _normalize_music_fx_input({})
 	_music_fx_target = _neutral_music_fx_vector()
 	_music_fx_live = _neutral_music_fx_vector()
 	_apply_music_fx_vector(_music_fx_live, true)
@@ -2089,8 +2087,8 @@ func _set_live_mix_profile(profile: Dictionary) -> void:
 		_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), true)
 
 
-func _update_music_mix_state(music_state: Dictionary, at_boundary: bool = false) -> void:
-	_music_mix_input_snapshot = _normalize_music_mix_input(music_state)
+func _update_music_mix_state(music_state: Dictionary, at_boundary: bool = false, fx_input: Dictionary = {}) -> void:
+	_music_mix_input_snapshot = _normalize_music_mix_input(music_state, fx_input)
 	_requested_layer_state = MusicStateLayersScript.select_state(_music_mix_input_snapshot)
 	var next_target := _music_mix_vector_from_input(_music_mix_input_snapshot)
 	if audio_calm:
@@ -2965,8 +2963,10 @@ static func _neutral_music_fx_vector() -> Dictionary:
 	}
 
 
-static func _normalize_music_mix_input(music_state: Dictionary) -> Dictionary:
-	var fx_input := _normalize_music_fx_input(music_state)
+static func _normalize_music_mix_input(music_state: Dictionary, fx_input: Dictionary = {}) -> Dictionary:
+	# Bar boundaries and travel previews can request a mix on their own.
+	if fx_input.is_empty():
+		fx_input = _normalize_music_fx_input(music_state)
 	var debt_items := _copy_array_static(music_state.get("debt", music_state.get("debt_items", [])))
 	var overdue_count := int(music_state.get("overdue_debt_count", 0))
 	var active_debt_count := int(music_state.get("debt_count", debt_items.size()))
