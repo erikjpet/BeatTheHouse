@@ -12,7 +12,7 @@ const WRAP_EDGES := [0.0,512.0/1728.0,0.5,1376.0/1728.0,1.0]
 const UNIT := Rect2(0,0,1,1)
 
 static var _insert_strips: Array[Dictionary] = []
-static var _wells: Array[Array] = []
+static var _wells: Array[Dictionary] = []
 
 
 static func project(x: float, y: float, z: float) -> Vector2:
@@ -108,15 +108,13 @@ static func _tray(c, frame: Rect2, item: Dictionary, remaining: int, pack: Textu
 		_prepare_insert()
 	var unit_uv := _corners(UNIT)
 	for i in 4:
-		for panel: Dictionary in _wells[i]:
+		var well := _wells[i]
+		for panel: Dictionary in well.panels:
 			var shade: float = panel.shade
 			_face(c,frame,panel.face,Color(shade,shade,shade,ink.a),paperboard,unit_uv)
 		if i>=4-remaining:
-			var face := pack_footprint(i)
-			_face(c,frame,face,ink,pack,PackedVector2Array([Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]))
-			var stamp := Profile.STOCK.stamp_corners("pack",printed)
-			for k in 4: stamp[k]=_blend(face,Vector2(stamp[k].y,1.0-stamp[k].x))
-			Profile.STOCK.stamp(c,"pack",printed,frame,ink.a,stamp)
+			_face(c,frame,well.pack,ink,pack,PackedVector2Array([Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]))
+			Profile.STOCK.stamp(c,"pack",printed,frame,ink.a,well.stamp)
 	for strip in _insert_strips:
 		_face(c,frame,strip.face,Color(0.94,0.94,0.94,ink.a),paperboard,strip.uv)
 
@@ -133,7 +131,11 @@ static func _prepare_insert() -> void:
 			var side := _side(mouth,floor_quad,edge)
 			if (side[1]-side[0]).cross(side[3]-side[0])>=0: continue
 			panels.append({"face":side,"shade":0.68 if edge==0 else 0.81})
-		_wells.append(panels)
+		# All inner packs use the same stamp placement, whatever the edition.
+		var face := pack_footprint(i)
+		var stamp := Profile.STOCK.stamp_corners("pack", {"inner_pack":true})
+		for k in 4: stamp[k]=_blend(face,Vector2(stamp[k].y,1.0-stamp[k].x))
+		_wells.append({"panels":panels, "pack":face, "stamp":stamp})
 	var insert := SHELL.grow(-0.014)
 	var first := _slot(0)
 	var last := _slot(3)
