@@ -1049,7 +1049,7 @@ func carry_capacity() -> int:
 func carried_count(include_tickets := true) -> int:
 	var used := 0
 	for id in carried_instance_ids():
-		used += _space(_owned_instance(int(id)))
+		used += _space(_owned_instance_view(int(id)))
 	if include_tickets:
 		used += ticket_shelf().packed.size() + ticket_shelf().container_packed.size()
 	return used
@@ -2708,7 +2708,14 @@ func _filtered_packed_ids(store: Dictionary, starter_card_id := 0) -> Array:
 	if values.is_empty() and starter_card_id <= 0:
 		return []
 	var owned: Array = store.owned_instances if store.get("owned_instances") is Array else []
-	var remaining := _eligible_loadout_ids(owned)
+	# Live loadouts usually refer to just a few of the items at Home.
+	# During restore or with duplicate IDs, check all records as before.
+	var candidates := owned
+	if is_same(store, _store) and _owned_instance_index.size() == owned.size() and values.size() < owned.size():
+		candidates = []
+		for value in values:
+			candidates.append(_owned_instance_index.get(int(value)))
+	var remaining := _eligible_loadout_ids(candidates)
 	var result: Array = []
 	for value in values:
 		var id := int(value)
