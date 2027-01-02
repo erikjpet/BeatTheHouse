@@ -54,7 +54,6 @@ static func control_row(badges: Array, glyph_size: int = DEFAULT_GLYPH_SIZE) -> 
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell_box.add_child(icon)
 		var label := Label.new()
-		label.text = tooltip
 		label.visible = false
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -66,6 +65,7 @@ static func control_row(badges: Array, glyph_size: int = DEFAULT_GLYPH_SIZE) -> 
 		cell_box.add_child(label)
 		cell.mouse_entered.connect(func() -> void:
 			cell.custom_minimum_size = Vector2(expanded_width, row_height)
+			label.text = tooltip
 			label.visible = true
 		)
 		cell.mouse_exited.connect(func() -> void:
