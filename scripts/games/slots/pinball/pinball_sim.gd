@@ -916,8 +916,12 @@ func flipper_arm(i: int, when: float) -> Vector2:
 func _resolve_flippers(ball: int, fraction: float) -> void:
 	for i in flipper_positions.size():
 		var pivot := flipper_positions[i]
-		var arm := flipper_arm(i,tick+fraction)
 		var offset := positions[ball]-pivot
+		# Bound the whole stroke with the widest part of the rubber.
+		var reach := BAT_LENGTH + flipper_radii[i] + ball_radius + EPSILON
+		if offset.length_squared() > reach * reach:
+			continue
+		var arm := flipper_arm(i,tick+fraction)
 		var along := clampf(offset.dot(arm)/arm.length_squared(),0.0,1.0)
 		var delta := offset-arm*along
 		var radius := ball_radius+flipper_radii[i]*(1.0-0.37*along)
