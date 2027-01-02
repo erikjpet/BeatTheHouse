@@ -383,8 +383,19 @@ func with_drained_transitions(environment: Dictionary, state_fingerprint_key: St
 	var shell := environment.duplicate(false)
 	shell.erase("game_states")
 	var game_inputs := _game_authority_input_view(environment)
-	if shell != expected or var_to_bytes(shell) != var_to_bytes(expected) \
-			or game_inputs != _authority_game_inputs or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
+	if shell != expected or game_inputs != _authority_game_inputs:
+		return null
+	# Encode the detached publication alongside the live room on desktop.
+	var pending: Array[PackedByteArray] = []
+	var task := -1
+	if Thread.is_main_thread() and not OS.has_feature("web") and OS.get_processor_count() > 2:
+		task = WorkerThreadPool.add_task(func(): pending.append(var_to_bytes(expected)), true)
+	var live_bytes := var_to_bytes(shell)
+	if task >= 0:
+		WorkerThreadPool.wait_for_task_completion(task)
+	var expected_bytes := var_to_bytes(expected) if pending.is_empty() else pending[0]
+	if live_bytes != expected_bytes \
+			or var_to_bytes(game_inputs) != var_to_bytes(_authority_game_inputs) \
 			or not _matches_surface(EnvironmentPlacementScript.surface_map(environment)):
 		return null
 	var publication: RefCounted = get_script().new({}, {}, true)
