@@ -218,10 +218,11 @@ func _pinball_true_win_plan(reel_count: int, format_id: String, rng: RngStream, 
 	var safe_reels := maxi(1, reel_count)
 	var config: Dictionary = _pinball_config(definition)
 	var symbols: Dictionary = CatalogScript.symbols_by_id(config)
-	var profiles_by_format: Dictionary = JsonCoerceScript._copy_dict(config.get("true_win_profiles", {}))
-	var raw_profiles: Array = JsonCoerceScript._dictionary_array(profiles_by_format.get(format_id, []))
+	var profiles_value: Variant = config.get("true_win_profiles")
+	var profiles_by_format: Dictionary = profiles_value if profiles_value is Dictionary else {}
+	var raw_profiles: Array = JsonCoerceScript._dictionary_array(profiles_by_format.get(format_id), false)
 	if raw_profiles.is_empty() and format_id != "classic_3_reel":
-		raw_profiles = JsonCoerceScript._dictionary_array(profiles_by_format.get("line_5x3", []))
+		raw_profiles = JsonCoerceScript._dictionary_array(profiles_by_format.get("line_5x3"), false)
 	var candidates: Array = []
 	var minimum_count := mini(3, safe_reels)
 	for profile_value in raw_profiles:
@@ -232,10 +233,10 @@ func _pinball_true_win_plan(reel_count: int, format_id: String, rng: RngStream, 
 			continue
 		if symbol.is_empty() or not symbols.has(symbol) or _pinball_wild(symbol):
 			continue
-		var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(symbol, {}))
+		var symbol_def: Dictionary = symbols[symbol]
 		if str(symbol_def.get("role", "")) == "bonus_scatter":
 			continue
-		candidates.append(profile.duplicate(true))
+		candidates.append(profile)
 	if candidates.is_empty():
 		return _pinball_legacy_true_win_plan(safe_reels, format_id, rng)
 	var picked: Dictionary = MathScript.weighted_pick(candidates, rng)
