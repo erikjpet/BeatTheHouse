@@ -35,7 +35,8 @@ func draw(s, state: Dictionary) -> void:
 	if not state.mark_targets.is_empty() and deal.card_time < 0:
 		s.live(func() -> void: Sight.draw(s, state.eyes, int(s.surface_simulation_time_msec())))
 		s.surface_still("nails", _nails.bind(s, state))
-	s.surface_still("verdict", _verdict.bind(s, state))
+	if state.mark_fx.get("took", false) or not state.trick_verdict.is_empty():
+		s.surface_still("verdict", _verdict.bind(s, state))
 	s.surface_still("rail", Rail.draw.bind(s, state, dealing, settling), phase)
 
 

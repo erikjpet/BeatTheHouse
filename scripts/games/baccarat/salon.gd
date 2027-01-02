@@ -28,10 +28,12 @@ static func draw(s, state: Dictionary) -> void:
 		s.surface_still("cards", cards.bind(s, state))
 	if open:
 		s.live(func() -> void: Cheats.Sight.draw(s, state.eyes, int(s.surface_simulation_time_msec())))
-		s.surface_still("nails", Cheats.nails.bind(s, state, open))
+		if not state.mark_targets.is_empty() or not state.nick.is_empty() or state.mark_fx.get("took", false):
+			s.surface_still("nails", Cheats.nails.bind(s, state, open))
 	s.surface_still("cheats", Cheats.draw.bind(s, state, open))
 	s.surface_still("rail", rail.bind(s, state, open))
-	s.surface_still("verdict", Cheats.verdict.bind(s, state))
+	if not state.trick_verdict.is_empty():
+		s.surface_still("verdict", Cheats.verdict.bind(s, state.trick_verdict))
 	s.surface_still("guidance", guidance.bind(s, state))
 
 

@@ -130,7 +130,5 @@ static func shuffle(s, state: Dictionary, enabled: bool) -> void:
 		s.surface_label_centered(word, Rect2(206, 120, 440, 17), 12, Marks.NICK if state.follow else IVORY)
 
 
-static func verdict(s, state: Dictionary) -> void:
-	var shown: Dictionary = state.trick_verdict
-	if not shown.is_empty():
-		Sight.stamp(s, shown, shown.place + Vector2(0, 4), int(s.surface_simulation_time_msec()) - int(shown.at), 26)
+static func verdict(s, shown: Dictionary) -> void:
+	Sight.stamp(s, shown, shown.place + Vector2(0, 4), int(s.surface_simulation_time_msec()) - int(shown.at), 26)
