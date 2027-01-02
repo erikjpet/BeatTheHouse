@@ -180,6 +180,21 @@ static func random_line_cells(reel_count: int, row_count: int, count: int, rng: 
 	return line_cells_from(safe_reels, safe_rows, row, start_reel, target_count)
 
 
+# Cleanup and payout read the same paths. Each family keeps one grid shape.
+class Paylines:
+	var _shape := Vector2i.ZERO
+	var _lines: Array[Array] = []
+
+	func for_grid(reel_count: int, row_count: int) -> Array[Array]:
+		var shape := Vector2i(reel_count, row_count)
+		if shape != _shape:
+			_lines.clear()
+			for index in SlotRngMath.payline_count(row_count):
+				_lines.append(SlotRngMath.payline_rows(reel_count, row_count, index))
+			_shape = shape
+		return _lines
+
+
 static func payline_count(row_count: int) -> int:
 	var safe_rows := maxi(1, row_count)
 	if safe_rows <= 1:

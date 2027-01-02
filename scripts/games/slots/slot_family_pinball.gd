@@ -32,6 +32,9 @@ static var feature_script: Script:
 		return feature_script
 
 
+var _paylines := MathScript.Paylines.new()
+
+
 func outcome_table(machine: Dictionary, definition: Dictionary, _free_spin: bool) -> Array:
 	var config: Dictionary = _pinball_config(definition)
 	var table: Array = JsonCoerceScript._dictionary_array(config.get("outcome_table", []))
@@ -109,10 +112,9 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 	var safe_stake := maxi(1, stake)
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
 	var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
-	var row_count := MathScript.first_reel_height(grid)
 	var best := 0
-	for line_index in range(MathScript.payline_count(row_count)):
-		var line_symbols := _payline_symbols(grid, row_count, line_index)
+	for rows in _paylines.for_grid(grid.size(), MathScript.first_reel_height(grid)):
+		var line_symbols := _payline_symbols(grid, rows)
 		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
 			if not _can_start_pinball_line(line_symbols, start_index):
 				continue
@@ -292,8 +294,9 @@ func _sanitize_pinball_grid(grid: Array, definition: Dictionary, protected_cells
 func _break_pinball_win(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> bool:
 	var symbols: Dictionary = CatalogScript.symbols_by_id(_pinball_config(definition))
 	var row_count := MathScript.first_reel_height(grid)
-	for line_index in range(MathScript.payline_count(row_count)):
-		var line_symbols := _payline_symbols(grid, row_count, line_index)
+	var lines := _paylines.for_grid(grid.size(), row_count)
+	for line_index in lines.size():
+		var line_symbols := _payline_symbols(grid, lines[line_index])
 		for start_index in range(line_symbols.size() - MIN_LINE_MATCH + 1):
 			if not _can_start_pinball_line(line_symbols, start_index):
 				continue
@@ -368,8 +371,7 @@ func _pinball_fill_symbol(reel_index: int, row_index: int, seed: int) -> String:
 	return str(choices[posmod(seed + reel_index * 3 + row_index, choices.size())])
 
 
-func _payline_symbols(grid: Array, row_count: int, line_index: int) -> Array:
-	var rows := MathScript.payline_rows(grid.size(), row_count, line_index)
+func _payline_symbols(grid: Array, rows: Array) -> Array:
 	var symbols: Array = []
 	for reel in rows.size():
 		symbols.append(MathScript.cell_symbol(grid, reel, int(rows[reel])))
