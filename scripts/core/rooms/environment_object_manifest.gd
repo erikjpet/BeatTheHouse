@@ -599,7 +599,9 @@ static func _retained_scenario_rows(environment: Dictionary, existing: Dictionar
 		if (str(row.get("family", "")) == "scenario" \
 				or str(row.get("source_kind", "")) == "scenario_projection") \
 				and not _row_is_runtime_projection(row):
-			result.append(row.duplicate(true))
+			# Reconciliation already owns these rows. Validation only reads
+			# them, and inventory construction rebuilds the action list.
+			result.append(row)
 	return result
 
 
