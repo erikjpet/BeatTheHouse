@@ -11,6 +11,8 @@ const SHELL := Rect2(0,0,1,DEPTH)
 const WRAP_EDGES := [0.0,512.0/1728.0,0.5,1376.0/1728.0,1.0]
 const UNIT := Rect2(0,0,1,1)
 
+static var _insert_strips: Array[Dictionary] = []
+
 
 static func project(x: float, y: float, z: float) -> Vector2:
 	var across := x-0.5
@@ -118,6 +120,15 @@ static func _tray(c, frame: Rect2, item: Dictionary, remaining: int, pack: Textu
 			var stamp := Profile.STOCK.stamp_corners("pack",printed)
 			for k in 4: stamp[k]=_blend(face,Vector2(stamp[k].y,1.0-stamp[k].x))
 			Profile.STOCK.stamp(c,"pack",printed,frame,ink.a,stamp)
+	if _insert_strips.is_empty():
+		_prepare_insert()
+	for strip in _insert_strips:
+		_face(c,frame,strip.face,Color(0.94,0.94,0.94,ink.a),paperboard,strip.uv)
+
+
+# The tray stays rigid as the lid lifts and packs leave. Project the paper
+# between the four wells once, when a box first opens.
+static func _prepare_insert() -> void:
 	var insert := SHELL.grow(-0.014)
 	var first := _slot(0)
 	var last := _slot(3)
@@ -130,7 +141,7 @@ static func _tray(c, frame: Rect2, item: Dictionary, remaining: int, pack: Textu
 			var b := Vector2(xs[col+1],ys[row+1])
 			var strip := Rect2(a,b-a)
 			var uv := Rect2(a/SHELL.size,strip.size/SHELL.size)
-			_face(c,frame,_plane(strip,RIM),Color(0.94,0.94,0.94,ink.a),paperboard,_corners(uv))
+			_insert_strips.append({"face":_plane(strip,RIM), "uv":_corners(uv)})
 
 
 static func _cover(c, frame: Rect2, style: Profile, item: Dictionary, lift: float, ink: Color) -> void:
