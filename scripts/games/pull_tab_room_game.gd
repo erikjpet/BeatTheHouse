@@ -667,12 +667,6 @@ func _current_xray_target_for_deal(machine: Dictionary, deal_index: int, source_
 	return target
 
 
-func _tab_detector_active(machine: Dictionary, run_state: RunState) -> bool:
-	if not _run_has_item(run_state, TAB_DETECTOR_ITEM_ID):
-		return false
-	return bool(_pull_tab_item_state(machine).get("tab_detector_active", false))
-
-
 func _nearest_winner_column(machine: Dictionary, skip := -1) -> int:
 	var deals := _array_view(machine.get("deals", []))
 	var best := -1
@@ -702,29 +696,25 @@ func _closest_winner_offset(deal: Dictionary) -> int:
 	return -1
 
 
-func _tab_detector_purchase_heat(machine: Dictionary, ticket: Dictionary, run_state: RunState) -> int:
-	if not _tab_detector_active(machine, run_state) or int(ticket.get("payout", 0)) <= 0:
-		return 0
-	var item_state := _pull_tab_item_state(machine)
-	var trigger_count := maxi(0, int(item_state.get("tab_detector_heat_triggers", 0)))
-	var heat := TAB_DETECTOR_BASE_HEAT + trigger_count
-	item_state["tab_detector_heat_triggers"] = trigger_count + 1
-	machine["item_state"] = item_state
-	return heat
-
-
 func _apply_pull_tab_item_purchase_effects(machine: Dictionary, deal: Dictionary, ticket: Dictionary, deal_index: int, run_state: RunState) -> Dictionary:
 	# At this point the machine still contains the pre-purchase sleeves.
 	# A successful Peek stays on its column until that exact winning pull.
 	var item := _pull_tab_item_state(machine)
+	# A legacy single target may need a second pass after promotion to the list.
+	if not item.xray_target.is_empty() and (int(item.xray_target.get("ticket_number", 0)) <= 0
+			or item.xray_deal_index < 0 or item.xray_deal_index >= machine.deals.size()):
+		item = _pull_tab_item_state(machine)
+	var detector := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID) and bool(item.tab_detector_active)
 	var peek_hit := int(item.tab_detector_peek_highlight_index) == deal_index and int(ticket.payout) > 0
-	var scan_hit := int(ticket.payout) > 0 and _tab_detector_active(machine, run_state) and _nearest_winner_column(machine) == deal_index
+	var scan_hit := int(ticket.payout) > 0 and detector and _nearest_winner_column(machine) == deal_index
 	if peek_hit:
 		item.tab_detector_peek_highlight_index = -1
-		machine.item_state = item
-	var tarot_applied := _apply_tarot_if_armed(machine, deal, ticket, deal_index)
-	var xray_consumed := _mark_xray_target_if_consumed(machine, deal_index, ticket)
-	var detector_heat := _tab_detector_purchase_heat(machine, ticket, run_state)
+	var tarot_applied := _apply_tarot_if_armed(item, deal, ticket, deal_index)
+	var xray_consumed := _mark_xray_target_if_consumed(item, deal_index, ticket)
+	var detector_heat := 0
+	if detector and int(ticket.payout) > 0:
+		detector_heat = TAB_DETECTOR_BASE_HEAT + int(item.tab_detector_heat_triggers)
+		item.tab_detector_heat_triggers += 1
 	if not tarot_applied:
 		if xray_consumed and _sees_through(run_state):
 			ticket["read_mark"] = "X-RAY"
@@ -742,28 +732,22 @@ func _apply_pull_tab_item_purchase_effects(machine: Dictionary, deal: Dictionary
 	}
 
 
-func _mark_xray_target_if_consumed(machine: Dictionary, deal_index: int, ticket: Dictionary) -> bool:
-	var item_state := _pull_tab_item_state(machine)
+func _mark_xray_target_if_consumed(item_state: Dictionary, deal_index: int, ticket: Dictionary) -> bool:
 	var ticket_number := int(ticket.get("ticket_number_value", 0))
 	if ticket_number <= 0:
 		ticket_number = int(str(ticket.get("ticket_number", "")).replace("#", ""))
-	var targets := _dictionary_array(item_state.get("xray_targets", []))
-	for index in range(targets.size()):
-		var target: Dictionary = targets[index]
+	for target: Dictionary in item_state.xray_targets:
 		if bool(target.get("consumed", false)) or int(target.get("deal_index", -1)) != deal_index:
 			continue
 		if ticket_number != int(target.get("ticket_number", -1)):
 			continue
 		target["consumed"] = true
-		targets[index] = target
-		item_state["xray_targets"] = targets
-		machine["item_state"] = _sync_legacy_xray_fields(item_state)
+		_sync_legacy_xray_fields(item_state)
 		return true
 	return false
 
 
-func _apply_tarot_if_armed(machine: Dictionary, deal: Dictionary, ticket: Dictionary, deal_index: int) -> bool:
-	var item_state := _pull_tab_item_state(machine)
+func _apply_tarot_if_armed(item_state: Dictionary, deal: Dictionary, ticket: Dictionary, deal_index: int) -> bool:
 	if not bool(item_state.get("tarot_armed", false)):
 		return false
 	var read_count := maxi(1, int(item_state.get("tarot_read_count", TAROT_READING_COUNT)))
@@ -771,7 +755,6 @@ func _apply_tarot_if_armed(machine: Dictionary, deal: Dictionary, ticket: Dictio
 	_convert_ticket_to_tarot_loser(ticket, deal, deal_index, reading)
 	item_state["tarot_armed"] = false
 	item_state["last_tarot_ticket_id"] = str(ticket.get("id", ""))
-	machine["item_state"] = item_state
 	return true
 
 
