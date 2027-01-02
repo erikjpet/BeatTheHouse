@@ -1002,24 +1002,6 @@ func _card_bounds() -> Rect2:
 
 
 func rect_for_visible(object_rect: Rect2, card_size: Vector2, visible_rect: Rect2) -> Rect2:
-	var candidates := _object_info_candidate_rects(object_rect, card_size, visible_rect)
-	var exclusion_rect := object_rect.grow(GAP)
-	var best_rect := Rect2(visible_rect.position, card_size)
-	var best_score := INF
-	for index in range(candidates.size()):
-		var candidate: Rect2 = candidates[index]
-		var overlap_area := canvas._rect_overlap_area(candidate, exclusion_rect)
-		var center_delta := candidate.get_center().distance_squared_to(object_rect.get_center()) * 0.001
-		var score := overlap_area * 1000000.0 + center_delta + float(index) * 0.01
-		if score < best_score:
-			best_score = score
-			best_rect = candidate
-		if overlap_area <= 0.01:
-			return candidate
-	return best_rect
-
-
-func _object_info_candidate_rects(object_rect: Rect2, card_size: Vector2, visible_rect: Rect2) -> Array:
 	var center_y := object_rect.position.y + object_rect.size.y * 0.5 - card_size.y * 0.5
 	var center_x := object_rect.position.x + object_rect.size.x * 0.5 - card_size.x * 0.5
 	var right_x := object_rect.end.x + GAP
@@ -1040,19 +1022,31 @@ func _object_info_candidate_rects(object_rect: Rect2, card_size: Vector2, visibl
 		Vector2(visible_rect.position.x, below_y),
 		Vector2(visible_rect.end.x - card_size.x, below_y),
 	]
-	var candidates: Array = []
-	for position in raw_positions:
-		_append_unique_info_rect(candidates, canvas._clamp_rect_to_visible(Rect2(position, card_size), visible_rect))
-	if candidates.is_empty():
-		candidates.append(Rect2(visible_rect.position, card_size))
-	return candidates
-
-
-func _append_unique_info_rect(candidates: Array, rect: Rect2) -> void:
-	for existing in candidates:
-		if typeof(existing) == TYPE_RECT2 and (existing as Rect2).position.distance_squared_to(rect.position) < 0.01:
-			return
-	candidates.append(rect)
+	# Stop at the first clear position. Several choices can clamp to the
+	# same point, so only distinct positions count toward the tie break.
+	var exclusion_rect := object_rect.grow(GAP)
+	var best_rect := Rect2(visible_rect.position, card_size)
+	var best_score := INF
+	var tried: Array[Vector2] = []
+	for position: Vector2 in raw_positions:
+		var candidate := canvas._clamp_rect_to_visible(Rect2(position, card_size), visible_rect)
+		var repeated := false
+		for previous in tried:
+			if previous.distance_squared_to(candidate.position) < 0.01:
+				repeated = true
+				break
+		if repeated:
+			continue
+		var overlap_area := canvas._rect_overlap_area(candidate, exclusion_rect)
+		if overlap_area <= 0.01:
+			return candidate
+		var center_delta := candidate.get_center().distance_squared_to(object_rect.get_center()) * 0.001
+		var score := overlap_area * 1000000.0 + center_delta + float(tried.size()) * 0.01
+		if score < best_score:
+			best_score = score
+			best_rect = candidate
+		tried.append(candidate.position)
+	return best_rect
 
 
 func _text_width(title: String, lines: Array, object_type: String, font: Font) -> float:
