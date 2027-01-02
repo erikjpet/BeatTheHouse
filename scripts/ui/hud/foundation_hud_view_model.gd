@@ -128,7 +128,7 @@ static func run_status_model(run_state: RunState, data: Dictionary) -> Dictionar
 	if bool(pit_boss.get("active", false)):
 		status_icons.append({"id": "pit_boss", "icon": "alert", "label": "Pit boss", "tooltip": pit_boss_hud_text(pit_boss)})
 	if ["distressed", "recovery", "failed"].has(str(pressure.get("state", ""))):
-		status_icons.append({"id": "pressure", "icon": "danger", "label": "Pressure", "tooltip": objective_pressure_text(pressure)})
+		status_icons.append({"id": "pressure", "icon": "danger", "label": "Pressure", "tooltip": pressure_text})
 	if not save_failed and (bool(data.get("has_save", false)) or not str(data.get("save_status_message", "")).is_empty()):
 		status_icons.append(save_status_icon(false, save_text))
 	return {
@@ -319,7 +319,7 @@ static func boss_floor_status_key(suffix: String) -> String:
 
 
 static func objective_pressure_text(pressure: Dictionary) -> String:
-	return _pressure_status_text(pressure) if ["failed", "recovery", "distressed", "victory"].has(str(pressure.get("state", ""))) else ""
+	return PlayerTextScript.pressure_status_text(pressure) if ["failed", "recovery", "distressed", "victory"].has(str(pressure.get("state", ""))) else ""
 
 
 static func next_objective_option_for_state(state: String, objective: Dictionary, player_facing_text: Callable) -> Dictionary:
@@ -392,13 +392,6 @@ static func hud_short(text: String, max_length: int, player_facing_text: Callabl
 static func pit_boss_hud_text(status: Dictionary) -> String:
 	if not bool(status.get("active", false)): return ""
 	return "Pit boss: watching" if bool(status.get("watched", false)) else "Pit boss: turned away"
-
-
-static func _pressure_status_text(pressure: Dictionary) -> String:
-	var title := str(pressure.get("title", ""))
-	var summary := str(pressure.get("summary", ""))
-	if title.is_empty(): return summary
-	return title if summary.is_empty() or summary == title else "%s: %s" % [title, summary]
 
 
 static func _call_string(callback: Callable, value: String) -> String:

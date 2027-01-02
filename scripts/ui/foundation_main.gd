@@ -3827,7 +3827,7 @@ func _terminal_reward_selection_pending() -> bool:
 
 
 func _pressure_status_text(pressure: Dictionary) -> String:
-	return TerminalConsequenceViewModelScript.pressure_status_text(pressure)
+	return PlayerTextScript.pressure_status_text(pressure)
 
 
 func _run_failed_without_recovery() -> bool:

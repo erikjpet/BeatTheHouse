@@ -60,7 +60,7 @@ static func consequence_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 		"travel_summary": travel_summary(travel_choices),
 		"run_status": run_state.run_status,
 		"pressure": pressure,
-		"pressure_text": pressure_status_text(pressure),
+		"pressure_text": PlayerText.pressure_status_text(pressure),
 		"has_recent_consequence": has_recent,
 		"current_state_text": current_state_text,
 		"suspicion_text": suspicion_text,
@@ -282,14 +282,6 @@ static func outcome_message(result: Dictionary, player_facing_text: Callable) ->
 	if not message.is_empty(): return message
 	var messages := JsonCoerceScript._copy_array(result.get("messages", []))
 	return str(player_facing_text.call(str(messages[0])) if not player_facing_text.is_null() else messages[0]) if not messages.is_empty() else ""
-
-
-static func pressure_status_text(pressure: Dictionary) -> String:
-	if pressure.is_empty(): return ""
-	var title := str(pressure.get("title", ""))
-	var summary := str(pressure.get("summary", ""))
-	if title.is_empty(): return summary
-	return title if summary.is_empty() or summary == title else "%s: %s" % [title, summary]
 
 
 static func debt_summary(items: Array) -> String:

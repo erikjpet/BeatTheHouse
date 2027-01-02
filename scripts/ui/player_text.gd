@@ -150,6 +150,13 @@ static func format_game_clock(total_minutes: int, include_day: bool = true, day_
 	return "Day %d%s%s" % [int(floor(float(safe_minutes) / 1440.0)) + 1, day_separator, time_text]
 
 
+static func pressure_status_text(pressure: Dictionary) -> String:
+	var title := str(pressure.get("title", ""))
+	var summary := str(pressure.get("summary", ""))
+	if title.is_empty(): return summary
+	return title if summary.is_empty() or summary == title else "%s: %s" % [title, summary]
+
+
 static func format_players_card_progress(objective: Dictionary, label: String) -> String:
 	return "%s: %d/%d games, $%d/$%d segment net, heat %d/%d." % [
 		label,
