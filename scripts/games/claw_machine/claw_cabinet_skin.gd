@@ -144,7 +144,14 @@ static func _wheel_ball(c, t: Transform2D, spindle: Vector2) -> void:
 	oval(c,t,ball-Vector2(1.5,1.5),Vector2(2,2),Color("#fff6d9"))
 
 
+# Each pocket is three adjacent quads, even as the tilted wheel turns.
+static var _pocket_indices := PackedInt32Array([0,1,6, 0,6,7, 1,2,5, 1,5,6, 2,3,4, 2,4,5])
+static var _red := PackedColorArray([Color("#ad4846")])
+static var _black := PackedColorArray([Color("#252930")])
+
+
 static func roulette_wall(c, t: Transform2D, phase: float) -> void:
+	var ink: PaintLayers = c.ink
 	var line := t.x.length()
 	var outer := WHEEL_RADIUS*0.90
 	var inner := WHEEL_RADIUS*0.67
@@ -159,7 +166,7 @@ static func roulette_wall(c, t: Transform2D, phase: float) -> void:
 			var fraction := float(j)/3
 			sector[j] = t*wheel_point(Vector2.from_angle(lerpf(a,b,fraction))*outer,2)
 			sector[j+4] = t*wheel_point(Vector2.from_angle(lerpf(b,a,fraction))*inner,-3)
-		c.draw_colored_polygon(sector,Color("#ad4846") if i%2==0 else Color("#252930"))
+		ink.draw_triangles(sector,_red if i%2==0 else _black,_pocket_indices)
 		c.draw_line(sector[0],sector[-1],Color("#bb9c68"),maxf(0.6,line))
 	c.surface_still("wheel_center", _wheel_center.bind(c,t,inner), t)
 	for i in 8:
