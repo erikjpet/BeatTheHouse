@@ -107,6 +107,23 @@ static func plate(fill: Color, edge: Color, padding := 9) -> StyleBoxFlat:
 	return box
 
 
+# Each open receipt keeps its own plain labels. Insert the next used
+# line after this selection's headings and buttons, skipping blank copy.
+static func receipt_line(box: VBoxContainer, lines: Array[Label], index: int, text: String) -> int:
+	if text.strip_edges().is_empty():
+		return index
+	if index == lines.size():
+		var line := label(text, 14, INK)
+		lines.append(line)
+		box.add_child(line)
+	else:
+		var line := lines[index]
+		line.text = text
+		box.move_child(line, -1)
+		line.show()
+	return index + 1
+
+
 static func receipt() -> PanelContainer:
 	var paper := panel(PAPER, 18)
 	paper.draw.connect(_print_border.bind(paper))

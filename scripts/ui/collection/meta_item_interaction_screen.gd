@@ -413,18 +413,7 @@ func _add_detail_heading(text: String) -> void:
 
 
 func _add_detail_copy(text: String) -> void:
-	if text.strip_edges().is_empty():
-		return
-	if _next_line == _detail_lines.size():
-		var line := Counter.label(text, 14, Counter.INK)
-		_detail_lines.append(line)
-		_detail_box.add_child(line)
-	else:
-		var line := _detail_lines[_next_line]
-		line.text = text
-		_detail_box.move_child(line, -1)
-		line.show()
-	_next_line += 1
+	_next_line = Counter.receipt_line(_detail_box, _detail_lines, _next_line, text)
 
 
 func _render_sale_breakdown(item: Dictionary) -> void:
