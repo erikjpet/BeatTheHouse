@@ -338,7 +338,12 @@ func inspect_casino_fixture(object_data: Dictionary) -> bool:
 	if fixture_id == "cage_atm":
 		var atm: Dictionary = app.CageAtmViewModelScript.build(app.run_state)
 		app._show_message(str(atm.get("summary", "The ATM shows the house marker account.")))
-		app._refresh()
+		if not app.inventory_ui.read_only_room_stamp(FoundationMain.SCREEN_ENVIRONMENT).is_empty() \
+				and not app.room_catalog.environment_canvas_snapshot_is_stale() \
+				and object_data.get("inline_actions") == app._cage_atm_inline_actions():
+			app._refresh_over_room()
+		else:
+			app._refresh()
 		return true
 	if fixture_id == "host_desk":
 		app._show_environment_action_acknowledgement("The host desk points you toward Linda's barred counter in the Cage.")
