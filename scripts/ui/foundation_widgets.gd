@@ -55,26 +55,6 @@ static func variant_button(text: String, callback: Callable, variant: String = "
 	return button_node
 
 
-static func add_detail_row(stack: VBoxContainer, label_text: String, value_text: String, muted: bool = false) -> void:
-	var value := value_text.strip_edges()
-	if value.is_empty():
-		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", VisualStyle.SPACE_3)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_child(row)
-	var key := muted_label("%s:" % label_text.strip_edges(), VisualStyle.TYPE_CAPTION)
-	key.autowrap_mode = TextServer.AUTOWRAP_OFF
-	key.clip_text = true
-	key.custom_minimum_size = Vector2(VisualStyle.SPACE_8 * 3.0, 0)
-	key.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	row.add_child(key)
-	var value_label := muted_label(value, VisualStyle.TYPE_SMALL) if muted else label(value, VisualStyle.TYPE_SMALL)
-	value_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	value_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(value_label)
-
-
 static func add_card_button(stack: VBoxContainer, text: String, callback: Callable, disabled: bool = false, primary: bool = false) -> Button:
 	var button_node := button(text, callback)
 	button_node.disabled = disabled

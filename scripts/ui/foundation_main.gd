@@ -199,7 +199,6 @@ const RUN_UI_SCRIPT_PATHS := {
 	"OffersScript": "res://scripts/ui/foundation/dialogue/offers.gd",
 	"RoomEventsScript": "res://scripts/ui/foundation/rooms/events.gd",
 	"InventoryUiScript": "res://scripts/ui/foundation/menus/inventory_ui.gd",
-	"ObjectPanelScript": "res://scripts/ui/foundation/rooms/object_panel.gd",
 	"ScenarioActionsScript": "res://scripts/ui/foundation/rooms/scenario_actions.gd",
 	"SealedActionHostScript": "res://scripts/ui/sealed_action_host.gd",
 	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
@@ -625,10 +624,6 @@ var _travel_availability_memo: Dictionary = {}
 var _travel_choice_projection_clock := -1
 var world_map_canvas_snapshot_key: String = ""
 var rendered_character_offer_presence_stamp: int = 0
-var action_panel_refresh_scheduled := false
-var action_panel_refresh_generation_counter := 0
-var action_panel_refresh_active_generation := 0
-var pending_action_panel_object: Dictionary = {}
 var _room_catalog_publication: Array = []
 var _room_catalog_owner := ""
 var interactable_object_catalog_cache: Array = []
@@ -667,10 +662,6 @@ var consequence_result_label: Label
 var consequence_story_label: Label
 var consequence_cards_scroll: ScrollContainer
 var consequence_cards_list: BoxContainer
-var action_panel_container: PanelContainer
-var action_heading_label: Label
-var action_hint_label: Label
-var actions_list: VBoxContainer
 var room_focus_stage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas
@@ -727,12 +718,6 @@ var numbers_desk: RefCounted:
 		if numbers_desk == null:
 			numbers_desk = load("res://scripts/ui/foundation/rooms/numbers_desk.gd").new(self)
 		return numbers_desk
-var ObjectPanelScript: Script
-var object_panel: RefCounted:
-	get:
-		if object_panel == null:
-			object_panel = script_loader.create_controller("ObjectPanelScript")
-		return object_panel
 var OffersScript: Script
 var offers: RefCounted:
 	get:
@@ -2894,7 +2879,6 @@ func _refresh_after_game_selection() -> void:
 	_refresh_world_header()
 	status_hud.apply_hud_mode_visibility()
 	room_catalog.render_foundation_snapshots({}, null, room_catalog.room_view_is_current())
-	_schedule_action_panel_refresh()
 	talk_queue.refresh_talk_dock()
 	coach_guidance.schedule_game_coach_refresh_after_draw()
 
@@ -2928,14 +2912,7 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 	if show_run:
 		start_screen.hide()
 		run_screen.show()
-	var game_focus_mode := _is_game_focus_mode()
 	_refresh_world_header()
-	if action_panel_container != null:
-		action_panel_container.visible = false
-	if action_heading_label != null:
-		action_heading_label.text = "Game surface" if game_focus_mode else "Room objects"
-	if action_hint_label != null:
-		action_hint_label.text = "Use the visible surface controls. Click the selected action again to resolve." if game_focus_mode else "Click room objects to inspect. Double-click glowing objects to act."
 	var hud_model := status_hud.render_header()
 	if environment_header != null:
 		var scenario_presentation := ScenarioEngine.active_presentation(run_state.current_environment)
@@ -2956,7 +2933,6 @@ func _render_prepared_environment_details() -> void:
 
 func _render_prepared_environment_overlays() -> void:
 	talk_queue.refresh_talk_dock()
-	_schedule_action_panel_refresh()
 	city_travel.refresh_world_map_overlay()
 	game_audio.update_music()
 
@@ -2994,32 +2970,6 @@ func _refresh_world_header(selected_world_object_override: Dictionary = {}) -> v
 			title_label.text = "%s / %s" % [str(environment.get("display_name", environment.get("id", "Environment"))), str(selected_world_object.get("label", "Object"))]
 			summary_label.text = _world_object_summary_text(selected_world_object)
 	summary_label.max_lines_visible = 1 if game_focus_mode else 2
-
-
-func _render_action_panel(focused_object_override: Dictionary = {}) -> void:
-	object_panel.rebuild_actions(focused_object_override)
-
-
-func _schedule_action_panel_refresh(focused_object_override: Dictionary = {}) -> void:
-	if not focused_object_override.is_empty():
-		pending_action_panel_object = focused_object_override.duplicate(true)
-	else:
-		pending_action_panel_object = {}
-	if action_panel_refresh_scheduled:
-		return
-	action_panel_refresh_scheduled = true
-	action_panel_refresh_generation_counter += 1
-	action_panel_refresh_active_generation = action_panel_refresh_generation_counter
-	call_deferred("_flush_action_panel_refresh", action_panel_refresh_active_generation)
-
-
-func _flush_action_panel_refresh(expected_generation: int) -> void:
-	if expected_generation != action_panel_refresh_active_generation:
-		return
-	action_panel_refresh_scheduled = false
-	var focused_object := pending_action_panel_object
-	pending_action_panel_object = {}
-	_render_action_panel(focused_object)
 
 
 func _render_result_panel() -> void:
@@ -4394,24 +4344,6 @@ func _surface_panel_style() -> StyleBoxFlat:
 	style.content_margin_top = 0
 	style.content_margin_bottom = 0
 	return style
-
-
-func _begin_action_card(title: String, border: Color = VisualStyle.CYAN_2) -> VBoxContainer:
-	var panel := _panel_container(VisualStyle.DARK_2, border)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	actions_list.add_child(panel)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 5)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_child(stack)
-	var title_label := _label(title, 14)
-	_set_control_font_color(title_label, border)
-	stack.add_child(title_label)
-	return stack
-
-
-func _add_detail_row(stack: VBoxContainer, label_text: String, value_text: String, muted: bool = false) -> void:
-	FoundationWidgetsScript.add_detail_row(stack, label_text, value_text, muted)
 
 
 func _add_card_button(stack: VBoxContainer, text: String, callback: Callable, disabled: bool = false, primary: bool = false) -> Button:

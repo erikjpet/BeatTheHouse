@@ -546,8 +546,6 @@ func _refresh_focus(object_id: String, object_data: Dictionary, refresh_stale_ca
 		app.environment_canvas.set_selected_object(object_id, snap_to_target)
 		if app.run_state != null:
 			app._refresh_world_header(object_data)
-	if app.actions_list != null:
-		app._schedule_action_panel_refresh(object_data)
 
 
 func render_environment_canvas_snapshot() -> void:

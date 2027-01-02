@@ -228,9 +228,6 @@ func _capture_focus() -> Dictionary:
 		"hover": app.hover_target_id, "focus": app.focus_target_id,
 		"selected": app.selected_object_id, "rect": app.camera_focus_rect,
 		"point": app.camera_focus_point, "context": app.current_context_mode,
-		"scheduled": app.action_panel_refresh_scheduled,
-		"generation": app.action_panel_refresh_active_generation,
-		"object": app.pending_action_panel_object.duplicate(true),
 	}
 
 
@@ -241,9 +238,6 @@ func _restore_focus(state: Dictionary) -> void:
 	app.camera_focus_rect = state["rect"]
 	app.camera_focus_point = state["point"]
 	app.current_context_mode = state["context"]
-	app.action_panel_refresh_scheduled = state["scheduled"]
-	app.action_panel_refresh_active_generation = state["generation"]
-	app.pending_action_panel_object = state["object"].duplicate(true)
 
 
 func _capture_transition() -> Dictionary:

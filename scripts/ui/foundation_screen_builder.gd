@@ -704,37 +704,6 @@ static func build_run_screen(host: Variant) -> void:
 	host.game_surface_canvas.view_geometry_changed.connect(host.coach_guidance.sync_coach_game_surface_anchor_geometry)
 	host.room_focus_stage.install(host.environment_canvas, host.game_surface_canvas)
 
-	host.action_panel_container = host._panel_container(VisualStyle.DARK_3, VisualStyle.PINK)
-	host.action_panel_container.custom_minimum_size = Vector2.ZERO
-	host.action_panel_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.action_panel_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	host.action_panel_container.visible = false
-	visual_stack.add_child(host.action_panel_container)
-	var action_stack := VBoxContainer.new()
-	action_stack.add_theme_constant_override("separation", VisualStyle.SPACE_3)
-	action_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	action_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	host.action_panel_container.add_child(action_stack)
-	host.action_heading_label = host._label("Room objects", VisualStyle.TYPE_HEADING)
-	host._set_control_font_color(host.action_heading_label, VisualStyle.YELLOW)
-	action_stack.add_child(host.action_heading_label)
-	host.action_hint_label = host._label("Choose a game, answer trouble, buy gear, or move on.", VisualStyle.TYPE_BODY)
-	host.action_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host.action_hint_label.max_lines_visible = 2
-	host.action_hint_label.clip_text = true
-	action_stack.add_child(host.action_hint_label)
-	var action_scroll := ScrollContainer.new()
-	action_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	action_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	action_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	action_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	action_stack.add_child(action_scroll)
-	host.actions_list = VBoxContainer.new()
-	host.actions_list.add_theme_constant_override("separation", VisualStyle.SPACE_2 + VisualStyle.BORDER_HAIRLINE)
-	host.actions_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.actions_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	action_scroll.add_child(host.actions_list)
-
 	host.consequence_panel = host._panel_container(VisualStyle.DARK_2, VisualStyle.AMBER)
 	host.consequence_panel.custom_minimum_size = Vector2(VisualStyle.FLEXIBLE_SIZE, VisualStyle.FLEXIBLE_SIZE)
 	host.consequence_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
