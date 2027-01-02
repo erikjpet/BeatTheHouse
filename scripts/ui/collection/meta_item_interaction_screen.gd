@@ -386,7 +386,7 @@ func _apply_search(query_changed := false) -> void:
 		container["slots"] = slots
 		containers[0] = container
 		filtered["containers"] = containers
-	_surface.update_model(filtered)
+	_surface.update_model(filtered, query_changed)
 
 
 func _item_search_text(item: Dictionary) -> String:
