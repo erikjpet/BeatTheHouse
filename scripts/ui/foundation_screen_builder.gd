@@ -690,44 +690,11 @@ static func build_run_screen(host: Variant) -> void:
 	host.game_surface_canvas.view_geometry_changed.connect(host.coach_guidance.sync_coach_game_surface_anchor_geometry)
 	host.room_focus_stage.install(host.environment_canvas, host.game_surface_canvas)
 
-	host.consequence_panel = host._panel_container(VisualStyle.DARK_2, VisualStyle.AMBER)
-	host.consequence_panel.custom_minimum_size = Vector2(VisualStyle.FLEXIBLE_SIZE, VisualStyle.FLEXIBLE_SIZE)
-	host.consequence_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.consequence_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	host.consequence_panel.visible = false
-	hud_stack.add_child(host.consequence_panel)
-	var result_stack := VBoxContainer.new()
-	result_stack.add_theme_constant_override("separation", VisualStyle.SPACE_2 - VisualStyle.BORDER_HAIRLINE)
-	host.consequence_panel.add_child(result_stack)
-	host.consequence_heading_label = host._label("Recent consequence", VisualStyle.TYPE_BODY_LARGE + VisualStyle.BORDER_HAIRLINE)
-	host._set_control_font_color(host.consequence_heading_label, VisualStyle.AMBER)
-	result_stack.add_child(host.consequence_heading_label)
+	# Room feedback and consequence snapshots still read the last message.
 	host.message_label = host._label("", VisualStyle.TYPE_BODY_LARGE)
 	host.message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	host.message_label.visible = false
-	result_stack.add_child(host.message_label)
-	host.consequence_result_label = host._label("", VisualStyle.TYPE_BODY)
-	host.consequence_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host.consequence_result_label.visible = false
-	result_stack.add_child(host.consequence_result_label)
-	host.consequence_state_label = host._label("", VisualStyle.TYPE_BODY)
-	host.consequence_state_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host.consequence_state_label.visible = false
-	result_stack.add_child(host.consequence_state_label)
-	host.consequence_story_label = host._label("", VisualStyle.TYPE_BODY)
-	host.consequence_story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host.consequence_story_label.visible = false
-	result_stack.add_child(host.consequence_story_label)
-	host.consequence_cards_scroll = ScrollContainer.new()
-	host.consequence_cards_scroll.custom_minimum_size = Vector2(VisualStyle.FLEXIBLE_SIZE, VisualStyle.TOUCH_TARGET - VisualStyle.SPACE_1)
-	host.consequence_cards_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	host.consequence_cards_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	host.consequence_cards_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result_stack.add_child(host.consequence_cards_scroll)
-	host.consequence_cards_list = HBoxContainer.new()
-	host.consequence_cards_list.add_theme_constant_override("separation", VisualStyle.SPACE_3)
-	host.consequence_cards_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.consequence_cards_scroll.add_child(host.consequence_cards_list)
+	hud_stack.add_child(host.message_label)
 	host._apply_run_screen_layout()
 
 	host.heat_gain_feedback_overlay = host.HeatGainFeedbackOverlayScript.new()

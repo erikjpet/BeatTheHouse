@@ -81,27 +81,6 @@ func finish_conclusion_animation() -> void:
 	app.conclusion_animation_snapshot["active"] = false
 
 
-func refresh_consequence_labels() -> void:
-	var has_recent_consequence := false
-	if app.consequence_panel != null:
-		app.consequence_panel.visible = has_recent_consequence
-		app.consequence_panel.custom_minimum_size = Vector2(0, 0)
-	if app.consequence_heading_label != null:
-		app.consequence_heading_label.visible = has_recent_consequence
-	if app.message_label != null:
-		app.message_label.visible = false
-	if app.consequence_state_label != null:
-		app.consequence_state_label.visible = false
-	if app.consequence_result_label != null:
-		app.consequence_result_label.visible = false
-	if app.consequence_story_label != null:
-		app.consequence_story_label.visible = false
-	if app.consequence_cards_scroll != null:
-		app.consequence_cards_scroll.visible = has_recent_consequence
-	if app.consequence_cards_list != null and app.consequence_cards_list.get_child_count() > 0:
-		app._clear(app.consequence_cards_list)
-
-
 func victory_container_item_choices() -> Array:
 	if app.run_state == null or app.library == null:
 		return []

@@ -653,13 +653,6 @@ var status_label: Label
 var objective_label: Label
 var message_label: Label
 var save_status_label: Label
-var consequence_panel: PanelContainer
-var consequence_heading_label: Label
-var consequence_state_label: Label
-var consequence_result_label: Label
-var consequence_story_label: Label
-var consequence_cards_scroll: ScrollContainer
-var consequence_cards_list: BoxContainer
 var room_focus_stage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas
@@ -2925,7 +2918,6 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 func _render_prepared_environment_details() -> void:
 	report_view.refresh_environment_result_feedback()
 	run_ending.render_run_report()
-	_render_result_panel()
 
 
 func _render_prepared_environment_overlays() -> void:
@@ -2937,10 +2929,6 @@ func _render_prepared_environment_overlays() -> void:
 func _refresh_victory_report() -> void:
 	if _is_victory_screen() and environment_header != null:
 		run_ending.render_run_report()
-
-
-func _render_result_panel() -> void:
-	report_view.refresh_consequence_labels()
 
 
 func _set_current_screen(screen_id: String) -> void:

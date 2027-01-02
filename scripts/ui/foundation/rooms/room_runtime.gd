@@ -508,5 +508,4 @@ func refresh_runtime_environment_views() -> void:
 	app._style_hud_for_recent_consequence()
 	app.report_view.refresh_environment_result_feedback()
 	app.run_ending.render_run_report()
-	app._render_result_panel()
 	app.room_catalog.render_foundation_snapshots({}, null, keep_room_view)

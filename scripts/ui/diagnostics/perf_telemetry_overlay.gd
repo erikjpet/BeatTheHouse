@@ -2481,7 +2481,6 @@ func _measure_lb3_refresh_phases(mode: String) -> void:
 		"_apply_focus_layout",
 		"_refresh_environment_result_feedback",
 		"current_run_report_snapshot",
-		"_render_result_panel",
 		"_render_foundation_snapshots",
 		"_refresh_talk_dock",
 		"_refresh_world_map_overlay",
