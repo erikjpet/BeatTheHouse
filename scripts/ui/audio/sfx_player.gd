@@ -1493,6 +1493,9 @@ func _start_reel_loop(event_id: String = "reel_loop", volume_db: float = -13.0, 
 
 
 func _stop_reel_loop() -> void:
+	# Starting a loop sets its ID before playback or any Web retry.
+	if _surface_loop_event_id.is_empty():
+		return
 	if _surface_loop_fade_tween != null and _surface_loop_fade_tween.is_valid():
 		_surface_loop_fade_tween.kill()
 	_surface_loop_fade_tween = null
