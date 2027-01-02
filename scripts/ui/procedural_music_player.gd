@@ -60,7 +60,6 @@ const MUSIC_FX_EFFECT_TYPES := {
 const ADAPTIVE_TEMPO_BEATS_PER_BAR := 4
 const ADAPTIVE_TEMPO_BARS_PER_PHRASE := 4
 const ADAPTIVE_TEMPO_EPSILON := 0.0001
-const CHOREOGRAPHY_FILL_HISTORY_LIMIT := 16
 const MUSIC_SEND_BUS_PREFIX := "MusicSend"
 const SHOWDOWN_ROOM_DRIVE := 0.42
 const MUSIC_SEND_EFFECT_ORDER := ["band_pass", "delay", "distortion", "reverb", "compressor", "room_drive"]
@@ -295,11 +294,9 @@ var _adaptive_tempo_current_bpm := 82.0
 var _adaptive_tempo_target_bpm := 82.0
 var _adaptive_tempo_ratio := 1.0
 var _adaptive_tempo_source_heat := 0.0
-var _adaptive_tempo_slew_direction := "steady"
 var _adaptive_tempo_transport_beats := 0.0
 var _adaptive_tempo_restore_source_position := -1.0
 var _music_fx_pitch_wobble_scale := 1.0
-var _adaptive_tempo_debug_snapshot: Dictionary = {}
 var _pending_music_choreography_restore: Dictionary = {}
 var _music_choreography_recipe: Dictionary = {}
 var _music_choreography_profile_id := ""
@@ -312,10 +309,8 @@ var _music_choreography_role_target: Dictionary = {}
 var _music_choreography_role_live: Dictionary = {}
 var _music_choreography_transition: Dictionary = {}
 var _music_choreography_last_fill_bar := -9999
-var _music_choreography_fill_history: Array = []
 var _music_choreography_feature_release_bar := -1
 var _active_transition_fill_player: AudioStreamPlayer
-var _music_choreography_debug_snapshot: Dictionary = {}
 
 
 func _ready() -> void:
@@ -1289,7 +1284,6 @@ func _configure_adaptive_tempo(profile: Dictionary, stem_set: Dictionary = {}) -
 		_adaptive_tempo_current_bpm = _adaptive_tempo_base_bpm
 		_adaptive_tempo_target_bpm = _adaptive_tempo_base_bpm
 		_adaptive_tempo_transport_beats = 0.0
-		_adaptive_tempo_slew_direction = "steady"
 		if str(_pending_adaptive_tempo_restore.get("profile_id", "")) == profile_id:
 			_adaptive_tempo_current_bpm = clampf(float(_pending_adaptive_tempo_restore.get("current_bpm", _adaptive_tempo_base_bpm)), float(normalized.get("min_bpm", _adaptive_tempo_base_bpm)), float(normalized.get("max_bpm", _adaptive_tempo_base_bpm)))
 			_adaptive_tempo_target_bpm = clampf(float(_pending_adaptive_tempo_restore.get("target_bpm", _adaptive_tempo_base_bpm)), float(normalized.get("min_bpm", _adaptive_tempo_base_bpm)), float(normalized.get("max_bpm", _adaptive_tempo_base_bpm)))
@@ -1302,7 +1296,6 @@ func _configure_adaptive_tempo(profile: Dictionary, stem_set: Dictionary = {}) -
 	_set_adaptive_tempo_target(float(_last_music_state.get("heat", _last_music_state.get("suspicion_level", _adaptive_tempo_source_heat))))
 	_adaptive_tempo_ratio = _adaptive_tempo_current_bpm / maxf(1.0, _adaptive_tempo_base_bpm) if _adaptive_tempo_native_enabled else 1.0
 	_apply_adaptive_pitch_compensation()
-	_update_adaptive_tempo_debug_snapshot()
 
 
 static func _normalize_adaptive_tempo_profile(source: Dictionary, base_fallback: float) -> Dictionary:
@@ -1336,8 +1329,6 @@ static func _normalize_adaptive_tempo_profile(source: Dictionary, base_fallback:
 		"release_seconds": maxf(0.001, float(source.get("release_seconds", 9.0))),
 		"hysteresis_bpm": maxf(0.0, float(source.get("hysteresis_bpm", 0.18))),
 		"stakes_classification": str(source.get("stakes_classification", "")),
-		"native_processing": str(source.get("native_processing", "player_rate_shared_bus_pitch_compensation")),
-		"web_fallback": str(source.get("web_fallback", "fixed_base_bpm")),
 	}
 
 
@@ -1375,16 +1366,13 @@ func _advance_adaptive_tempo(delta: float) -> void:
 	var safe_delta := maxf(0.0, delta)
 	if not _adaptive_tempo_native_enabled or _adaptive_tempo_profile.is_empty():
 		_adaptive_tempo_ratio = 1.0
-		_adaptive_tempo_slew_direction = "steady"
 		if _state_layer_streams.is_empty() and safe_delta > 0.0 and (not _current_stem_set.is_empty() or not _current_music_context.is_empty()):
 			_adaptive_tempo_transport_beats += (_adaptive_tempo_base_bpm / 60.0) * safe_delta
-		_update_adaptive_tempo_debug_snapshot()
 		return
 	var previous_bpm := _adaptive_tempo_current_bpm
 	var difference := _adaptive_tempo_target_bpm - previous_bpm
 	if absf(difference) <= ADAPTIVE_TEMPO_EPSILON or safe_delta <= 0.0:
 		_adaptive_tempo_current_bpm = _adaptive_tempo_target_bpm if absf(difference) <= ADAPTIVE_TEMPO_EPSILON else previous_bpm
-		_adaptive_tempo_slew_direction = "steady" if absf(difference) <= ADAPTIVE_TEMPO_EPSILON else "rising" if difference > 0.0 else "falling"
 	else:
 		var response_seconds := float(_adaptive_tempo_profile.get("attack_seconds", 6.0)) if difference > 0.0 else float(_adaptive_tempo_profile.get("release_seconds", 9.0))
 		var response_rate := absf(difference) / maxf(0.001, response_seconds)
@@ -1393,35 +1381,10 @@ func _advance_adaptive_tempo(delta: float) -> void:
 		var rate_limit := minf(float(_adaptive_tempo_profile.get("max_bpm_per_second", 0.5)), per_bar_rate)
 		var change := minf(absf(difference), minf(response_rate, rate_limit) * safe_delta)
 		_adaptive_tempo_current_bpm = previous_bpm + change * signf(difference)
-		_adaptive_tempo_slew_direction = "rising" if difference > 0.0 else "falling"
 	_adaptive_tempo_current_bpm = clampf(_adaptive_tempo_current_bpm, float(_adaptive_tempo_profile.get("min_bpm", _adaptive_tempo_base_bpm)), float(_adaptive_tempo_profile.get("max_bpm", _adaptive_tempo_base_bpm)))
 	_adaptive_tempo_ratio = _adaptive_tempo_current_bpm / maxf(1.0, _adaptive_tempo_base_bpm)
 	if _state_layer_streams.is_empty():
 		_adaptive_tempo_transport_beats += ((_adaptive_tempo_current_bpm + previous_bpm) * 0.5 / 60.0) * safe_delta
-	_update_adaptive_tempo_debug_snapshot()
-
-
-func _update_adaptive_tempo_debug_snapshot() -> void:
-	var beat_index := floori(_adaptive_tempo_transport_beats)
-	var bar_index := beat_index / ADAPTIVE_TEMPO_BEATS_PER_BAR
-	_adaptive_tempo_debug_snapshot["profile_id"] = _adaptive_tempo_profile_id
-	_adaptive_tempo_debug_snapshot["enabled"] = _adaptive_tempo_enabled
-	_adaptive_tempo_debug_snapshot["native_enabled"] = _adaptive_tempo_native_enabled
-	_adaptive_tempo_debug_snapshot["current_bpm"] = snappedf(_adaptive_tempo_current_bpm, 0.000001)
-	_adaptive_tempo_debug_snapshot["target_bpm"] = snappedf(_adaptive_tempo_target_bpm, 0.000001)
-	_adaptive_tempo_debug_snapshot["ratio"] = snappedf(_adaptive_tempo_ratio, 0.000001)
-	_adaptive_tempo_debug_snapshot["slew_direction"] = _adaptive_tempo_slew_direction
-	_adaptive_tempo_debug_snapshot["source_heat"] = snappedf(_adaptive_tempo_source_heat, 0.0001)
-	_adaptive_tempo_debug_snapshot["min_bpm"] = float(_adaptive_tempo_profile.get("min_bpm", _adaptive_tempo_base_bpm))
-	_adaptive_tempo_debug_snapshot["max_bpm"] = float(_adaptive_tempo_profile.get("max_bpm", _adaptive_tempo_base_bpm))
-	_adaptive_tempo_debug_snapshot["transport_beats"] = snappedf(_adaptive_tempo_transport_beats, 0.000001)
-	_adaptive_tempo_debug_snapshot["transport_beat"] = beat_index
-	_adaptive_tempo_debug_snapshot["transport_bar"] = bar_index
-	_adaptive_tempo_debug_snapshot["transport_phrase"] = bar_index / ADAPTIVE_TEMPO_BARS_PER_PHRASE
-	_adaptive_tempo_debug_snapshot["live_beat_seconds"] = 60.0 / maxf(1.0, _adaptive_tempo_current_bpm)
-	_adaptive_tempo_debug_snapshot["live_bar_seconds"] = 60.0 * float(ADAPTIVE_TEMPO_BEATS_PER_BAR) / maxf(1.0, _adaptive_tempo_current_bpm)
-	_adaptive_tempo_debug_snapshot["processing"] = str(_adaptive_tempo_profile.get("native_processing", "player_rate_shared_bus_pitch_compensation"))
-	_adaptive_tempo_debug_snapshot["fallback"] = str(_adaptive_tempo_profile.get("web_fallback", "fixed_base_bpm"))
 
 
 func _reset_adaptive_tempo() -> void:
@@ -1434,11 +1397,8 @@ func _reset_adaptive_tempo() -> void:
 	_adaptive_tempo_target_bpm = 82.0
 	_adaptive_tempo_ratio = 1.0
 	_adaptive_tempo_source_heat = 0.0
-	_adaptive_tempo_slew_direction = "steady"
 	_adaptive_tempo_transport_beats = 0.0
 	_music_fx_pitch_wobble_scale = 1.0
-	_adaptive_tempo_debug_snapshot.clear()
-	_update_adaptive_tempo_debug_snapshot()
 
 
 func _apply_adaptive_pitch_compensation() -> void:
@@ -1477,7 +1437,6 @@ func _configure_music_choreography(profile: Dictionary, stem_set: Dictionary = {
 	_music_choreography_last_source_bar = -1
 	_music_choreography_last_fill_bar = -9999
 	_music_choreography_transition = {}
-	_music_choreography_fill_history = []
 	_music_choreography_feature_release_bar = -1
 	var restored := str(_pending_music_choreography_restore.get("profile_id", "")) == profile_id
 	if restored:
@@ -1495,7 +1454,6 @@ func _configure_music_choreography(profile: Dictionary, stem_set: Dictionary = {
 	else:
 		_set_music_choreography_stage(stage, true)
 	_music_choreography_next_boundary_bar = int(stage.get("next_boundary_bar", -1))
-	_update_music_choreography_debug_snapshot()
 
 
 func _advance_music_choreography(delta: float) -> void:
@@ -1526,7 +1484,6 @@ func _advance_music_choreography(delta: float) -> void:
 		var live := float(_music_choreography_role_live.get(role, 1.0))
 		var target := float(_music_choreography_role_target.get(role, 1.0))
 		_music_choreography_role_live[role] = lerpf(live, target, amount)
-	_update_music_choreography_debug_snapshot()
 
 
 func _process_music_choreography_bar() -> void:
@@ -1620,17 +1577,6 @@ func _start_music_choreography_transition_if_due() -> void:
 	for role in ["drums_low", "drums_high", "drums_high_double"]:
 		_music_choreography_role_target[role] = 0.0
 	var fill_id := str(_music_choreography_transition.get("fill_id", ""))
-	var history := {
-		"token": str(_music_choreography_transition.get("token", "")),
-		"fill_id": fill_id,
-		"start_bar": _music_choreography_visit_bar,
-		"destination_bar": int(_music_choreography_transition.get("destination_bar", -1)),
-		"quiet_fallback": bool(_music_choreography_transition.get("quiet_fallback", false)),
-		"request_id": str(_music_choreography_transition.get("request_id", "")),
-	}
-	_music_choreography_fill_history.append(history)
-	while _music_choreography_fill_history.size() > CHOREOGRAPHY_FILL_HISTORY_LIMIT:
-		_music_choreography_fill_history.pop_front()
 	if not fill_id.is_empty():
 		_music_choreography_last_fill_bar = _music_choreography_visit_bar
 		_play_transition_fill(fill_id)
@@ -1687,25 +1633,7 @@ func _reset_music_choreography() -> void:
 	_music_choreography_role_live = _music_choreography_role_target.duplicate(true)
 	_music_choreography_transition = {}
 	_music_choreography_last_fill_bar = -9999
-	_music_choreography_fill_history = []
 	_music_choreography_feature_release_bar = -1
-	_music_choreography_debug_snapshot.clear()
-	_update_music_choreography_debug_snapshot()
-
-
-func _update_music_choreography_debug_snapshot() -> void:
-	_music_choreography_debug_snapshot["profile_id"] = _music_choreography_profile_id
-	_music_choreography_debug_snapshot["enabled"] = not _music_choreography_recipe.is_empty()
-	_music_choreography_debug_snapshot["visit_bar"] = _music_choreography_visit_bar
-	_music_choreography_debug_snapshot["stage_id"] = _music_choreography_stage_id
-	_music_choreography_debug_snapshot["stage_index"] = _music_choreography_stage_index
-	_music_choreography_debug_snapshot["next_boundary_bar"] = _music_choreography_next_boundary_bar
-	_music_choreography_debug_snapshot["role_target"] = _music_choreography_role_target
-	_music_choreography_debug_snapshot["role_live"] = _music_choreography_role_live
-	_music_choreography_debug_snapshot["scheduled_transition"] = _music_choreography_transition
-	_music_choreography_debug_snapshot["last_fill_bar"] = _music_choreography_last_fill_bar
-	_music_choreography_debug_snapshot["fill_history"] = _music_choreography_fill_history
-	_music_choreography_debug_snapshot["feature_release_bar"] = _music_choreography_feature_release_bar
 
 
 func _normalized_choreography_role_gains(value: Variant) -> Dictionary:
