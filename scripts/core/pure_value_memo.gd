@@ -11,7 +11,7 @@ static var _operations: Dictionary = {}
 ## Borrowed hits must stay local to a read-only comparison.
 ## A short key can narrow the search for order-independent inputs.
 ## Hits still compare the entire input, including nested records.
-static func get_value(operation: StringName, input: Variant, compute: Callable, mode := Mode.COPY, short_key: Variant = null) -> Variant:
+static func get_value(operation: StringName, input: Variant, compute: Callable, mode := Mode.COPY, short_key: Variant = null, sorted_json_key := false) -> Variant:
 	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return compute.call()
 	var key := var_to_bytes(input if short_key == null else short_key)
@@ -22,7 +22,15 @@ static func get_value(operation: StringName, input: Variant, compute: Callable, 
 	var entries: Array = _operations.get_or_add(operation, [])
 	for index in range(entries.size() - 1, -1, -1):
 		var cached: Array = entries[index]
-		if cached[0] != key or cached[1] != input:
+		if cached[0] != key:
+			# A save can reorder nested keys. For sorted JSON, check both
+			# the full input and the exact encoding of the lookup fields.
+			if not sorted_json_key or cached[1] != input:
+				continue
+			if JSON.stringify(short_key) != JSON.stringify(bytes_to_var(cached[0])):
+				continue
+			cached[0] = key
+		elif cached[1] != input:
 			continue
 		if index != entries.size() - 1:
 			entries.remove_at(index)

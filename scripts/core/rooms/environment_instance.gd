@@ -917,7 +917,7 @@ static func _layout_digests(
 	lookup["active_entries"] = metadata
 	return PureValueMemo.get_value(&"layout_digests", [memo_source, supplied_map_digest],
 		_compute_layout_digests.bind(signature_source, supplied_map_digest),
-		PureValueMemo.Mode.COPY, [lookup, supplied_map_digest])
+		PureValueMemo.Mode.COPY, [lookup, supplied_map_digest], memo_source.surface_map is Array)
 
 
 static func _compute_layout_digests(source: Dictionary, supplied_map_digest: String) -> Dictionary:
