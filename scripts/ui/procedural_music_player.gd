@@ -261,7 +261,6 @@ var _music_fx_runtime_bus_index := -1
 var _music_fx_runtime_indices: Dictionary = {}
 var _music_send_players: Dictionary = {}
 var _feature_send_players: Dictionary = {}
-var _music_send_matrix: Dictionary = {}
 var _last_music_state: Dictionary = {}
 var _music_event_envelope: Dictionary = {}
 var _last_big_win_event_token := ""
@@ -2500,18 +2499,21 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 		_set_effect_property(effect, "soft_clip_db", 1.0)
 		_set_effect_property(effect, "soft_clip_ratio", 8.0)
 		AudioServer.set_bus_effect_enabled(bus_index, limiter_index, true)
-	var send_vector := vector.duplicate()
-	send_vector["distortion_drive"] = distortion_drive
-	_configure_music_send_effects(send_vector, state_fx)
-	_music_send_matrix = _music_send_matrix_from_vector(vector)
-	_music_send_matrix = _merge_authored_send_preferences(_music_send_matrix, _current_stem_set)
-	_apply_music_outcome_reverb_to_send_matrix(_music_send_matrix, _adaptive_tempo_transport_beats)
-	_apply_music_send_matrix(_scaled_music_send_matrix(_music_send_matrix, 0.72), _current_feature_stem_set, _feature_send_players, true)
-	if not _state_layer_streams.is_empty() and not WebAudioBridgeScript.available():
-		var volumes := _music_role_volume_db_map(_music_mix_live)
-		_balance_state_sends(_music_send_matrix, state_fx, volumes)
-		_apply_role_volumes(volumes)
-	_apply_music_send_matrix(_music_send_matrix, _current_stem_set, _music_send_players, false)
+	# Web routes its sends in the browser. Only the native players
+	# use these buses and the corresponding per-track gains.
+	if not WebAudioBridgeScript.available():
+		var send_vector := vector.duplicate()
+		send_vector["distortion_drive"] = distortion_drive
+		_configure_music_send_effects(send_vector, state_fx)
+		var sends := _music_send_matrix_from_vector(vector)
+		sends = _merge_authored_send_preferences(sends, _current_stem_set)
+		_apply_music_outcome_reverb_to_send_matrix(sends, _adaptive_tempo_transport_beats)
+		_apply_music_send_matrix(_scaled_music_send_matrix(sends, 0.72), _current_feature_stem_set, _feature_send_players, true)
+		if not _state_layer_streams.is_empty():
+			var volumes := _music_role_volume_db_map(_music_mix_live)
+			_balance_state_sends(sends, state_fx, volumes)
+			_apply_role_volumes(volumes)
+		_apply_music_send_matrix(sends, _current_stem_set, _music_send_players, false)
 	var wobble_cents := clampf(float(vector.get("pitch_wobble_cents", 0.0)), 0.0, 18.0)
 	_music_fx_pitch_wobble_scale = 1.0
 	if wobble_cents > 0.001:
@@ -2541,7 +2543,7 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 
 func _configure_music_send_effects(vector: Dictionary, state_fx: Dictionary) -> void:
 	ensure_music_send_bus_graph()
-	if _state_layer_live.has("state_showdown") and not WebAudioBridgeScript.available():
+	if _state_layer_live.has("state_showdown"):
 		var room := _music_send_effect("room_drive")
 		var scale := _showdown_room_scale()
 		_set_effect_property(room, "pre_gain", -linear_to_db(scale))
@@ -2699,7 +2701,7 @@ static func _merge_authored_send_preferences(matrix: Dictionary, stem_set: Dicti
 
 
 func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players: Dictionary, feature: bool) -> void:
-	if _running_headless() or WebAudioBridgeScript.available():
+	if _running_headless():
 		return
 	var stems := JsonCoerceScript._copy_dict(stem_set.get("stems", {}))
 	var phase_group := "feature_sends" if feature else "venue_sends"
