@@ -285,11 +285,7 @@ func _enqueue_game_hook_followup_dialogue(result: Dictionary, game_id: String, h
 	var dialogue := app.library.dialogue(dialogue_id)
 	if dialogue.is_empty():
 		return false
-	var speaker := FoundationMain.JsonCoerceScript._copy_dict(dialogue.get("speaker", {}))
-	var speaker_override := FoundationMain.JsonCoerceScript._copy_dict(request.get("speaker", {}))
-	for override_key in speaker_override.keys():
-		speaker[override_key] = speaker_override[override_key]
-	speaker = app._resolve_character_speaker(app.talk_queue.normalized_talk_speaker(speaker), event_id, str(speaker.get("voice_line_key", "")))
+	var speaker: Dictionary = app.talk_queue.dialogue_speaker(dialogue.get("speaker"), event_id, request.get("speaker", {}))
 	var source_object_id := str(request.get("source_object_id", "")).strip_edges()
 	var context := {
 		"trigger": "game_hook_followup",

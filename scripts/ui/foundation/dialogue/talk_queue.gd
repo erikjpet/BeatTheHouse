@@ -455,6 +455,14 @@ func _talk_speaker_from_patron(patron: Dictionary, patron_index: int, event_defi
 	}
 
 
+func dialogue_speaker(source: Variant, encounter_id: String, overrides: Variant = null) -> Dictionary:
+	var speaker: Dictionary = source if source is Dictionary else {}
+	if overrides is Dictionary:
+		speaker = speaker.duplicate(true)
+		speaker.merge(overrides.duplicate(true), true)
+	return app._resolve_character_speaker(normalized_talk_speaker(speaker), encounter_id, str(speaker.get("voice_line_key", "")))
+
+
 func normalized_talk_speaker(speaker: Dictionary) -> Dictionary:
 	var role := str(speaker.get("role", "stranger")).strip_edges().to_lower()
 	if role not in ContentLibrary.TALK_SPEAKER_ROLES:

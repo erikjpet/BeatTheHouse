@@ -63,11 +63,7 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 	var summary_override := str(source_data.get("dialogue_summary", "")).strip_edges()
 	if not summary_override.is_empty():
 		context["summary_override"] = summary_override
-	var speaker := FoundationMain.JsonCoerceScript._copy_dict(dialogue.get("speaker", {}))
-	var speaker_override := FoundationMain.JsonCoerceScript._copy_dict(source_data.get("dialogue_speaker_override", {}))
-	for override_key in speaker_override.keys():
-		speaker[override_key] = speaker_override[override_key]
-	speaker = app._resolve_character_speaker(app.talk_queue.normalized_talk_speaker(speaker), clean_id, str(speaker.get("voice_line_key", "")))
+	var speaker: Dictionary = app.talk_queue.dialogue_speaker(dialogue.get("speaker"), clean_id, source_data.get("dialogue_speaker_override", {}))
 	var start_node := str(source_data.get("start_node", dialogue.get("start", ""))).strip_edges()
 	# Room dialogue only queues speech. The scalper can also change the machine.
 	var room_revision := 0
@@ -114,8 +110,7 @@ func enqueue_tutorial_dialogue_without_refresh(dialogue_id: String, node_id: Str
 	var dialogue := app.library.dialogue(dialogue_id)
 	if dialogue.is_empty() or not pending_event.is_empty():
 		return false
-	var speaker: Dictionary = dialogue.get("speaker", {}) if typeof(dialogue.get("speaker", {})) == TYPE_DICTIONARY else {}
-	speaker = app._resolve_character_speaker(app.talk_queue.normalized_talk_speaker(speaker), dialogue_id, str(speaker.get("voice_line_key", "")))
+	var speaker: Dictionary = app.talk_queue.dialogue_speaker(dialogue.get("speaker"), dialogue_id)
 	if not speaker_name.strip_edges().is_empty():
 		speaker["name"] = speaker_name.strip_edges()
 	var context := {
@@ -835,8 +830,7 @@ func _enqueue_normal_grand_host_greeting_without_refresh(preserve_recent_result_
 		return true
 	if not preserve_recent_result_feedback:
 		app._clear_recent_result_feedback()
-	var speaker: Dictionary = dialogue.get("speaker", {}) if typeof(dialogue.get("speaker", {})) == TYPE_DICTIONARY else {}
-	speaker = app._resolve_character_speaker(app.talk_queue.normalized_talk_speaker(speaker), NORMAL_GRAND_HOST_DIALOGUE_ID, str(speaker.get("voice_line_key", "")))
+	var speaker: Dictionary = app.talk_queue.dialogue_speaker(dialogue.get("speaker"), NORMAL_GRAND_HOST_DIALOGUE_ID)
 	var start_node := str(dialogue.get("start", "")).strip_edges()
 	var scenario_transition_message: String = app.scenario_actions.consume_scenario_transitions()
 	if not scenario_transition_message.is_empty():
