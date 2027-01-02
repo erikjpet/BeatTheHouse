@@ -674,7 +674,16 @@ func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> in
 	var key := _ready_slot_key(run) if action_id == "spin" else ""
 	if action_id == "blackjack_place_bet" and _ready_blackjack_quote(run):
 		key = "blackjack"
-	var candidate := run.detached_host_resolution_candidate(key) if not key.is_empty() else null
+	var slot_quote: bool = action_id == "spin" and not key.is_empty() and run.get_script() == RunState \
+			and _foundation.current_game.get_script().resource_path == GameModuleRegistry.SLOT_MODULE_PATH \
+			and _foundation.action_authority_contract.get("trusted_candidate_wager_method") == &"_machine_game_wager_cost_candidate"
+	var candidate := run.detached_host_resolution_candidate(key, slot_quote) if not key.is_empty() else null
+	if slot_quote:
+		# The quote reads the previous spin and its history. Storing the
+		# private ledger can strip pinball_view from the bonus dictionary.
+		var machine: Dictionary = candidate.current_environment.game_states[key]
+		if machine.get("active_bonus") is Dictionary:
+			machine["active_bonus"] = machine.active_bonus.duplicate(false)
 	if candidate == null:
 		candidate = _sealed_action_host_transaction_candidate(action_id)
 	if candidate == null:
