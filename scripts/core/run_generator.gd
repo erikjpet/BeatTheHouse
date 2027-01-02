@@ -405,7 +405,10 @@ func preview_environment(run_state: RunState, target_archetype_id: String = "", 
 	var target_archetype := _archetype_by_id(target_archetype_id.strip_edges())
 	var preview_state: RunState
 	if run_state.has_world_map() and str(target_archetype.get("kind", "")) != "home":
-		preview_state = run_state.detached_travel_preview_candidate()
+		if target_prevalidated and _preview_reads_current_cycle(run_state, target_archetype):
+			preview_state = run_state
+		else:
+			preview_state = run_state.detached_travel_preview_candidate()
 	else:
 		preview_state = RunState.new()
 		var preview_data := run_state.to_travel_preview_snapshot()
@@ -416,6 +419,18 @@ func preview_environment(run_state: RunState, target_archetype_id: String = "", 
 	else:
 		environment_data = next_environment(preview_state, target_archetype_id).to_dict()
 	return _travel_preview_environment_projection(environment_data)
+
+
+# Both scenario lookups return the retained selection before any writes.
+# Keep a private run for a new cycle, an unknown stop or a starting Home.
+func _preview_reads_current_cycle(run: RunState, archetype: Dictionary) -> bool:
+	if run.get_script() != RunState or archetype.is_empty() or _starts_at_home(run, archetype):
+		return false
+	var record := run.environment_situation_cycle(archetype.id)
+	var now := run.game_clock_minutes
+	var cycle := EnvironmentHours.scenario_cycle_status(archetype, now)
+	cycle = ScenarioVenueCycleScript.with_scenario_deadline(cycle, record, now)
+	return bool(cycle.active) and str(record.get("cycle_id", "")) == str(cycle.cycle_id)
 
 
 func _preview_world_environment_data(run_state: RunState, target_archetype_id: String, target_prevalidated: bool) -> Dictionary:
