@@ -248,8 +248,13 @@ func world_map_detail_view(location_id: String, selected_node_id: String) -> Dic
 
 # Keep the venue's appearance but replace in-run activities and exits.
 func _meta_room_data(archetype: Dictionary, rng: RngStream, location_id: String, exits: Array) -> Dictionary:
-	var instance := EnvironmentInstance.from_archetype(archetype, 1, rng, library, {})
+	# Empty homes need their original manifest revision, but no item
+	# slots to carry over. Bind the room once its containers are known.
+	var instance: EnvironmentInstance = EnvironmentInstance.from_archetype_in_steps.call(
+		archetype, 1, rng, library, {}, {}, Signal(), location_id == META_LOCATION_HOME)
 	var data: Dictionary = instance.to_dict()
+	if instance.object_manifest.is_empty():
+		EnvironmentInstance.reconcile_object_manifest(data, library)
 	data["world_node_id"] = location_id
 	data["world_map_travel"] = true
 	data["kind"] = location_id
