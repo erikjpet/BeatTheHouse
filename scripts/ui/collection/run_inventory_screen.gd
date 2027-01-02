@@ -64,6 +64,7 @@ var _detail_scroll: ScrollContainer
 var _title_label: Label
 var _summary_label: Label
 var _detail_box: VBoxContainer
+var _heading: ItemHeading
 var _effect_labels: Array[Label] = []
 var _close_button: Button
 var _small_screen_mode := false
@@ -153,6 +154,7 @@ func close() -> void:
 	if _container_surface != null and (was_visible or not _display_model.is_empty()):
 		_container_surface.update_model({})
 		FoundationWidgets.clear(_detail_box)
+		_heading = null
 		_effect_labels.clear()
 	if _panel != null:
 		_panel.position = Vector2.ZERO
@@ -597,9 +599,12 @@ func _action_tab(caption: String, callback: Callable, disabled := false, primary
 func _render_detail(item: Dictionary, merchant_mode: bool = false) -> void:
 	if _detail_box == null:
 		return
-	# Effect and usage lines share a style. Keep those labels in the tree
-	# while browsing, but replace item-specific actions and badge controls.
+	# Reuse the heading until the selection clears or accessibility restyles it.
+	if _heading != null and (item.is_empty() or _heading.title.has_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META)):
+		_heading = null
 	for child in _detail_box.get_children():
+		if child == _heading:
+			continue
 		if child is Label and child in _effect_labels:
 			child.hide()
 		else:
@@ -716,33 +721,44 @@ func _add_open_container_preview(item: Dictionary) -> void:
 	_detail_box.add_child(caption)
 
 
-func _add_selected_item_header(item: Dictionary) -> void:
-	var display_name := str(item.get("display_name", item.get("id", "Item")))
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 10)
-	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_detail_box.add_child(header)
-	var icon_frame := Counter.panel(Marquee.DECK, 4)
-	header.add_child(icon_frame)
+class ItemHeading extends HBoxContainer:
+	var frame := Counter.panel(Marquee.DECK, 4)
 	var icon := TextureRect.new()
-	icon.texture = _texture_for_item(item)
-	icon_frame.visible = icon.texture != null
-	icon.custom_minimum_size = Vector2(62, 62)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon_frame.add_child(icon)
-	var title_stack := VBoxContainer.new()
-	title_stack.add_theme_constant_override("separation", 4)
-	title_stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title_stack)
-	var title := Counter.label(display_name, 19, Counter.GOLD, true)
-	title_stack.add_child(title)
-	title_stack.add_child(Counter.label(_quick_facts(item), 13, Marquee.QUIET))
+	var title := Counter.label("", 19, Counter.GOLD, true)
+	var facts := Counter.label("", 13, Marquee.QUIET)
+	var behavior := Counter.label("", 14, Counter.CREAM)
+
+	func _init() -> void:
+		add_theme_constant_override("separation", 10)
+		size_flags_horizontal = SIZE_EXPAND_FILL
+		add_child(frame)
+		icon.custom_minimum_size = Vector2(62, 62)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = TEXTURE_FILTER_NEAREST
+		frame.add_child(icon)
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 4)
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		stack.size_flags_horizontal = SIZE_EXPAND_FILL
+		add_child(stack)
+		stack.add_child(title)
+		stack.add_child(facts)
+		stack.add_child(behavior)
+
+
+func _add_selected_item_header(item: Dictionary) -> void:
+	if _heading == null:
+		_heading = ItemHeading.new()
+		_detail_box.add_child(_heading)
+	_heading.icon.texture = _texture_for_item(item)
+	_heading.frame.visible = _heading.icon.texture != null
+	_heading.title.text = str(item.get("display_name", item.get("id", "Item")))
+	_heading.facts.text = _quick_facts(item)
 	var behavior := str(item.get("behavior_summary", "")).strip_edges()
-	if not behavior.is_empty() and behavior != str(item.get("use_instructions", behavior)).strip_edges():
-		title_stack.add_child(Counter.label(behavior, 14, Counter.CREAM))
+	_heading.behavior.visible = not behavior.is_empty() and behavior != str(item.get("use_instructions", behavior)).strip_edges()
+	if _heading.behavior.visible:
+		_heading.behavior.text = behavior
 
 
 func _add_section_header(title_text: String, help_text: String = "") -> void:
