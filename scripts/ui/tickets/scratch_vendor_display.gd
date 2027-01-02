@@ -101,7 +101,8 @@ func _draw() -> void:
 
 func _request_table_prints() -> Array[String]:
 	var requested: Array[String] = []
-	if OS.has_feature("web") or OS.has_feature("nothreads"):
+	# The headless renderer needs texture creation on the main thread.
+	if OS.has_feature("web") or OS.has_feature("nothreads") or DisplayServer.get_name() == "headless":
 		return requested
 	var cards := glass.duplicate()
 	if not (browsing and wallet_open):
