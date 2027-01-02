@@ -144,16 +144,16 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 		if current:
 			_badge_hit_entries = badge_entries
 		y += AttributeBadgeRowScript.canvas_height(BADGE_GLYPH_SIZE) + 4.0
-	var action_area_height := _selected_info_action_area_height(object_data, card.size.x - PADDING_X * 2.0) if expanded else 0.0
+	var entries: Array = []
+	var action_area_height := _fill_action_entries(info, card, entries)
 	var body_bottom := card.end.y - BOTTOM_PADDING
-	if action_area_height > 0.0:
+	if expanded and action_area_height > 0.0:
 		body_bottom -= ACTION_GAP + action_area_height
 	for line in lines:
 		if y > body_bottom:
 			break
 		ink.draw_string(font, Vector2(card.position.x + PADDING_X, y), canvas._fit_draw_text(str(line), font, 9, card.size.x - PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - PADDING_X * 2.0, 9, Color(Marquee.TEXT, opacity), 3, 0, 0, 2.0)
 		y += LINE_HEIGHT
-	var entries := action_entries_for_rect(info, card)
 	if not entries.is_empty():
 		var mouse_board_position := reveal.affine_inverse() * canvas._local_to_board_position(canvas.get_local_mouse_position())
 		for entry in entries:
@@ -754,16 +754,20 @@ func _action_entries_from_info(info: Dictionary) -> Array:
 
 
 func action_entries_for_rect(info: Dictionary, card: Rect2) -> Array:
-	if info.is_empty():
-		return []
-	var object_data: Dictionary = info.get("object", {})
-	if card.size.x <= 0.0 or card.size.y <= 0.0:
-		return []
-	var width := card.size.x - PADDING_X * 2.0
-	if width <= 0.0:
-		return []
-	var left := card.position.x + PADDING_X
 	var entries: Array = []
+	_fill_action_entries(info, card, entries)
+	return entries
+
+
+# Drawing also needs the height occupied by these buttons and their details.
+func _fill_action_entries(info: Dictionary, card: Rect2, entries: Array) -> float:
+	if info.is_empty():
+		return 0.0
+	var object_data: Dictionary = info.get("object", {})
+	var width := card.size.x - PADDING_X * 2.0
+	if width <= 0.0 or card.size.y <= 0.0:
+		return _selected_info_action_area_height(object_data, width)
+	var left := card.position.x + PADDING_X
 	var inline_actions := _selected_info_inline_actions(object_data)
 	if not inline_actions.is_empty():
 		var detail_heights: Array[float] = []
@@ -791,7 +795,7 @@ func action_entries_for_rect(info: Dictionary, card: Rect2) -> Array:
 					and bool(action_data.get("enabled", true)),
 			})
 			y += button_height + detail_height + INLINE_ACTION_GAP
-		return entries
+		return area_height
 	if _selected_info_has_single_action_button(object_data):
 		var action_height := _selected_info_action_height()
 		var available_actions := _selected_info_available_actions(object_data)
@@ -817,7 +821,8 @@ func action_entries_for_rect(info: Dictionary, card: Rect2) -> Array:
 			"selected": false,
 			"enabled": single_enabled,
 		})
-	return entries
+		return action_height
+	return 0.0
 
 
 func _selected_info_inline_action_detail(action_data: Dictionary) -> String:
