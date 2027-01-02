@@ -2209,6 +2209,8 @@ func _strategy_numeric_pay(hand: PackedInt32Array, pays: PackedInt64Array, wild_
 			achievable |= 1 << StrategyPay.THREE_KIND
 		if kings:
 			achievable |= 1 << StrategyPay.KINGS_OR_BETTER
+		if achievable == 0:
+			return 0
 		for candidate in wild_order:
 			if achievable & (1 << candidate):
 				category = candidate
