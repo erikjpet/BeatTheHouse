@@ -637,7 +637,7 @@ static func _generated_layout(environment_data: Dictionary, placement_context: D
 		layout["scenario_instance_action_host_ids"] = action_host_ids
 	placement_environment["layout"] = layout
 	var active_entries := _placement_manifest_rows(placement_environment)
-	var digests := _layout_digests(environment_data, layout, active_entries, surface_map, str(placement_context.get("slot_map_digest", "")))
+	var digests := _layout_digests(environment_data, layout, active_entries, surface_map, placement_context)
 	var grounding_signature: String = digests.grounding_signature
 	var current_slot_map_digest: String = digests.slot_map_digest
 	var validation_context := {"surface_map": surface_map, "slot_map_digest": current_slot_map_digest}
@@ -889,8 +889,9 @@ static func _layout_digests(
 	layout: Dictionary,
 	active_entries: Array,
 	surface_map: Dictionary,
-	supplied_map_digest: String
+	placement_context: Dictionary
 ) -> Dictionary:
+	var supplied_map_digest := str(placement_context.get("slot_map_digest", ""))
 	var layout_source := layout.duplicate(false)
 	for generated_key in ["object_rects", "slot_bindings", "slot_overflow_ids", "slot_schema_version", "slot_map_digest", "slot_binding_digest", "placement_classes", "placement_surfaces", "placement_errors", "placement_warnings", "placement_fallback_ids", "scenario_instance_action_host_ids", "grounding_signature", "generated_object_rect_version"]:
 		layout_source.erase(generated_key)
@@ -903,6 +904,9 @@ static func _layout_digests(
 		"active_entries": active_entries,
 		"layout_source": layout_source,
 	}
+	# A worker has a detached map and cannot consult the main thread's memo.
+	if not Thread.is_main_thread():
+		return _compute_layout_digests(signature_source, supplied_map_digest, placement_context.get("surface_json", PackedByteArray()))
 	var memo_source := signature_source.duplicate(false)
 	memo_source["surface_map"] = EnvironmentPlacementScript.surface_memo_key(surface_map, surface_map)
 	# A frozen surface already has a cheap map digest. Use the same key
@@ -922,22 +926,29 @@ static func _layout_digests(
 		PureValueMemo.Mode.COPY, [lookup, supplied_map_digest], memo_source.surface_map is Array)
 
 
-static func _compute_layout_digests(source: Dictionary, supplied_map_digest: String) -> Dictionary:
+static func _compute_layout_digests(source: Dictionary, supplied_map_digest: String, surface_json := PackedByteArray()) -> Dictionary:
 	return {
-		"grounding_signature": _grounding_signature(source),
+		"grounding_signature": _grounding_signature(source, surface_json),
 		"slot_map_digest": supplied_map_digest if not supplied_map_digest.is_empty() else EnvironmentSlotBinderScript.slot_map_digest(source.surface_map),
 	}
 
 
-static func _grounding_signature(source: Dictionary) -> String:
-	var surface: Dictionary = source.surface_map
+# Capture only hits. A cold map must not delay the autosave on the main thread.
+static func cached_surface_json(surface: Dictionary) -> PackedByteArray:
 	var key: Variant = EnvironmentPlacementScript.surface_memo_key(surface, {})
 	if key is not Array:
-		return JSON.stringify(source).sha256_text()
-	# Objects change during arrival, but the frozen map is identical until
-	# the next placement revision. Keep its JSON in UTF-8 in the bounded memo.
-	var encoded: PackedByteArray = PureValueMemo.get_value(&"surface_json", key,
-		func() -> PackedByteArray: return JSON.stringify(surface).to_utf8_buffer())
+		return PackedByteArray()
+	return PureValueMemo.get_value(&"surface_json", key, func() -> PackedByteArray: return PackedByteArray(), PureValueMemo.Mode.LOOKUP_ONLY)
+
+
+static func _grounding_signature(source: Dictionary, encoded: PackedByteArray) -> String:
+	if encoded.is_empty():
+		var surface: Dictionary = source.surface_map
+		var key: Variant = EnvironmentPlacementScript.surface_memo_key(surface, {})
+		if key is not Array:
+			return JSON.stringify(source).sha256_text()
+		encoded = PureValueMemo.get_value(&"surface_json", key,
+			func() -> PackedByteArray: return JSON.stringify(surface).to_utf8_buffer())
 	var fields := source.duplicate(false)
 	fields.surface_map = null
 	# Sorted JSON puts only the integer version after the top-level map.

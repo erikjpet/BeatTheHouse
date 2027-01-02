@@ -140,6 +140,7 @@ static func _autosave_placement(environment: Dictionary) -> Dictionary:
 	var surface := EnvironmentPlacementScript.surface_map(environment)
 	return {
 		"slot_map_digest": EnvironmentSlotBinder.cached_slot_map_digest(surface),
+		"surface_json": PackedByteArray() if OS.has_feature("nothreads") else EnvironmentInstance.cached_surface_json(surface),
 		"surface_map": surface if OS.has_feature("nothreads") and surface.is_read_only() else surface.duplicate(true),
 	}
 
