@@ -24,6 +24,11 @@ static func write_pcm_sample(data: PackedByteArray, byte_index: int, value: floa
 	if amount > 0.72:
 		value /= 1.0 + (amount - 0.72) * limiter_strength
 	var sample := int(clampf(value, -1.0, 1.0) * 32767.0)
+	# The stem renderer holds a signed sample for four frames.
+	if frames == 4:
+		var pair := (sample & 0xffff) * 0x10001
+		data.encode_s64(byte_index, pair | (pair << 32))
+		return
 	while byte_index < end:
 		data.encode_s16(byte_index, sample)
 		byte_index += PCM_BYTES_PER_FRAME
