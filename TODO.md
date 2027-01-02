@@ -31,8 +31,8 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 Include the in-game steps and what the player sees.
 
-- The game has crashed in Linux automation on entering the Punchline or quitting as the city
-  loads after Sal, and on Windows on the first Gold Blackjack Deal after Linda awards Silver.
+- Occasional crashes in Linux automation when entering the Punchline, quitting as the city loads after Sal or saving
+  after Rourke’s stacked-shoe callout, and on Windows at the first Gold Blackjack Deal after Linda awards Silver.
 - Play two Video Poker hands or open two Pull Tabs and keep playing. Leo at the machine
   and Jo at the counter never stop by to offer their tips.
 - Play Underground Blackjack at maximum Drunk on Windows with software graphics.

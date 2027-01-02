@@ -238,19 +238,12 @@ class _NumberEdits:
 		return "".join(pieces)
 
 
-static func stringify_utf8(value: Variant, byte_limit: int, scan_thread: Thread = null) -> PackedByteArray:
-	# A forced desktop save owns the encoded tree. Check it while JSON
-	# reads it, then return the worker to the file validator. Bound the
-	# first pass until we know the serialized length.
-	const FIRST_PASS := 65536
-	var pending := [value]
-	var scanning := scan_thread != null and OS.get_processor_count() > 2 \
-		and scan_thread.start(scan_for_negative_zero.bind(pending, FIRST_PASS)) == OK
+static func stringify_utf8(value: Variant, byte_limit: int) -> PackedByteArray:
+	# Keep the signed-zero walk and JSON serialization on one thread.
+	# File validation can still run separately on the finished bytes.
 	var original := JSON.stringify(value, "", true, true)
 	var source := original.to_utf8_buffer()
-	var found := scanning and bool(scan_thread.wait_to_finish())
-	var remaining := original.length() + 1 - (FIRST_PASS if scanning else 0)
-	if source.size() > byte_limit or (not found and not scan_for_negative_zero(pending, remaining)):
+	if source.size() > byte_limit or not scan_for_negative_zero([value], original.length() + 1):
 		return source
 	source.clear()
 	return _stringify_with_negative_zero(value, original).to_utf8_buffer()
